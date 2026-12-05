@@ -34,6 +34,7 @@ pnpm dev          # both frontends
 pnpm dev:figma    # Figma frontend only (port 3000)
 pnpm dev:v0       # v0 frontend only (port 3001)
 pnpm typecheck
+pnpm test
 pnpm build
 ```
 
@@ -48,7 +49,8 @@ docker compose -f devops/docker/compose.yaml up --build
 **Figma frontend (port 3000)**
 - `/` — homepage
 - `/properties/new` — 6-step property intake
-- `/properties/PI-IND-2026-000184/report` — Property Health Report workspace
+- `/properties/PI-IND-2026-000184/report` — Property Health Report workspace, with Evidence, Documents, Costs, Passport, Transform and Ask PI sections
+- `/inspector` — inspector field app (open on a phone or narrow window); works offline
 
 **v0 frontend (port 3001)**
 - `/` — homepage

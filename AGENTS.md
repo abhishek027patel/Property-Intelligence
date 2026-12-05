@@ -7,7 +7,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 - Product strategy and scope: `docs/product/SSOT.md` (v2.1). It is large — read only the sections relevant to the task.
 - Where each screen came from and what is next: `docs/design/source-map.md`.
 - Monorepo layout (ADR-001, `docs/architecture/adr/0001-monorepo-structure.md`):
-  - `frontend/figma` — Next.js frontend in the Figma design direction (port 3000). Homepage, intake, property report workspace.
+  - `frontend/figma` — Next.js frontend in the Figma design direction (port 3000). Homepage, intake, property workspace (7 sections), inspector app.
   - `frontend/v0` — Next.js frontend in the v0 design direction (port 3001).
   - `backend/` — not started; read `backend/README.md` first.
   - `packages/` — shared TypeScript packages (none yet).
@@ -49,7 +49,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 - Typecheck: `pnpm typecheck` (Figma frontend), `pnpm typecheck:v0`
 - Build: `pnpm build`, `pnpm build:figma`, `pnpm build:v0`
 - Docker: `pnpm docker:build`, `pnpm docker:up`
-- Lint and tests: not set up yet.
+- Tests: `pnpm test` (Node's built-in test runner on `*.test.ts`, no extra dependencies). Lint: not set up yet.
 
 ## Required workflow
 1. Read this file and the relevant SSOT sections.

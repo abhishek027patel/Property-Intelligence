@@ -15,6 +15,7 @@
     "typecheck": "pnpm --filter @pi/frontend-figma typecheck",
     "typecheck:v0": "pnpm --filter @pi/frontend-v0 typecheck",
     "docker:build": "docker compose -f devops/docker/compose.yaml build",
-    "docker:up": "docker compose -f devops/docker/compose.yaml up"
+    "docker:up": "docker compose -f devops/docker/compose.yaml up",
+    "test": "pnpm --filter @pi/frontend-figma test"
   }
 }

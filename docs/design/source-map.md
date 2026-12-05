@@ -8,6 +8,8 @@ The report workspace was rebuilt on 6 Dec 2026 from the Figma prototype; the hom
 |---|---|
 | `/properties/[propertyId]/report` | **Built.** Workspace shell (top bar, section rail, property brief) + Health Report |
 | `/properties/[propertyId]` | Redirects to `/report` |
+| `/inspector` | **Built (SSOT Phase 18).** Assigned jobs (sample) |
+| `/inspector/jobs/[jobId]` | **Built.** Check-in, 16-item checklist, per-item coverage + reason, findings with severity/observation/photos, measurements, room dimensions, review and submit. Saved on the device after every change; works offline; honest that no server exists yet |
 | `/properties/[propertyId]/evidence` | **Built.** Evidence library with type filters; each item opens its finding's evidence chain |
 | `/properties/[propertyId]/documents` | **Built.** SSOT 21 statuses, document timeline, "What is missing?" checklist |
 | `/properties/[propertyId]/costs` | **Built.** Repair ranges by finding, cash-now vs 5-year cost of ownership, negotiation (not a valuation) |
@@ -22,6 +24,8 @@ How it is built:
 - `lib/sample/sample-property.ts` — the single sample property. `lib/services/property-service.ts` — the data boundary to replace with real APIs.
 - `components/workspace/` — shell, rail, property brief, evidence drawer (opens from any finding; Escape closes, focus moves to close button).
 - `components/report/` — report view and coverage ring.
+- `components/layers/` — Evidence, Documents, Costs, Passport, Transform, Assistant sections.
+- `components/inspector/` + `lib/inspection/` — inspector app; completeness rules in `rules.ts` with unit tests (`pnpm test`).
 - `styles/` — `home.css`, `intake.css`, `workspace.css`: subsets of the Figma CSS, scaled to readable sizes. Edit here directly.
 
 Data consistency: all sections read one record (`lib/sample/sample-property.ts` + `sample-records.ts`), so the report, costs, passport and assistant agree. The prototype's tabs contradicted each other (e.g. remediation ₹29k–₹53k on the report vs ₹4.2L–₹6.1L on costs).
