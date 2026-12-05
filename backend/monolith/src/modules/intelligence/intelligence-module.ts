@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { AssistantAnswer, PropertyWorkspace } from "../../domain/property.ts";
-import { parse } from "../../http/middleware.ts";
+import { param, parse } from "../../http/middleware.ts";
 import { ProblemError, notFound } from "../../http/problem.ts";
 import type { LlmProvider, LlmRequest } from "../../platform/integrations.ts";
 import type { AggregateStore } from "../../platform/store.ts";
@@ -62,8 +62,8 @@ export function intelligenceRouter(deps: {
 
   router.post("/v1/properties/:propertyId/assistant", async (req, res) => {
     const { question } = parse(questionSchema, req.body);
-    const stored = await deps.workspaces.get(req.params.propertyId);
-    if (!stored) throw notFound(`Property ${req.params.propertyId}`);
+    const stored = await deps.workspaces.get(param(req, "propertyId"));
+    if (!stored) throw notFound(`Property ${param(req, "propertyId")}`);
     const workspace = stored.data;
 
     const prepared = workspace.records.assistant.find((a) => a.question.toLowerCase() === question.toLowerCase());

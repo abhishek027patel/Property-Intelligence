@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import type { PropertySummary, PropertyWorkspace } from "../../domain/property.ts";
-import { parse, requireRole } from "../../http/middleware.ts";
+import { param, parse, requireRole } from "../../http/middleware.ts";
 import { ProblemError, notFound } from "../../http/problem.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { AggregateStore } from "../../platform/store.ts";
@@ -71,8 +71,8 @@ export function propertyRouter(deps: { properties: AggregateStore<PropertyRecord
   });
 
   router.get("/v1/properties/:propertyId/workspace", async (req, res) => {
-    const workspace = await deps.workspaces.get(req.params.propertyId);
-    if (!workspace) throw notFound(`Property ${req.params.propertyId}`);
+    const workspace = await deps.workspaces.get(param(req, "propertyId"));
+    if (!workspace) throw notFound(`Property ${param(req, "propertyId")}`);
     res.json(workspace.data);
   });
 

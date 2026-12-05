@@ -99,6 +99,15 @@ export function parse<T>(schema: ZodType<T>, value: unknown): T {
   }
 }
 
+/** Route parameter as a single string (Express 5 types allow string[] for wildcards). */
+export function param(req: Request, name: string): string {
+  const value = req.params[name];
+  if (typeof value !== "string" || value.length === 0 || value.length > 100) {
+    throw new ProblemError(400, "invalid-parameter", `Invalid ${name}`);
+  }
+  return value;
+}
+
 export function notFoundHandler(req: Request, _res: Response, next: NextFunction) {
   next(new ProblemError(404, "not-found", "Not found", `No route for ${req.method} ${req.path}`));
 }

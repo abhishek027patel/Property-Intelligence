@@ -1,0 +1,108 @@
+# Property Intelligence — microservices (SSOT 42–47, A.47). From the repository root:
+#   docker compose -f backend/microservices/docker-compose.yml up --build
+# Gateway: http://localhost:8080  (send X-Actor-Role and, for POST/PUT, Idempotency-Key)
+name: pi-microservices
+
+x-db: &db
+  POSTGRES_USER: pi
+  POSTGRES_PASSWORD: pi
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      <<: *db
+      POSTGRES_DB: pi
+    volumes:
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pi"]
+      interval: 5s
+      retries: 20
+    ports: ["5433:5432"]
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.7
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --kafka-addr=PLAINTEXT://0.0.0.0:9092
+      - --advertise-kafka-addr=PLAINTEXT://redpanda:9092
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 5s
+      retries: 30
+
+  gateway:
+    build: { context: gateway }
+    environment:
+      AUTH_MODE: dev-header
+      ReverseProxy__Clusters__property__Destinations__d1__Address: http://property-service:8081
+      ReverseProxy__Clusters__inspection__Destinations__d1__Address: http://inspection-service:8082
+      ReverseProxy__Clusters__documents__Destinations__d1__Address: http://document-service:8083
+      ReverseProxy__Clusters__evidence__Destinations__d1__Address: http://evidence-service:8084
+      ReverseProxy__Clusters__ai__Destinations__d1__Address: http://ai-service:8085
+    ports: ["8080:8080"]
+    depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service]
+
+  property-service:
+    build: { context: property-service }
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/property
+      DATABASE_USER: pi
+      DATABASE_PASSWORD: pi
+      KAFKA_ENABLED: "true"
+      KAFKA_BROKERS: redpanda:9092
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+
+  inspection-service:
+    build: { context: inspection-service }
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/inspection
+      DATABASE_USER: pi
+      DATABASE_PASSWORD: pi
+      KAFKA_ENABLED: "true"
+      KAFKA_BROKERS: redpanda:9092
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+
+  document-service:
+    build: { context: document-service }
+    environment:
+      <<: *db
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: documents
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  evidence-service:
+    build: { context: evidence-service }
+    environment:
+      DATABASE_URL: postgresql+psycopg://pi:pi@postgres:5432/evidence
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  ai-service:
+    build: { context: ai-service }
+    environment:
+      DATABASE_URL: postgresql+psycopg://pi:pi@postgres:5432/ai
+      # LLM_PROVIDER / LLM_API_KEY / LLM_MODEL_SMALL|MID|ADVANCED: not set — AI answers 503 until configured.
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  notification-service:
+    build: { context: ../.., dockerfile: backend/microservices/notification-service/Dockerfile }
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+      KAFKA_TOPICS: property.events,inspection.events
+    depends_on:
+      redpanda: { condition: service_healthy }
+
+volumes:
+  pgdata:

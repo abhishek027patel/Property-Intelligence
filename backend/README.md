@@ -1,6 +1,13 @@
 # Backend
 
-Not started. This folder will hold the backend once the domain design is done (SSOT 55–56, 124).
+Two implementations of the same API contract (`contracts/openapi/property-intelligence.v1.yaml`) and the same event names:
+
+| Folder | Architecture | Language | Use |
+|---|---|---|---|
+| [`monolith/`](monolith/README.md) | Modular monolith (SSOT 42 MVP decision) | Express + TypeScript | **Run the MVP on this** |
+| [`microservices/`](microservices/README.md) | Polyglot microservices (SSOT 43–47, A.47) | ASP.NET Core gateway, Spring Boot, Django, FastAPI, Node | Target architecture; take over modules one at a time when SSOT 109 criteria are met |
+
+External services (AI models, object storage, payments, messaging providers, identity provider) are behind interfaces with "not configured" implementations that fail clearly (HTTP 503). No keys are in the repository.
 
 ## Planned approach (SSOT v2.1, Section 42)
 

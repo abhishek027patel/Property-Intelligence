@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { OpsJob } from "../../domain/operations.ts";
-import { parse, requireRole, type Actor } from "../../http/middleware.ts";
+import { param, parse, requireRole, type Actor } from "../../http/middleware.ts";
 import { conflict, notFound } from "../../http/problem.ts";
 import { newEvent, type DomainEvent } from "../../platform/events.ts";
 import type { AggregateStore } from "../../platform/store.ts";
@@ -85,8 +85,8 @@ export function operationsRouter(deps: { jobs: AggregateStore<OpsJob> }) {
   });
 
   router.get("/v1/ops/jobs/:jobId", staff, async (req, res) => {
-    const job = await deps.jobs.get(req.params.jobId);
-    if (!job) throw notFound(`Job ${req.params.jobId}`);
+    const job = await deps.jobs.get(param(req, "jobId"));
+    if (!job) throw notFound(`Job ${param(req, "jobId")}`);
     res.json(job.data);
   });
 
@@ -97,7 +97,7 @@ export function operationsRouter(deps: { jobs: AggregateStore<OpsJob> }) {
       res.status(403).type("application/problem+json").json({ type: "about:blank", title: "Not allowed for this role", status: 403 });
       return;
     }
-    res.json(await runJobAction(deps.jobs, req.params.jobId, action, actor, res.locals.correlationId));
+    res.json(await runJobAction(deps.jobs, param(req, "jobId"), action, actor, res.locals.correlationId));
   });
 
   return router;

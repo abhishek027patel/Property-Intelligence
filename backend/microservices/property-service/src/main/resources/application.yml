@@ -1,0 +1,37 @@
+server:
+  port: ${PORT:8081}
+spring:
+  application:
+    name: property-service
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/property}
+    username: ${DATABASE_USER:pi}
+    password: ${DATABASE_PASSWORD:pi}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BROKERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+app:
+  kafka:
+    enabled: ${KAFKA_ENABLED:false}
+    topic: property.events
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true

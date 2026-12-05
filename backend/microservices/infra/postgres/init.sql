@@ -1,0 +1,6 @@
+-- One database per service (SSOT 51: services never share tables).
+create database property;
+create database inspection;
+create database documents;
+create database evidence;
+create database ai;

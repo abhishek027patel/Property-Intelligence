@@ -85,10 +85,75 @@ jobs:
           curl -sf -X POST -H "content-type: application/json" -H "x-actor-role: operations" -H "idempotency-key: $(uuidgen)" \
             -d '{"type":"MARK_PAID"}' http://localhost:8080/v1/ops/jobs/JOB-2045/actions | head -c 200
 
+  ms-java:
+    name: Microservice · ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [property-service, inspection-service]
+    defaults:
+      run:
+        working-directory: backend/microservices/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          cache-dependency-path: backend/microservices/${{ matrix.service }}/pom.xml
+      - run: mvn -B test
+
+  ms-python:
+    name: Microservice · ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { service: document-service, install: requirements.txt, test: "python manage.py makemigrations --check --dry-run && python manage.py test" }
+          - { service: evidence-service, install: requirements-dev.txt, test: "pytest -q" }
+          - { service: ai-service, install: requirements-dev.txt, test: "pytest -q" }
+    defaults:
+      run:
+        working-directory: backend/microservices/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r ${{ matrix.install }}
+      - run: ${{ matrix.test }}
+
+  ms-node:
+    name: Microservice · notification-service
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+      - run: pnpm --filter @pi/notification-service typecheck
+      - run: pnpm --filter @pi/notification-service test
+      - run: pnpm --filter @pi/notification-service build
+
+  ms-dotnet:
+    name: Microservice · gateway
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: dotnet build backend/microservices/gateway/Gateway.csproj -c Release
+
   docker:
     name: Docker image · ${{ matrix.app }}
     runs-on: ubuntu-latest
-    needs: [frontend, backend-monolith]
+    needs: [frontend, backend-monolith, ms-java, ms-python, ms-node, ms-dotnet]
     strategy:
       fail-fast: false
       matrix:
@@ -96,6 +161,13 @@ jobs:
           - { app: figma, file: devops/docker/frontend.Dockerfile, args: "APP=figma" }
           - { app: v0, file: devops/docker/frontend.Dockerfile, args: "APP=v0" }
           - { app: backend-monolith, file: backend/monolith/Dockerfile, args: "" }
+          - { app: gateway, context: backend/microservices/gateway, file: backend/microservices/gateway/Dockerfile, args: "" }
+          - { app: property-service, context: backend/microservices/property-service, file: backend/microservices/property-service/Dockerfile, args: "" }
+          - { app: inspection-service, context: backend/microservices/inspection-service, file: backend/microservices/inspection-service/Dockerfile, args: "" }
+          - { app: document-service, context: backend/microservices/document-service, file: backend/microservices/document-service/Dockerfile, args: "" }
+          - { app: evidence-service, context: backend/microservices/evidence-service, file: backend/microservices/evidence-service/Dockerfile, args: "" }
+          - { app: ai-service, context: backend/microservices/ai-service, file: backend/microservices/ai-service/Dockerfile, args: "" }
+          - { app: notification-service, file: backend/microservices/notification-service/Dockerfile, args: "" }
     steps:
       - uses: actions/checkout@v4
 
@@ -104,11 +176,11 @@ jobs:
       - name: Build image (not pushed)
         uses: docker/build-push-action@v6
         with:
-          context: .
+          context: ${{ matrix.context || '.' }}
           file: ${{ matrix.file }}
           build-args: ${{ matrix.args }}
           push: false
-          tags: pi-frontend-${{ matrix.app }}:ci
+          tags: pi-${{ matrix.app }}:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

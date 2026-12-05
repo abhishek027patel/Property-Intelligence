@@ -1,0 +1,22 @@
+{
+  "name": "@pi/notification-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Consumes business events from Kafka and sends customer notifications (SSOT 47, A.23).",
+  "engines": { "node": ">=22.6" },
+  "scripts": {
+    "dev": "node --experimental-strip-types --watch src/server.ts",
+    "start": "node dist/server.js",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "kafkajs": "^2.2.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "5.7.3"
+  }
+}

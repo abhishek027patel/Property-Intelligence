@@ -1,0 +1,67 @@
+# Backend — microservices (target architecture, SSOT 42–47, A.47)
+
+The polyglot service layout from the plan. **The MVP runs on `backend/monolith`** (SSOT v2.1, Section 42);
+this folder is the target architecture, built to the same API contract and event names so services can
+take over from monolith modules one at a time.
+
+| Service | Technology (SSOT) | Port | Owns | Status |
+|---|---|---|---|---|
+| `gateway` | ASP.NET Core 8 + YARP (SSOT 44) | 8080 | Routing, correlation ids, rate limiting, idempotency-key check, auth placeholder | Built |
+| `property-service` | Spring Boot 3.3, Java 21 (SSOT 43) | 8081 | Property ID, intake | Built |
+| `inspection-service` | Spring Boot 3.3, Java 21 (SSOT 43) | 8082 | Job workflow, scheduling, QA, audit | Built (ops API); inspector drafts are in the monolith only |
+| `document-service` | Django 5 + DRF (SSOT 45) | 8083 | Documents, SSOT 21 statuses, missing-documents list | Built |
+| `evidence-service` | FastAPI (SSOT 46) | 8084 | Evidence metadata, upload slots, integrity check | Built |
+| `ai-service` | FastAPI (SSOT 46) | 8085 | Property assistant, model routing, citation grounding, AI request log | Built |
+| `notification-service` | Node.js + kafkajs (SSOT 47) | 8086 | Consumes events, sends notifications | Built |
+
+Not yet split out (still monolith modules): workspace read model / Reports, Passport, Payments, Identity.
+
+## Run everything
+
+```bash
+docker compose -f backend/microservices/docker-compose.yml up --build
+curl -H "X-Actor-Role: operations" http://localhost:8080/v1/ops/jobs
+```
+
+Infrastructure: PostgreSQL 16 (one database per service, `infra/postgres/init.sql`) and Redpanda
+(Kafka-compatible). Topics: `property.events`, `inspection.events`.
+
+## How the services talk
+
+```text
+client → gateway ──HTTP──► property / inspection / document / evidence / ai
+property, inspection ──outbox──► Redpanda ──► notification-service
+document, evidence ──outbox table (publishing not configured yet)
+```
+
+Every service writes events to its own **outbox table in the same transaction** as the change
+(SSOT 50, A.30). The Spring services relay the outbox to Redpanda when `KAFKA_ENABLED=true`.
+Events follow the envelope in SSOT 101 and the names in `docs/architecture/bounded-contexts.md`.
+No service calls another synchronously in a chain (SSOT 48).
+
+## Shared rules
+
+The job workflow (`inspection-service/.../Workflow.java`) is a direct port of
+`frontend/figma/lib/operations/workflow.ts`, with the same test cases in `WorkflowTest.java`.
+
+## External services — not connected
+
+| Integration | Where | Configure with | Behaviour now |
+|---|---|---|---|
+| AI model | `ai-service/app/llm.py` (`LLMProvider`) | `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL_SMALL/MID/ADVANCED` | **503** "AI model provider is not configured" (logged) |
+| Object storage | `evidence-service/app/storage.py` (`ObjectStorage`) | provider credentials | Upload slots return **503** |
+| Email / SMS / WhatsApp | `notification-service/src/notifications.ts` (`Sender`) | provider credentials | Logged, not sent |
+| Identity provider | `gateway/Program.cs` | `AUTH_MODE` | Dev headers (`X-Actor-Role`, `X-Actor-Id`); **not safe for real data** |
+| Document/evidence → Kafka | outbox tables | — | Events stored, not published |
+
+## Tests
+
+| Service | Command |
+|---|---|
+| property-service, inspection-service | `mvn -B test` |
+| document-service | `pip install -r requirements.txt && python manage.py test` |
+| evidence-service, ai-service | `pip install -r requirements-dev.txt && pytest` |
+| notification-service | `pnpm --filter @pi/notification-service test` |
+| gateway | `dotnet build` |
+
+CI (`.github/workflows/ci.yml`) runs all of these and builds every image.

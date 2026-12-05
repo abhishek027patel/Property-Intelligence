@@ -1,0 +1,73 @@
+package com.pi.inspection.domain;
+
+import com.pi.inspection.domain.JobState.AuditEntry;
+import com.pi.inspection.domain.JobState.JobStatus;
+import com.pi.inspection.domain.JobState.PaymentStatus;
+import com.pi.inspection.domain.JobState.QaFindingReview;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+/** Inspection job aggregate. QA reviews and the audit trail are stored as JSONB with the job. */
+@Entity
+@Table(name = "jobs")
+public class InspectionJob {
+  @Id private String id;
+  @Column(name = "property_id", nullable = false) private String propertyId;
+  @Column(name = "property_title", nullable = false) private String propertyTitle;
+  @Column(nullable = false) private String city;
+  @Column(name = "customer_name", nullable = false) private String customerName;
+  @Column(nullable = false) private String product;
+  @Column(name = "price_inr", nullable = false) private int priceInr;
+  @Enumerated(EnumType.STRING) @Column(nullable = false) private PaymentStatus payment;
+  @Enumerated(EnumType.STRING) @Column(nullable = false) private JobStatus status;
+  @Column(name = "requested_at", nullable = false) private OffsetDateTime requestedAt;
+  @Column(name = "scheduled_at") private OffsetDateTime scheduledAt;
+  @Column(name = "inspector_id") private String inspectorId;
+  @Column(name = "customer_notes", nullable = false) private String customerNotes = "";
+  @Column(name = "internal_notes", nullable = false) private String internalNotes = "";
+  @JdbcTypeCode(SqlTypes.JSON) @Column(nullable = false, columnDefinition = "jsonb") private List<QaFindingReview> qa = new ArrayList<>();
+  @JdbcTypeCode(SqlTypes.JSON) @Column(nullable = false, columnDefinition = "jsonb") private List<AuditEntry> audit = new ArrayList<>();
+  @Version private long version;
+
+  protected InspectionJob() {}
+
+  public JobState state() {
+    return new JobState(id, propertyId, status, payment, scheduledAt, inspectorId, List.copyOf(qa), List.copyOf(audit));
+  }
+
+  public void apply(JobState next) {
+    this.status = next.status();
+    this.payment = next.payment();
+    this.scheduledAt = next.scheduledAt();
+    this.inspectorId = next.inspectorId();
+    this.qa = new ArrayList<>(next.qa());
+    this.audit = new ArrayList<>(next.audit());
+  }
+
+  public String getId() { return id; }
+  public String getPropertyId() { return propertyId; }
+  public String getPropertyTitle() { return propertyTitle; }
+  public String getCity() { return city; }
+  public String getCustomerName() { return customerName; }
+  public String getProduct() { return product; }
+  public int getPriceInr() { return priceInr; }
+  public PaymentStatus getPayment() { return payment; }
+  public JobStatus getStatus() { return status; }
+  public OffsetDateTime getRequestedAt() { return requestedAt; }
+  public OffsetDateTime getScheduledAt() { return scheduledAt; }
+  public String getInspectorId() { return inspectorId; }
+  public String getCustomerNotes() { return customerNotes; }
+  public String getInternalNotes() { return internalNotes; }
+  public List<QaFindingReview> getQa() { return qa; }
+  public List<AuditEntry> getAudit() { return audit; }
+}

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import type { ChecklistItem, InspectionDraft, InspectionJob, ItemResult } from "../../domain/inspection.ts";
 import type { OpsJob } from "../../domain/operations.ts";
-import { parse, requireRole, type Actor } from "../../http/middleware.ts";
+import { param, parse, requireRole, type Actor } from "../../http/middleware.ts";
 import { ProblemError, conflict, notFound } from "../../http/problem.ts";
 import type { AggregateStore } from "../../platform/store.ts";
 import { runJobAction } from "../operations/operations-module.ts";
@@ -68,18 +68,18 @@ export function inspectionRouter(deps: {
   });
 
   router.get("/v1/inspector/jobs/:jobId/checklist", inspector, async (req, res) => {
-    if (!(await deps.jobs.get(req.params.jobId))) throw notFound(`Job ${req.params.jobId}`);
+    if (!(await deps.jobs.get(param(req, "jobId")))) throw notFound(`Job ${param(req, "jobId")}`);
     res.json(deps.checklist);
   });
 
   router.get("/v1/inspector/jobs/:jobId/draft", inspector, async (req, res) => {
-    const draft = await deps.drafts.get(req.params.jobId);
-    if (!draft) throw notFound(`Draft for ${req.params.jobId}`);
+    const draft = await deps.drafts.get(param(req, "jobId"));
+    if (!draft) throw notFound(`Draft for ${param(req, "jobId")}`);
     res.json(draft.data);
   });
 
   router.put("/v1/inspector/jobs/:jobId/draft", inspector, async (req, res) => {
-    const jobId = req.params.jobId;
+    const jobId = param(req, "jobId");
     if (!(await deps.jobs.get(jobId))) throw notFound(`Job ${jobId}`);
     const draft = parse(draftSchema, req.body);
     if (draft.jobId !== jobId) throw new ProblemError(400, "job-mismatch", "Draft belongs to another job");
@@ -93,7 +93,7 @@ export function inspectionRouter(deps: {
   });
 
   router.post("/v1/inspector/jobs/:jobId/submit", inspector, async (req, res) => {
-    const jobId = req.params.jobId;
+    const jobId = param(req, "jobId");
     const stored = await deps.drafts.get(jobId);
     if (!stored) throw notFound(`Draft for ${jobId}`);
     if (stored.data.submittedAt) throw conflict("This inspection was already submitted.");
