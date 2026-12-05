@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import "@/styles/workspace.css";
+import "@/styles/layers.css";
 
 // next/font downloads the fonts at build time and serves them from this app (no runtime Google request).
 const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-inter", display: "swap" });

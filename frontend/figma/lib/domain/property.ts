@@ -93,7 +93,138 @@ export type HealthReport = {
 export type PropertyWorkspace = {
   property: PropertySummary;
   report: HealthReport;
+  records: PropertyRecords;
   /** True for illustrative records. The UI must label these as sample data. */
   isSample: boolean;
   lastUpdated: string; // ISO 8601
+};
+
+/* ---------------- Evidence library (SSOT 9, Phase 6) ---------------- */
+
+export type EvidenceRecord = EvidenceItem & {
+  location: string;
+  relatedFindingId: string | null;
+  /** Optional measured value, e.g. a moisture reading. */
+  reading?: { value: string; label: string };
+};
+
+/* ---------------- Documents (SSOT 21) ---------------- */
+
+/** Document processing states. None of them means "title guaranteed". */
+export type DocumentStatus =
+  | "UPLOADED"
+  | "EXTRACTED"
+  | "SOURCE_CHECKED"
+  | "MATCHED"
+  | "PROFESSIONALLY_REVIEWED"
+  | "ISSUE_IDENTIFIED"
+  | "INCOMPLETE"
+  | "EXPIRED";
+
+export type PropertyDocument = {
+  id: string;
+  type: string;
+  status: DocumentStatus;
+  source: string;
+  documentDate: string | null; // ISO date
+  relatedEvent: string;
+  extraction: "Complete" | "Partial" | "Not started";
+  note?: string;
+};
+
+export type MissingDocument = { type: string; why: string };
+
+/* ---------------- Costs and decision (SSOT 14–16, Phase 7) ---------------- */
+
+/** Estimate ≠ quote ≠ actual cost. */
+export type CostSource = "PLATFORM_ESTIMATE" | "VENDOR_QUOTE" | "ACCEPTED_QUOTE" | "ACTUAL_COST";
+
+export type CostLine = {
+  label: string;
+  range: InrRange;
+  source: CostSource;
+  findingId?: string;
+  timing: "Before commitment" | "Before occupancy" | "Within 6 months" | "Within 5 years";
+};
+
+export type OwnershipCostItem = {
+  label: string;
+  range: InrRange;
+  horizon: "CASH_NOW" | "FIVE_YEAR";
+  basis: string;
+  /** Optional spend the buyer may choose; shown but excluded from totals. */
+  optional?: boolean;
+};
+
+export type NegotiationView = {
+  askingPrice: number;
+  remediation: InrRange;
+  comparableCount: number | null;
+  comparableRange: InrRange | null;
+  indicativeRange: InrRange | null;
+  confidence: Confidence;
+  discussionPoints: string[];
+};
+
+export type CostIntelligence = {
+  lines: CostLine[];
+  ownership: OwnershipCostItem[];
+  excluded: string[];
+  negotiation: NegotiationView;
+  estimateDate: string;
+};
+
+/* ---------------- Passport (SSOT 12, Phase 8) ---------------- */
+
+export type RecordVerification = "OWNER_REPORTED" | "DOCUMENT_RECORDED" | "INSPECTOR_OBSERVED" | "PROFESSIONALLY_VERIFIED";
+
+export type PassportEvent = {
+  id: string;
+  date: string; // ISO date
+  title: string;
+  kind: "Construction" | "Transaction" | "Renovation" | "Repair" | "Inspection" | "Report";
+  verification: RecordVerification;
+  provider: string | null;
+  actualCost: number | null;
+  documents: string[];
+  evidenceCount: number;
+  warranty: string | null;
+};
+
+/* ---------------- Transformation (SSOT 17, Phase 9) ---------------- */
+
+export type TransformationScope = {
+  room: string;
+  headline: string;
+  description: string;
+  estimate: InrRange;
+  timeline: string;
+  scopeConfidence: Confidence;
+  linkedFindingId: string | null;
+  prerequisite: string | null;
+  steps: { title: string; text: string; status: "Ready" | "Needs input" | "Not available yet" }[];
+};
+
+/* ---------------- Assistant (Phase 10) ---------------- */
+
+export type AnswerState = "GROUNDED" | "PARTIAL_EVIDENCE" | "INSUFFICIENT_DATA" | "REVIEW_REQUIRED";
+
+export type AssistantAnswer = {
+  question: string;
+  state: AnswerState;
+  headline: string;
+  body: string;
+  citations: { id: string; label: string; findingId?: string }[];
+  confidence: Confidence;
+  needsProfessionalReview: boolean;
+};
+
+export type PropertyRecords = {
+  evidence: EvidenceRecord[];
+  documents: PropertyDocument[];
+  missingDocuments: MissingDocument[];
+  costs: CostIntelligence;
+  passport: PassportEvent[];
+  transformations: TransformationScope[];
+  assistant: AssistantAnswer[];
 };

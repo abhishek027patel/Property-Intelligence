@@ -43,6 +43,14 @@ export const verificationLabel: Record<VerificationLevel, string> = {
   PROFESSIONALLY_VERIFIED: "Professionally verified",
 };
 
+/** Short form for badges. */
+export const verificationShort: Record<VerificationLevel, string> = {
+  AI_DETECTED: "AI · needs review",
+  EVIDENCE_RECORDED: "Recorded",
+  INSPECTOR_OBSERVED: "Inspector observed",
+  PROFESSIONALLY_VERIFIED: "Prof. verified",
+};
+
 export const issueLabel: Record<IssueLifecycle, string> = {
   NO_ISSUE_OBSERVED: "No issue observed in assessed area",
   ISSUE_IDENTIFIED: "Issue identified",
@@ -63,16 +71,21 @@ export const confidenceLabel: Record<ConfidenceBand, string> = {
 export type InrRange = { min: number; max: number };
 
 export function formatInr(value: number): string {
-  if (value >= 1_00_00_000) return `₹${trim(value / 1_00_00_000)}Cr`;
-  if (value >= 1_00_000) return `₹${trim(value / 1_00_000)}L`;
-  if (value >= 1_000) return `₹${trim(value / 1_000)}k`;
+  if (value >= 1_00_00_000) return `₹${trim(value / 1_00_00_000, 2)}Cr`;
+  if (value >= 1_00_000) return `₹${trim(value / 1_00_000, 1)}L`;
+  if (value >= 1_000) return `₹${trim(value / 1_000, 0)}k`;
   return `₹${value}`;
 }
 
 export function formatInrRange(range: InrRange): string {
+  if (range.min === range.max) return formatInr(range.min);
   return `${formatInr(range.min)}–${formatInr(range.max)}`;
 }
 
-function trim(n: number): string {
-  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, "");
+export function sumRanges(ranges: InrRange[]): InrRange {
+  return ranges.reduce((acc, r) => ({ min: acc.min + r.min, max: acc.max + r.max }), { min: 0, max: 0 });
+}
+
+function trim(n: number, digits: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(digits).replace(/\.?0+$/, "");
 }

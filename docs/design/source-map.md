@@ -8,7 +8,12 @@ The report workspace was rebuilt on 6 Dec 2026 from the Figma prototype; the hom
 |---|---|
 | `/properties/[propertyId]/report` | **Built.** Workspace shell (top bar, section rail, property brief) + Health Report |
 | `/properties/[propertyId]` | Redirects to `/report` |
-| `/properties/[propertyId]/evidence`, `documents`, `costs`, `passport`, `transform`, `assistant` | Shown in the rail as "Soon" |
+| `/properties/[propertyId]/evidence` | **Built.** Evidence library with type filters; each item opens its finding's evidence chain |
+| `/properties/[propertyId]/documents` | **Built.** SSOT 21 statuses, document timeline, "What is missing?" checklist |
+| `/properties/[propertyId]/costs` | **Built.** Repair ranges by finding, cash-now vs 5-year cost of ownership, negotiation (not a valuation) |
+| `/properties/[propertyId]/passport` | **Built.** Lifecycle timeline with verification level per event |
+| `/properties/[propertyId]/transform` | **Built.** Condition-led scopes, conceptual before/after (kitchen), step status |
+| `/properties/[propertyId]/assistant` | **Built (mocked).** Suggested questions with grounded sample answers; free text returns "not connected" |
 | `/` | Homepage (components in `components/home/`, copy in `lib/content/home.ts`) |
 | `/properties/new` | 6-step intake, ported nearly verbatim (`components/intake/intake-flow.tsx`) — next to refactor |
 
@@ -18,6 +23,8 @@ How it is built:
 - `components/workspace/` — shell, rail, property brief, evidence drawer (opens from any finding; Escape closes, focus moves to close button).
 - `components/report/` — report view and coverage ring.
 - `styles/` — `home.css`, `intake.css`, `workspace.css`: subsets of the Figma CSS, scaled to readable sizes. Edit here directly.
+
+Data consistency: all sections read one record (`lib/sample/sample-property.ts` + `sample-records.ts`), so the report, costs, passport and assistant agree. The prototype's tabs contradicted each other (e.g. remediation ₹29k–₹53k on the report vs ₹4.2L–₹6.1L on costs).
 
 Trust changes versus the Figma screen:
 - "82 Property health" → **5/6 systems assessed** (Documents limited).
@@ -49,7 +56,6 @@ Decision (ADR-001): both directions continue as separate frontends, `frontend/fi
 
 ## Known issues still to fix
 
-- Figma: the Evidence, Documents, Costs, Passport, Transform and Ask PI tabs are not ported yet (originals in `reference/figma-make/src/App.tsx`).
 - v0: health scores on the dashboard and homepage, green accent, percentage confidence, light auth pages, `ignoreBuildErrors`.
 - Pricing (₹4,900 / ₹14,900 / ₹6,900 per year) is a Phase 0 hypothesis.
 - Figma: `intake-flow.tsx` is one large file. Split into components with a typed intake service.

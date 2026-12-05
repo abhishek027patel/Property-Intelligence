@@ -22,12 +22,12 @@ export default function WorkspaceRail({
   const pathname = usePathname();
   const layers: Layer[] = [
     { slug: "report", label: "Report", built: true },
-    { slug: "evidence", label: "Evidence", built: false, count: evidenceCount },
-    { slug: "documents", label: "Documents", built: false, count: documentCount },
-    { slug: "costs", label: "Costs", built: false },
-    { slug: "passport", label: "Passport", built: false },
-    { slug: "transform", label: "Transform", built: false },
-    { slug: "assistant", label: "Ask PI", built: false },
+    { slug: "evidence", label: "Evidence", built: true, count: evidenceCount },
+    { slug: "documents", label: "Documents", built: true, count: documentCount },
+    { slug: "costs", label: "Costs", built: true },
+    { slug: "passport", label: "Passport", built: true },
+    { slug: "transform", label: "Transform", built: true },
+    { slug: "assistant", label: "Ask PI", built: true },
   ];
 
   return (

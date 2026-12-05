@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { EvidenceKind, Finding } from "@/lib/domain/property";
-import { confidenceLabel, verificationLabel } from "@/lib/domain/trust";
+import { confidenceLabel, verificationShort } from "@/lib/domain/trust";
 
 const kindLabel: Record<EvidenceKind, string> = {
   PHOTO: "Inspector photograph",
@@ -68,7 +68,7 @@ export default function EvidenceDrawer({ finding, onClose }: { finding: Finding;
               <div className={`pi-evidence-image evidence-image-${index % 3}`}>
                 <span />
                 <i>{item.id}</i>
-                <b>{verificationLabel[item.verification].toUpperCase()}</b>
+                <b>{verificationShort[item.verification].toUpperCase()}</b>
               </div>
               <footer>
                 <strong>{kindLabel[item.kind]}</strong>
