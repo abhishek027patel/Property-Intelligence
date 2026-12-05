@@ -34,7 +34,11 @@ Create a folder only when real code goes in it.
 
 ## Before the first line of backend code
 
-1. Domain & bounded context design → `docs/architecture/`
-2. ADR-002: backend language
-3. Database ownership map and first ERD
-4. OpenAPI contract for the property and report endpoints the frontends already use (`frontend/figma/lib/services/property-service.ts` shows the shape)
+1. ✅ Domain & bounded context design → `docs/architecture/bounded-contexts.md`
+2. ✅ Draft API contract → `contracts/openapi/property-intelligence.v1.yaml` (10 endpoints the frontends need)
+3. ⏳ **ADR-002: backend language** — product-owner decision, blocks implementation
+4. Database ownership map and first ERD (after ADR-002)
+
+Business rules already written and tested in TypeScript, to port with the same test cases:
+- `frontend/figma/lib/inspection/rules.ts` — inspection completeness
+- `frontend/figma/lib/operations/workflow.ts` — job workflow, payment, QA, cancellation and refund

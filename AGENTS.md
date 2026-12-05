@@ -9,7 +9,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 - Monorepo layout (ADR-001, `docs/architecture/adr/0001-monorepo-structure.md`):
   - `frontend/figma` — Next.js frontend in the Figma design direction (port 3000). Homepage, intake, property workspace (7 sections), inspector app (`/inspector`), operations console (`/ops`).
   - `frontend/v0` — Next.js frontend in the v0 design direction (port 3001).
-  - `backend/` — not started; read `backend/README.md` first.
+  - `backend/` — not started; read `backend/README.md`, `docs/architecture/bounded-contexts.md` and `backend/contracts/openapi/` first.
   - `packages/` — shared TypeScript packages (none yet).
   - `devops/` — Docker, Kubernetes; CI in `.github/workflows/ci.yml`.
 - Both frontends are developed. Apply product rules in both. Do not copy styles between them; share logic through `packages/`.

@@ -1,0 +1,596 @@
+openapi: 3.1.0
+info:
+  title: Property Intelligence API
+  version: 0.1.0-draft
+  description: |
+    MVP public API used by the frontends (BFF role inside the modular monolith).
+    Draft derived from the typed models in frontend/figma/lib/domain and the workflow in
+    frontend/figma/lib/operations/workflow.ts. See docs/architecture/bounded-contexts.md.
+
+    Conventions (SSOT 100): JSON, ISO 8601 timestamps with offset, money as integer rupees in
+    { min, max } ranges, `Idempotency-Key` on every POST/PUT, `X-Correlation-Id` echoed back,
+    errors as `Problem` (RFC 9457).
+servers:
+  - url: http://localhost:8080
+    description: Local (not built yet)
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Properties
+  - name: Inspector
+  - name: Operations
+  - name: Evidence
+
+paths:
+  /v1/properties:
+    post:
+      tags: [Properties]
+      summary: Create a property from intake
+      operationId: createProperty
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IntakeSubmission" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropertySummary" }
+        "409":
+          description: Possible duplicate property
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/properties/{propertyId}/workspace:
+    get:
+      tags: [Properties]
+      summary: Property workspace read model (report, evidence, documents, costs, passport)
+      operationId: getPropertyWorkspace
+      parameters: [{ $ref: "#/components/parameters/PropertyId" }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropertyWorkspace" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/inspector/jobs:
+    get:
+      tags: [Inspector]
+      summary: Jobs assigned to the signed-in inspector
+      operationId: listInspectorJobs
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/InspectionJob" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/inspector/jobs/{jobId}/checklist:
+    get:
+      tags: [Inspector]
+      summary: Checklist version for the job
+      operationId: getJobChecklist
+      parameters: [{ $ref: "#/components/parameters/JobId" }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ChecklistItem" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/inspector/jobs/{jobId}/draft:
+    put:
+      tags: [Inspector]
+      summary: Save the on-device draft (last write wins on updatedAt)
+      operationId: saveInspectionDraft
+      parameters:
+        - { $ref: "#/components/parameters/JobId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InspectionDraft" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InspectionDraft" }
+        "409":
+          description: Server has a newer draft
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/inspector/jobs/{jobId}/submit:
+    post:
+      tags: [Inspector]
+      summary: Submit the inspection (server re-checks completeness rules)
+      operationId: submitInspection
+      parameters:
+        - { $ref: "#/components/parameters/JobId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200":
+          description: Submitted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpsJob" }
+        "422":
+          description: Incomplete — lists item problems (same rules as lib/inspection/rules.ts)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/evidence/uploads:
+    post:
+      tags: [Evidence]
+      summary: Request a pre-signed upload URL for one media file (media never passes through the API, SSOT 72)
+      operationId: createEvidenceUpload
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jobId, checklistItemId, fileName, contentType, sizeBytes, sha256]
+              properties:
+                jobId: { type: string }
+                checklistItemId: { type: string }
+                fileName: { type: string, maxLength: 200 }
+                contentType: { type: string, enum: [image/jpeg, image/png, image/heic, video/mp4, application/pdf] }
+                sizeBytes: { type: integer, minimum: 1, maximum: 26214400 }
+                sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+      responses:
+        "201":
+          description: Upload slot created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [evidenceId, uploadUrl, expiresAt]
+                properties:
+                  evidenceId: { type: string }
+                  uploadUrl: { type: string, format: uri }
+                  expiresAt: { type: string, format: date-time }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/ops/jobs:
+    get:
+      tags: [Operations]
+      summary: All jobs for the operations board
+      operationId: listOpsJobs
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/JobStatus" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/OpsJob" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/ops/jobs/{jobId}:
+    get:
+      tags: [Operations]
+      operationId: getOpsJob
+      parameters: [{ $ref: "#/components/parameters/JobId" }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpsJob" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/ops/jobs/{jobId}/actions:
+    post:
+      tags: [Operations]
+      summary: Apply a workflow action (rules in lib/operations/workflow.ts)
+      operationId: applyJobAction
+      parameters:
+        - { $ref: "#/components/parameters/JobId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobAction" }
+      responses:
+        "200":
+          description: Applied
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpsJob" }
+        "409":
+          description: Not allowed in the current state (reason in `detail`)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  parameters:
+    PropertyId:
+      name: propertyId
+      in: path
+      required: true
+      schema: { type: string, pattern: "^PI-[A-Z]{3}-[0-9]{4}-[0-9]{6}$" }
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    NotFound:
+      description: Not found
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Error:
+      description: Error
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        correlationId: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              code: { type: string }
+              message: { type: string }
+
+    # ---------- Trust model (SSOT 10) ----------
+    AssessmentCoverage: { type: string, enum: [NOT_ASSESSED, NOT_ACCESSIBLE, LIMITED, ASSESSED] }
+    VerificationLevel: { type: string, enum: [AI_DETECTED, EVIDENCE_RECORDED, INSPECTOR_OBSERVED, PROFESSIONALLY_VERIFIED] }
+    IssueLifecycle:
+      type: string
+      enum: [NO_ISSUE_OBSERVED, ISSUE_IDENTIFIED, REMEDIATION_RECOMMENDED, REMEDIATION_IN_PROGRESS, REMEDIATION_COMPLETED, COMPLETION_VERIFIED, WARRANTY_VERIFIED]
+    Severity: { type: string, enum: [CRITICAL, HIGH, MEDIUM, LOW] }
+    Confidence:
+      type: object
+      required: [band, basis]
+      properties:
+        band: { type: string, enum: [LOW, MEDIUM, HIGH] }
+        basis: { type: string }
+    InrRange:
+      type: object
+      required: [min, max]
+      description: Rupees. Estimates are always ranges.
+      properties:
+        min: { type: integer, minimum: 0 }
+        max: { type: integer, minimum: 0 }
+
+    # ---------- Property ----------
+    PropertySummary:
+      type: object
+      required: [id, title, location, type]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        location: { type: string }
+        type: { type: string, enum: [Apartment, Independent home, Villa, Plot] }
+    IntakeSubmission:
+      type: object
+      required: [sourceMode, source, propertyType, intent, consent]
+      properties:
+        sourceMode: { type: string, enum: [url, address, id] }
+        source: { type: string, maxLength: 500 }
+        propertyType: { type: string }
+        intent: { type: string, enum: [Considering purchase, Already own it, Preparing to sell, Advising a client] }
+        bedrooms: { type: string }
+        area: { type: string }
+        consent:
+          type: object
+          required: [authorisedToShare, acceptedAt]
+          properties:
+            authorisedToShare: { type: boolean, const: true }
+            acceptedAt: { type: string, format: date-time }
+
+    # ---------- Workspace read model ----------
+    EvidenceItem:
+      type: object
+      required: [id, kind, caption, capturedAt, capturedBy, verification]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [PHOTO, MEASUREMENT, DOCUMENT, AI_ANALYSIS] }
+        caption: { type: string }
+        capturedAt: { type: string, format: date-time }
+        capturedBy: { type: string }
+        verification: { $ref: "#/components/schemas/VerificationLevel" }
+        location: { type: string }
+        relatedFindingId: { type: [string, "null"] }
+        reading:
+          type: object
+          properties:
+            value: { type: string }
+            label: { type: string }
+    Finding:
+      type: object
+      required: [id, title, system, location, summary, severity, confidence, verification, issue, estimate, professionalReview, recommendation, evidence, conclusionChain]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        system: { $ref: "#/components/schemas/SystemName" }
+        location: { type: string }
+        summary: { type: string }
+        severity: { $ref: "#/components/schemas/Severity" }
+        confidence: { $ref: "#/components/schemas/Confidence" }
+        verification: { $ref: "#/components/schemas/VerificationLevel" }
+        issue: { $ref: "#/components/schemas/IssueLifecycle" }
+        estimate:
+          oneOf:
+            - { $ref: "#/components/schemas/InrRange" }
+            - { type: "null" }
+        professionalReview: { type: string, enum: [NOT_REQUIRED, REQUIRED, COMPLETED] }
+        recommendation: { type: string }
+        evidence:
+          type: array
+          items: { $ref: "#/components/schemas/EvidenceItem" }
+        conclusionChain:
+          type: array
+          items:
+            type: object
+            required: [label, text]
+            properties:
+              label: { type: string, enum: [Observation, Correlation, Finding, Source] }
+              text: { type: string }
+    SystemName: { type: string, enum: [Structure, Electrical, Plumbing, Interior, Exterior, Documents] }
+    SystemAssessment:
+      type: object
+      required: [system, coverage, issueCount, note]
+      properties:
+        system: { $ref: "#/components/schemas/SystemName" }
+        coverage: { $ref: "#/components/schemas/AssessmentCoverage" }
+        issueCount: { type: integer, minimum: 0 }
+        note: { type: string }
+    HealthReport:
+      type: object
+      description: No numeric health score by design (SSOT 10). Coverage, findings and confidence are separate.
+      required: [issuedAt, confidence, evidenceCount, documentCount, systems, findings, basis]
+      properties:
+        issuedAt: { type: string, format: date }
+        reviewerLabel: { type: string }
+        confidence: { $ref: "#/components/schemas/Confidence" }
+        evidenceCount: { type: integer }
+        documentCount: { type: integer }
+        sourceCount: { type: integer }
+        decisionSignal: { type: string }
+        decisionDetail: { type: string }
+        remediation: { $ref: "#/components/schemas/InrRange" }
+        systems:
+          type: array
+          items: { $ref: "#/components/schemas/SystemAssessment" }
+        findings:
+          type: array
+          items: { $ref: "#/components/schemas/Finding" }
+        basis: { type: string }
+    PropertyDocument:
+      type: object
+      required: [id, type, status, source, extraction]
+      properties:
+        id: { type: string }
+        type: { type: string }
+        status:
+          type: string
+          description: SSOT 21. There is deliberately no "title verified" state.
+          enum: [UPLOADED, EXTRACTED, SOURCE_CHECKED, MATCHED, PROFESSIONALLY_REVIEWED, ISSUE_IDENTIFIED, INCOMPLETE, EXPIRED]
+        source: { type: string }
+        documentDate: { type: [string, "null"], format: date }
+        relatedEvent: { type: string }
+        extraction: { type: string, enum: [Complete, Partial, Not started] }
+        note: { type: string }
+    CostLine:
+      type: object
+      required: [label, range, source, timing]
+      properties:
+        label: { type: string }
+        range: { $ref: "#/components/schemas/InrRange" }
+        source: { type: string, enum: [PLATFORM_ESTIMATE, VENDOR_QUOTE, ACCEPTED_QUOTE, ACTUAL_COST] }
+        findingId: { type: string }
+        timing: { type: string }
+    PassportEvent:
+      type: object
+      required: [id, date, title, kind, verification]
+      properties:
+        id: { type: string }
+        date: { type: string, format: date }
+        title: { type: string }
+        kind: { type: string, enum: [Construction, Transaction, Renovation, Repair, Inspection, Report] }
+        verification: { type: string, enum: [OWNER_REPORTED, DOCUMENT_RECORDED, INSPECTOR_OBSERVED, PROFESSIONALLY_VERIFIED] }
+        provider: { type: [string, "null"] }
+        actualCost: { type: [integer, "null"] }
+        documents: { type: array, items: { type: string } }
+        evidenceCount: { type: integer }
+        warranty: { type: [string, "null"] }
+    PropertyWorkspace:
+      type: object
+      required: [property, report, records, isSample, lastUpdated]
+      properties:
+        property: { $ref: "#/components/schemas/PropertySummary" }
+        report: { $ref: "#/components/schemas/HealthReport" }
+        records:
+          type: object
+          properties:
+            evidence: { type: array, items: { $ref: "#/components/schemas/EvidenceItem" } }
+            documents: { type: array, items: { $ref: "#/components/schemas/PropertyDocument" } }
+            costLines: { type: array, items: { $ref: "#/components/schemas/CostLine" } }
+            passport: { type: array, items: { $ref: "#/components/schemas/PassportEvent" } }
+        isSample: { type: boolean }
+        lastUpdated: { type: string, format: date-time }
+
+    # ---------- Inspection ----------
+    InspectionJob:
+      type: object
+      required: [id, propertyId, propertyTitle, address, scheduledAt, checklistId]
+      properties:
+        id: { type: string }
+        propertyId: { type: string }
+        propertyTitle: { type: string }
+        address: { type: string }
+        scheduledAt: { type: string, format: date-time }
+        accessContact: { type: string }
+        customerNotes: { type: string }
+        checklistId: { type: string }
+    ChecklistItem:
+      type: object
+      required: [id, category, label, guidance]
+      properties:
+        id: { type: string }
+        category: { type: string, enum: [Structure, Electrical, Plumbing, Interior, Exterior] }
+        label: { type: string }
+        guidance: { type: string }
+        measurement:
+          type: object
+          properties:
+            label: { type: string }
+            unit: { type: string }
+    ItemResult:
+      type: object
+      required: [coverage, coverageReason, severity, observation, photoEvidenceIds, measurement, noEvidenceReason]
+      properties:
+        coverage:
+          oneOf:
+            - { $ref: "#/components/schemas/AssessmentCoverage" }
+            - { type: "null" }
+        coverageReason: { type: string }
+        severity:
+          oneOf:
+            - { $ref: "#/components/schemas/Severity" }
+            - { type: "null" }
+        observation: { type: string }
+        photoEvidenceIds: { type: array, items: { type: string } }
+        measurement: { type: string }
+        noEvidenceReason: { type: string }
+    InspectionDraft:
+      type: object
+      required: [jobId, checkedInAt, results, rooms, submittedAt, updatedAt]
+      properties:
+        jobId: { type: string }
+        checkedInAt: { type: [string, "null"], format: date-time }
+        results:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/ItemResult" }
+        rooms:
+          type: array
+          items:
+            type: object
+            required: [id, room]
+            properties:
+              id: { type: string }
+              room: { type: string }
+              lengthM: { type: string }
+              widthM: { type: string }
+              heightM: { type: string }
+        submittedAt: { type: [string, "null"], format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    # ---------- Operations ----------
+    JobStatus: { type: string, enum: [REQUESTED, SCHEDULED, IN_PROGRESS, SUBMITTED, QA_REVIEW, APPROVED, DELIVERED, CANCELLED] }
+    OpsJob:
+      type: object
+      required: [id, propertyId, status, payment, qa, audit]
+      properties:
+        id: { type: string }
+        propertyId: { type: string }
+        propertyTitle: { type: string }
+        city: { type: string }
+        customerName: { type: string }
+        product: { type: string, enum: [Inspection + Report, Digital Review] }
+        priceInr: { type: integer }
+        payment: { type: string, enum: [PENDING, PAID, REFUND_PENDING, REFUNDED] }
+        status: { $ref: "#/components/schemas/JobStatus" }
+        requestedAt: { type: string, format: date-time }
+        scheduledAt: { type: [string, "null"], format: date-time }
+        inspectorId: { type: [string, "null"] }
+        customerNotes: { type: string }
+        internalNotes: { type: string }
+        qa:
+          type: array
+          items:
+            type: object
+            required: [findingId, decision]
+            properties:
+              findingId: { type: string }
+              title: { type: string }
+              severity: { type: string }
+              evidenceCount: { type: integer }
+              decision: { type: string, enum: [PENDING, APPROVED, CHANGES_REQUESTED] }
+              note: { type: string }
+        audit:
+          type: array
+          items:
+            type: object
+            required: [at, actor, action]
+            properties:
+              at: { type: string, format: date-time }
+              actor: { type: string }
+              action: { type: string }
+    JobAction:
+      oneOf:
+        - type: object
+          required: [type, inspectorId, scheduledAt]
+          properties:
+            type: { const: SCHEDULE }
+            inspectorId: { type: string }
+            scheduledAt: { type: string, format: date-time }
+        - type: object
+          required: [type, findingId, decision, note]
+          properties:
+            type: { const: SET_QA }
+            findingId: { type: string }
+            decision: { type: string, enum: [PENDING, APPROVED, CHANGES_REQUESTED] }
+            note: { type: string }
+        - type: object
+          required: [type, reason]
+          properties:
+            type: { type: string, enum: [RETURN_TO_INSPECTOR, CANCEL] }
+            reason: { type: string, minLength: 1 }
+        - type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [MARK_PAID, START, SUBMIT, BEGIN_QA, APPROVE, DELIVER, MARK_REFUNDED] }
