@@ -5,10 +5,20 @@
  * (reference/figma-make/src/App.tsx). Uploads stay in the browser; nothing is sent anywhere yet.
  * Next: split into components, add per-step validation and a typed intake service.
  */
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 type SourceMode = "url" | "address" | "id";
 type UploadedFile = { name: string; size: string; type: string; url?: string };
+type IntakeDraft = {
+  step: number;
+  sourceMode: SourceMode;
+  propertySource: string;
+  propertyType: string;
+  intent: string;
+  bedrooms: string;
+  area: string;
+};
+const INTAKE_DRAFT_KEY = "pi.intake.draft";
 
 const steps = [
   { number: "01", label: "Property", detail: "Identify the property" },
@@ -86,7 +96,7 @@ function PropertyModel({ active }: { active: boolean }) {
   return (
     <div className={`property-model ${active ? "is-scanning" : ""}`}>
       <div className="model-grid" />
-      <div className="model-meta"><span>PROPERTY / INTAKE</span><span>{active ? "SOURCE DETECTED" : "AWAITING SOURCE"}</span></div>
+      <div className="model-meta"><span>PROPERTY / INTAKE</span><span>{active ? "SOURCE ENTERED" : "AWAITING SOURCE"}</span></div>
       <div className="model-building">
         <div className="model-tower model-tower--rear">{Array.from({ length: 5 }, (_, index) => <i key={index} />)}</div>
         <div className="model-tower model-tower--front">{Array.from({ length: 7 }, (_, index) => <i key={index} />)}</div>
@@ -95,7 +105,7 @@ function PropertyModel({ active }: { active: boolean }) {
         <span className="dimension dimension--v">LEVEL DATA / PENDING</span>
       </div>
       <div className="scan-line" />
-      <div className="model-status"><i /><span>{active ? "Ready to establish identity" : "Bring any property into focus"}</span></div>
+      <div className="model-status"><i /><span>{active ? "Ready to continue" : "Bring any property into focus"}</span></div>
     </div>
   );
 }
@@ -193,6 +203,37 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
     ]);
   };
 
+  // Save typed details on this device so the user can leave and continue later (SSOT 130.6).
+  // Files are not saved: they stay in this tab until intake is connected to the platform.
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(INTAKE_DRAFT_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw) as Partial<IntakeDraft>;
+        if (saved.step !== undefined) setStep(Math.min(Math.max(saved.step, 0), 4));
+        if (saved.sourceMode) setSourceMode(saved.sourceMode);
+        if (!initialSource && saved.propertySource) setPropertySource(saved.propertySource);
+        if (saved.propertyType) setPropertyType(saved.propertyType);
+        if (saved.intent) setIntent(saved.intent);
+        if (saved.bedrooms) setBedrooms(saved.bedrooms);
+        if (saved.area) setArea(saved.area);
+      }
+    } catch {
+      /* ignore unreadable drafts */
+    }
+    setRestored(true);
+  }, [initialSource]);
+  useEffect(() => {
+    if (!restored) return;
+    const draft: IntakeDraft = { step, sourceMode, propertySource, propertyType, intent, bedrooms, area };
+    try {
+      window.localStorage.setItem(INTAKE_DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      /* storage unavailable: progress is not saved */
+    }
+  }, [restored, step, sourceMode, propertySource, propertyType, intent, bedrooms, area]);
+
   const canContinue = step !== 0 || propertySource.trim().length > 2;
   const next = () => setStep((current) => Math.min(5, current + 1));
   const back = () => setStep((current) => Math.max(0, current - 1));
@@ -201,8 +242,8 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
     <div className="intake-app">
       <header className="topbar">
         <a className="brand" href="/"><span>PI</span><strong>PROPERTY<br />INTELLIGENCE</strong></a>
-        <div className="topbar__centre"><i /><span>Secure property intake</span></div>
-        <button className="save-link">Save and exit</button>
+        <div className="topbar__centre"><i /><span>Property intake · preview</span></div>
+        <a className="save-link" href="/">Save and exit</a>
       </header>
 
       <div className="mobile-progress">
@@ -225,7 +266,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
             </button>
           ))}
         </nav>
-        <div className="stepper__trust"><span>PRIVATE BY DEFAULT</span><p>Your property data is encrypted and never shared without permission.</p></div>
+        <div className="stepper__trust"><span>ON THIS DEVICE ONLY</span><p>Nothing you enter is sent anywhere yet. Details are saved in this browser; files stay in this tab.</p></div>
       </aside>
 
       <main className="workspace">
@@ -245,7 +286,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
                 ))}
               </div>
               <div className="source-input">
-                {sourceMode === "url" && <Field label="Property URL" prefix="URL" value={propertySource} onChange={setPropertySource} placeholder="Paste a listing or property link" hint="Works with most property portals, broker pages and shared links." />}
+                {sourceMode === "url" && <Field label="Property URL" prefix="URL" value={propertySource} onChange={setPropertySource} placeholder="Paste a listing or property link" hint="Paste the link for reference. Reading listing pages automatically is not available yet, so add the key details in the next step." />}
                 {sourceMode === "address" && <Field label="Property address" prefix="IN" value={propertySource} onChange={setPropertySource} placeholder="Start typing an address or project name" hint="An approximate address is enough to begin." />}
                 {sourceMode === "id" && <Field label="Property Intelligence ID" prefix="PI" value={propertySource} onChange={setPropertySource} placeholder="For example: BLR-00421" hint="Property IDs appear on reports, passports and shared records." />}
               </div>
@@ -307,7 +348,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
                   {docSuggestions.map(([title, detail]) => <div key={title}><span>+</span><strong>{title}</strong><p>{detail}</p></div>)}
                 </div>
               )}
-              <div className="privacy-note"><i /><span><strong>Documents stay private.</strong> They are used only to build intelligence for this property.</span></div>
+              <div className="privacy-note"><i /><span><strong>Documents stay in this browser for now.</strong> Once intake is connected, they are organised for review. Uploading is not a title check.</span></div>
             </section>
           )}
 
@@ -352,7 +393,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
                 </div>
               </div>
               <div className="review-sections">
-                <div><span className="review-icon">D</span><div><strong>Documents</strong><p>{documents.length ? `${documents.length} files ready for analysis` : "No documents added yet"}</p></div><button onClick={() => setStep(2)}>{documents.length ? "Review" : "Add"}</button><i className={documents.length ? "complete" : ""}>{documents.length ? "✓" : "Optional"}</i></div>
+                <div><span className="review-icon">D</span><div><strong>Documents</strong><p>{documents.length ? `${documents.length} files added` : "No documents added yet"}</p></div><button onClick={() => setStep(2)}>{documents.length ? "Review" : "Add"}</button><i className={documents.length ? "complete" : ""}>{documents.length ? "✓" : "Optional"}</i></div>
                 <div><span className="review-icon">P</span><div><strong>Property photos</strong><p>{photos.length ? `${photos.length} photographs uploaded` : "No photographs added yet"}</p></div><button onClick={() => setStep(3)}>{photos.length ? "Review" : "Add"}</button><i className={photos.length ? "complete" : ""}>{photos.length ? "✓" : "Optional"}</i></div>
                 <div><span className="review-icon">I</span><div><strong>Starting intelligence</strong><p>Property identity, context and source readiness</p></div><span className="included">Included</span><i className="complete">✓</i></div>
               </div>
@@ -384,12 +425,12 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
               ) : (
                 <div className="success-view">
                   <div className="success-mark"><i>✓</i><span /><span /></div>
-                  <Eyebrow>Property created</Eyebrow>
-                  <h1>Your property is now<br />in intelligence.</h1>
-                  <p>We’ve created the property record and started analyzing the information you provided.</p>
-                  <div className="property-id"><span>PROPERTY ID</span><strong>PI-BLR-00421</strong><i>Copied</i></div>
-                  <div className="analysis-progress"><div><span>Identity matching</span><b>Complete</b></div><i><span /></i><small>Initial intelligence typically takes less than two minutes.</small></div>
-                  <Button>Open property workspace</Button>
+                  <Eyebrow>Intake preview complete</Eyebrow>
+                  <h1>Your property<br />is ready to submit.</h1>
+                  <p>This preview does not create a record yet. When intake is connected, this step creates the property record and starts the Health Report process.</p>
+                  <div className="property-id"><span>PROPERTY ID</span><strong>Assigned on submission</strong></div>
+                  <div className="analysis-progress"><div><span>Platform connection</span><b>Not connected yet</b></div><small>Your details are saved on this device and will be here when you come back.</small></div>
+                  <a className="button" href="/properties/PI-IND-2026-000184/report"><span>See a sample report</span><i>→</i></a>
                 </div>
               )}
             </section>
@@ -399,7 +440,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
         {step < 5 && (
           <footer className="workspace__footer">
             <button className="back-button" onClick={back} disabled={step === 0}>← <span>Back</span></button>
-            <span className="footer-note">{step === 2 || step === 3 ? "Uploads are optional. You can add them later." : "Your progress is saved automatically."}</span>
+            <span className="footer-note">{step === 2 || step === 3 ? "Uploads are optional. You can add them later." : "Details are saved on this device."}</span>
             <Button onClick={next} disabled={!canContinue}>{step === 4 ? "Confirm property" : step === 2 || step === 3 ? `Continue${(step === 2 ? documents : photos).length ? "" : " without upload"}` : "Continue"}</Button>
           </footer>
         )}
@@ -412,7 +453,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
         <div className="preview-overlay" onMouseDown={() => setDocumentPreview(null)}>
           <aside className="document-preview" onMouseDown={(event) => event.stopPropagation()}>
             <header><div><span>DOCUMENT PREVIEW</span><strong>{documentPreview.name}</strong></div><button onClick={() => setDocumentPreview(null)}>×</button></header>
-            <div className="document-sheet"><div className="sheet-mark">PI</div><span>PROPERTY DOCUMENT</span><h2>{documentPreview.name}</h2><p>Preview generated securely</p>{Array.from({ length: 9 }, (_, index) => <i key={index} className={index % 3 === 0 ? "short" : ""} />)}<div className="sheet-scan" /></div>
+            <div className="document-sheet"><div className="sheet-mark">PI</div><span>PROPERTY DOCUMENT</span><h2>{documentPreview.name}</h2><p>Preview in this browser</p>{Array.from({ length: 9 }, (_, index) => <i key={index} className={index % 3 === 0 ? "short" : ""} />)}<div className="sheet-scan" /></div>
             <footer><span><i />Ready for analysis</span><strong>{documentPreview.type} · {documentPreview.size}</strong></footer>
           </aside>
         </div>
