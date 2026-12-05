@@ -1,0 +1,24 @@
+# Local cluster (kind, minikube, Docker Desktop) using images built by devops/docker/compose.yaml.
+#   docker compose -f devops/docker/compose.yaml build
+#   kind load docker-image pi-frontend-figma:local pi-frontend-v0:local   # kind only
+#   kubectl apply -k devops/kubernetes/overlays/local
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: ghcr.io/abhishek027patel/pi-frontend-figma
+    newName: pi-frontend-figma
+    newTag: local
+  - name: ghcr.io/abhishek027patel/pi-frontend-v0
+    newName: pi-frontend-v0
+    newTag: local
+patches:
+  - target: { kind: Deployment }
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent

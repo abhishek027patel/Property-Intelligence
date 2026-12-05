@@ -1,0 +1,422 @@
+"use client";
+
+/**
+ * Property intake — 6-step flow (SSOT Phase 3), ported almost verbatim from the Figma prototype
+ * (reference/figma-make/src/App.tsx). Uploads stay in the browser; nothing is sent anywhere yet.
+ * Next: split into components, add per-step validation and a typed intake service.
+ */
+import React, { useRef, useState } from "react";
+
+type SourceMode = "url" | "address" | "id";
+type UploadedFile = { name: string; size: string; type: string; url?: string };
+
+const steps = [
+  { number: "01", label: "Property", detail: "Identify the property" },
+  { number: "02", label: "Information", detail: "Add what you know" },
+  { number: "03", label: "Documents", detail: "Build context" },
+  { number: "04", label: "Photos", detail: "Show the property" },
+  { number: "05", label: "Review", detail: "Check and confirm" },
+  { number: "06", label: "Start Intelligence", detail: "Create the record" },
+];
+
+const docSuggestions = [
+  ["Sale agreement", "Ownership and transaction context"],
+  ["Floor plan", "Layout, area and room mapping"],
+  ["Tax receipt", "Property identity and status"],
+  ["Society documents", "Building and maintenance context"],
+];
+
+function formatSize(bytes: number) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function Button({
+  children,
+  secondary,
+  disabled,
+  onClick,
+}: {
+  children: React.ReactNode;
+  secondary?: boolean;
+  disabled?: boolean;
+  onClick?: () => void;
+}) {
+  return (
+    <button className={`button ${secondary ? "button--secondary" : ""}`} disabled={disabled} onClick={onClick}>
+      <span>{children}</span>
+      {!secondary && <i>→</i>}
+    </button>
+  );
+}
+
+function Eyebrow({ children }: { children: React.ReactNode }) {
+  return <span className="eyebrow"><i />{children}</span>;
+}
+
+function Field({
+  label,
+  value,
+  placeholder,
+  onChange,
+  prefix,
+  hint,
+}: {
+  label: string;
+  value: string;
+  placeholder: string;
+  onChange: (value: string) => void;
+  prefix?: string;
+  hint?: string;
+}) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <div className="field__control">
+        {prefix && <b>{prefix}</b>}
+        <input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />
+        {value && <em>Ready</em>}
+      </div>
+      {hint && <small>{hint}</small>}
+    </label>
+  );
+}
+
+function PropertyModel({ active }: { active: boolean }) {
+  return (
+    <div className={`property-model ${active ? "is-scanning" : ""}`}>
+      <div className="model-grid" />
+      <div className="model-meta"><span>PROPERTY / INTAKE</span><span>{active ? "SOURCE DETECTED" : "AWAITING SOURCE"}</span></div>
+      <div className="model-building">
+        <div className="model-tower model-tower--rear">{Array.from({ length: 5 }, (_, index) => <i key={index} />)}</div>
+        <div className="model-tower model-tower--front">{Array.from({ length: 7 }, (_, index) => <i key={index} />)}</div>
+        <span className="model-target" />
+        <span className="dimension dimension--h">PROPERTY WIDTH / UNKNOWN</span>
+        <span className="dimension dimension--v">LEVEL DATA / PENDING</span>
+      </div>
+      <div className="scan-line" />
+      <div className="model-status"><i /><span>{active ? "Ready to establish identity" : "Bring any property into focus"}</span></div>
+    </div>
+  );
+}
+
+function Dropzone({
+  kind,
+  onFiles,
+}: {
+  kind: "documents" | "photos";
+  onFiles: (files: File[]) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const accept = kind === "photos" ? "image/*" : ".pdf,.doc,.docx,.jpg,.jpeg,.png";
+  return (
+    <div
+      className={`dropzone ${dragging ? "is-dragging" : ""}`}
+      onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragging(false);
+        onFiles(Array.from(event.dataTransfer.files));
+      }}
+      onClick={() => inputRef.current?.click()}
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        accept={accept}
+        onChange={(event) => onFiles(Array.from(event.target.files ?? []))}
+      />
+      <div className="upload-mark"><i /><i /></div>
+      <strong>Drop {kind} here</strong>
+      <span>or click to browse from your device</span>
+      <small>{kind === "photos" ? "JPG, PNG, HEIC · Up to 20 MB each" : "PDF, DOC, JPG, PNG · Up to 25 MB each"}</small>
+    </div>
+  );
+}
+
+function StepHeader({
+  index,
+  title,
+  body,
+}: {
+  index: string;
+  title: string;
+  body: string;
+}) {
+  return (
+    <header className="step-header">
+      <Eyebrow>Step {index} of 06</Eyebrow>
+      <h1>{title}</h1>
+      <p>{body}</p>
+    </header>
+  );
+}
+
+export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
+  const [step, setStep] = useState(0);
+  const [sourceMode, setSourceMode] = useState<SourceMode>("url");
+  const [propertySource, setPropertySource] = useState(initialSource);
+  const [propertyType, setPropertyType] = useState("Apartment");
+  const [intent, setIntent] = useState("Considering purchase");
+  const [bedrooms, setBedrooms] = useState("");
+  const [area, setArea] = useState("");
+  const [documents, setDocuments] = useState<UploadedFile[]>([]);
+  const [photos, setPhotos] = useState<UploadedFile[]>([]);
+  const [documentPreview, setDocumentPreview] = useState<UploadedFile | null>(null);
+  const [started, setStarted] = useState(false);
+
+  const addDocuments = (files: File[]) => {
+    setDocuments((current) => [
+      ...current,
+      ...files.map((file) => ({
+        name: file.name,
+        size: formatSize(file.size),
+        type: file.name.split(".").pop()?.toUpperCase() || "FILE",
+      })),
+    ]);
+  };
+
+  const addPhotos = (files: File[]) => {
+    setPhotos((current) => [
+      ...current,
+      ...files
+        .filter((file) => file.type.startsWith("image/"))
+        .map((file) => ({
+          name: file.name,
+          size: formatSize(file.size),
+          type: "PHOTO",
+          url: URL.createObjectURL(file),
+        })),
+    ]);
+  };
+
+  const canContinue = step !== 0 || propertySource.trim().length > 2;
+  const next = () => setStep((current) => Math.min(5, current + 1));
+  const back = () => setStep((current) => Math.max(0, current - 1));
+
+  return (
+    <div className="intake-app">
+      <header className="topbar">
+        <a className="brand" href="/"><span>PI</span><strong>PROPERTY<br />INTELLIGENCE</strong></a>
+        <div className="topbar__centre"><i /><span>Secure property intake</span></div>
+        <button className="save-link">Save and exit</button>
+      </header>
+
+      <div className="mobile-progress">
+        <div><span>0{step + 1}</span><strong>{steps[step]?.label}</strong><small>{Math.round(((step + 1) / 6) * 100)}% complete</small></div>
+        <div className="mobile-progress__track"><i style={{ width: `${((step + 1) / 6) * 100}%` }} /></div>
+      </div>
+
+      <aside className="stepper">
+        <div className="stepper__intro"><Eyebrow>New property</Eyebrow><h2>Start with<br />a property.</h2><p>You can begin with whatever you have. Add more context as you go.</p></div>
+        <nav>
+          {steps.map((item, index) => (
+            <button
+              key={item.number}
+              className={`${index === step ? "is-active" : ""} ${index < step ? "is-complete" : ""}`}
+              onClick={() => index <= step && setStep(index)}
+            >
+              <span>{index < step ? "✓" : item.number}</span>
+              <div><strong>{item.label}</strong><small>{item.detail}</small></div>
+              {index === step && <i />}
+            </button>
+          ))}
+        </nav>
+        <div className="stepper__trust"><span>PRIVATE BY DEFAULT</span><p>Your property data is encrypted and never shared without permission.</p></div>
+      </aside>
+
+      <main className="workspace">
+        <div className="workspace__content">
+          {step === 0 && (
+            <section className="step-view">
+              <StepHeader index="01" title="Which property?" body="Bring any property into the platform. Start with the source that is easiest for you." />
+              <div className="source-tabs">
+                {[
+                  ["url", "Property URL", "Paste any listing or shared link"],
+                  ["address", "Address", "Search for a known property"],
+                  ["id", "Property ID", "Open an existing PI record"],
+                ].map(([id, label, detail]) => (
+                  <button key={id} className={sourceMode === id ? "is-active" : ""} onClick={() => { setSourceMode(id as SourceMode); setPropertySource(""); }}>
+                    <span>{id === "url" ? "↗" : id === "address" ? "⌖" : "#"}</span><strong>{label}</strong><small>{detail}</small>
+                  </button>
+                ))}
+              </div>
+              <div className="source-input">
+                {sourceMode === "url" && <Field label="Property URL" prefix="URL" value={propertySource} onChange={setPropertySource} placeholder="Paste a listing or property link" hint="Works with most property portals, broker pages and shared links." />}
+                {sourceMode === "address" && <Field label="Property address" prefix="IN" value={propertySource} onChange={setPropertySource} placeholder="Start typing an address or project name" hint="An approximate address is enough to begin." />}
+                {sourceMode === "id" && <Field label="Property Intelligence ID" prefix="PI" value={propertySource} onChange={setPropertySource} placeholder="For example: BLR-00421" hint="Property IDs appear on reports, passports and shared records." />}
+              </div>
+              <div className="reassurance"><i /><div><strong>Don’t have a link or full address?</strong><p>Enter the project, neighbourhood or any detail you know. We’ll help identify the property later.</p></div></div>
+              <div className="step-one-visual"><PropertyModel active={propertySource.length > 2} /></div>
+            </section>
+          )}
+
+          {step === 1 && (
+            <section className="step-view">
+              <StepHeader index="02" title="Add what you know." body="A few simple details help us prepare the right intelligence. Nothing here needs to be exact." />
+              <div className="selection-block">
+                <label>What kind of property is this?</label>
+                <div className="choice-grid">
+                  {["Apartment", "Independent home", "Villa", "Plot / land"].map((item) => (
+                    <button key={item} className={propertyType === item ? "is-selected" : ""} onClick={() => setPropertyType(item)}><span className="choice-shape" /><strong>{item}</strong>{propertyType === item && <i>✓</i>}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="selection-block">
+                <label>What are you doing with this property?</label>
+                <div className="intent-grid">
+                  {["Considering purchase", "Already own it", "Preparing to sell", "Advising a client"].map((item) => (
+                    <button key={item} className={intent === item ? "is-selected" : ""} onClick={() => setIntent(item)}><i /><span>{item}</span></button>
+                  ))}
+                </div>
+              </div>
+              <div className="optional-block">
+                <div><strong>A little more context</strong><span>Optional</span></div>
+                <div className="field-row">
+                  <Field label="Bedrooms" value={bedrooms} onChange={setBedrooms} placeholder="For example: 3" />
+                  <Field label="Approximate area" value={area} onChange={setArea} placeholder="For example: 1,850 sq ft" />
+                </div>
+              </div>
+              <p className="skip-note">You can skip optional details. Intelligence improves as information is added over time.</p>
+            </section>
+          )}
+
+          {step === 2 && (
+            <section className="step-view">
+              <StepHeader index="03" title="Add property documents." body="Upload anything you have. We’ll identify, organize and extract the useful property information." />
+              <Dropzone kind="documents" onFiles={addDocuments} />
+              {documents.length > 0 ? (
+                <div className="file-section">
+                  <div className="file-section__head"><strong>Uploaded documents</strong><span>{documents.length} {documents.length === 1 ? "file" : "files"}</span></div>
+                  <div className="file-list">
+                    {documents.map((file, index) => (
+                      <div key={`${file.name}-${index}`} className={documentPreview === file ? "is-previewing" : ""}>
+                        <span className="file-icon">{file.type}</span>
+                        <button onClick={() => setDocumentPreview(file)}><strong>{file.name}</strong><small>{file.size} · Ready for analysis</small></button>
+                        <i className="file-status">✓</i>
+                        <button className="remove" onClick={() => setDocuments(documents.filter((_, itemIndex) => itemIndex !== index))}>Remove</button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="suggestion-grid">
+                  {docSuggestions.map(([title, detail]) => <div key={title}><span>+</span><strong>{title}</strong><p>{detail}</p></div>)}
+                </div>
+              )}
+              <div className="privacy-note"><i /><span><strong>Documents stay private.</strong> They are used only to build intelligence for this property.</span></div>
+            </section>
+          )}
+
+          {step === 3 && (
+            <section className="step-view">
+              <StepHeader index="04" title="Show us the property." body="Photos help establish visible condition and prepare a smarter inspection. Add what you already have." />
+              <Dropzone kind="photos" onFiles={addPhotos} />
+              {photos.length > 0 ? (
+                <div className="photo-section">
+                  <div className="file-section__head"><strong>Property photographs</strong><span>{photos.length} uploaded</span></div>
+                  <div className="photo-grid">
+                    {photos.map((photo, index) => (
+                      <div key={`${photo.name}-${index}`}>
+                        <img src={photo.url} alt={photo.name} />
+                        <span><strong>{index === 0 ? "Primary photo" : `Photo ${String(index + 1).padStart(2, "0")}`}</strong><small>{photo.name}</small></span>
+                        <button onClick={() => setPhotos(photos.filter((_, itemIndex) => itemIndex !== index))}>×</button>
+                        {index === 0 && <i>PRIMARY</i>}
+                      </div>
+                    ))}
+                    <button className="add-photo" onClick={() => document.querySelector<HTMLInputElement>(".dropzone input")?.click()}><span>+</span>Add more</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="photo-guidance">
+                  <span>Helpful, not required</span>
+                  <div>{["Building exterior", "Living spaces", "Kitchen & bathrooms", "Areas of concern"].map((item, index) => <p key={item}><i>0{index + 1}</i>{item}</p>)}</div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {step === 4 && (
+            <section className="step-view">
+              <StepHeader index="05" title="Review your property." body="Check the starting information. You can always add, correct or verify details after creating the property." />
+              <div className="review-property">
+                <div className="review-property__visual"><PropertyModel active /></div>
+                <div className="review-property__info">
+                  <div><span>PROPERTY SOURCE</span><button onClick={() => setStep(0)}>Edit</button></div>
+                  <h2>{sourceMode === "id" ? `PI-${propertySource}` : propertySource}</h2>
+                  <p>{propertyType} · {intent}</p>
+                  <div className="review-tags"><span>{sourceMode === "url" ? "URL captured" : sourceMode === "address" ? "Address entered" : "Property ID"}</span>{bedrooms && <span>{bedrooms} bedrooms</span>}{area && <span>{area}</span>}</div>
+                </div>
+              </div>
+              <div className="review-sections">
+                <div><span className="review-icon">D</span><div><strong>Documents</strong><p>{documents.length ? `${documents.length} files ready for analysis` : "No documents added yet"}</p></div><button onClick={() => setStep(2)}>{documents.length ? "Review" : "Add"}</button><i className={documents.length ? "complete" : ""}>{documents.length ? "✓" : "Optional"}</i></div>
+                <div><span className="review-icon">P</span><div><strong>Property photos</strong><p>{photos.length ? `${photos.length} photographs uploaded` : "No photographs added yet"}</p></div><button onClick={() => setStep(3)}>{photos.length ? "Review" : "Add"}</button><i className={photos.length ? "complete" : ""}>{photos.length ? "✓" : "Optional"}</i></div>
+                <div><span className="review-icon">I</span><div><strong>Starting intelligence</strong><p>Property identity, context and source readiness</p></div><span className="included">Included</span><i className="complete">✓</i></div>
+              </div>
+              <div className="review-readiness">
+                <div className="readiness-ring"><strong>{documents.length || photos.length ? "72" : "48"}</strong><span>%</span></div>
+                <div><span>INTELLIGENCE READINESS</span><strong>{documents.length || photos.length ? "Strong starting point" : "Ready to begin"}</strong><p>More evidence can be added at any time. You don’t need everything now.</p></div>
+              </div>
+            </section>
+          )}
+
+          {step === 5 && (
+            <section className={`step-view confirmation ${started ? "is-started" : ""}`}>
+              {!started ? (
+                <>
+                  <StepHeader index="06" title="Ready to start intelligence." body="We’ll create the property record and begin organizing what is known, what is missing and what to do next." />
+                  <div className="start-card">
+                    <div className="start-card__signal"><div><i /><i /><i /><i /><i /><i /></div><span>PI / READY</span></div>
+                    <div className="start-card__content">
+                      <span>NEW PROPERTY RECORD</span>
+                      <h2>{propertyType}</h2>
+                      <p>{sourceMode === "id" ? `Property ID: ${propertySource}` : propertySource}</p>
+                      <div><span><small>Documents</small><strong>{documents.length || "—"}</strong></span><span><small>Photos</small><strong>{photos.length || "—"}</strong></span><span><small>Starting confidence</small><strong>{documents.length || photos.length ? "72%" : "48%"}</strong></span></div>
+                    </div>
+                  </div>
+                  <div className="what-next"><strong>What happens next</strong><div><span>01</span><p><b>Establish identity</b>Match the exact property and surrounding context.</p></div><div><span>02</span><p><b>Analyze inputs</b>Organize documents, photos and known information.</p></div><div><span>03</span><p><b>Show next actions</b>Reveal gaps, early signals and inspection options.</p></div></div>
+                  <button className="start-intelligence" onClick={() => setStarted(true)}><span><small>CREATE PROPERTY</small>Start Property Intelligence</span><i>→</i></button>
+                  <p className="consent">By continuing, you confirm you are authorized to upload the information provided.</p>
+                </>
+              ) : (
+                <div className="success-view">
+                  <div className="success-mark"><i>✓</i><span /><span /></div>
+                  <Eyebrow>Property created</Eyebrow>
+                  <h1>Your property is now<br />in intelligence.</h1>
+                  <p>We’ve created the property record and started analyzing the information you provided.</p>
+                  <div className="property-id"><span>PROPERTY ID</span><strong>PI-BLR-00421</strong><i>Copied</i></div>
+                  <div className="analysis-progress"><div><span>Identity matching</span><b>Complete</b></div><i><span /></i><small>Initial intelligence typically takes less than two minutes.</small></div>
+                  <Button>Open property workspace</Button>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+
+        {step < 5 && (
+          <footer className="workspace__footer">
+            <button className="back-button" onClick={back} disabled={step === 0}>← <span>Back</span></button>
+            <span className="footer-note">{step === 2 || step === 3 ? "Uploads are optional. You can add them later." : "Your progress is saved automatically."}</span>
+            <Button onClick={next} disabled={!canContinue}>{step === 4 ? "Confirm property" : step === 2 || step === 3 ? `Continue${(step === 2 ? documents : photos).length ? "" : " without upload"}` : "Continue"}</Button>
+          </footer>
+        )}
+        {step === 5 && !started && (
+          <footer className="workspace__footer workspace__footer--back"><button className="back-button" onClick={back}>← <span>Back to review</span></button></footer>
+        )}
+      </main>
+
+      {documentPreview && (
+        <div className="preview-overlay" onMouseDown={() => setDocumentPreview(null)}>
+          <aside className="document-preview" onMouseDown={(event) => event.stopPropagation()}>
+            <header><div><span>DOCUMENT PREVIEW</span><strong>{documentPreview.name}</strong></div><button onClick={() => setDocumentPreview(null)}>×</button></header>
+            <div className="document-sheet"><div className="sheet-mark">PI</div><span>PROPERTY DOCUMENT</span><h2>{documentPreview.name}</h2><p>Preview generated securely</p>{Array.from({ length: 9 }, (_, index) => <i key={index} className={index % 3 === 0 ? "short" : ""} />)}<div className="sheet-scan" /></div>
+            <footer><span><i />Ready for analysis</span><strong>{documentPreview.type} · {documentPreview.size}</strong></footer>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}

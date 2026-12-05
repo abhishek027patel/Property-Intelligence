@@ -6,8 +6,13 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 ## Source of truth
 - Product strategy and scope: `docs/product/SSOT.md` (v2.1). It is large — read only the sections relevant to the task.
 - Where each screen came from and what is next: `docs/design/source-map.md`.
-- **Main app: `apps/web` (port 3002).** New product work goes here, starting from the Figma property workspace.
-- Design samples for reference: `apps/web-figma` (Figma direction, port 3000) and `apps/web-v0` (v0 direction, port 3001). Do not build new features in the samples.
+- Monorepo layout (ADR-001, `docs/architecture/adr/0001-monorepo-structure.md`):
+  - `frontend/figma` — Next.js frontend in the Figma design direction (port 3000). Homepage, intake, property report workspace.
+  - `frontend/v0` — Next.js frontend in the v0 design direction (port 3001).
+  - `backend/` — not started; read `backend/README.md` first.
+  - `packages/` — shared TypeScript packages (none yet).
+  - `devops/` — Docker, Kubernetes; CI in `.github/workflows/ci.yml`.
+- Both frontends are developed. Apply product rules in both. Do not copy styles between them; share logic through `packages/`.
 - Original Figma export (read-only, do not edit or import): `reference/figma-make/`.
 - The running code is implementation truth, not proof of product correctness.
 - Do not silently change approved business or design decisions. Report conflicts.
@@ -15,7 +20,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 ## Non-negotiable product semantics
 - Property is the central object.
 - Important claims must be traceable to evidence.
-- Trust is three separate dimensions (`apps/web/lib/domain/trust.ts`): assessment coverage, verification level, issue lifecycle. Never merge them into one status or one score.
+- Trust is three separate dimensions (`frontend/figma/lib/domain/trust.ts`; move to `packages/domain` when v0 needs it): assessment coverage, verification level, issue lifecycle. Never merge them into one status or one score.
 - AI-detected is not professionally verified. Not assessed is not passed.
 - Confidence is a labelled band (Low / Medium / High) with a basis, not a percentage.
 - Estimate is not quote; quote is not actual cost. Show estimates as INR ranges.
@@ -23,8 +28,8 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 - AI-generated designs and renders are conceptual. The platform palette applies to its own UI, not to customer designs.
 - Illustrative figures must be visibly labelled as sample data (`.sample-tag`).
 
-## Visual system
-- Tokens live in `apps/web/app/globals.css` (`@theme` for Tailwind, short aliases in `:root` for ported Figma CSS).
+## Visual system (Figma frontend)
+- Figma frontend tokens live in `frontend/figma/app/globals.css` (`@theme` for Tailwind, short aliases in `:root` for ported Figma CSS).
 - Pure black canvas `#000000`; surfaces `#050505`, `#0A0A0A`, `#111111`, `#151515`; borders `#222222`, `#2A2A2A`; text `#FFFFFF`, `#A1A1AA`, `#71717A`; accents blue `#3B82F6`, cyan `#22D3EE`, violet `#8B5CF6`; status green `#22C55E`, orange `#F97316`, red `#EF4444`.
 - Never introduce gold, beige, brown, cream, tan, yellow, mustard or champagne in the platform UI.
 - Minimum text size 12px; body text 14–16px.
@@ -32,17 +37,18 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 
 ## Engineering principles
 - Inspect the existing code before editing. Keep changes scoped.
-- Strict TypeScript. Never set `ignoreBuildErrors` in new code. Avoid `any`. (Exception: `apps/web-v0` keeps it from the v0 export; remove it before any v0 code is promoted.)
-- Use typed sample data behind `lib/services/` (see `apps/web/lib/services/property-service.ts`) until a backend exists; never fabricate real findings, credentials or verification.
+- Strict TypeScript. Never set `ignoreBuildErrors` in new code. Avoid `any`. (Exception: `frontend/v0` keeps it from the v0 export until its typecheck passes.)
+- Use typed sample data behind `lib/services/` (see `frontend/figma/lib/services/property-service.ts`) until a backend exists; never fabricate real findings, credentials or verification.
 - Keep zoom enabled; keep focus styles; respect reduced motion.
 - Do not add dependencies without a clear need.
 - Never commit secrets or real customer data.
 
 ## Commands (run from the repository root)
 - Install: `pnpm install`
-- Development: `pnpm dev` (main app, http://localhost:3002), `pnpm dev:figma` (3000), `pnpm dev:v0` (3001), `pnpm dev:all`
-- Typecheck: `pnpm typecheck` (main app + Figma sample)
-- Build: `pnpm build`
+- Development: `pnpm dev` (both frontends), `pnpm dev:figma` (http://localhost:3000), `pnpm dev:v0` (http://localhost:3001)
+- Typecheck: `pnpm typecheck` (Figma frontend), `pnpm typecheck:v0`
+- Build: `pnpm build`, `pnpm build:figma`, `pnpm build:v0`
+- Docker: `pnpm docker:build`, `pnpm docker:up`
 - Lint and tests: not set up yet.
 
 ## Required workflow

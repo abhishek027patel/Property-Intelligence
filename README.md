@@ -2,13 +2,27 @@
 
 Independent, evidence-backed Property Health Reports for resale home buyers in India.
 
-The **main app** is `apps/web`. Two **design samples** (Figma and v0) sit beside it for reference. All are Next.js + TypeScript.
+## Repository layout
 
-| App | Folder | Port | Source |
-|---|---|---|---|
-| **Main app** | `apps/web` | http://localhost:3002 | Production codebase, starting from the Figma property workspace |
-| Figma sample | `apps/web-figma` | http://localhost:3000 | Figma Make prototype, restructured and cleaned up |
-| v0 sample | `apps/web-v0` | http://localhost:3001 | v0 export, minimal changes |
+```text
+frontend/
+  figma/        Next.js + TypeScript frontend, Figma design direction   → http://localhost:3000
+  v0/           Next.js + TypeScript frontend, v0 design direction      → http://localhost:3001
+backend/        backend services (not started — see backend/README.md)
+packages/       shared TypeScript packages (none yet)
+devops/
+  docker/       Dockerfile for both frontends + docker compose
+  kubernetes/   Kustomize base and local overlay
+.github/
+  workflows/    CI: typecheck, build, Docker images, Kubernetes manifests
+docs/
+  product/      SSOT.md — product and architecture source of truth (v2.1)
+  design/       source map: where each screen came from, what is next
+  architecture/ ADRs (decision records)
+reference/
+  figma-make/   original Figma Make export (read-only)
+AGENTS.md       rules for coding agents (CLAUDE.md points here)
+```
 
 ## Run
 
@@ -16,40 +30,29 @@ Requirements: Node.js 22+ and pnpm 10 (`npm install -g pnpm`).
 
 ```bash
 pnpm install
-pnpm dev          # main app (port 3002)
-pnpm dev:all      # main app + both samples
-pnpm dev:figma    # only the Figma sample (port 3000)
-pnpm dev:v0       # only the v0 sample (port 3001)
-pnpm typecheck    # Figma sample
-pnpm build        # builds both
+pnpm dev          # both frontends
+pnpm dev:figma    # Figma frontend only (port 3000)
+pnpm dev:v0       # v0 frontend only (port 3001)
+pnpm typecheck
+pnpm build
+```
+
+With Docker:
+
+```bash
+docker compose -f devops/docker/compose.yaml up --build
 ```
 
 ## What to look at
 
-**Main app (port 3002)**
-- `/properties/PI-IND-2026-000184/report` — Property Health Report workspace (`/` redirects here for now)
-
-**Figma sample (port 3000)**
+**Figma frontend (port 3000)**
 - `/` — homepage
-- `/properties/new` — 6-step property intake (try typing an address on the homepage first)
-- `/properties/PI-IND-2026-000184` — property workspace: Report, Evidence, Documents, Costs, Passport, Transform, Ask PI
+- `/properties/new` — 6-step property intake
+- `/properties/PI-IND-2026-000184/report` — Property Health Report workspace
 
-**v0 sample (port 3001)**
+**v0 frontend (port 3001)**
 - `/` — homepage
-- `/dashboard`, `/search`, `/compare`, `/login`, `/signup`, `/profile`, `/settings`
-- `/properties/new` — intake
+- `/dashboard`, `/search`, `/compare`, `/login`, `/signup`, `/profile`, `/settings`, `/properties/new`
 - `/property/PI-02481` and its sub-pages: `/intelligence`, `/report`, `/evidence`, `/documents`, `/cost`, `/decision`, `/passport`, `/renovation`, `/assistant`
 
-All property data in both samples is **sample data**.
-
-## Structure
-
-```text
-apps/web/             main app (Next.js + TS)
-apps/web-figma/       Figma sample (Next.js + TS)
-apps/web-v0/          v0 sample (Next.js + TS)
-docs/product/SSOT.md  product + architecture source of truth (v2.1)
-docs/design/          design source map and sample comparison
-reference/figma-make/ original Figma Make export (read-only)
-AGENTS.md             rules for coding agents
-```
+All property data is **sample data**.

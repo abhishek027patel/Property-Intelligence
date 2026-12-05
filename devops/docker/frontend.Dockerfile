@@ -1,0 +1,43 @@
+# One Dockerfile for both frontends. Build from the repository root:
+#   docker build -f devops/docker/frontend.Dockerfile --build-arg APP=figma -t pi-frontend-figma .
+#   docker build -f devops/docker/frontend.Dockerfile --build-arg APP=v0    -t pi-frontend-v0 .
+# APP is the folder name under frontend/.
+
+ARG NODE_VERSION=22-alpine
+
+FROM node:${NODE_VERSION} AS base
+RUN corepack enable
+WORKDIR /repo
+
+# --- Dependencies (cached unless manifests change) ---
+FROM base AS deps
+COPY package.json pnpm-workspace.yaml ./
+COPY pnpm-lock.yaml* ./
+COPY frontend/figma/package.json frontend/figma/
+COPY frontend/v0/package.json frontend/v0/
+# Uses the lockfile when it exists. Commit pnpm-lock.yaml and this becomes reproducible.
+RUN if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+
+# --- Build ---
+FROM base AS build
+ARG APP
+COPY --from=deps /repo /repo
+COPY frontend/${APP} frontend/${APP}
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN pnpm --filter "./frontend/${APP}" build
+
+# --- Runtime: Next.js standalone server, non-root ---
+FROM node:${NODE_VERSION} AS runner
+ARG APP
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0 \
+    APP=${APP}
+WORKDIR /app
+COPY --from=build --chown=node:node /repo/frontend/${APP}/.next/standalone ./
+COPY --from=build --chown=node:node /repo/frontend/${APP}/.next/static ./frontend/${APP}/.next/static
+COPY --from=build --chown=node:node /repo/frontend/${APP}/public ./frontend/${APP}/public
+USER node
+EXPOSE 3000
+CMD ["sh", "-c", "node frontend/${APP}/server.js"]

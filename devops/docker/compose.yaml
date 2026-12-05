@@ -1,0 +1,29 @@
+# Local container run of both frontends.
+#   docker compose -f devops/docker/compose.yaml up --build
+# Figma frontend → http://localhost:3000, v0 frontend → http://localhost:3001
+# Backend services and databases (PostgreSQL, Redis, object storage) are added here as they are built.
+
+name: property-intelligence
+
+services:
+  frontend-figma:
+    build:
+      context: ../..
+      dockerfile: devops/docker/frontend.Dockerfile
+      args:
+        APP: figma
+    image: pi-frontend-figma:local
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  frontend-v0:
+    build:
+      context: ../..
+      dockerfile: devops/docker/frontend.Dockerfile
+      args:
+        APP: v0
+    image: pi-frontend-v0:local
+    ports:
+      - "3001:3000"
+    restart: unless-stopped

@@ -1,17 +1,20 @@
 {
-  "name": "property-intelligence-platform",
+  "name": "property-intelligence",
   "private": true,
   "packageManager": "pnpm@10.34.3",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "dev": "pnpm --filter web dev",
-    "dev:web": "pnpm --filter web dev",
-    "dev:figma": "pnpm --filter web-figma dev",
-    "dev:v0": "pnpm --filter web-v0 dev",
-    "dev:all": "pnpm --parallel --filter web --filter web-figma --filter web-v0 dev",
-    "build": "pnpm --filter web --filter web-figma --filter web-v0 build",
-    "typecheck": "pnpm --filter web --filter web-figma typecheck"
+    "dev": "pnpm --parallel --filter \"./frontend/*\" dev",
+    "dev:figma": "pnpm --filter @pi/frontend-figma dev",
+    "dev:v0": "pnpm --filter @pi/frontend-v0 dev",
+    "build": "pnpm --filter \"./frontend/*\" build",
+    "build:figma": "pnpm --filter @pi/frontend-figma build",
+    "build:v0": "pnpm --filter @pi/frontend-v0 build",
+    "typecheck": "pnpm --filter @pi/frontend-figma typecheck",
+    "typecheck:v0": "pnpm --filter @pi/frontend-v0 typecheck",
+    "docker:build": "docker compose -f devops/docker/compose.yaml build",
+    "docker:up": "docker compose -f devops/docker/compose.yaml up"
   }
 }
