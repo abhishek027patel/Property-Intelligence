@@ -4,12 +4,12 @@ import { useState } from 'react'
 import { ArrowLeft, Check, ChevronDown, Plus, ShieldCheck, Sparkles, X } from 'lucide-react'
 
 const allProperties = [
-  { id: 'PI-02481', name: 'Moss House', location: 'Kalyani Nagar, Pune', price: '₹2.84 Cr', health: '82 / 100', repairs: '3 open findings', docs: '94%', cost: '₹18.6L / yr', confidence: 'High', recommendation: 'Worth deeper diligence', tone: 'sage' },
-  { id: 'PI-01892', name: 'The Courtyard Apartment', location: 'Indiranagar, Bengaluru', price: '₹3.12 Cr', health: '94 / 100', repairs: 'No active findings', docs: '100%', cost: '₹15.2L / yr', confidence: 'High', recommendation: 'Strongest record', tone: 'blue' },
-  { id: 'PI-03114', name: 'Riverside Plot', location: 'Aluva, Kochi', price: '₹1.48 Cr', health: '68 / 100', repairs: 'Inspection due', docs: '76%', cost: '₹9.4L / yr', confidence: 'Medium', recommendation: 'Proceed with caution', tone: 'attention' },
-  { id: 'PI-04203', name: 'Fern Row House', location: 'Whitefield, Bengaluru', price: '₹2.26 Cr', health: '88 / 100', repairs: '1 planned repair', docs: '89%', cost: '₹13.8L / yr', confidence: 'Medium', recommendation: 'Good value candidate', tone: 'violet' },
+  { id: 'PI-02481', name: 'Moss House', location: 'Kalyani Nagar, Pune', price: '₹2.84 Cr', health: '5 of 6 assessed', repairs: '3 open findings', docs: '1 missing', cost: '₹18.6L / yr', confidence: 'High', recommendation: 'Worth deeper diligence', tone: 'sage' },
+  { id: 'PI-01892', name: 'The Courtyard Apartment', location: 'Indiranagar, Bengaluru', price: '₹3.12 Cr', health: '6 of 6 assessed', repairs: 'No active findings', docs: 'None missing', cost: '₹15.2L / yr', confidence: 'High', recommendation: 'Strongest record', tone: 'blue' },
+  { id: 'PI-03114', name: 'Riverside Plot', location: 'Aluva, Kochi', price: '₹1.48 Cr', health: 'Not inspected', repairs: 'Inspection due', docs: 'Not reviewed', cost: '₹9.4L / yr', confidence: 'Medium', recommendation: 'Proceed with caution', tone: 'attention' },
+  { id: 'PI-04203', name: 'Fern Row House', location: 'Whitefield, Bengaluru', price: '₹2.26 Cr', health: '6 of 6 assessed', repairs: '1 planned repair', docs: '2 missing', cost: '₹13.8L / yr', confidence: 'Medium', recommendation: 'Good value candidate', tone: 'violet' },
 ]
-const fields = [['Price', 'price'], ['Property health', 'health'], ['Repairs & findings', 'repairs'], ['Documents', 'docs'], ['Ownership cost', 'cost'], ['Confidence', 'confidence'], ['Recommendation', 'recommendation']] as const
+const fields = [['Price', 'price'], ['Assessment coverage', 'health'], ['Repairs & findings', 'repairs'], ['Documents', 'docs'], ['Ownership cost', 'cost'], ['Confidence', 'confidence'], ['Recommendation', 'recommendation']] as const
 
 export function PropertyCompare() {
   const [selected, setSelected] = useState(allProperties.slice(0, 3))

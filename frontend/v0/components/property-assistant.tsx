@@ -18,10 +18,10 @@ const prompts = [
 const responses = {
   'Is this property worth buying?': {
     title: 'A considered yes, with two conditions.',
-    confidence: '78%',
+    confidence: 'Medium',
     summary: 'The property appears well-maintained and the documented renovation improves its position. I would proceed only after resolving the moisture concern and validating the electrical system with licensed professionals.',
     cards: [
-      ['INFORMATION', 'The property health score is 82/100 across 36 reviewed evidence items.'],
+      ['INFORMATION', '5 of 6 systems were assessed, supported by 36 evidence items.'],
       ['EVIDENCE', 'F-04 identifies possible moisture intrusion; F-08 flags an electrical system nearing end-of-life.', '2 references'],
       ['RECOMMENDATION', 'Make your offer conditional on a west-elevation inspection and electrical load review.'],
       ['PROFESSIONAL REVIEW REQUIRED', 'A surveyor and licensed electrician should confirm these findings before you commit.'],
@@ -29,25 +29,25 @@ const responses = {
   },
   'What should I negotiate?': {
     title: 'Lead with the unresolved maintenance items.',
-    confidence: '84%',
+    confidence: 'Medium',
     summary: 'Use the moisture and electrical findings as specific, evidence-backed negotiation points rather than making a broad discount request.',
-    cards: [['EVIDENCE', 'The inspection records six supporting items across the exterior and electrical categories.', '6 references'], ['ESTIMATE', 'Request a repair allowance after obtaining two licensed quotes.', 'Range required'], ['RECOMMENDATION', 'Ask for the seller to remedy moisture ingress or credit the verified cost before closing.']],
+    cards: [['EVIDENCE', 'The inspection records six supporting items across the exterior and electrical categories.', '6 references'], ['ESTIMATE', 'Request a repair allowance after obtaining two licensed quotes.', 'Range required'], ['RECOMMENDATION', 'Ask for the seller to remedy moisture ingress or credit the estimated cost before closing.']],
   },
   'What are the biggest risks?': {
     title: 'The main risks are visible, not structural unknowns.',
-    confidence: '81%',
+    confidence: 'Medium',
     summary: 'Current evidence points to localized water ingress and an aging electrical distribution board. Neither is a confirmed failure, but both deserve independent review.',
     cards: [['EVIDENCE', 'F-04 and F-08 are the two medium-concern findings in the current analysis.', '2 references'], ['PROFESSIONAL REVIEW REQUIRED', 'Do not treat this summary as a substitute for an inspection or safety certification.']],
   },
   'What will repairs cost?': {
     title: 'A reliable range needs contractor quotes.',
-    confidence: '62%',
+    confidence: 'Low',
     summary: 'Based on the available evidence, budget for a localized exterior repair and possible electrical upgrades. This is an early estimate, not a quote.',
     cards: [['ESTIMATE', 'Preliminary planning range: ₹1.2L–₹3.8L, depending on access, concealed damage, and board capacity.', 'Low confidence'], ['EVIDENCE', 'The range is based on the inspection notes, not contractor pricing.', '3 references'], ['PROFESSIONAL REVIEW REQUIRED', 'Obtain itemized quotes before using this estimate in a purchase decision.']],
   },
   'Which documents need review?': {
     title: 'Start with the missing waterproofing record.',
-    confidence: '91%',
+    confidence: 'High',
     summary: 'The property inspection report and renovation invoices are present. The roof waterproofing certificate is the clearest missing item in the current paper trail.',
     cards: [['EVIDENCE', '14 documents are indexed; the roof waterproofing certificate is not among them.', '1 gap'], ['RECOMMENDATION', 'Request the certificate, kitchen warranties, and the latest electrical service record before signing.']],
   },
@@ -98,7 +98,7 @@ export function PropertyAssistant({ property }: { property: PropertySummary }) {
           <h1>{property.name}</h1>
           <p>{property.location}</p>
           <span className="pi-status"><span /> Analysis complete</span>
-          <div className="pa-context-card"><div><ShieldCheck /><span>82 / 100</span></div><strong>Good, with attention required</strong><small>36 evidence items · 86% confidence</small></div>
+          <div className="pa-context-card"><div><ShieldCheck /><span>5 / 6 assessed</span></div><strong>Good, with attention required</strong><small>36 evidence items · Medium confidence</small></div>
           <div className="pa-context-links"><Label>ASSISTANT CAN SEE</Label><span><CheckCircle2 /> Intelligence findings</span><span><CheckCircle2 /> Evidence and documents</span><span><CheckCircle2 /> Cost assumptions</span></div>
           <a className="pa-back-link" href={`/property/${property.id}/intelligence`}><ArrowUpRight /> Return to intelligence</a>
         </aside>
@@ -117,7 +117,7 @@ export function PropertyAssistant({ property }: { property: PropertySummary }) {
         </section>
       </div>
 
-      <SideDrawer open={references} onClose={() => setReferences(false)} backdropClassName="pa-reference-backdrop" panelClassName="pa-reference-drawer" label="Supporting evidence"><button className="pa-close" onClick={() => setReferences(false)} aria-label="Close evidence references"><X /></button><Label>SUPPORTING EVIDENCE / VERIFIED</Label><h2>Why this answer?</h2><p>The assistant used the current property intelligence record and linked only to indexed sources.</p><div className="pa-ref-item"><FileText /><div><strong>F-04 · Possible moisture intrusion</strong><span>Inspection image 04.12 · 78% confidence</span></div><ArrowUpRight /></div><div className="pa-ref-item"><FileText /><div><strong>F-08 · Electrical system nearing end-of-life</strong><span>Electrical inspection note 02.03 · 84% confidence</span></div><ArrowUpRight /></div><div className="pa-ref-note"><ShieldCheck /><span>No unsupported claims detected in this response.</span></div><a href={`/property/${property.id}/evidence`} className="pa-light-button">Open evidence workspace <ArrowUpRight /></a></SideDrawer>
+      <SideDrawer open={references} onClose={() => setReferences(false)} backdropClassName="pa-reference-backdrop" panelClassName="pa-reference-drawer" label="Supporting evidence"><button className="pa-close" onClick={() => setReferences(false)} aria-label="Close evidence references"><X /></button><Label>SUPPORTING EVIDENCE</Label><h2>Why this answer?</h2><p>The assistant used the current property intelligence record and linked only to indexed sources.</p><div className="pa-ref-item"><FileText /><div><strong>F-04 · Possible moisture intrusion</strong><span>Inspection image 04.12 · Medium confidence</span></div><ArrowUpRight /></div><div className="pa-ref-item"><FileText /><div><strong>F-08 · Electrical system nearing end-of-life</strong><span>Electrical inspection note 02.03 · Medium confidence</span></div><ArrowUpRight /></div><div className="pa-ref-note"><ShieldCheck /><span>No unsupported claims detected in this response.</span></div><a href={`/property/${property.id}/evidence`} className="pa-light-button">Open evidence workspace <ArrowUpRight /></a></SideDrawer>
     </main>
   )
 }

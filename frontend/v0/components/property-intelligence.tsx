@@ -19,7 +19,7 @@ const findings = [
 const categories = ['Overview', 'Structure', 'Electrical', 'Plumbing', 'Interior', 'Exterior', 'Documents']
 
 function Confidence({ value }: { value: number }) {
-  return <span className="pi-confidence"><span className="pi-confidence-dot" /> {value}% confidence</span>
+  return <span className="pi-confidence"><span className="pi-confidence-dot" /> {value >= 85 ? 'High' : value >= 70 ? 'Medium' : 'Low'} confidence</span>
 }
 
 export function PropertyIntelligence({ property }: { property: PropertySummary }) {
@@ -51,7 +51,7 @@ export function PropertyIntelligence({ property }: { property: PropertySummary }
           <div className="pi-heading-row"><div><span className="pi-overline">PROPERTY INTELLIGENCE / {activeCategory.toUpperCase()}</span><h2>{activeCategory === 'Overview' ? 'A clearer picture of the property.' : `${activeCategory} intelligence.`}</h2><p>Every insight is linked to evidence, with confidence shown at the point of decision.</p></div><button className="pi-outline-button"><ClipboardList /> Export report <ArrowUpRight /></button></div>
 
           <motion.div className="pi-health-grid" variants={groupReveal} initial="hidden" whileInView="show" viewport={viewportOnce}>
-            <motion.article variants={itemReveal} className="pi-card pi-health-card"><div className="pi-card-head"><span className="pi-overline">PROPERTY HEALTH</span><Info /></div><div className="pi-health-main"><div className="pi-score"><CountUp to={82} /><small>/100</small></div><div><strong>Good, with attention required</strong><p>Based on 36 evidence items across 6 categories.</p><Confidence value={86} /></div></div><div className="pi-health-meter"><RevealBar style={{ width: '82%' }} /></div><div className="pi-card-foot"><span>Previous analysis <b>79</b></span><span>Updated today</span></div></motion.article>
+            <motion.article variants={itemReveal} className="pi-card pi-health-card"><div className="pi-card-head"><span className="pi-overline">PROPERTY HEALTH</span><Info /></div><div className="pi-health-main"><div className="pi-score"><CountUp to={5} /><small>/6 assessed</small></div><div><strong>Good, with attention required</strong><p>Based on 36 evidence items across 6 categories.</p><Confidence value={86} /></div></div><div className="pi-health-meter"><RevealBar style={{ width: '83%' }} /></div><div className="pi-card-foot"><span>Previous analysis <b>79</b></span><span>Updated today</span></div></motion.article>
             <motion.article variants={itemReveal} className="pi-card pi-snapshot-card"><PropertyScan /><div className="pi-card-head"><span className="pi-overline">EVIDENCE SNAPSHOT</span><ShieldCheck /></div><div className="pi-snapshot-number"><CountUp to={36} /> <small>items reviewed</small></div><div className="pi-snapshot-list"><span><FileText /> 14 documents</span><span><FolderOpen /> 16 inspection images</span><span><Check /> 6 professional notes</span></div></motion.article>
           </motion.div>
 
@@ -62,7 +62,7 @@ export function PropertyIntelligence({ property }: { property: PropertySummary }
         </section>
       </div>
 
-      <SideDrawer open={drawer !== null} onClose={() => setDrawer(null)} backdropClassName="pi-drawer-backdrop" panelClassName="pi-drawer" label="Evidence explorer"><button className="pi-drawer-close" onClick={() => setDrawer(null)} aria-label="Close evidence drawer"><X /></button><span className="pi-overline">EVIDENCE EXPLORER / {drawer}</span><h2>{findings.find((item) => item.id === drawer)?.title}</h2><p className="pi-drawer-lede">The claim is supported by the following source material.</p><div className="pi-preview"><div><FileText /><span>INSPECTION IMAGE<br /><b>04.12</b></span></div><div className="pi-preview-lines"><i /><i /><i /><i /></div></div><div className="pi-source"><span className="pi-overline">SOURCE / VERIFIED</span><strong>{findings.find((item) => item.id === drawer)?.source}</strong><p>Captured during the independent inspection and cross-checked against the submitted property records.</p><Confidence value={findings.find((item) => item.id === drawer)?.confidence ?? 0} /></div><button className="pi-light-button">Open original evidence <ArrowUpRight /></button></SideDrawer>
+      <SideDrawer open={drawer !== null} onClose={() => setDrawer(null)} backdropClassName="pi-drawer-backdrop" panelClassName="pi-drawer" label="Evidence explorer"><button className="pi-drawer-close" onClick={() => setDrawer(null)} aria-label="Close evidence drawer"><X /></button><span className="pi-overline">EVIDENCE EXPLORER / {drawer}</span><h2>{findings.find((item) => item.id === drawer)?.title}</h2><p className="pi-drawer-lede">The claim is supported by the following source material.</p><div className="pi-preview"><div><FileText /><span>INSPECTION IMAGE<br /><b>04.12</b></span></div><div className="pi-preview-lines"><i /><i /><i /><i /></div></div><div className="pi-source"><span className="pi-overline">SOURCE / ON RECORD</span><strong>{findings.find((item) => item.id === drawer)?.source}</strong><p>Captured during the independent inspection and cross-checked against the submitted property records.</p><Confidence value={findings.find((item) => item.id === drawer)?.confidence ?? 0} /></div><button className="pi-light-button">Open original evidence <ArrowUpRight /></button></SideDrawer>
     </main>
   )
 }
