@@ -35,9 +35,7 @@ jobs:
           if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
 
       - name: Typecheck
-        # The v0 frontend still has ignoreBuildErrors from its export; its typecheck is reported but does not fail CI yet.
         run: pnpm --filter "./frontend/${{ matrix.app }}" typecheck
-        continue-on-error: ${{ matrix.app == 'v0' }}
 
       - name: Unit tests
         if: matrix.app == 'figma'

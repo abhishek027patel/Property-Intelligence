@@ -37,7 +37,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 
 ## Engineering principles
 - Inspect the existing code before editing. Keep changes scoped.
-- Strict TypeScript. Never set `ignoreBuildErrors` in new code. Avoid `any`. (Exception: `frontend/v0` keeps it from the v0 export until its typecheck passes.)
+- Strict TypeScript. Never set `ignoreBuildErrors`. Avoid `any`. CI fails on type errors in both frontends.
 - Use typed sample data behind `lib/services/` (see `frontend/figma/lib/services/property-service.ts`) until a backend exists; never fabricate real findings, credentials or verification.
 - Keep zoom enabled; keep focus styles; respect reduced motion.
 - Do not add dependencies without a clear need.
@@ -46,7 +46,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 ## Commands (run from the repository root)
 - Install: `pnpm install`
 - Development: `pnpm dev` (both frontends), `pnpm dev:figma` (http://localhost:3000), `pnpm dev:v0` (http://localhost:3001)
-- Typecheck: `pnpm typecheck` (Figma frontend), `pnpm typecheck:v0`
+- Typecheck: `pnpm typecheck` (both frontends)
 - Build: `pnpm build`, `pnpm build:figma`, `pnpm build:v0`
 - Docker: `pnpm docker:build`, `pnpm docker:up`
 - Tests: `pnpm test` (Node's built-in test runner on `*.test.ts`, no extra dependencies). Lint: not set up yet.

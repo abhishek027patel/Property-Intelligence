@@ -5,11 +5,7 @@ const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // v0 sample: the original export ignored type errors. Kept so the app builds as exported;
-  // remove once the v0 frontend passes `pnpm typecheck` (see AGENTS.md).
-  typescript: {
-    ignoreBuildErrors: true,
-  },
+  // Type errors fail the build (ignoreBuildErrors from the v0 export was removed once typecheck passed).
   images: {
     unoptimized: true,
   },
