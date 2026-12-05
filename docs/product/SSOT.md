@@ -5627,6 +5627,8 @@ MEASURE IN REAL USAGE
 
 # 136. Current Project Status and Next Action
 
+> **Live status (6 Dec 2026):** see `docs/product/implementation-status.md` for the audited, up-to-date status of every area. The MVP backend language decision is recorded as **ADR-002** (`docs/architecture/adr/0002-mvp-backend-express-typescript.md`); ADR-001 is the monorepo structure.
+
 | Area | Status | Next action |
 |---|---|---|
 | Product strategy | Freeze | Preserve current positioning and wedge |

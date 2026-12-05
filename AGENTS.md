@@ -6,6 +6,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 ## Source of truth
 - Product strategy and scope: `docs/product/SSOT.md` (v2.1). It is large — read only the sections relevant to the task.
 - Where each screen came from and what is next: `docs/design/source-map.md`.
+- What is done and what remains against the SSOT: `docs/product/implementation-status.md` (update it when you finish a slice).
 - Monorepo layout (ADR-001, `docs/architecture/adr/0001-monorepo-structure.md`):
   - `frontend/figma` — Next.js frontend in the Figma design direction (port 3000). Homepage, intake, property workspace (7 sections), inspector app (`/inspector`), operations console (`/ops`).
   - `frontend/v0` — Next.js frontend in the v0 design direction (port 3001).
