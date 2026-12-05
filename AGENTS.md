@@ -33,7 +33,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 - Pure black canvas `#000000`; surfaces `#050505`, `#0A0A0A`, `#111111`, `#151515`; borders `#222222`, `#2A2A2A`; text `#FFFFFF`, `#A1A1AA`, `#71717A`; accents blue `#3B82F6`, cyan `#22D3EE`, violet `#8B5CF6`; status green `#22C55E`, orange `#F97316`, red `#EF4444`.
 - Never introduce gold, beige, brown, cream, tan, yellow, mustard or champagne in the platform UI.
 - Minimum text size 12px; body text 14–16px.
-- Fonts via `next/font` (Inter, JetBrains Mono). No runtime font requests.
+- Fonts are bundled from npm via `@fontsource` (Inter, JetBrains Mono), imported in `app/layout.tsx`. No `next/font/google` (its build-time download fails intermittently in CI) and no runtime font requests.
 
 ## Engineering principles
 - Inspect the existing code before editing. Keep changes scoped.

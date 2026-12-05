@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* Font families from @fontsource (imported in app/layout.tsx). */
+:root {
+  --font-inter: "Inter Variable";
+  --font-jetbrains-mono: "JetBrains Mono";
+}
+
 /*
  * Design tokens — SSOT Section 129.2 (pure-black-first).
  * These apply to the platform UI only. Customer designs in the future AI Designer may use any colour.

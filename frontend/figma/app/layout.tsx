@@ -1,18 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { Inter, JetBrains_Mono } from "next/font/google";
+// Fonts are bundled from npm (@fontsource) and served by this app: no build-time or runtime Google requests.
+import "@fontsource-variable/inter";
+import "@fontsource/jetbrains-mono/400.css";
+import "@fontsource/jetbrains-mono/500.css";
 import "./globals.css";
 import "@/styles/workspace.css";
 import "@/styles/layers.css";
-
-// next/font downloads the fonts at build time and serves them from this app (no runtime Google request).
-const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-inter", display: "swap" });
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-jetbrains-mono",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "Property Intelligence — Know the property before you commit",
@@ -30,7 +24,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en-IN" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+    <html lang="en-IN">
       <body>{children}</body>
     </html>
   );
