@@ -1,0 +1,80 @@
+import { randomInt } from "node:crypto";
+import { Router } from "express";
+import { z } from "zod";
+import type { PropertySummary, PropertyWorkspace } from "../../domain/property.ts";
+import { parse, requireRole } from "../../http/middleware.ts";
+import { ProblemError, notFound } from "../../http/problem.ts";
+import { newEvent } from "../../platform/events.ts";
+import type { AggregateStore } from "../../platform/store.ts";
+
+/** Property context (SSOT A.8): canonical Property ID and intake. Workspace is a read model (A.36). */
+
+export type PropertyRecord = PropertySummary & {
+  source: string;
+  sourceMode: "url" | "address" | "id";
+  intent: string;
+  bedrooms: string | null;
+  area: string | null;
+  createdBy: string;
+  createdAt: string;
+  consentAcceptedAt: string;
+};
+
+export const intakeSchema = z.object({
+  sourceMode: z.enum(["url", "address", "id"]),
+  source: z.string().trim().min(3).max(500),
+  propertyType: z.enum(["Apartment", "Independent home", "Villa", "Plot / land", "Plot"]),
+  intent: z.enum(["Considering purchase", "Already own it", "Preparing to sell", "Advising a client"]),
+  city: z.string().trim().min(2).max(80).optional(),
+  bedrooms: z.string().trim().max(10).optional(),
+  area: z.string().trim().max(40).optional(),
+  consent: z.object({ authorisedToShare: z.literal(true), acceptedAt: z.string().datetime({ offset: true }) }),
+});
+
+const CITY_CODES: Record<string, string> = { indore: "IND", pune: "PUN", bengaluru: "BLR", bangalore: "BLR", mumbai: "MUM", delhi: "DEL", hyderabad: "HYD", chennai: "CHE" };
+
+export function newPropertyId(city: string | undefined, now = new Date()): string {
+  const code = (city && CITY_CODES[city.toLowerCase()]) ?? "IND";
+  return `PI-${code}-${now.getUTCFullYear()}-${String(randomInt(0, 1_000_000)).padStart(6, "0")}`;
+}
+
+export function propertyRouter(deps: { properties: AggregateStore<PropertyRecord>; workspaces: AggregateStore<PropertyWorkspace> }) {
+  const router = Router();
+
+  router.post("/v1/properties", requireRole("customer", "operations"), async (req, res) => {
+    const body = parse(intakeSchema, req.body);
+    const existing = (await deps.properties.list()).find((p) => p.data.source.toLowerCase() === body.source.toLowerCase());
+    if (existing) {
+      throw new ProblemError(409, "possible-duplicate", "This property may already exist", `A property with the same source exists: ${existing.id}.`);
+    }
+    const id = newPropertyId(body.city);
+    const actor = res.locals.actor.id as string;
+    const record: PropertyRecord = {
+      id,
+      title: body.bedrooms ? `${body.bedrooms} BHK ${body.propertyType}` : body.propertyType,
+      location: body.city ?? "Location to confirm",
+      type: body.propertyType === "Plot / land" ? "Plot" : body.propertyType,
+      source: body.source,
+      sourceMode: body.sourceMode,
+      intent: body.intent,
+      bedrooms: body.bedrooms ?? null,
+      area: body.area ?? null,
+      createdBy: actor,
+      createdAt: new Date().toISOString(),
+      consentAcceptedAt: body.consent.acceptedAt,
+    };
+    await deps.properties.save(id, record, 0, [
+      newEvent("PropertyCreated", "property", id, { propertyId: id, type: record.type, intent: record.intent }, res.locals.correlationId),
+    ]);
+    const summary: PropertySummary = { id, title: record.title, location: record.location, type: record.type };
+    res.status(201).location(`/v1/properties/${id}/workspace`).json(summary);
+  });
+
+  router.get("/v1/properties/:propertyId/workspace", async (req, res) => {
+    const workspace = await deps.workspaces.get(req.params.propertyId);
+    if (!workspace) throw notFound(`Property ${req.params.propertyId}`);
+    res.json(workspace.data);
+  });
+
+  return router;
+}

@@ -3,3 +3,5 @@
 packages:
   - "frontend/*"
   - "packages/*"
+  - "backend/monolith"
+  - "backend/microservices/notification-service"

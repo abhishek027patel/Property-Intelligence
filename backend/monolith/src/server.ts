@@ -1,0 +1,40 @@
+import { createApp, memoryStores, postgresStores, seedSampleData, type Stores } from "./app.ts";
+import { loadConfig } from "./config.ts";
+import { createPool, migrate } from "./platform/db.ts";
+import { createIntegrations } from "./platform/integrations.ts";
+
+const config = loadConfig();
+let stores: Stores;
+let closeDb = async () => {};
+
+if (config.storage === "postgres" && config.databaseUrl) {
+  const pool = createPool(config.databaseUrl);
+  const applied = await migrate(pool);
+  if (applied.length) console.log(JSON.stringify({ level: "info", msg: "migrations applied", applied }));
+  stores = postgresStores(pool);
+  closeDb = () => pool.end();
+} else {
+  stores = memoryStores();
+  console.log(JSON.stringify({ level: "warn", msg: "STORAGE=memory: data is lost on restart" }));
+}
+
+if (config.seedSampleData) await seedSampleData(stores);
+
+const { app, relay } = createApp(config, stores, createIntegrations(config));
+relay.start();
+const server = app.listen(config.port, () => {
+  console.log(JSON.stringify({ level: "info", msg: "listening", port: config.port, storage: config.storage }));
+});
+
+async function shutdown(signal: string) {
+  console.log(JSON.stringify({ level: "info", msg: "shutting down", signal }));
+  relay.stop();
+  server.close(async () => {
+    await relay.drain();
+    await closeDb();
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10_000).unref();
+}
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));

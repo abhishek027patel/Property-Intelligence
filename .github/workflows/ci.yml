@@ -44,14 +44,58 @@ jobs:
       - name: Build
         run: pnpm --filter "./frontend/${{ matrix.app }}" build
 
+  backend-monolith:
+    name: Backend · monolith
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pi
+          POSTGRES_PASSWORD: pi
+          POSTGRES_DB: pi
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pi" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+      - name: Typecheck
+        run: pnpm --filter @pi/backend-monolith typecheck
+      - name: Unit and API tests
+        run: pnpm --filter @pi/backend-monolith test
+      - name: Build
+        run: pnpm --filter @pi/backend-monolith build
+      - name: Migrations and start against PostgreSQL
+        env:
+          STORAGE: postgres
+          DATABASE_URL: postgres://pi:pi@localhost:5432/pi
+          PORT: 8080
+        run: |
+          node backend/monolith/dist/server.js &
+          for i in $(seq 1 30); do curl -sf http://localhost:8080/readyz && break; sleep 1; done
+          curl -sf http://localhost:8080/readyz
+          curl -sf -H "x-actor-role: customer" http://localhost:8080/v1/properties/PI-IND-2026-000184/workspace | head -c 200
+          curl -sf -X POST -H "content-type: application/json" -H "x-actor-role: operations" -H "idempotency-key: $(uuidgen)" \
+            -d '{"type":"MARK_PAID"}' http://localhost:8080/v1/ops/jobs/JOB-2045/actions | head -c 200
+
   docker:
     name: Docker image · ${{ matrix.app }}
     runs-on: ubuntu-latest
-    needs: frontend
+    needs: [frontend, backend-monolith]
     strategy:
       fail-fast: false
       matrix:
-        app: [figma, v0]
+        include:
+          - { app: figma, file: devops/docker/frontend.Dockerfile, args: "APP=figma" }
+          - { app: v0, file: devops/docker/frontend.Dockerfile, args: "APP=v0" }
+          - { app: backend-monolith, file: backend/monolith/Dockerfile, args: "" }
     steps:
       - uses: actions/checkout@v4
 
@@ -61,8 +105,8 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: devops/docker/frontend.Dockerfile
-          build-args: APP=${{ matrix.app }}
+          file: ${{ matrix.file }}
+          build-args: ${{ matrix.args }}
           push: false
           tags: pi-frontend-${{ matrix.app }}:ci
           cache-from: type=gha
