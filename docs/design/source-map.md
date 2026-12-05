@@ -8,6 +8,8 @@ The report workspace was rebuilt on 6 Dec 2026 from the Figma prototype; the hom
 |---|---|
 | `/properties/[propertyId]/report` | **Built.** Workspace shell (top bar, section rail, property brief) + Health Report |
 | `/properties/[propertyId]` | Redirects to `/report` |
+| `/ops` | **Built (SSOT Phase 19).** Status board (requested → delivered), needs-action list, cancelled jobs |
+| `/ops/jobs/[jobId]` | **Built.** Payment, scheduling and assignment, QA review per finding (approve / request changes with note), approve, return to inspector, deliver, cancel with refund, internal notes, audit trail. Rules in `lib/operations/workflow.ts` (tested); data in this browser until the Operations service exists |
 | `/inspector` | **Built (SSOT Phase 18).** Assigned jobs (sample) |
 | `/inspector/jobs/[jobId]` | **Built.** Check-in, 16-item checklist, per-item coverage + reason, findings with severity/observation/photos, measurements, room dimensions, review and submit. Saved on the device after every change; works offline; honest that no server exists yet |
 | `/properties/[propertyId]/evidence` | **Built.** Evidence library with type filters; each item opens its finding's evidence chain |
@@ -25,6 +27,7 @@ How it is built:
 - `components/workspace/` — shell, rail, property brief, evidence drawer (opens from any finding; Escape closes, focus moves to close button).
 - `components/report/` — report view and coverage ring.
 - `components/layers/` — Evidence, Documents, Costs, Passport, Transform, Assistant sections.
+- `components/ops/` + `lib/operations/` — operations console; job workflow state machine with unit tests.
 - `components/inspector/` + `lib/inspection/` — inspector app; completeness rules in `rules.ts` with unit tests (`pnpm test`).
 - `styles/` — `home.css`, `intake.css`, `workspace.css`: subsets of the Figma CSS, scaled to readable sizes. Edit here directly.
 
