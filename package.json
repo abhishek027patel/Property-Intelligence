@@ -1,0 +1,15 @@
+{
+  "name": "property-intelligence-platform",
+  "private": true,
+  "packageManager": "pnpm@10.34.3",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:figma": "pnpm --filter web-figma dev",
+    "dev:v0": "pnpm --filter web-v0 dev",
+    "dev": "pnpm --parallel --filter web-figma --filter web-v0 dev",
+    "build": "pnpm --filter web-figma --filter web-v0 build",
+    "typecheck": "pnpm --filter web-figma typecheck"
+  }
+}
