@@ -1,5 +1,31 @@
 # Design source map and sample comparison
 
+## Main app — `apps/web`
+
+Started 6 Dec 2026 from the Figma property workspace (Report tab).
+
+| Route | Status |
+|---|---|
+| `/properties/[propertyId]/report` | **Built.** Workspace shell (top bar, section rail, property brief) + Health Report |
+| `/properties/[propertyId]` | Redirects to `/report` |
+| `/properties/[propertyId]/evidence`, `documents`, `costs`, `passport`, `transform`, `assistant` | Shown in the rail as "Soon" |
+| `/` | Redirects to the sample property until the homepage is moved in |
+
+How it is built:
+- `lib/domain/` — types: `trust.ts` (coverage, verification, issue, confidence bands, INR ranges), `property.ts` (property, systems, findings, evidence, report).
+- `lib/sample/sample-property.ts` — the single sample property. `lib/services/property-service.ts` — the data boundary to replace with real APIs.
+- `components/workspace/` — shell, rail, property brief, evidence drawer (opens from any finding; Escape closes, focus moves to close button).
+- `components/report/` — report view and coverage ring.
+- `styles/workspace.css` — subset of the Figma CSS used by these components; edit here directly.
+
+Trust changes versus the Figma screen:
+- "82 Property health" → **5/6 systems assessed** (Documents limited).
+- "78% · Medium–High" → **Medium confidence** with its basis.
+- System cards: "88/100" scores → **findings count + coverage** (assessed / limited).
+- Each finding shows **verification level** and **issue status** as separate rows.
+- "LIVE" / "Analysis current" → **SAMPLE** / "Sample data"; "64 verified" → "64 evidence items".
+- Buttons for features not built yet (Share, Download, Plan, Ask) are disabled, not fake.
+
 ## The two samples
 
 | | Figma sample (`apps/web-figma`) | v0 sample (`apps/web-v0`) |
