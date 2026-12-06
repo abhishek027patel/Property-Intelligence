@@ -59,7 +59,8 @@ def test_not_configured_provider_returns_503_and_is_logged(client):
     assert usage == [{"feature": "assistant", "status": "not-configured", "requests": 1, "inputTokens": 0, "outputTokens": 0}]
 
 
-def test_answer_is_grounded_and_never_verified(client):
+def test_answer_is_grounded_and_never_verified(client, monkeypatch):
+    monkeypatch.setenv("LLM_MODEL_MID", "fake-mid-model")  # tier models come from configuration
     main.app.dependency_overrides[main.get_provider] = lambda: FakeProvider("Moisture needs a specialist (F-014). Also F-777.")
     res = client.post("/v1/properties/PI-IND-2026-000184/assistant", json={"question": "What about moisture?", "records": RECORDS})
     assert res.status_code == 200
@@ -74,3 +75,10 @@ def test_answer_is_grounded_and_never_verified(client):
 def test_no_records_means_insufficient_data(client):
     res = client.post("/v1/properties/PI-X/assistant", json={"question": "Anything?", "records": []})
     assert res.json()["state"] == "INSUFFICIENT_DATA"
+
+
+def test_configured_provider_without_tier_model_is_503(client, monkeypatch):
+    monkeypatch.delenv("LLM_MODEL_MID", raising=False)
+    main.app.dependency_overrides[main.get_provider] = lambda: FakeProvider("x")
+    res = client.post("/v1/properties/PI-IND-2026-000184/assistant", json={"question": "What about moisture?", "records": RECORDS})
+    assert res.status_code == 503
