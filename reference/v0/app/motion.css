@@ -1,0 +1,217 @@
+/* Hover lifts use the individual `translate` property so they never fight the
+   inline `transform` that Framer Motion writes on animated elements. */
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .pi-card,
+  .pi-finding,
+  .evidence-tile,
+  .renovation-rec,
+  .service-card,
+  .pa-answer-card,
+  .pa-ref-item {
+    transition: translate 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.35s ease, box-shadow 0.35s ease, background-color 0.35s ease;
+  }
+
+  .pi-card:hover,
+  .evidence-tile:hover,
+  .renovation-rec:hover,
+  .service-card:hover,
+  .pa-answer-card:hover {
+    translate: 0 -3px;
+  }
+
+  .pi-outline-button,
+  .pi-primary-button,
+  .pi-light-button {
+    transition: translate 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+  }
+
+  .pi-outline-button:hover,
+  .pi-primary-button:hover,
+  .pi-light-button:hover {
+    translate: 0 -1px;
+  }
+}
+
+.pi-snapshot-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.property-scan {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(53,208,138, 0.14));
+  border-bottom: 1px solid rgba(53,208,138, 0.7);
+  will-change: transform, opacity;
+}
+
+.stream-caret {
+  display: inline-block;
+  width: 6px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: #35d08a;
+  animation: stream-caret-blink 1s steps(2, start) infinite;
+}
+
+@keyframes stream-caret-blink {
+  to {
+    opacity: 0;
+  }
+}
+
+.motion-skeleton {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #141414;
+  border: 1px solid #1f1f1f;
+}
+
+.motion-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent);
+  animation: motion-shimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes motion-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.motion-skeleton-page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  min-height: 100vh;
+  padding: 24px 28px;
+}
+
+.motion-skeleton-topbar,
+.motion-skeleton-layout,
+.motion-skeleton-side,
+.motion-skeleton-content {
+  display: flex;
+  gap: 14px;
+}
+
+.motion-skeleton-topbar {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.motion-skeleton-layout {
+  flex: 1;
+  gap: 40px;
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) 1fr;
+}
+
+.motion-skeleton-side,
+.motion-skeleton-content {
+  flex-direction: column;
+}
+
+.motion-sk-brand {
+  width: 150px;
+  height: 32px;
+}
+
+.motion-sk-crumb {
+  width: 260px;
+  height: 14px;
+}
+
+.motion-sk-line {
+  width: 100%;
+  height: 12px;
+}
+
+.motion-sk-line.short {
+  width: 40%;
+}
+
+.motion-sk-title {
+  width: 70%;
+  height: 56px;
+}
+
+.motion-sk-title.wide {
+  width: 55%;
+}
+
+.motion-sk-nav {
+  height: 40px;
+}
+
+.motion-sk-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.motion-sk-card {
+  height: 160px;
+}
+
+.motion-sk-card.tall {
+  height: 260px;
+}
+
+.pa-skeleton-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  padding: 12px 0;
+}
+
+.pa-skeleton-answer .motion-sk-line {
+  height: 14px;
+}
+
+@media (max-width: 800px) {
+  .motion-skeleton-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .property-scan,
+  .stream-caret,
+  .motion-skeleton::after {
+    animation: none;
+  }
+
+  .property-scan {
+    display: none;
+  }
+
+  .scan-line,
+  .pa-streaming > span {
+    animation: none;
+  }
+}
+
+html :is(a, button, [tabindex]):focus-visible,
+html :is(input, textarea, select):focus-visible {
+  outline: 2px solid #35d08a;
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  button,
+  [role='button'] {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

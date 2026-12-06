@@ -56,7 +56,7 @@ Data stays in the browser (sample) until the backend modules in SSOT 140.8 exist
 
 | | Figma sample (now merged into `frontend/figma`) | v0 sample (now `frontend/v0`) |
 |---|---|---|
-| Origin | Figma Make prototype (`reference/figma-make/`) | v0 export |
+| Origin | Figma Make prototype (`reference/figma-make/`) | v0 export (`reference/v0/`) |
 | Changes | Homepage rebuilt as components; intake and workspace ported nearly as-is; readable type scale; trust fixes on the homepage | Removed Vercel Analytics and v0 icons; re-enabled zoom; nothing else |
 | Screens | Homepage, 6-step intake, property workspace (7 tabs, evidence drawer, intelligence panel) | Homepage, dashboard, search, compare, auth, profile, settings, intake, 9 property sub-pages |
 | Accent colour | Blue / cyan (matches SSOT 129.2) | Green `#35d08a` replaces blue and cyan (differs from SSOT) |

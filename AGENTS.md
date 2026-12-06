@@ -18,7 +18,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
   - `packages/domain` (`@pi/domain`) — shared domain types and pure rules (trust, inspection, job workflow, report readiness) with tests. Put rules here, not in an app.
   - `devops/` — Docker, Kubernetes; CI in `.github/workflows/ci.yml`.
 - Both customer frontends are developed. Apply product rules in all frontends. Do not copy styles between them; share logic through `packages/`.
-- Original Figma export (read-only, do not edit or import): `reference/figma-make/`.
+- Original exports (read-only, do not edit or import): Figma Make in `reference/figma-make/`, v0 in `reference/v0/`.
 - The running code is implementation truth, not proof of product correctness.
 - Do not silently change approved business or design decisions. Report conflicts.
 

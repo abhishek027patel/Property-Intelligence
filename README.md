@@ -23,6 +23,7 @@ docs/
   architecture/ ADRs (decision records)
 reference/
   figma-make/   original Figma Make export (read-only)
+  v0/           original v0 export (read-only)
 AGENTS.md       rules for coding agents (CLAUDE.md points here)
 ```
 
