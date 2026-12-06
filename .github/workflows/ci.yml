@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [figma, v0]
+        app: [figma, v0, workforce]
     steps:
       - uses: actions/checkout@v4
 
@@ -37,12 +37,25 @@ jobs:
       - name: Typecheck
         run: pnpm --filter "./frontend/${{ matrix.app }}" typecheck
 
-      - name: Unit tests
-        if: matrix.app == 'figma'
-        run: pnpm --filter "./frontend/${{ matrix.app }}" test
-
       - name: Build
         run: pnpm --filter "./frontend/${{ matrix.app }}" build
+
+  packages:
+    name: Packages · domain
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+      - name: Typecheck
+        run: pnpm --filter @pi/domain typecheck
+      - name: Unit tests
+        run: pnpm --filter @pi/domain test
 
   backend-monolith:
     name: Backend · monolith
@@ -153,13 +166,14 @@ jobs:
   docker:
     name: Docker image · ${{ matrix.app }}
     runs-on: ubuntu-latest
-    needs: [frontend, backend-monolith, ms-java, ms-python, ms-node, ms-dotnet]
+    needs: [frontend, packages, backend-monolith, ms-java, ms-python, ms-node, ms-dotnet]
     strategy:
       fail-fast: false
       matrix:
         include:
           - { app: figma, file: devops/docker/frontend.Dockerfile, args: "APP=figma" }
           - { app: v0, file: devops/docker/frontend.Dockerfile, args: "APP=v0" }
+          - { app: workforce, file: devops/docker/frontend.Dockerfile, args: "APP=workforce" }
           - { app: backend-monolith, file: backend/monolith/Dockerfile, args: "" }
           - { app: gateway, context: backend/microservices/gateway, file: backend/microservices/gateway/Dockerfile, args: "" }
           - { app: property-service, context: backend/microservices/property-service, file: backend/microservices/property-service/Dockerfile, args: "" }

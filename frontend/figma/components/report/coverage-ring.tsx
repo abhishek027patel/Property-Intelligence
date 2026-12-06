@@ -1,4 +1,4 @@
-import type { SystemAssessment } from "@/lib/domain/property";
+import type { SystemAssessment } from "@pi/domain/property";
 
 /**
  * Replaces the prototype's single "82 / 100" health score with assessment coverage:

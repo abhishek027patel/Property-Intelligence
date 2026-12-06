@@ -1,5 +1,5 @@
-import type { DocumentStatus, MissingDocument, PropertyDocument } from "@/lib/domain/property";
-import { formatDate, formatYear } from "@/lib/format";
+import type { DocumentStatus, MissingDocument, PropertyDocument } from "@pi/domain/property";
+import { formatDate, formatYear } from "@pi/domain/format";
 import SectionTitle from "./section-title";
 
 /** SSOT 21 statuses. Labels never imply a title guarantee. */

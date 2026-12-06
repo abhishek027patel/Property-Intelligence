@@ -5,3 +5,4 @@ resources:
   - namespace.yaml
   - frontend-figma.yaml
   - frontend-v0.yaml
+  - frontend-workforce.yaml

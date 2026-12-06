@@ -1,5 +1,5 @@
-import type { HealthReport } from "@/lib/domain/property";
-import { confidenceLabel, formatInrRange } from "@/lib/domain/trust";
+import type { HealthReport } from "@pi/domain/property";
+import { confidenceLabel, formatInrRange } from "@pi/domain/trust";
 import { OpenEvidenceButton } from "./evidence-context";
 
 const bandWidth = { LOW: "33%", MEDIUM: "66%", HIGH: "100%" } as const;

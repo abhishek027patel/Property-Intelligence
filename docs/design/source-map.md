@@ -8,10 +8,6 @@ The report workspace was rebuilt on 6 Dec 2026 from the Figma prototype; the hom
 |---|---|
 | `/properties/[propertyId]/report` | **Built.** Workspace shell (top bar, section rail, property brief) + Health Report |
 | `/properties/[propertyId]` | Redirects to `/report` |
-| `/ops` | **Built (SSOT Phase 19).** Status board (requested → delivered), needs-action list, cancelled jobs |
-| `/ops/jobs/[jobId]` | **Built.** Payment, scheduling and assignment, QA review per finding (approve / request changes with note), approve, return to inspector, deliver, cancel with refund, internal notes, audit trail. Rules in `lib/operations/workflow.ts` (tested); data in this browser until the Operations service exists |
-| `/inspector` | **Built (SSOT Phase 18).** Assigned jobs (sample) |
-| `/inspector/jobs/[jobId]` | **Built.** Check-in, 16-item checklist, per-item coverage + reason, findings with severity/observation/photos, measurements, room dimensions, review and submit. Saved on the device after every change; works offline; honest that no server exists yet |
 | `/properties/[propertyId]/evidence` | **Built.** Evidence library with type filters; each item opens its finding's evidence chain |
 | `/properties/[propertyId]/documents` | **Built.** SSOT 21 statuses, document timeline, "What is missing?" checklist |
 | `/properties/[propertyId]/costs` | **Built.** Repair ranges by finding, cash-now vs 5-year cost of ownership, negotiation (not a valuation) |
@@ -22,13 +18,11 @@ The report workspace was rebuilt on 6 Dec 2026 from the Figma prototype; the hom
 | `/properties/new` | 6-step intake, ported nearly verbatim (`components/intake/intake-flow.tsx`) — next to refactor |
 
 How it is built:
-- `lib/domain/` — types: `trust.ts` (coverage, verification, issue, confidence bands, INR ranges), `property.ts` (property, systems, findings, evidence, report).
+- `@pi/domain` (`packages/domain`) — types: `trust.ts` (coverage, verification, issue, confidence bands, INR ranges), `property.ts` (property, systems, findings, evidence, report).
 - `lib/sample/sample-property.ts` — the single sample property. `lib/services/property-service.ts` — the data boundary to replace with real APIs.
 - `components/workspace/` — shell, rail, property brief, evidence drawer (opens from any finding; Escape closes, focus moves to close button).
 - `components/report/` — report view and coverage ring.
 - `components/layers/` — Evidence, Documents, Costs, Passport, Transform, Assistant sections.
-- `components/ops/` + `lib/operations/` — operations console; job workflow state machine with unit tests.
-- `components/inspector/` + `lib/inspection/` — inspector app; completeness rules in `rules.ts` with unit tests (`pnpm test`).
 - `styles/` — `home.css`, `intake.css`, `workspace.css`: subsets of the Figma CSS, scaled to readable sizes. Edit here directly.
 
 Data consistency: all sections read one record (`lib/sample/sample-property.ts` + `sample-records.ts`), so the report, costs, passport and assistant agree. The prototype's tabs contradicted each other (e.g. remediation ₹29k–₹53k on the report vs ₹4.2L–₹6.1L on costs).
@@ -40,6 +34,23 @@ Trust changes versus the Figma screen:
 - Each finding shows **verification level** and **issue status** as separate rows.
 - "LIVE" / "Analysis current" → **SAMPLE** / "Sample data"; "64 verified" → "64 evidence items".
 - Buttons for features not built yet (Share, Download, Plan, Ask) are disabled, not fake.
+
+## Workforce app — `frontend/workforce` (SSOT 140, ADR-003)
+
+Staff screens moved out of the customer app on 6 Dec 2026. Figma design direction (same tokens, dense desktop layout).
+
+| Route | Status |
+|---|---|
+| `/` | **Built (W1).** Dashboard: jobs by status, ready to schedule, QA queue with report checks, approved-not-delivered, payments and refunds, average turnaround, inspector load |
+| `/ops`, `/ops/jobs/[jobId]` | **Built (SSOT Phase 19).** Status board; job page with payment, scheduling, QA per finding, approval (blocked until the report passes its checks), delivery, cancel with refund, notes, audit trail. Actions gated by role |
+| `/schedule` | **Built (W1).** 14-day grid by inspector (IST), unassigned row, jobs waiting for a slot |
+| `/reports`, `/reports/[jobId]` | **Built (W1).** Report authoring: summary, decision signal, coverage per system with reasons, findings (observation, confidence band + basis, verification, estimate range or quote flag, review). Approval checks from `@pi/domain/report` (also blocks certification/guarantee wording) |
+| `/print/reports/[jobId]` | **Built (W1).** Printable report (A4, Save as PDF); DRAFT banner until approved. Light page for paper only |
+| `/inspectors` | **Built (W1).** Workload and QA-derived quality signals as counts, not ratings |
+| `/audit` | **Built (W1).** All job audit entries, filter by actor and text, CSV export (formula-safe) |
+| `/inspector`, `/inspector/jobs/[jobId]` | **Built (SSOT Phase 18).** Inspector PWA: check-in, 16-item checklist, coverage + reasons, findings with photos, measurements, rooms; offline, saved on the device |
+
+Data stays in the browser (sample) until the backend modules in SSOT 140.8 exist. The role switcher is a placeholder for sign-in.
 
 ## History: the original samples (6 Dec 2026)
 

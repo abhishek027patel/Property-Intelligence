@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import type { Finding } from "@/lib/domain/property";
+import type { Finding } from "@pi/domain/property";
 import EvidenceDrawer from "./evidence-drawer";
 
 type EvidenceDrawerApi = { openFinding: (findingId: string) => void };

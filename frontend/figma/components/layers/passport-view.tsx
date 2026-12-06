@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type { PassportEvent, PropertySummary, RecordVerification } from "@/lib/domain/property";
-import { formatInr } from "@/lib/domain/trust";
-import { formatDate, formatYear } from "@/lib/format";
+import type { PassportEvent, PropertySummary, RecordVerification } from "@pi/domain/property";
+import { formatInr } from "@pi/domain/trust";
+import { formatDate, formatYear } from "@pi/domain/format";
 import SectionTitle from "./section-title";
 
 const verificationText: Record<RecordVerification, string> = {

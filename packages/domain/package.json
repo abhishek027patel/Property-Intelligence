@@ -1,0 +1,25 @@
+{
+  "name": "@pi/domain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared domain types and business rules: trust model, property records, inspection completeness, job workflow (SSOT 10, 130.21, A.9).",
+  "exports": {
+    "./trust": "./src/trust.ts",
+    "./property": "./src/property.ts",
+    "./inspection": "./src/inspection.ts",
+    "./operations": "./src/operations.ts",
+    "./format": "./src/format.ts",
+    "./inspection-rules": "./src/inspection-rules.ts",
+    "./job-workflow": "./src/job-workflow.ts",
+    "./report": "./src/report.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test \"test/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "5.7.3"
+  }
+}

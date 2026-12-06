@@ -9,13 +9,15 @@
     "dev": "pnpm --parallel --filter \"./frontend/*\" dev",
     "dev:figma": "pnpm --filter @pi/frontend-figma dev",
     "dev:v0": "pnpm --filter @pi/frontend-v0 dev",
+    "dev:workforce": "pnpm --filter @pi/frontend-workforce dev",
     "build": "pnpm --filter \"./frontend/*\" build",
     "build:figma": "pnpm --filter @pi/frontend-figma build",
     "build:v0": "pnpm --filter @pi/frontend-v0 build",
-    "typecheck": "pnpm --filter \"./frontend/*\" typecheck",
+    "build:workforce": "pnpm --filter @pi/frontend-workforce build",
+    "typecheck": "pnpm --filter \"./frontend/*\" --filter @pi/domain typecheck",
     "typecheck:v0": "pnpm --filter @pi/frontend-v0 typecheck",
     "docker:build": "docker compose -f devops/docker/compose.yaml build",
     "docker:up": "docker compose -f devops/docker/compose.yaml up",
-    "test": "pnpm --filter @pi/frontend-figma test"
+    "test": "pnpm --filter @pi/domain --filter @pi/backend-monolith test"
   }
 }

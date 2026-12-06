@@ -8,13 +8,14 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 - Where each screen came from and what is next: `docs/design/source-map.md`.
 - What is done and what remains against the SSOT: `docs/product/implementation-status.md` (update it when you finish a slice).
 - Monorepo layout (ADR-001, `docs/architecture/adr/0001-monorepo-structure.md`):
-  - `frontend/figma` — Next.js frontend in the Figma design direction (port 3000). Homepage, intake, property workspace (7 sections), inspector app (`/inspector`), operations console (`/ops`).
+  - `frontend/figma` — customer frontend in the Figma design direction (port 3000). Homepage, intake, property workspace (7 sections).
+  - `frontend/workforce` — staff app (port 3002, SSOT 140, ADR-003): dashboard, jobs (`/ops`), schedule, report authoring and print, inspectors, audit log, inspector PWA (`/inspector`). Figma design direction. Per-action permissions in `lib/auth/roles.ts`; the role switcher is a sign-in placeholder.
   - `frontend/v0` — Next.js frontend in the v0 design direction (port 3001).
   - `backend/monolith` — Express + TypeScript modular monolith (MVP). `backend/microservices` — polyglot target architecture (ASP.NET gateway, Spring Boot, Django, FastAPI, Node). Both implement `backend/contracts/openapi/`; read `backend/README.md` first.
   - External integrations (LLM, storage, payments, notifications, identity) stay behind ports with not-configured implementations. Never commit keys.
-  - `packages/` — shared TypeScript packages (none yet).
+  - `packages/domain` (`@pi/domain`) — shared domain types and pure rules (trust, inspection, job workflow, report readiness) with tests. Put rules here, not in an app.
   - `devops/` — Docker, Kubernetes; CI in `.github/workflows/ci.yml`.
-- Both frontends are developed. Apply product rules in both. Do not copy styles between them; share logic through `packages/`.
+- Both customer frontends are developed. Apply product rules in all frontends. Do not copy styles between them; share logic through `packages/`.
 - Original Figma export (read-only, do not edit or import): `reference/figma-make/`.
 - The running code is implementation truth, not proof of product correctness.
 - Do not silently change approved business or design decisions. Report conflicts.
@@ -22,7 +23,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 ## Non-negotiable product semantics
 - Property is the central object.
 - Important claims must be traceable to evidence.
-- Trust is three separate dimensions (`frontend/figma/lib/domain/trust.ts`; move to `packages/domain` when v0 needs it): assessment coverage, verification level, issue lifecycle. Never merge them into one status or one score.
+- Trust is three separate dimensions (`packages/domain/src/trust.ts`): assessment coverage, verification level, issue lifecycle. Never merge them into one status or one score.
 - AI-detected is not professionally verified. Not assessed is not passed.
 - Confidence is a labelled band (Low / Medium / High) with a basis, not a percentage.
 - Estimate is not quote; quote is not actual cost. Show estimates as INR ranges.
@@ -47,9 +48,9 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 
 ## Commands (run from the repository root)
 - Install: `pnpm install`
-- Development: `pnpm dev` (both frontends), `pnpm dev:figma` (http://localhost:3000), `pnpm dev:v0` (http://localhost:3001)
-- Typecheck: `pnpm typecheck` (both frontends)
-- Build: `pnpm build`, `pnpm build:figma`, `pnpm build:v0`
+- Development: `pnpm dev` (all frontends), `pnpm dev:figma` (http://localhost:3000), `pnpm dev:v0` (http://localhost:3001), `pnpm dev:workforce` (http://localhost:3002)
+- Typecheck: `pnpm typecheck` (frontends and `@pi/domain`)
+- Build: `pnpm build`, `pnpm build:figma`, `pnpm build:v0`, `pnpm build:workforce`
 - Docker: `pnpm docker:build`, `pnpm docker:up`
 - Tests: `pnpm test` (Node's built-in test runner on `*.test.ts`, no extra dependencies). Lint: not set up yet.
 

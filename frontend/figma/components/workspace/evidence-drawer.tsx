@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { EvidenceKind, Finding } from "@/lib/domain/property";
-import { confidenceLabel, verificationShort } from "@/lib/domain/trust";
+import type { EvidenceKind, Finding } from "@pi/domain/property";
+import { confidenceLabel, verificationShort } from "@pi/domain/trust";
 
 const kindLabel: Record<EvidenceKind, string> = {
   PHOTO: "Inspector photograph",

@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useEvidenceDrawer } from "@/components/workspace/evidence-context";
-import type { AnswerState, AssistantAnswer } from "@/lib/domain/property";
-import { confidenceLabel } from "@/lib/domain/trust";
+import type { AnswerState, AssistantAnswer } from "@pi/domain/property";
+import { confidenceLabel } from "@pi/domain/trust";
 import SectionTitle from "./section-title";
 
 const stateLabel: Record<AnswerState, string> = {

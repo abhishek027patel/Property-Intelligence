@@ -1,4 +1,4 @@
-import type { EvidenceRecord, Finding, PropertyRecords } from "@/lib/domain/property";
+import type { EvidenceRecord, Finding, PropertyRecords } from "@pi/domain/property";
 
 /**
  * SAMPLE DATA for the workspace sections (evidence, documents, costs, passport, transformation, assistant).

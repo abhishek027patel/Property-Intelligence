@@ -1,6 +1,7 @@
-# One Dockerfile for both frontends. Build from the repository root:
+# One Dockerfile for all three frontends. Build from the repository root:
 #   docker build -f devops/docker/frontend.Dockerfile --build-arg APP=figma -t pi-frontend-figma .
 #   docker build -f devops/docker/frontend.Dockerfile --build-arg APP=v0    -t pi-frontend-v0 .
+#   docker build -f devops/docker/frontend.Dockerfile --build-arg APP=workforce -t pi-frontend-workforce .
 # APP is the folder name under frontend/.
 
 ARG NODE_VERSION=22-alpine
@@ -15,6 +16,8 @@ COPY package.json pnpm-workspace.yaml ./
 COPY pnpm-lock.yaml* ./
 COPY frontend/figma/package.json frontend/figma/
 COPY frontend/v0/package.json frontend/v0/
+COPY frontend/workforce/package.json frontend/workforce/
+COPY packages/domain/package.json packages/domain/
 # Uses the lockfile when it exists. Commit pnpm-lock.yaml and this becomes reproducible.
 RUN if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
 
@@ -22,6 +25,7 @@ RUN if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm ins
 FROM base AS build
 ARG APP
 COPY --from=deps /repo /repo
+COPY packages packages
 COPY frontend/${APP} frontend/${APP}
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter "./frontend/${APP}" build

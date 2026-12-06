@@ -1,4 +1,4 @@
-import type { PropertyWorkspace } from "@/lib/domain/property";
+import type { PropertyWorkspace } from "@pi/domain/property";
 import { samplePropertyWorkspace } from "@/lib/sample/sample-property";
 
 /**

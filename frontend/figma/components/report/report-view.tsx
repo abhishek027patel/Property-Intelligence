@@ -1,7 +1,7 @@
 import Eyebrow from "@/components/ui/eyebrow";
 import { OpenEvidenceButton } from "@/components/workspace/evidence-context";
-import type { Finding, HealthReport, ReviewStatus } from "@/lib/domain/property";
-import { confidenceLabel, coverageLabel, formatInrRange, issueLabel, verificationLabel } from "@/lib/domain/trust";
+import type { Finding, HealthReport, ReviewStatus } from "@pi/domain/property";
+import { confidenceLabel, coverageLabel, formatInrRange, issueLabel, verificationLabel } from "@pi/domain/trust";
 import CoverageRing from "./coverage-ring";
 
 function SectionTitle({ index, title, note }: { index: string; title: string; note?: string }) {

@@ -34,15 +34,15 @@ The plan's **first goal** (SSOT 122, 138) is to run 5–30 paid inspections and 
 | Property submission (intake) | ✅ 6 steps, saved on device | ✅ `POST /v1/properties` | ❌ |
 | Inspection booking / purchase | ❌ no booking screen | 🟡 job workflow exists; no customer booking endpoint | ❌ |
 | Payment | ❌ | ❌ gateway port only (not configured) | ❌ |
-| Report | ✅ digital report | 🟡 read model from sample fixture; no report authoring from inspections | ❌ |
-| Report print / PDF | ❌ | ❌ | — |
+| Report | ✅ digital report; ✅ authoring + approval checks in workforce | 🟡 read model from sample fixture; no report authoring from inspections | ❌ |
+| Report print / PDF | ✅ workforce print view (browser PDF) | ❌ | — |
 | Evidence, findings | ✅ | 🟡 upload slots (storage not configured) | ❌ |
 | Basic cost intelligence | ✅ (sample ranges) | ❌ no estimation logic | ❌ |
 | Property Passport basics | ✅ view | ❌ no event writing | ❌ |
 | Inspector: jobs, checklist, evidence, findings, offline, submit | ✅ | ✅ drafts + submit with server-side rules | ❌ |
 | Inspector: full-size photo upload and sync | ❌ thumbnails only | 🟡 slot API, no storage | ❌ |
 | Ops: scheduling, QA, approval, payments/refunds (manual) | ✅ | ✅ | ❌ |
-| Ops: inspector management, customer support | ❌ | ❌ | — |
+| Ops: inspector management, customer support | 🟡 workforce: inspector workload/quality, schedule, dashboard, audit log; no support inbox | ❌ | — |
 | AI: evidence organisation, report drafting, document extraction, image understanding, summarisation | ❌ | 🟡 provider port, routing, grounding, request log; **no model connected** | — |
 
 ## 4. Design phases (SSOT 130 priority order)
@@ -51,9 +51,9 @@ The plan's **first goal** (SSOT 122, 138) is to run 5–30 paid inspections and 
 |---|---|---|
 | 1 Design system (tokens + components) | 🟡 tokens, ported CSS; no component library or docs | 🟡 own styles |
 | 5 Health Report | ✅ (no print version) | 🟡 trust-fixed |
-| 18 Inspector capture | ✅ | ❌ |
+| 18 Inspector capture | ✅ (now in `frontend/workforce`) | ❌ |
 | 3 Intake | 🟡 ported nearly verbatim; needs component split and per-step validation | 🟡 |
-| 19 Minimal operations | ✅ | ❌ |
+| 19 Minimal operations | ✅ (now in `frontend/workforce`) | ❌ |
 | 4, 6–10 Intelligence, evidence, costs, passport, transform, assistant | ✅ sample data | 🟡 trust-fixed |
 | 11 Customer workspace / dashboard | ❌ | 🟡 exists |
 | 12 Search and compare | ❌ | 🟡 exists |
@@ -121,12 +121,18 @@ National marketplace, lending, insurance, contractor workforce, digital twin / s
 ## 9. Recommended order for what remains
 
 1. 👤 Phase 0 decisions (Section 2) — they unblock real pilots more than any code.
-2. Print/PDF Health Report (needed for the first paid report).
+2. ✅ Print/PDF Health Report and report authoring (workforce app, browser storage). Next: backend Reports module (SSOT 140.8).
 3. Connect `frontend/figma` to `backend/monolith` (intake, inspector drafts/submit, ops board, workspace).
 4. Sign-in (identity provider) and role-based access — before any real customer data.
 5. Object storage for evidence and documents; full-size photo upload with retry.
 6. Report authoring: turn an approved inspection into report findings (replaces the fixture).
 7. Booking and payment for the "Inspection + Report" product.
-8. `packages/domain`, lockfile, lint, contract tests, OpenTelemetry.
+8. ✅ `packages/domain` (frontends). Next: monolith imports it; lockfile, lint, contract tests, OpenTelemetry.
 9. Engineer-reviewed checklist and defect taxonomy loaded as data.
 10. Then: AI provider + evaluation dataset, customer dashboard, accessibility audit, staging deployment.
+
+## 10. Workforce W1 (SSOT 140.5) — 6 Dec 2026
+
+Built in `frontend/workforce` on sample data: dashboard, job board and job page (actions gated by role), schedule, report authoring with approval checks, print/PDF view, inspectors, audit log with CSV export, inspector PWA. Shared rules in `packages/domain` (21 tests).
+
+Not yet: sign-in (identity provider 👤), backend modules for identity, reports, payments, inspectors and `/v1/admin` (SSOT 140.8), connecting the workforce app to the monolith, W2/W3 modules, mobile apps (SSOT 141, waiting on sign-in, storage and developer accounts 👤).

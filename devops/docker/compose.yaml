@@ -1,6 +1,6 @@
-# Local container run of both frontends.
+# Local container run of the frontends.
 #   docker compose -f devops/docker/compose.yaml up --build
-# Figma frontend → http://localhost:3000, v0 frontend → http://localhost:3001
+# Figma frontend → http://localhost:3000, v0 frontend → http://localhost:3001, workforce → http://localhost:3002
 # Backend services and databases (PostgreSQL, Redis, object storage) are added here as they are built.
 
 name: property-intelligence
@@ -26,4 +26,17 @@ services:
     image: pi-frontend-v0:local
     ports:
       - "3001:3000"
+    restart: unless-stopped
+
+  frontend-workforce:
+    build:
+      context: ../..
+      dockerfile: devops/docker/frontend.Dockerfile
+      args:
+        APP: workforce
+    image: pi-frontend-workforce:local
+    environment:
+      NEXT_PUBLIC_CUSTOMER_APP_URL: http://localhost:3000
+    ports:
+      - "3002:3000"
     restart: unless-stopped

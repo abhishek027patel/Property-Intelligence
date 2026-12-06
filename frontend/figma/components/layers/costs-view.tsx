@@ -1,6 +1,6 @@
-import type { CostIntelligence, CostSource, OwnershipCostItem } from "@/lib/domain/property";
-import { confidenceLabel, formatInr, formatInrRange, sumRanges } from "@/lib/domain/trust";
-import { formatDate } from "@/lib/format";
+import type { CostIntelligence, CostSource, OwnershipCostItem } from "@pi/domain/property";
+import { confidenceLabel, formatInr, formatInrRange, sumRanges } from "@pi/domain/trust";
+import { formatDate } from "@pi/domain/format";
 import SectionTitle from "./section-title";
 
 const sourceLabel: Record<CostSource, string> = {

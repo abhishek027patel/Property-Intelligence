@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { OpenEvidenceButton } from "@/components/workspace/evidence-context";
-import type { TransformationScope } from "@/lib/domain/property";
-import { confidenceLabel, formatInrRange } from "@/lib/domain/trust";
+import type { TransformationScope } from "@pi/domain/property";
+import { confidenceLabel, formatInrRange } from "@pi/domain/trust";
 import SectionTitle from "./section-title";
 
 /** Only the kitchen has a sample visualization. */

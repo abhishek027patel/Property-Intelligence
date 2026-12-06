@@ -1,0 +1,50 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { roleLabel, useStaffRole, type Permission, type StaffRole } from "@/lib/auth/roles";
+
+const links: { href: string; label: string; permission: Permission }[] = [
+  { href: "/", label: "Dashboard", permission: "jobs.view" },
+  { href: "/ops", label: "Jobs", permission: "jobs.view" },
+  { href: "/schedule", label: "Schedule", permission: "jobs.view" },
+  { href: "/reports", label: "Reports", permission: "jobs.view" },
+  { href: "/inspectors", label: "Inspectors", permission: "inspectors.view" },
+  { href: "/audit", label: "Audit log", permission: "audit.view" },
+  { href: "/inspector", label: "Inspector app", permission: "inspector_app.use" },
+];
+
+/** Workforce navigation. Hides links the acting role cannot use (UI only; the backend enforces access). */
+export default function StaffNav() {
+  const pathname = usePathname();
+  const { role, setRole, can } = useStaffRole();
+
+  return (
+    <nav className="ops-nav" aria-label="Workforce">
+      <Link href="/" className="ops-brand">
+        PI · WORKFORCE
+      </Link>
+      {links
+        .filter((l) => can(l.permission))
+        .map((l) => {
+          const active = l.href === "/" ? pathname === "/" : (pathname === l.href || pathname.startsWith(`${l.href}/`));
+          return (
+            <Link key={l.href} href={l.href} className={active ? "is-active" : ""} aria-current={active ? "page" : undefined}>
+              {l.label}
+            </Link>
+          );
+        })}
+      <label className="ops-role">
+        <span>Acting as</span>
+        <select value={role} onChange={(e) => setRole(e.target.value as StaffRole)} aria-label="Acting role (sign-in placeholder)">
+          {(Object.keys(roleLabel) as StaffRole[]).map((r) => (
+            <option key={r} value={r}>
+              {roleLabel[r]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <span className="ops-nav-note">Sample data · sign-in not connected</span>
+    </nav>
+  );
+}

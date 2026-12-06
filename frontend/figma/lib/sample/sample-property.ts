@@ -1,4 +1,4 @@
-import type { EvidenceItem, HealthReport, PropertyWorkspace } from "@/lib/domain/property";
+import type { EvidenceItem, HealthReport, PropertyWorkspace } from "@pi/domain/property";
 import { buildSampleRecords } from "./sample-records";
 
 /**

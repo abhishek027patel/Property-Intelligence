@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useEvidenceDrawer } from "@/components/workspace/evidence-context";
-import type { EvidenceKind, EvidenceRecord } from "@/lib/domain/property";
-import { verificationLabel, verificationShort } from "@/lib/domain/trust";
-import { formatDateTime } from "@/lib/format";
+import type { EvidenceKind, EvidenceRecord } from "@pi/domain/property";
+import { verificationLabel, verificationShort } from "@pi/domain/trust";
+import { formatDateTime } from "@pi/domain/format";
 import SectionTitle from "./section-title";
 
 const filters: { label: string; kind: EvidenceKind | "ALL" }[] = [
