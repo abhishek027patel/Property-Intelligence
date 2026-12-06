@@ -14,6 +14,7 @@ import type { EvidenceRecord } from "../evidence/evidence-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 import type { ReportRecord } from "../reports/reports-module.ts";
 import type { PaymentGateway } from "../../platform/integrations.ts";
+import type { ProductSetting } from "../../domain/settings.ts";
 
 /**
  * Customer side (SSOT 33, 84): my properties, booking an inspection, and the delivered report.
@@ -26,6 +27,8 @@ type Deps = {
   jobs: AggregateStore<OpsJob>;
   payments: PaymentGateway;
   customerAppUrl: string;
+  /** Current product prices from Settings (W3); falls back to the defaults. */
+  prices?: () => Promise<ProductSetting[]>;
 };
 
 const OPEN: OpsJob["status"][] = ["REQUESTED", "SCHEDULED", "IN_PROGRESS", "SUBMITTED", "QA_REVIEW", "APPROVED"];
@@ -127,6 +130,8 @@ export function customerRouter(deps: Deps) {
     const body = parse(bookingSchema, req.body);
     const open = (await deps.jobs.list()).find((j) => j.data.propertyId === id && OPEN.includes(j.data.status));
     if (open) throw conflict(`An inspection is already in progress for this property (${open.id}).`);
+    const product = deps.prices ? (await deps.prices()).find((p) => p.name === body.product) : { priceInr: PRODUCTS[body.product].priceInr, available: true };
+    if (!product || !product.available) throw new ProblemError(422, "product-unavailable", "This product is not available right now");
     const now = new Date().toISOString();
     const jobId = await newJobId(deps.jobs);
     const dates = body.preferredDates ?? [];
@@ -143,7 +148,7 @@ export function customerRouter(deps: Deps) {
       whatsappOptIn: Boolean(body.phone) && body.whatsappOptIn === true,
       accessContact: body.accessContact ?? "",
       product: body.product,
-      priceInr: PRODUCTS[body.product].priceInr,
+      priceInr: product.priceInr,
       payment: "PENDING",
       status: "REQUESTED",
       requestedAt: now,

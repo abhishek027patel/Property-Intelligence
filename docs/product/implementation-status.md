@@ -32,17 +32,17 @@ The plan's **first goal** (SSOT 122, 138) is to run 5–30 paid inspections and 
 | Capability | Frontend (`frontend/figma`) | Backend (`backend/monolith`) | Connected? |
 |---|---|---|---|
 | Property submission (intake) | ✅ 6 steps, saved on device | ✅ `POST /v1/properties` | ❌ |
-| Inspection booking / purchase | ❌ no booking screen | 🟡 job workflow exists; no customer booking endpoint | ❌ |
-| Payment | ❌ | ❌ gateway port only (not configured) | ❌ |
-| Report | ✅ digital report; ✅ authoring + approval checks in workforce | 🟡 read model from sample fixture; no report authoring from inspections | ❌ |
+| Inspection booking / purchase | ✅ booking form (`/account`, intake) | ✅ `POST /v1/properties/{id}/inspection-requests`, prices from Settings | ❌ |
+| Payment | ✅ Pay online (when configured) | ✅ manual records + optional Razorpay links and signed webhook | ❌ |
+| Report | ✅ digital report; ✅ authoring + approval checks in workforce | ✅ authored from the inspection, approved, published to the customer on delivery | ❌ |
 | Report print / PDF | ✅ workforce print view (browser PDF) | ❌ | — |
-| Evidence, findings | ✅ | 🟡 upload slots (storage not configured) | ❌ |
+| Evidence, findings | ✅ real photos per finding | ✅ local disk or S3-compatible storage, hash-checked | ❌ |
 | Basic cost intelligence | ✅ (sample ranges) | ❌ no estimation logic | ❌ |
 | Property Passport basics | ✅ view | ❌ no event writing | ❌ |
 | Inspector: jobs, checklist, evidence, findings, offline, submit | ✅ | ✅ drafts + submit with server-side rules | ❌ |
-| Inspector: full-size photo upload and sync | ❌ thumbnails only | 🟡 slot API, no storage | ❌ |
+| Inspector: full-size photo upload and sync | ✅ IndexedDB queue, background sync, conflict choice | ✅ | ❌ |
 | Ops: scheduling, QA, approval, payments/refunds (manual) | ✅ | ✅ | ❌ |
-| Ops: inspector management, customer support | 🟡 workforce: inspector workload/quality, schedule, dashboard, audit log; no support inbox | ❌ | — |
+| Ops: inspector management, customer support | ✅ inspectors, support & disputes, documents, properties, checklists | ✅ | — |
 | AI: evidence organisation, report drafting, document extraction, image understanding, summarisation | ❌ | 🟡 provider port, routing, grounding, request log; **no model connected** | — |
 
 ## 4. Design phases (SSOT 130 priority order)
@@ -72,10 +72,10 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 |---|---|
 | Modular monolith with module-owned schemas, outbox, events | ✅ `backend/monolith` |
 | Microservices target (gateway, property, inspection, documents, evidence, AI, notifications) | ✅ built, tested, images build |
-| Monolith modules: Identity (OIDC) ✅, Reports authoring ✅, Payments (manual) ✅, Inspectors ✅, Admin/metrics ✅; Documents, Passport writes, Cost estimation, Support ❌ | 🟡 |
-| Workspace read model assembled from real data (not a fixture) | ❌ |
+| Monolith modules: Identity ✅, Reports ✅, Payments ✅, Inspectors ✅, Admin ✅, Customer ✅, Support ✅, Documents ✅, Checklists ✅, Management ✅; Passport writes, cost estimation library ❌ | 🟡 |
+| Workspace read model assembled from real data (not a fixture) | ✅ published from the approved report; documents live |
 | Bounded context design | 🟡 draft (`docs/architecture/bounded-contexts.md`) |
-| OpenAPI contract | 🟡 draft v0.2 with the Workforce API; missing assistant, documents, booking endpoints |
+| OpenAPI contract | 🟡 draft v0.4 (customer, workforce, W2); parsed in CI; no contract tests yet |
 | Event schemas (JSON Schema per event) | ❌ names only |
 | Database ERD, service boundary spec, AI architecture doc, security doc | ❌ |
 | Shared `packages/domain` (types + rules used by frontend and monolith) | ✅ one source; the monolith compiles it in |
@@ -85,7 +85,7 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 
 | Item | Status |
 |---|---|
-| Authentication (OIDC/JWT) | ✅ Keycloak realms + API token verification + staff web sign-in (PKCE); customer web sign-in ❌ |
+| Authentication (OIDC/JWT) | ✅ Keycloak realms, API token verification, staff and customer web sign-in (PKCE) |
 | Role checks | ✅ per-action permissions shared by staff app and API; inspectors limited to their own jobs |
 | Scoped permissions, tenant isolation | ❌ |
 | Consent capture | 🟡 intake consent field |
@@ -175,3 +175,13 @@ Not yet: customer document/photo uploads in intake, `frontend/v0` connection (v0
 - **Checklist & taxonomy:** versioned checklists with SSOT 23 taxonomy fields; draft → submit → second-person approval publishes and retires the previous version; jobs keep the version they were first scheduled with.
 
 Decision to confirm (👤): SSOT 23 says checklist publishing needs **engineer** approval. There is no engineer role yet, so `checklists.approve` is given to inspector leads and QA reviewers, with the rule that the author cannot approve their own version.
+
+## 14. Workforce W3 (SSOT 140.5) — 6 Dec 2026
+
+- **Analytics:** funnel (properties → requested → paid → inspected → delivered), money (received, refunded, net), median turnaround, QA changes requested, disputes by outcome, by city; 7/30/90 days or all time.
+- **AI usage and cost:** calls, failures, tokens and median latency per feature and model from the AI request log; estimated cost from a price table set in Settings (the provider's bill is the real cost).
+- **Settings:** product prices, descriptions and availability for new bookings (existing jobs keep their price); AI price table. Audited; If-Match protects against overwriting.
+- **Integrations status:** sign-in, database, storage, AI, payments, email, WhatsApp, event broker — connected or not, never keys.
+- Inspector quality metrics were already in W1 (`/inspectors`).
+
+With W3, all three workforce phases in SSOT 140.5 are built. Remaining work is listed in the tables above (Passport event writing, cost library, mobile apps, security/testing/operations items).

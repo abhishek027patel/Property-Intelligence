@@ -4,6 +4,7 @@ import type { PropertySummary, PropertyWorkspace } from "@pi/domain/property";
 import type { JobStatus, OpsJob, PaymentStatus } from "@pi/domain/operations";
 import type { CaseKind, SupportCase } from "@pi/domain/support";
 import type { DocumentType } from "@pi/domain/documents";
+import type { ProductSetting } from "@pi/domain/settings";
 import type { MissingDocument, PropertyDocument } from "@pi/domain/property";
 import { ApiError, createApiClient } from "@pi/web-auth/api";
 import { API_URL } from "@/lib/config";
@@ -42,6 +43,8 @@ export const customerApi = {
   workspace: async (propertyId: string) => (await api<PropertyWorkspace>(`/v1/properties/${encodeURIComponent(propertyId)}/workspace`)).data,
   /** Online payment page for the customer's unpaid job (Razorpay). */
   paymentLink: async (jobId: string) => (await api<{ url: string }>(`/v1/me/jobs/${encodeURIComponent(jobId)}/payment-link`, { method: "POST" })).data.url,
+  /** Products and current prices (set by the platform admin in Settings). */
+  products: async () => (await api<ProductSetting[]>("/v1/products")).data,
   myCases: async () => (await api<SupportCase[]>("/v1/me/cases")).data,
   openCase: async (body: { kind: CaseKind; subject: string; text: string; jobId: string | null }) => (await api<SupportCase>("/v1/me/cases", { method: "POST", body })).data,
   replyCase: async (caseId: string, text: string) => (await api<SupportCase>(`/v1/me/cases/${encodeURIComponent(caseId)}/messages`, { method: "POST", body: { text } })).data,

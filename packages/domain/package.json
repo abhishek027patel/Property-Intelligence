@@ -21,7 +21,9 @@
     "./support": "./src/support.ts",
     "./documents": "./src/documents.ts",
     "./property-records": "./src/property-records.ts",
-    "./checklists": "./src/checklists.ts"
+    "./checklists": "./src/checklists.ts",
+    "./analytics": "./src/analytics.ts",
+    "./settings": "./src/settings.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

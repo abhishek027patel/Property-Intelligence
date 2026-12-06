@@ -26,6 +26,7 @@ export type AiRequestLog = {
   latencyMs: number | null;
   status: "ok" | "not-configured" | "error" | "sample";
   propertyId: string;
+  at?: string;
 };
 
 /** Small, relevant context instead of the whole workspace (SSOT 27). */

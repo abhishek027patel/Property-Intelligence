@@ -603,6 +603,41 @@ test("W2 checklists: draft → review → second-person approval publishes; new 
   assert.ok(fresh.some((i) => i.id === "WTR-01"));
 });
 
+test("W3: settings change prices for new bookings; analytics, AI usage and integrations status", async () => {
+  const admin = (method: string, path: string, body?: unknown, extra: Record<string, string> = {}) => call(method, path, "platform_admin", body, randomUUID(), extra);
+  const current = await admin("GET", "/v1/admin/settings");
+  assert.equal(current.status, 200);
+  assert.equal((await call("GET", "/v1/admin/settings", "operations")).status, 403);
+  const products = current.body.products.map((p: { name: string }) => (p.name === "Digital Review" ? { ...p, priceInr: 3900 } : p));
+  const aiPrices = [{ provider: "anthropic", model: "test-model", inputPerMillionInr: 250, outputPerMillionInr: 1250 }];
+  assert.equal((await admin("PUT", "/v1/admin/settings", { products, aiPrices }, { "if-match": '"99"' })).status, 412);
+  const bad = await admin("PUT", "/v1/admin/settings", { products: products.map((p: object) => ({ ...p, priceInr: 5 })), aiPrices }, { "if-match": current.headers.get("etag") ?? "" });
+  assert.equal(bad.status, 422);
+  assert.equal((await admin("PUT", "/v1/admin/settings", { products, aiPrices }, { "if-match": current.headers.get("etag") ?? "" })).status, 200);
+
+  const offered = await call("GET", "/v1/products", "customer");
+  assert.equal(offered.body.find((p: { name: string }) => p.name === "Digital Review").priceInr, 3900);
+  const cust = (method: string, path: string, body?: unknown) => call(method, path, "customer", body, randomUUID(), { "x-actor-id": "cust-w3" });
+  const p = await cust("POST", "/v1/properties", { sourceMode: "address", source: "Flat 1, Settings Tower, Indore", propertyType: "Apartment", intent: "Considering purchase", city: "Indore", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } });
+  const booked = await cust("POST", `/v1/properties/${p.body.id}/inspection-requests`, { product: "Digital Review" });
+  assert.equal(booked.body.priceInr, 3900, "new bookings use the price from Settings");
+
+  const a = await call("GET", "/v1/admin/analytics?from=2020-01-01", "operations");
+  assert.equal(a.status, 200);
+  assert.ok(a.body.funnel.inspectionsRequested >= 1);
+  assert.equal(typeof a.body.money.netInr, "number");
+  assert.equal((await call("GET", "/v1/admin/analytics", "inspector")).status, 403);
+
+  const usage = await admin("GET", "/v1/admin/ai-usage");
+  assert.equal(usage.status, 200);
+  assert.ok(Array.isArray(usage.body.rows));
+
+  const status = await call("GET", "/v1/admin/integrations", "security_admin");
+  assert.equal(status.status, 200);
+  assert.ok(status.body.some((r: { area: string; configured: boolean }) => r.area === "Online payment" && r.configured === false));
+  assert.ok(!JSON.stringify(status.body).includes("test-only-signing-key"), "never shows secrets");
+});
+
 test("assistant: sample answers work, free questions report the model is not configured", async () => {
   const sample = await call("POST", "/v1/properties/PI-IND-2026-000184/assistant", "customer", { question: "Which documents need review?" });
   assert.equal(sample.status, 200);

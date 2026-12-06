@@ -176,3 +176,13 @@
 .ops-stages { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
 .ops-stages .is-done { color: var(--text); }
 .ops-stages .is-current { color: #fff; font-weight: 600; }
+
+/* Analytics and status */
+.ops-funnel { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ops-funnel li { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--line2); background: var(--s2); }
+.ops-funnel span { color: var(--text); font-size: 13px; }
+.ops-funnel strong { font: 600 24px var(--mono); }
+.ops-funnel small { color: var(--muted); font-size: 12px; }
+.ops-pill { display: inline-block; padding: 2px 8px; border: 1px solid; border-radius: 999px; font-size: 12px; }
+.ops-pill--ok { border-color: rgba(34, 197, 94, .5); color: #86efac; }
+.ops-pill--warn { border-color: rgba(249, 115, 22, .5); color: #fdba74; }

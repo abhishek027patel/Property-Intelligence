@@ -27,6 +27,9 @@ import { checklistsRouter } from "./modules/checklists/checklists-module.ts";
 import type { SupportCase } from "./domain/support.ts";
 import type { StoredDocument } from "./domain/documents.ts";
 import { publishedVersion, type ChecklistVersion } from "./domain/checklists.ts";
+import { managementRouter, currentSettings } from "./modules/management/management-module.ts";
+import type { AiCall } from "./domain/analytics.ts";
+import type { PlatformSettings } from "./domain/settings.ts";
 import { auditWrites, MemoryAuditLog, PgAuditLog, type AuditLog } from "./platform/audit.ts";
 import { EventBus, KafkaPublisherNotConfigured, NoopPublisher } from "./platform/events.ts";
 import type { Integrations } from "./platform/integrations.ts";
@@ -54,6 +57,9 @@ export type Stores = {
   audit: AuditLog;
   outbox: Outbox;
   logAi: (entry: AiRequestLog) => Promise<void>;
+  /** AI request log for usage and cost (W3). */
+  aiCalls: () => Promise<AiCall[]>;
+  settings: AggregateStore<PlatformSettings>;
 };
 
 export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryAuditLog } {
@@ -72,11 +78,13 @@ export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryA
     cases: new MemoryStore(outbox),
     documents: new MemoryStore(outbox),
     checklists: new MemoryStore(outbox),
+    settings: new MemoryStore(outbox),
+    aiCalls: async () => aiLog.map((e) => ({ feature: e.feature, provider: e.provider, model: e.model, inputTokens: e.inputTokens, outputTokens: e.outputTokens, latencyMs: e.latencyMs, status: e.status, at: e.at ?? new Date().toISOString() })),
     audit: new MemoryAuditLog(),
     outbox,
     aiLog,
     logAi: async (entry) => {
-      aiLog.push(entry);
+      aiLog.push({ ...entry, at: new Date().toISOString() });
     },
   };
 }
@@ -95,6 +103,13 @@ export function postgresStores(pool: pg.Pool): Stores {
     cases: new PgStore(pool, "support.cases"),
     documents: new PgStore(pool, "documents.items"),
     checklists: new PgStore(pool, "inspection.checklists"),
+    settings: new PgStore(pool, "platform.settings"),
+    aiCalls: async () => {
+      const { rows } = await pool.query<{ feature: string; provider: string | null; model: string | null; input_tokens: number | null; output_tokens: number | null; latency_ms: number | null; status: string; created_at: Date }>(
+        "select feature, provider, model, input_tokens, output_tokens, latency_ms, status, created_at from intelligence.ai_requests where created_at > now() - interval '400 days' order by created_at desc limit 100000",
+      );
+      return rows.map((r) => ({ feature: r.feature, provider: r.provider ?? "none", model: r.model, inputTokens: r.input_tokens, outputTokens: r.output_tokens, latencyMs: r.latency_ms, status: r.status, at: r.created_at.toISOString() }));
+    },
     audit: new PgAuditLog(pool),
     outbox: new PgOutbox(pool),
     logAi: async (e) => {
@@ -178,7 +193,7 @@ export function createApp(
   };
   const currentChecklistId = async () => publishedVersion((await stores.checklists.list()).map((c) => c.data), "RES")?.id ?? "RES-V0";
   app.use(inspectionRouter({ jobs: stores.inspectionJobs, drafts: stores.drafts, checklistFor, opsJobs: stores.opsJobs, inspectors: stores.inspectors }));
-  app.use(customerRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, payments: integrations.payments, customerAppUrl: config.customerAppUrl }));
+  app.use(customerRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, payments: integrations.payments, customerAppUrl: config.customerAppUrl, prices: async () => (await currentSettings(stores.settings)).data.products }));
   app.use(
     operationsRouter({
       jobs: stores.opsJobs,
@@ -204,6 +219,11 @@ export function createApp(
   app.use(documentsRouter({ documents: stores.documents, properties: stores.properties, storage: integrations.storage }));
   app.use(propertiesAdminRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, documents: stores.documents, cases: stores.cases }));
   app.use(checklistsRouter({ checklists: stores.checklists }));
+  app.use(
+    managementRouter({
+      config, integrations, settings: stores.settings, properties: stores.properties, jobs: stores.opsJobs, payments: stores.payments, cases: stores.cases, aiCalls: stores.aiCalls,
+    }),
+  );
   app.use(adminRouter({ jobs: stores.opsJobs, inspectors: stores.inspectors, audit: stores.audit }));
   app.use(evidenceRouter({ evidence: stores.evidence, storage: integrations.storage, inspectors: stores.inspectors, opsJobs: stores.opsJobs }));
   app.use(intelligenceRouter({ workspaces: stores.workspaces, llm: integrations.llm, log: stores.logAi }));

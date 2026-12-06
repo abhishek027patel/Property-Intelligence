@@ -1,16 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import type { ProductSetting } from "@pi/domain/settings";
 import { PRODUCTS, type OpsJob } from "@pi/domain/operations";
 import { formatInr } from "@pi/domain/trust";
 import { customerApi, errorText } from "@/lib/customer/api";
 
-const productNames = Object.keys(PRODUCTS) as OpsJob["product"][];
+const fallback: ProductSetting[] = (Object.keys(PRODUCTS) as OpsJob["product"][]).map((name) => ({ name, ...PRODUCTS[name], available: true }));
 
 /** Book an inspection for a property the customer added (SSOT 84). Payment is arranged by our team for now. */
 export default function BookInspection({ propertyId }: { propertyId: string }) {
   const [product, setProduct] = useState<OpsJob["product"]>("Inspection + Report");
+  const [products, setProducts] = useState<ProductSetting[]>(fallback);
+  useEffect(() => {
+    customerApi
+      .products()
+      .then((list) => {
+        if (list.length === 0) return;
+        setProducts(list);
+        if (!list.some((p) => p.name === product)) setProduct(list[0]!.name);
+      })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once
+  }, []);
   const [date, setDate] = useState("");
   const [accessContact, setAccessContact] = useState("");
   const [notes, setNotes] = useState("");
@@ -48,11 +61,11 @@ export default function BookInspection({ propertyId }: { propertyId: string }) {
     <form className="acct-form" onSubmit={(e) => void submit(e)}>
       <h2>Book an inspection</h2>
       <div className="acct-products" role="radiogroup" aria-label="Product">
-        {productNames.map((name) => (
-          <button key={name} type="button" role="radio" aria-checked={product === name} className={`acct-product${product === name ? " is-selected" : ""}`} onClick={() => setProduct(name)}>
-            <strong>{name}</strong>
-            <span>{PRODUCTS[name].description}</span>
-            <span>{formatInr(PRODUCTS[name].priceInr)}</span>
+        {products.map((p) => (
+          <button key={p.name} type="button" role="radio" aria-checked={product === p.name} className={`acct-product${product === p.name ? " is-selected" : ""}`} onClick={() => setProduct(p.name)}>
+            <strong>{p.name}</strong>
+            <span>{p.description}</span>
+            <span>{formatInr(p.priceInr)}</span>
           </button>
         ))}
       </div>

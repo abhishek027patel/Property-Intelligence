@@ -1,0 +1,114 @@
+import { Router } from "express";
+import { z } from "zod";
+import { aiUsage, analytics, type AiCall } from "../../domain/analytics.ts";
+import type { OpsJob } from "../../domain/operations.ts";
+import { defaultSettings, settingsProblems, type PlatformSettings } from "../../domain/settings.ts";
+import type { SupportCase } from "../../domain/support.ts";
+import type { Config } from "../../config.ts";
+import { parse, requirePermission, type Actor } from "../../http/middleware.ts";
+import { ProblemError } from "../../http/problem.ts";
+import { auditDetail } from "../../platform/audit.ts";
+import type { Integrations } from "../../platform/integrations.ts";
+import type { AggregateStore } from "../../platform/store.ts";
+import type { PaymentRecord } from "../payments/payments-module.ts";
+import type { PropertyRecord } from "../property/property-module.ts";
+
+/** W3 management (SSOT 140.5): analytics, AI usage and cost, settings, integrations status. */
+
+export const SETTINGS_ID = "platform";
+
+type Deps = {
+  config: Config;
+  integrations: Integrations;
+  settings: AggregateStore<PlatformSettings>;
+  properties: AggregateStore<PropertyRecord>;
+  jobs: AggregateStore<OpsJob>;
+  payments: AggregateStore<PaymentRecord>;
+  cases: AggregateStore<SupportCase>;
+  aiCalls: () => Promise<AiCall[]>;
+};
+
+export async function currentSettings(store: AggregateStore<PlatformSettings>): Promise<{ data: PlatformSettings; version: number }> {
+  const s = await store.get(SETTINGS_ID);
+  return s ? { data: s.data, version: s.version } : { data: defaultSettings(), version: 0 };
+}
+
+const settingsSchema = z.object({
+  products: z.array(z.object({ name: z.enum(["Inspection + Report", "Digital Review"]), priceInr: z.number().int(), description: z.string().trim().max(400), available: z.boolean() })).length(2),
+  aiPrices: z.array(z.object({ provider: z.string().trim().min(1).max(40), model: z.string().trim().min(1).max(120), inputPerMillionInr: z.number().min(0).max(1_000_000), outputPerMillionInr: z.number().min(0).max(1_000_000) })).max(50),
+});
+
+function range(q: Record<string, unknown>): { from: string | null; to: string | null } {
+  const d = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
+  return { from: d(q.from), to: d(q.to) };
+}
+
+export function managementRouter(deps: Deps) {
+  const router = Router();
+
+  /** Products and prices for booking (any signed-in user). */
+  router.get("/v1/products", async (_req, res) => {
+    res.json((await currentSettings(deps.settings)).data.products.filter((p) => p.available));
+  });
+
+  router.get("/v1/admin/settings", requirePermission("settings.manage"), async (_req, res) => {
+    const s = await currentSettings(deps.settings);
+    res.setHeader("etag", `"${s.version}"`);
+    res.json(s.data);
+  });
+
+  router.put("/v1/admin/settings", requirePermission("settings.manage"), async (req, res) => {
+    const actor = res.locals.actor as Actor;
+    const current = await currentSettings(deps.settings);
+    const ifMatch = Number(/^"?(\d+)"?$/.exec(req.header("if-match") ?? "")?.[1] ?? NaN);
+    if (ifMatch !== current.version) throw new ProblemError(412, "stale", "Settings changed since you opened them", "Reload and try again.");
+    const body = parse(settingsSchema, req.body);
+    const next: PlatformSettings = { ...body, updatedAt: new Date().toISOString(), updatedBy: actor.name };
+    const problems = settingsProblems(next);
+    if (problems.length) throw new ProblemError(422, "invalid-settings", "Settings are not valid", problems[0], problems.map((message) => ({ field: "settings", code: "invalid", message })));
+    const saved = await deps.settings.save(SETTINGS_ID, next, current.version);
+    auditDetail(res, { action: "Platform settings changed", entityType: "settings", entityId: SETTINGS_ID, before: { products: current.data.products, aiPrices: current.data.aiPrices.length }, after: { products: next.products, aiPrices: next.aiPrices.length } });
+    res.setHeader("etag", `"${saved.version}"`);
+    res.json(saved.data);
+  });
+
+  router.get("/v1/admin/analytics", requirePermission("analytics.view"), async (req, res) => {
+    const { from, to } = range(req.query);
+    const [properties, jobs, payments, cases] = await Promise.all([deps.properties.list(), deps.jobs.list(), deps.payments.list(), deps.cases.list()]);
+    res.json({
+      from, to,
+      ...analytics({
+        propertiesCreatedAt: properties.filter((p) => !p.data.mergedInto).map((p) => p.data.createdAt),
+        jobs: jobs.map((j) => j.data),
+        payments: payments.map((p) => ({ jobId: p.data.jobId, kind: p.data.kind, amountInr: p.data.amountInr, recordedAt: p.data.recordedAt })),
+        cases: cases.map((c) => c.data),
+        from, to,
+      }),
+    });
+  });
+
+  router.get("/v1/admin/ai-usage", requirePermission("settings.manage", "integrations.view"), async (req, res) => {
+    const { from, to } = range(req.query);
+    const [calls, settings] = await Promise.all([deps.aiCalls(), currentSettings(deps.settings)]);
+    res.json({ from, to, ...aiUsage(calls, settings.data.aiPrices, from, to), pricesSetFor: settings.data.aiPrices.length });
+  });
+
+  /** What is connected, without any secret (SSOT 140.5 "integrations status"). */
+  router.get("/v1/admin/integrations", requirePermission("integrations.view"), async (_req, res) => {
+    const c = deps.config;
+    const i = deps.integrations;
+    res.json([
+      { area: "Sign-in", provider: c.authMode === "oidc" ? "Keycloak (OIDC)" : c.authMode, configured: c.authMode === "oidc", detail: c.authMode === "oidc" ? [c.oidc.staffIssuer ? "staff realm" : null, c.oidc.customerIssuer ? "customer realm" : null].filter(Boolean).join(", ") : "Development headers — not for real users" },
+      { area: "Database", provider: c.storage, configured: c.storage === "postgres", detail: c.storage === "postgres" ? "PostgreSQL" : "In memory — data is lost on restart" },
+      { area: "File storage", provider: i.storage.provider, configured: i.storage.provider !== "none", detail: i.storage.provider === "local" ? "This server's disk — back it up" : i.storage.provider === "s3" ? `S3-compatible bucket ${c.objectStorage.bucket ?? ""}` : "Uploads disabled" },
+      { area: "AI model", provider: c.llm.provider ?? "none", configured: c.llm.provider !== null, detail: c.llm.provider ? `Model ${c.llm.model ?? "?"}${c.llm.baseUrl ? ` at ${new URL(c.llm.baseUrl).host}` : ""}` : "Assistant answers prepared sample questions only" },
+      { area: "Online payment", provider: i.payments.provider, configured: i.payments.provider !== "none", detail: i.payments.provider === "none" ? "Operations record payments manually" : "Payment links + signed webhook" },
+      { area: "Email", provider: c.notifications.email.provider ?? "none", configured: c.notifications.email.provider !== null, detail: c.notifications.email.provider ? `From ${c.notifications.email.from}` : "Messages are logged, not sent" },
+      { area: "WhatsApp", provider: c.notifications.whatsapp.provider ?? "none", configured: c.notifications.whatsapp.provider !== null, detail: c.notifications.whatsapp.provider ? "Approved templates, opt-in customers only" : "Not sent" },
+      { area: "Event broker", provider: c.eventBroker.brokers ? "Kafka" : "in-process", configured: true, detail: c.eventBroker.brokers ? "Transactional outbox → Kafka" : "Transactional outbox, in-process delivery" },
+    ]);
+  });
+
+  return router;
+}
+
