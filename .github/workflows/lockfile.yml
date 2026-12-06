@@ -1,0 +1,26 @@
+# Regenerates pnpm-lock.yaml on demand (Actions → "Lockfile" → Run workflow) and publishes it as an artifact.
+# Used when dependencies change and nobody has a local pnpm install; commit the downloaded file.
+name: Lockfile
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Resolve dependencies (no install)
+        run: pnpm install --lockfile-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pnpm-lock
+          path: pnpm-lock.yaml
+          retention-days: 7
