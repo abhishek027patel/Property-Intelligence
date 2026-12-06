@@ -2,15 +2,14 @@
 
 import Link from "next/link";
 import { statusLabel } from "@pi/domain/operations";
-import { reportProblems } from "@pi/domain/report";
 import { formatDateTime } from "@pi/domain/format";
 import { useOpsJobs } from "@/lib/operations/ops-store";
-import { useReports } from "@/lib/reports/report-store";
+import { useReportSummaries } from "@/lib/reports/report-store";
 
 /** Reports (SSOT 140.4): every job past inspection, with draft state and open checks. */
 export default function ReportList() {
-  const { jobs, ready } = useOpsJobs();
-  const { all, reset } = useReports();
+  const { jobs, ready, source } = useOpsJobs();
+  const { summaries: all, reset } = useReportSummaries();
   if (!ready) return <main className="ops-page"><p className="ops-muted">Loading…</p></main>;
   const rows = jobs.filter((j) => ["SUBMITTED", "QA_REVIEW", "APPROVED", "DELIVERED"].includes(j.status) || all[j.id]);
 
@@ -22,8 +21,12 @@ export default function ReportList() {
           <h1>Report drafts</h1>
         </div>
         <div className="ops-head-actions">
-          <span className="sample-tag">Sample data · saved in this browser</span>
-          <button type="button" className="ops-button ops-button--ghost" onClick={reset}>Reset sample reports</button>
+          {source === "sample" && (
+            <>
+              <span className="sample-tag">Sample data · saved in this browser</span>
+              <button type="button" className="ops-button ops-button--ghost" onClick={reset}>Reset sample reports</button>
+            </>
+          )}
         </div>
       </header>
       <table className="ops-table">
@@ -34,7 +37,7 @@ export default function ReportList() {
           {rows.length === 0 && <tr><td colSpan={7} className="ops-muted">No inspections have been submitted yet.</td></tr>}
           {rows.map((j) => {
             const r = all[j.id];
-            const n = r ? reportProblems(r).length : null;
+            const n = r ? r.openChecks : null;
             return (
               <tr key={j.id}>
                 <td className="ops-card-id">{j.id}</td>

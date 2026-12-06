@@ -7,8 +7,8 @@
   "engines": { "node": ">=22.6" },
   "scripts": {
     "dev": "node --experimental-strip-types --watch src/server.ts",
-    "start": "node dist/server.js",
-    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/backend/monolith/src/server.js",
+    "build": "tsc -p tsconfig.build.json && node -e \"require('node:fs').cpSync('migrations', 'dist/backend/monolith/migrations', { recursive: true })\"",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test \"test/**/*.test.ts\"",
     "migrate": "node --experimental-strip-types src/platform/migrate-cli.ts"

@@ -12,7 +12,9 @@ This repository implements an AI-powered Property Intelligence Platform, initial
   - `frontend/workforce` — staff app (port 3002, SSOT 140, ADR-003): dashboard, jobs (`/ops`), schedule, report authoring and print, inspectors, audit log, inspector PWA (`/inspector`). Figma design direction. Per-action permissions in `lib/auth/roles.ts`; the role switcher is a sign-in placeholder.
   - `frontend/v0` — Next.js frontend in the v0 design direction (port 3001).
   - `backend/monolith` — Express + TypeScript modular monolith (MVP). `backend/microservices` — polyglot target architecture (ASP.NET gateway, Spring Boot, Django, FastAPI, Node). Both implement `backend/contracts/openapi/`; read `backend/README.md` first.
-  - External integrations (LLM, storage, payments, notifications, identity) stay behind ports with not-configured implementations. Never commit keys.
+  - External integrations (LLM, storage, payments, notifications) stay behind ports with not-configured implementations. Never commit keys.
+  - Identity: Keycloak (ADR-004), realms in `devops/keycloak/`. The API verifies tokens with `AUTH_MODE=oidc`; `dev-header` is for development and tests only. Permissions per action live in `packages/domain/src/access.ts` — change them there, never per app.
+  - The monolith compiles `packages/domain` in (its `src/domain/*.ts` files re-export it). Do not copy rules into the backend.
   - `packages/domain` (`@pi/domain`) — shared domain types and pure rules (trust, inspection, job workflow, report readiness) with tests. Put rules here, not in an app.
   - `devops/` — Docker, Kubernetes; CI in `.github/workflows/ci.yml`.
 - Both customer frontends are developed. Apply product rules in all frontends. Do not copy styles between them; share logic through `packages/`.

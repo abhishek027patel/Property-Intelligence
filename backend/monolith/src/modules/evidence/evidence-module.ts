@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
-import { parse, requireRole } from "../../http/middleware.ts";
+import { parse, requirePermission } from "../../http/middleware.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
 import type { AggregateStore } from "../../platform/store.ts";
@@ -35,7 +35,7 @@ export const uploadSchema = z.object({
 export function evidenceRouter(deps: { evidence: AggregateStore<EvidenceRecord>; storage: ObjectStorage }) {
   const router = Router();
 
-  router.post("/v1/evidence/uploads", requireRole("inspector", "operations"), async (req, res) => {
+  router.post("/v1/evidence/uploads", requirePermission("inspector_app.use", "jobs.view"), async (req, res) => {
     const body = parse(uploadSchema, req.body);
     const id = `EV-${randomUUID()}`;
     const objectKey = `jobs/${body.jobId}/evidence/${id}`;

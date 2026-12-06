@@ -44,7 +44,15 @@ pnpm build
 With Docker:
 
 ```bash
-docker compose -f devops/docker/compose.yaml up --build
+docker compose -f devops/docker/compose.yaml up --build                     # frontends, sample data
+docker compose -f devops/docker/compose.yaml --profile backend up --build   # + API (port 8080) and PostgreSQL
+```
+
+Staff sign-in with Keycloak (port 8180): see `devops/keycloak/README.md`. To run the workforce app against the API locally:
+
+```bash
+pnpm --filter @pi/backend-monolith dev                       # API on :8080, sample data, development sign-in
+NEXT_PUBLIC_API_URL=http://localhost:8080 pnpm dev:workforce
 ```
 
 ## What to look at

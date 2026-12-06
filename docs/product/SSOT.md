@@ -6083,7 +6083,7 @@ The microservices gateway gets matching `/v1/admin` routes; services follow late
 | 1 | `packages/domain`, `frontend/workforce`, move `/ops` + `/inspector`, CI/Docker/K8s | Step 0 |
 | 2 | W1 frontend screens (dashboard, scheduling calendar, report authoring + PDF, inspectors, audit log) | Step 1 |
 | 3 | Backend W1 modules (identity, reports, payments, inspectors, admin API) and connect Workforce + customer web to the monolith | Step 1 |
-| 4 | Identity provider and object storage connected | Your choices (Section 141.7) |
+| 4 | Identity provider (Keycloak ✅ decided, integrated in code) and object storage connected | Section 141.7 |
 | 5 | Inspector mobile app (M1) | Steps 3–4 |
 | 6 | W2 modules | Step 3 |
 | 7 | Customer mobile app (M2) | Step 5 |
@@ -6131,10 +6131,11 @@ The API, data and business rules stay the same. These additions are needed:
 ## 141.6 Accounts you will need
 Apple Developer Program, Google Play Console, Expo account (for EAS builds), Firebase project (FCM push).
 
-## 141.7 Open decisions
+## 141.7 Decisions
 
-1. Identity provider for staff and customers (self-hosted Keycloak, or a managed service such as Auth0, AWS Cognito or Clerk).
-2. Owner of the Apple Developer, Google Play, Expo and Firebase accounts.
+1. ✅ **Identity provider: self-hosted Keycloak** (product owner, 6 Dec 2026; ADR-004). Open source (Apache 2.0, CNCF). Two realms: `pi-staff` (MFA required) and `pi-customers`. OIDC Authorization Code + PKCE for web and mobile.
+2. ⏳ Owner of the Apple Developer, Google Play, Expo and Firebase accounts — to be added later by the product owner.
+3. ✅ v0 visual identity (green accent, light auth pages): **kept as is for now** (product owner, 6 Dec 2026). Revisit before the v0 frontend is used by customers.
 
 ---
 

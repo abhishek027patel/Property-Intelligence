@@ -4,13 +4,19 @@ import type { Config } from "./config.ts";
 import type { ChecklistItem, InspectionJob } from "./domain/inspection.ts";
 import type { OpsJob } from "./domain/operations.ts";
 import type { PropertyWorkspace } from "./domain/property.ts";
-import { authenticate, correlationId, errorHandler, idempotency, notFoundHandler, requestLog } from "./http/middleware.ts";
+import type { InspectorProfile } from "./domain/inspectors.ts";
+import { authenticate, correlationId, cors, errorHandler, idempotency, notFoundHandler, requestLog } from "./http/middleware.ts";
 import { evidenceRouter, type EvidenceRecord } from "./modules/evidence/evidence-module.ts";
 import { inspectionRouter } from "./modules/inspection/inspection-module.ts";
 import { intelligenceRouter, type AiRequestLog } from "./modules/intelligence/intelligence-module.ts";
 import { registerNotifications } from "./modules/notifications/notifications-module.ts";
 import { operationsRouter } from "./modules/operations/operations-module.ts";
 import { propertyRouter, type PropertyRecord } from "./modules/property/property-module.ts";
+import { adminRouter } from "./modules/admin/admin-module.ts";
+import { inspectorsRouter } from "./modules/inspectors/inspectors-module.ts";
+import { paymentsRouter, type PaymentRecord } from "./modules/payments/payments-module.ts";
+import { reportReadiness, reportsRouter, type ReportRecord } from "./modules/reports/reports-module.ts";
+import { auditWrites, MemoryAuditLog, PgAuditLog, type AuditLog } from "./platform/audit.ts";
 import { EventBus, KafkaPublisherNotConfigured, NoopPublisher } from "./platform/events.ts";
 import type { Integrations } from "./platform/integrations.ts";
 import { OutboxRelay } from "./platform/outbox-relay.ts";
@@ -28,11 +34,15 @@ export type Stores = {
   drafts: AggregateStore<DraftData>;
   opsJobs: AggregateStore<OpsJob>;
   evidence: AggregateStore<EvidenceRecord>;
+  reports: AggregateStore<ReportRecord>;
+  payments: AggregateStore<PaymentRecord>;
+  inspectors: AggregateStore<InspectorProfile>;
+  audit: AuditLog;
   outbox: Outbox;
   logAi: (entry: AiRequestLog) => Promise<void>;
 };
 
-export function memoryStores(): Stores & { aiLog: AiRequestLog[] } {
+export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryAuditLog } {
   const outbox = new MemoryOutbox();
   const aiLog: AiRequestLog[] = [];
   return {
@@ -42,6 +52,10 @@ export function memoryStores(): Stores & { aiLog: AiRequestLog[] } {
     drafts: new MemoryStore(outbox),
     opsJobs: new MemoryStore(outbox),
     evidence: new MemoryStore(outbox),
+    reports: new MemoryStore(outbox),
+    payments: new MemoryStore(outbox),
+    inspectors: new MemoryStore(outbox),
+    audit: new MemoryAuditLog(),
     outbox,
     aiLog,
     logAi: async (entry) => {
@@ -58,6 +72,10 @@ export function postgresStores(pool: pg.Pool): Stores {
     drafts: new PgStore(pool, "inspection.drafts"),
     opsJobs: new PgStore(pool, "operations.jobs"),
     evidence: new PgStore(pool, "evidence.items"),
+    reports: new PgStore(pool, "reports.drafts"),
+    payments: new PgStore(pool, "payments.records"),
+    inspectors: new PgStore(pool, "inspectors.profiles"),
+    audit: new PgAuditLog(pool),
     outbox: new PgOutbox(pool),
     logAi: async (e) => {
       await pool.query(
@@ -75,6 +93,12 @@ export async function seedSampleData(stores: Stores): Promise<void> {
   for (const job of (operationsFixture as unknown as { jobs: OpsJob[] }).jobs) {
     if (!(await stores.opsJobs.get(job.id))) await stores.opsJobs.save(job.id, job, 0);
   }
+  // Sample inspectors (fictional). Real profiles are added in the Workforce app.
+  for (const i of (operationsFixture as unknown as { inspectors: { id: string; name: string; city: string }[] }).inspectors) {
+    if (!(await stores.inspectors.get(i.id))) {
+      await stores.inspectors.save(i.id, { id: i.id, name: i.name, cities: [i.city], qualifications: ["Sample data"], active: true, userId: null, unavailable: [], dailyCapacity: 2 }, 0);
+    }
+  }
   for (const job of (inspectionFixture as unknown as { jobs: InspectionJob[] }).jobs) {
     if (!(await stores.inspectionJobs.get(job.id))) await stores.inspectionJobs.save(job.id, job, 0);
   }
@@ -82,7 +106,12 @@ export async function seedSampleData(stores: Stores): Promise<void> {
 
 export const checklist = (inspectionFixture as unknown as { checklist: ChecklistItem[] }).checklist;
 
-export function createApp(config: Config, stores: Stores, integrations: Integrations): { app: Express; relay: OutboxRelay; bus: EventBus } {
+export function createApp(
+  config: Config,
+  stores: Stores,
+  integrations: Integrations,
+  options: { verifiers?: Parameters<typeof authenticate>[1] } = {},
+): { app: Express; relay: OutboxRelay; bus: EventBus } {
   const bus = new EventBus(config.eventBroker.brokers ? new KafkaPublisherNotConfigured() : new NoopPublisher());
   registerNotifications(bus, integrations.notifier);
   const relay = new OutboxRelay(stores.outbox, bus);
@@ -91,7 +120,8 @@ export function createApp(config: Config, stores: Stores, integrations: Integrat
   app.disable("x-powered-by");
   app.use(correlationId);
   app.use(requestLog);
-  app.use(express.json({ limit: "256kb" }));
+  app.use(cors(config.corsOrigins));
+  app.use(express.json({ limit: "512kb" }));
 
   app.get("/healthz", (_req, res) => {
     res.json({ status: "ok" });
@@ -105,11 +135,16 @@ export function createApp(config: Config, stores: Stores, integrations: Integrat
     }
   });
 
-  app.use(authenticate(config));
+  app.use(authenticate(config, options.verifiers));
+  app.use(auditWrites(stores.audit));
   app.use(idempotency());
   app.use(propertyRouter({ properties: stores.properties, workspaces: stores.workspaces }));
-  app.use(inspectionRouter({ jobs: stores.inspectionJobs, drafts: stores.drafts, checklist, opsJobs: stores.opsJobs }));
-  app.use(operationsRouter({ jobs: stores.opsJobs }));
+  app.use(inspectionRouter({ jobs: stores.inspectionJobs, drafts: stores.drafts, checklist, opsJobs: stores.opsJobs, inspectors: stores.inspectors }));
+  app.use(operationsRouter({ jobs: stores.opsJobs, inspectors: stores.inspectors, reportReadiness: (jobId) => reportReadiness(stores.reports, jobId) }));
+  app.use(reportsRouter({ reports: stores.reports, jobs: stores.opsJobs }));
+  app.use(paymentsRouter({ payments: stores.payments, jobs: stores.opsJobs }));
+  app.use(inspectorsRouter({ inspectors: stores.inspectors, jobs: stores.opsJobs }));
+  app.use(adminRouter({ jobs: stores.opsJobs, inspectors: stores.inspectors, audit: stores.audit }));
   app.use(evidenceRouter({ evidence: stores.evidence, storage: integrations.storage }));
   app.use(intelligenceRouter({ workspaces: stores.workspaces, llm: integrations.llm, log: stores.logAi }));
   app.use(notFoundHandler);

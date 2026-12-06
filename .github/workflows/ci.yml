@@ -91,12 +91,18 @@ jobs:
           DATABASE_URL: postgres://pi:pi@localhost:5432/pi
           PORT: 8080
         run: |
-          node backend/monolith/dist/server.js &
+          node backend/monolith/dist/backend/monolith/src/server.js &
           for i in $(seq 1 30); do curl -sf http://localhost:8080/readyz && break; sleep 1; done
           curl -sf http://localhost:8080/readyz
           curl -sf -H "x-actor-role: customer" http://localhost:8080/v1/properties/PI-IND-2026-000184/workspace | head -c 200
           curl -sf -X POST -H "content-type: application/json" -H "x-actor-role: operations" -H "idempotency-key: $(uuidgen)" \
             -d '{"type":"MARK_PAID"}' http://localhost:8080/v1/ops/jobs/JOB-2045/actions | head -c 200
+          # Workforce API on PostgreSQL (migration 002): metrics, inspectors, report draft, audit log.
+          curl -sf -H "x-actor-role: operations" http://localhost:8080/v1/admin/metrics | head -c 200
+          curl -sf -H "x-actor-role: operations" http://localhost:8080/v1/admin/inspectors | head -c 200
+          curl -sf -X POST -H "x-actor-role: qa" -H "idempotency-key: $(uuidgen)" http://localhost:8080/v1/admin/reports/JOB-2041 | head -c 200
+          sleep 1  # the audit row is written right after the response
+          curl -sf -H "x-actor-role: security_admin" "http://localhost:8080/v1/admin/audit?entityId=JOB-2041" | grep -q "Report draft started"
 
   ms-java:
     name: Microservice · ${{ matrix.service }}
@@ -203,6 +209,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Keycloak realm imports are valid JSON
+        run: for f in devops/keycloak/*-realm.json; do python3 -m json.tool "$f" > /dev/null; done
       - name: Render kustomize overlays
         run: |
           kubectl kustomize devops/kubernetes/base > /dev/null

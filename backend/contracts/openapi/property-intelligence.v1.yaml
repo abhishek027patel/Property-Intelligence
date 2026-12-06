@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Property Intelligence API
-  version: 0.1.0-draft
+  version: 0.2.0-draft
   description: |
     MVP public API used by the frontends (BFF role inside the modular monolith).
     Draft derived from the typed models in frontend/figma/lib/domain and the workflow in
@@ -10,6 +10,11 @@ info:
     Conventions (SSOT 100): JSON, ISO 8601 timestamps with offset, money as integer rupees in
     { min, max } ranges, `Idempotency-Key` on every POST/PUT, `X-Correlation-Id` echoed back,
     errors as `Problem` (RFC 9457).
+
+    Authentication (ADR-004): `Authorization: Bearer <access token>` from Keycloak — realm `pi-staff`
+    (staff roles) or `pi-customers` (customer role only), audience `pi-api`. Permissions are per action
+    (packages/domain/src/access.ts). `/v1/admin/*` is the Workforce API (SSOT 140.8). Every successful
+    write is recorded in the audit log.
 servers:
   - url: http://localhost:8080
     description: Local (not built yet)
@@ -21,6 +26,7 @@ tags:
   - name: Inspector
   - name: Operations
   - name: Evidence
+  - name: Workforce
 
 paths:
   /v1/properties:
@@ -230,7 +236,219 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: APPROVE with open report checks, or SCHEDULE with an inspector who cannot take the slot (reasons in `errors`)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         default: { $ref: "#/components/responses/Error" }
+
+  /v1/ops/jobs/{jobId}/notes:
+    put:
+      tags: [Operations]
+      summary: Replace a job's internal notes (staff only)
+      operationId: updateJobNotes
+      parameters:
+        - { $ref: "#/components/parameters/JobId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [internalNotes], properties: { internalNotes: { type: string, maxLength: 5000 } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/OpsJob" } } } }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/me:
+    get:
+      tags: [Workforce]
+      summary: The signed-in user, roles and permissions
+      operationId: getMe
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, roles, permissions]
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+                  roles: { type: array, items: { type: string } }
+                  permissions: { type: array, items: { type: string } }
+
+  /v1/admin/metrics:
+    get:
+      tags: [Workforce]
+      summary: Dashboard numbers (jobs.view)
+      operationId: getMetrics
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/DashboardMetrics" } } } }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/admin/reports:
+    get:
+      tags: [Workforce]
+      summary: Report drafts with open checks
+      operationId: listReports
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ReportSummary" } }
+
+  /v1/admin/reports/{jobId}:
+    get:
+      tags: [Workforce]
+      summary: Current report draft, its open checks and version list. ETag = record version.
+      operationId: getReport
+      parameters: [{ $ref: "#/components/parameters/JobId" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ReportEnvelope" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Workforce]
+      summary: Start a draft from a submitted inspection (reports.edit)
+      operationId: startReport
+      parameters:
+        - { $ref: "#/components/parameters/JobId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/ReportEnvelope" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Workforce]
+      summary: Save a new version (reports.edit). Needs If-Match; locked once the job is approved.
+      operationId: saveReport
+      parameters:
+        - { $ref: "#/components/parameters/JobId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReportEdit" }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/ReportEnvelope" } } } }
+        "409": { description: Job approved or closed, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "412": { description: Someone else saved first, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "428": { description: If-Match missing, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+
+  /v1/admin/reports/{jobId}/versions/{version}:
+    get:
+      tags: [Workforce]
+      summary: One saved version of a report
+      operationId: getReportVersion
+      parameters:
+        - { $ref: "#/components/parameters/JobId" }
+        - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200": { description: OK }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/admin/payments:
+    get:
+      tags: [Workforce]
+      summary: Payment and refund records, newest first
+      operationId: listPayments
+      parameters: [{ name: jobId, in: query, schema: { type: string } }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/PaymentRecord" } } } } }
+    post:
+      tags: [Workforce]
+      summary: Record a manual payment (payments.record) or refund (refunds.complete); moves the job's payment status
+      operationId: recordPayment
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jobId, kind, amountInr, method, reference]
+              properties:
+                jobId: { type: string }
+                kind: { type: string, enum: [PAYMENT, REFUND] }
+                amountInr: { type: integer, minimum: 1 }
+                method: { type: string, enum: [UPI, BANK_TRANSFER, CARD, CASH, GATEWAY] }
+                reference: { type: string, minLength: 3, maxLength: 120 }
+                note: { type: string, maxLength: 1000 }
+      responses:
+        "201": { description: Recorded }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/payments/reconciliation:
+    get:
+      tags: [Workforce]
+      summary: Per job, price vs recorded payments and refunds
+      operationId: paymentReconciliation
+      responses:
+        "200": { description: OK }
+
+  /v1/admin/inspectors:
+    get:
+      tags: [Workforce]
+      summary: Inspector profiles with workload (inspectors.view)
+      operationId: listInspectors
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/InspectorProfile" } } } } }
+    post:
+      tags: [Workforce]
+      summary: Add an inspector (inspectors.manage)
+      operationId: createInspector
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/InspectorProfile" } } } }
+      responses:
+        "201": { description: Created }
+
+  /v1/admin/inspectors/{inspectorId}:
+    parameters: [{ name: inspectorId, in: path, required: true, schema: { type: string } }]
+    get:
+      tags: [Workforce]
+      summary: One inspector with workload
+      operationId: getInspector
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/InspectorProfile" } } } }
+    put:
+      tags: [Workforce]
+      summary: Update profile, cities, absences, capacity (inspectors.manage; If-Match)
+      operationId: updateInspector
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/InspectorProfile" } } } }
+      responses:
+        "200": { description: Saved }
+
+  /v1/admin/audit:
+    get:
+      tags: [Workforce]
+      summary: Audit log, newest first (audit.view)
+      operationId: queryAudit
+      parameters:
+        - { name: actorId, in: query, schema: { type: string } }
+        - { name: entityType, in: query, schema: { type: string } }
+        - { name: entityId, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 5000 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/AuditRecord" } } } } }
+
+  /v1/admin/audit/export:
+    post:
+      tags: [Workforce]
+      summary: CSV export (audit.export). The export itself is audited.
+      operationId: exportAudit
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      responses:
+        "200": { description: CSV, content: { text/csv: { schema: { type: string } } } }
 
 components:
   securitySchemes:
@@ -594,3 +812,81 @@ components:
           required: [type]
           properties:
             type: { type: string, enum: [MARK_PAID, START, SUBMIT, BEGIN_QA, APPROVE, DELIVER, MARK_REFUNDED] }
+    ReportSummary:
+      type: object
+      properties:
+        jobId: { type: string }
+        version: { type: integer }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string }
+        openChecks: { type: integer }
+    ReportEdit:
+      type: object
+      description: Fields of packages/domain/src/report.ts ReportDraft that an editor may change.
+      required: [inspectedOn, decisionSignal, summary, nextSteps, basis, systems, findings]
+      properties:
+        inspectedOn: { type: [string, "null"], format: date }
+        decisionSignal: { type: string, maxLength: 140 }
+        summary: { type: string }
+        nextSteps: { type: string }
+        basis: { type: string }
+        systems: { type: array, items: { type: object } }
+        findings: { type: array, items: { type: object } }
+    ReportEnvelope:
+      type: object
+      properties:
+        report: { type: object, description: ReportDraft (packages/domain/src/report.ts) }
+        problems: { type: array, items: { type: string }, description: Open readiness checks; empty means it can be approved }
+        versions: { type: array, items: { type: object, properties: { version: { type: integer }, savedAt: { type: string }, savedBy: { type: string } } } }
+    PaymentRecord:
+      type: object
+      properties:
+        id: { type: string }
+        jobId: { type: string }
+        kind: { type: string, enum: [PAYMENT, REFUND] }
+        amountInr: { type: integer }
+        method: { type: string }
+        reference: { type: string }
+        note: { type: string }
+        recordedAt: { type: string, format: date-time }
+        recordedBy: { type: string }
+    InspectorProfile:
+      type: object
+      required: [name, cities, qualifications, active, userId, unavailable, dailyCapacity]
+      properties:
+        id: { type: string, pattern: "^INS-[0-9]{2,6}$" }
+        name: { type: string }
+        cities: { type: array, items: { type: string } }
+        qualifications: { type: array, items: { type: string } }
+        active: { type: boolean }
+        userId: { type: [string, "null"], description: Keycloak subject of the inspector's account }
+        unavailable: { type: array, items: { type: object, properties: { from: { type: string, format: date }, to: { type: string, format: date }, reason: { type: string } } } }
+        dailyCapacity: { type: integer, minimum: 1, maximum: 6 }
+        workload: { type: object, readOnly: true }
+    AuditRecord:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        at: { type: string, format: date-time }
+        actorId: { type: string }
+        actorName: { type: string }
+        action: { type: string }
+        entityType: { type: string }
+        entityId: { type: string }
+        before: {}
+        after: {}
+        correlationId: { type: [string, "null"] }
+    DashboardMetrics:
+      type: object
+      description: packages/domain/src/metrics.ts DashboardMetrics
+      properties:
+        byStatus: { type: object, additionalProperties: { type: integer } }
+        openJobs: { type: integer }
+        readyToSchedule: { type: array, items: { type: string } }
+        qaQueue: { type: array, items: { type: string } }
+        toDeliver: { type: array, items: { type: string } }
+        paymentsPending: { type: array, items: { type: string } }
+        refundsPending: { type: array, items: { type: string } }
+        paidWorkInProgressInr: { type: integer }
+        turnaroundHours: { type: object, properties: { average: { type: [integer, "null"] }, jobs: { type: integer } } }
+        inspectorLoad: { type: array, items: { type: object, properties: { inspectorId: { type: string }, active: { type: integer } } } }

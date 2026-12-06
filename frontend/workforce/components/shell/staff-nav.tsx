@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { roleLabel, useStaffRole, type Permission, type StaffRole } from "@/lib/auth/roles";
+import { STAFF_ROLES } from "@pi/domain/access";
+import { signOut } from "@/lib/auth/oidc";
+import { usingApi } from "@/lib/api/client";
 
 const links: { href: string; label: string; permission: Permission }[] = [
   { href: "/", label: "Dashboard", permission: "jobs.view" },
@@ -17,7 +20,7 @@ const links: { href: string; label: string; permission: Permission }[] = [
 /** Workforce navigation. Hides links the acting role cannot use (UI only; the backend enforces access). */
 export default function StaffNav() {
   const pathname = usePathname();
-  const { role, setRole, can } = useStaffRole();
+  const { role, setRole, can, mode, name, signedIn } = useStaffRole();
 
   return (
     <nav className="ops-nav" aria-label="Workforce">
@@ -34,17 +37,30 @@ export default function StaffNav() {
             </Link>
           );
         })}
-      <label className="ops-role">
-        <span>Acting as</span>
-        <select value={role} onChange={(e) => setRole(e.target.value as StaffRole)} aria-label="Acting role (sign-in placeholder)">
-          {(Object.keys(roleLabel) as StaffRole[]).map((r) => (
-            <option key={r} value={r}>
-              {roleLabel[r]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <span className="ops-nav-note">Sample data · sign-in not connected</span>
+      {mode === "development" ? (
+        <>
+          <label className="ops-role">
+            <span>Acting as</span>
+            <select value={role} onChange={(e) => setRole(e.target.value as StaffRole)} aria-label="Acting role (development only)">
+              {STAFF_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {roleLabel[r]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="ops-nav-note">{usingApi ? "Development sign-in · API connected" : "Sample data · sign-in not connected"}</span>
+        </>
+      ) : (
+        signedIn && (
+          <span className="ops-role">
+            <span>{name}</span>
+            <button type="button" className="ops-button ops-button--ghost ops-button--small" onClick={() => void signOut()}>
+              Sign out
+            </button>
+          </span>
+        )
+      )}
     </nav>
   );
 }

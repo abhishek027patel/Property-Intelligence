@@ -41,7 +41,7 @@ export function newPropertyId(city: string | undefined, now = new Date()): strin
 export function propertyRouter(deps: { properties: AggregateStore<PropertyRecord>; workspaces: AggregateStore<PropertyWorkspace> }) {
   const router = Router();
 
-  router.post("/v1/properties", requireRole("customer", "operations"), async (req, res) => {
+  router.post("/v1/properties", requireRole("customer", "operations", "platform_admin"), async (req, res) => {
     const body = parse(intakeSchema, req.body);
     const existing = (await deps.properties.list()).find((p) => p.data.source.toLowerCase() === body.source.toLowerCase());
     if (existing) {

@@ -5,14 +5,17 @@ import { useState, type FormEvent } from "react";
 import type { OpsJob, QaDecision } from "@pi/domain/operations";
 import { paymentLabel, statusLabel } from "@pi/domain/operations";
 import { useOpsJobs } from "@/lib/operations/ops-store";
-import { availableActions, qaComplete, type Action, type Result } from "@pi/domain/job-workflow";
+import { availableActions, qaComplete, type Action } from "@pi/domain/job-workflow";
+import { jobActionPermission } from "@pi/domain/access";
 import { formatInr } from "@pi/domain/trust";
 import { formatDateTime } from "@pi/domain/format";
-import { actorName, useStaffRole, type Permission } from "@/lib/auth/roles";
+import { useStaffRole } from "@/lib/auth/roles";
 import { customerReportUrl } from "@/lib/config";
 import { useReport } from "@/lib/reports/report-store";
 import { reportProblems } from "@pi/domain/report";
-import { sampleInspectors } from "@/lib/sample/sample-operations";
+import { useInspectors, type InspectorRow } from "@/lib/inspectors/inspectors-store";
+import { usingApi } from "@/lib/api/client";
+import { paymentMethods, recordPayment, type PaymentMethod } from "@/lib/payments/payments";
 
 const decisionText: Record<QaDecision, string> = {
   PENDING: "Pending",
@@ -22,12 +25,15 @@ const decisionText: Record<QaDecision, string> = {
 
 /** One job: actions allowed by the workflow, QA review, notes and audit trail. */
 export default function OpsJobView({ jobId }: { jobId: string }) {
-  const { jobs, dispatch, updateNotes, ready } = useOpsJobs();
-  const { role, can } = useStaffRole();
+  const { jobs, dispatch, updateNotes, ready, error } = useOpsJobs();
+  const { name, can } = useStaffRole();
   const { report } = useReport(jobId);
+  const { inspectors } = useInspectors(jobs);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
   const job = jobs.find((j) => j.id === jobId);
 
+  if (error && !job) return <main className="ops-page"><p className="ops-message ops-message--bad" role="alert">{error}</p></main>;
   if (!ready) return <main className="ops-page"><p className="ops-muted">Loading job…</p></main>;
   if (!job) {
     return (
@@ -38,26 +44,17 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
     );
   }
 
-  const run = (action: Action, okText: string, actor?: string): boolean => {
-    const result: Result = dispatch(job.id, action, actor ?? actorName(role));
+  const run = async (action: Action, okText: string, actor?: string): Promise<boolean> => {
+    setBusy(true);
+    const result = await dispatch(job.id, action, actor ?? name);
+    setBusy(false);
     setMessage(result.ok ? { tone: "ok", text: okText } : { tone: "bad", text: result.reason });
     return result.ok;
   };
-  // Which permission each workflow action needs (UI gating; the backend enforces the same rules).
-  const needs: Record<Action["type"], Permission> = {
-    MARK_PAID: "payments.record",
-    MARK_REFUNDED: "refunds.complete",
-    SCHEDULE: "jobs.schedule",
-    START: "jobs.schedule",
-    SUBMIT: "jobs.schedule",
-    BEGIN_QA: "qa.review",
-    SET_QA: "qa.review",
-    APPROVE: "reports.approve",
-    RETURN_TO_INSPECTOR: "qa.review",
-    DELIVER: "reports.deliver",
-    CANCEL: "jobs.cancel",
-  };
-  const actions = availableActions(job).filter((a) => can(needs[a]));
+  // Same permission list as the API (@pi/domain/access). Inspector steps stay visible to staff who
+  // schedule jobs, for when the inspector app is not used (sample mode only).
+  const allowed = (a: Action["type"]) => can(jobActionPermission[a]) || (!usingApi && (a === "START" || a === "SUBMIT") && can("jobs.schedule"));
+  const actions = availableActions(job).filter(allowed);
   const reportIssues = report ? reportProblems(report) : ["No report draft yet"];
 
   return (
@@ -92,38 +89,38 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
             <h2>Next steps</h2>
             {actions.length === 0 && <p className="ops-muted">No actions — this job is closed.</p>}
             <div className="ops-actions">
-              {actions.includes("MARK_PAID") && (
-                <button type="button" className="ops-button" onClick={() => run({ type: "MARK_PAID" }, "Payment recorded.")}>
+              {!usingApi && actions.includes("MARK_PAID") && (
+                <button type="button" className="ops-button" disabled={busy} onClick={() => void run({ type: "MARK_PAID" }, "Payment recorded.")}>
                   Record payment ({formatInr(job.priceInr)})
                 </button>
               )}
-              {actions.includes("MARK_REFUNDED") && (
-                <button type="button" className="ops-button" onClick={() => run({ type: "MARK_REFUNDED" }, "Refund marked complete.")}>
+              {!usingApi && actions.includes("MARK_REFUNDED") && (
+                <button type="button" className="ops-button" disabled={busy} onClick={() => void run({ type: "MARK_REFUNDED" }, "Refund marked complete.")}>
                   Mark refund completed
                 </button>
               )}
               {actions.includes("START") && (
-                <button type="button" className="ops-button ops-button--ghost" onClick={() => run({ type: "START" }, "Marked as started.", job.inspectorId ?? undefined)}>
+                <button type="button" className="ops-button ops-button--ghost" onClick={() => void run({ type: "START" }, "Marked as started.", job.inspectorId ?? undefined)}>
                   Mark inspection started
                 </button>
               )}
               {actions.includes("SUBMIT") && (
-                <button type="button" className="ops-button ops-button--ghost" onClick={() => run({ type: "SUBMIT" }, "Marked as submitted.", job.inspectorId ?? undefined)}>
+                <button type="button" className="ops-button ops-button--ghost" onClick={() => void run({ type: "SUBMIT" }, "Marked as submitted.", job.inspectorId ?? undefined)}>
                   Mark inspection submitted
                 </button>
               )}
               {actions.includes("BEGIN_QA") && (
-                <button type="button" className="ops-button" onClick={() => run({ type: "BEGIN_QA" }, "QA review started.")}>
+                <button type="button" className="ops-button" onClick={() => void run({ type: "BEGIN_QA" }, "QA review started.")}>
                   Start QA review
                 </button>
               )}
               {actions.includes("APPROVE") && (
-                <button type="button" className="ops-button" disabled={!qaComplete(job) || reportIssues.length > 0} onClick={() => run({ type: "APPROVE" }, "Report approved.")}>
+                <button type="button" className="ops-button" disabled={!qaComplete(job) || reportIssues.length > 0} onClick={() => void run({ type: "APPROVE" }, "Report approved.")}>
                   Approve report
                 </button>
               )}
               {actions.includes("DELIVER") && (
-                <button type="button" className="ops-button" onClick={() => run({ type: "DELIVER" }, "Marked as delivered. (Customer notification is not connected yet.)")}>
+                <button type="button" className="ops-button" onClick={() => void run({ type: "DELIVER" }, "Marked as delivered. (Customer notification is not connected yet.)")}>
                   Deliver report
                 </button>
               )}
@@ -137,7 +134,13 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
             {(actions.includes("START") || actions.includes("SUBMIT")) && (
               <p className="ops-muted">These steps normally come from the inspector app; they are here until the services are connected.</p>
             )}
-            {actions.includes("SCHEDULE") && <ScheduleForm job={job} onSchedule={(a) => run(a, "Inspection scheduled.")} />}
+            {usingApi && actions.includes("MARK_PAID") && (
+              <PaymentForm job={job} kind="PAYMENT" onDone={(text, ok) => setMessage({ tone: ok ? "ok" : "bad", text })} />
+            )}
+            {usingApi && actions.includes("MARK_REFUNDED") && (
+              <PaymentForm job={job} kind="REFUND" onDone={(text, ok) => setMessage({ tone: ok ? "ok" : "bad", text })} />
+            )}
+            {actions.includes("SCHEDULE") && <ScheduleForm job={job} inspectors={inspectors} onSchedule={(a) => run(a, "Inspection scheduled.")} />}
             {actions.includes("RETURN_TO_INSPECTOR") && (
               <ReasonForm label="Return to inspector" placeholder="What must the inspector fix?" onSubmit={(reason) => run({ type: "RETURN_TO_INSPECTOR", reason }, "Returned to the inspector.")} />
             )}
@@ -173,14 +176,15 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
               <div><dt>Property</dt><dd>{customerReportUrl(job.propertyId) ? <a href={customerReportUrl(job.propertyId) ?? undefined} target="_blank" rel="noreferrer">{job.propertyId} ↗</a> : job.propertyId}</dd></div>
               <div><dt>Requested</dt><dd>{formatDateTime(job.requestedAt)}</dd></div>
               <div><dt>Scheduled</dt><dd>{job.scheduledAt ? formatDateTime(job.scheduledAt) : "Not scheduled"}</dd></div>
-              <div><dt>Inspector</dt><dd>{sampleInspectors.find((i) => i.id === job.inspectorId)?.name ?? "Not assigned"}</dd></div>
+              <div><dt>Inspector</dt><dd>{inspectors.find((i) => i.id === job.inspectorId)?.name ?? job.inspectorId ?? "Not assigned"}</dd></div>
               <div><dt>Customer notes</dt><dd>{job.customerNotes || "None"}</dd></div>
             </dl>
           </section>
-          <section className="ops-panel">
-            <h2>Internal notes</h2>
-            <textarea className="ops-input" rows={4} value={job.internalNotes} onChange={(e) => updateNotes(job.id, e.target.value)} placeholder="Visible to operations only" aria-label="Internal notes" />
-          </section>
+          <NotesPanel key={`${job.id}-${job.internalNotes}`} initial={job.internalNotes} onSave={async (text) => {
+            const result = await updateNotes(job.id, text);
+            setMessage(result.ok ? { tone: "ok", text: "Notes saved." } : { tone: "bad", text: result.reason });
+            return result.ok;
+          }} />
           <section className="ops-panel">
             <h2>Audit trail</h2>
             <ol className="ops-audit">
@@ -200,13 +204,13 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
   );
 }
 
-function ScheduleForm({ job, onSchedule }: { job: OpsJob; onSchedule: (action: Action) => boolean }) {
-  const inspectors = sampleInspectors.filter((i) => i.city === job.city);
+function ScheduleForm({ job, inspectors: all, onSchedule }: { job: OpsJob; inspectors: InspectorRow[]; onSchedule: (action: Action) => Promise<boolean> }) {
+  const inspectors = all.filter((i) => i.active && i.cities.some((c) => c.toLowerCase() === job.city.toLowerCase()));
   const [inspectorId, setInspectorId] = useState(job.inspectorId ?? inspectors[0]?.id ?? "");
   const [when, setWhen] = useState("");
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onSchedule({ type: "SCHEDULE", inspectorId, scheduledAt: when ? new Date(when).toISOString() : "" });
+    void onSchedule({ type: "SCHEDULE", inspectorId, scheduledAt: when ? new Date(when).toISOString() : "" });
   };
   return (
     <form className="ops-form" onSubmit={submit}>
@@ -217,7 +221,7 @@ function ScheduleForm({ job, onSchedule }: { job: OpsJob; onSchedule: (action: A
           {inspectors.length === 0 && <option value="">No inspectors in {job.city}</option>}
           {inspectors.map((i) => (
             <option key={i.id} value={i.id}>
-              {i.name}
+              {i.name} · {i.workload.upcoming} upcoming{i.unavailable.length ? ` · away ${i.unavailable.map((u) => (u.from === u.to ? u.from : `${u.from}–${u.to}`)).join(", ")}` : ""}
             </option>
           ))}
         </select>
@@ -233,14 +237,14 @@ function ScheduleForm({ job, onSchedule }: { job: OpsJob; onSchedule: (action: A
   );
 }
 
-function ReasonForm({ label, placeholder, danger = false, onSubmit }: { label: string; placeholder: string; danger?: boolean; onSubmit: (reason: string) => boolean }) {
+function ReasonForm({ label, placeholder, danger = false, onSubmit }: { label: string; placeholder: string; danger?: boolean; onSubmit: (reason: string) => Promise<boolean> }) {
   const [reason, setReason] = useState("");
   return (
     <form
       className="ops-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (onSubmit(reason)) setReason("");
+        void onSubmit(reason).then((ok) => ok && setReason(""));
       }}
     >
       <h3>{label}</h3>
@@ -261,7 +265,7 @@ function QaRow({
   finding: OpsJob["qa"][number];
   editable: boolean;
   evidenceHref: string | null;
-  onDecide: (decision: QaDecision, note: string) => boolean;
+  onDecide: (decision: QaDecision, note: string) => Promise<boolean>;
 }) {
   const [note, setNote] = useState(finding.note);
   return (
@@ -286,15 +290,81 @@ function QaRow({
         {editable && (
           <>
             <input className="ops-input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (required for changes)" aria-label={`Note for ${finding.findingId}`} />
-            <button type="button" className="ops-button ops-button--small" onClick={() => onDecide("APPROVED", note)}>
+            <button type="button" className="ops-button ops-button--small" onClick={() => void onDecide("APPROVED", note)}>
               Approve
             </button>
-            <button type="button" className="ops-button ops-button--small ops-button--ghost" onClick={() => onDecide("CHANGES_REQUESTED", note)}>
+            <button type="button" className="ops-button ops-button--small ops-button--ghost" onClick={() => void onDecide("CHANGES_REQUESTED", note)}>
               Request changes
             </button>
           </>
         )}
       </div>
     </li>
+  );
+}
+
+function NotesPanel({ initial, onSave }: { initial: string; onSave: (text: string) => Promise<boolean> }) {
+  const [text, setText] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  return (
+    <section className="ops-panel">
+      <h2>Internal notes</h2>
+      <textarea className="ops-input" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Visible to staff only" aria-label="Internal notes" maxLength={5000} />
+      <button
+        type="button"
+        className="ops-button ops-button--ghost ops-button--small"
+        disabled={saving || text === initial}
+        onClick={() => {
+          setSaving(true);
+          void onSave(text).finally(() => setSaving(false));
+        }}
+      >
+        {saving ? "Saving…" : "Save notes"}
+      </button>
+    </section>
+  );
+}
+
+/** Manual payment or refund with its reference (SSOT 140.4 Payments; API mode). */
+function PaymentForm({ job, kind, onDone }: { job: OpsJob; kind: "PAYMENT" | "REFUND"; onDone: (text: string, ok: boolean) => void }) {
+  const [amount, setAmount] = useState(String(job.priceInr));
+  const [method, setMethod] = useState<PaymentMethod>("UPI");
+  const [reference, setReference] = useState("");
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    const result = await recordPayment({ jobId: job.id, kind, amountInr: Math.round(Number(amount)), method, reference, note });
+    setSaving(false);
+    onDone(result.ok ? (kind === "PAYMENT" ? "Payment recorded." : "Refund recorded.") : result.reason, result.ok);
+  };
+  return (
+    <form className="ops-form" onSubmit={(e) => void submit(e)}>
+      <h3>{kind === "PAYMENT" ? "Record payment received" : "Record refund paid"}</h3>
+      <label>
+        <span>Amount (₹)</span>
+        <input className="ops-input" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ""))} />
+      </label>
+      <label>
+        <span>Method</span>
+        <select className="ops-input" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
+          {paymentMethods.map((m) => (
+            <option key={m.value} value={m.value}>{m.label}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span>Reference (UTR, transaction id or receipt number)</span>
+        <input className="ops-input" value={reference} onChange={(e) => setReference(e.target.value)} required minLength={3} maxLength={120} />
+      </label>
+      <label>
+        <span>Note (optional)</span>
+        <input className="ops-input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
+      </label>
+      <button type="submit" className="ops-button" disabled={saving}>
+        {saving ? "Saving…" : kind === "PAYMENT" ? "Record payment" : "Record refund"}
+      </button>
+    </form>
   );
 }

@@ -150,3 +150,11 @@
   .ops-qa-row { grid-template-columns: 1fr; }
   .ops-nav-note { display: none; }
 }
+
+/* Sign-in, absences, audit changes */
+.ops-signin { max-width: 480px; margin-top: 10vh; }
+.ops-signin h1 { margin: 0; font-size: 28px; }
+.ops-signin .ops-button { justify-self: start; }
+.ops-schedule .is-away { background: rgba(239, 68, 68, .06); }
+.ops-away { display: block; margin-bottom: 4px; color: #fca5a5; font-size: 12px; }
+.ops-change { color: var(--text); font-size: 13px; max-width: 420px; }

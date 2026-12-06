@@ -1,72 +1,59 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import { can as rolesCan, roleLabel, STAFF_ROLES, type Permission, type Role, type StaffRole } from "@pi/domain/access";
+import { OIDC_ISSUER } from "@/lib/config";
+import { currentSession, subscribeSession } from "@/lib/auth/oidc";
+
+export { roleLabel, type Permission, type StaffRole };
 
 /**
- * Staff roles and permissions (SSOT 58, 140.3). Permissions are per action, not per role.
+ * Who is using the staff app, and what they may do (SSOT 58, 140.3; roles and permissions in @pi/domain/access).
  *
- * SIGN-IN PLACEHOLDER: until an identity provider is chosen (SSOT 141.7), the acting role is picked from a
- * switcher and kept in this browser. It hides screens the role should not use but is NOT security —
- * the backend must enforce permissions from the signed-in user's token.
+ * - Keycloak configured (NEXT_PUBLIC_OIDC_ISSUER): roles come from the signed-in user's token.
+ * - Not configured: DEVELOPMENT ONLY — the acting role is picked from a switcher in the top bar and sent to the
+ *   API as X-Actor-* headers, which the API accepts only with AUTH_MODE=dev-header.
+ * Either way this only shapes the screens; the API enforces the same permissions.
  */
 
-export type StaffRole = "operations" | "qa" | "inspector_lead" | "inspector" | "platform_admin" | "security_admin";
-
-export type Permission =
-  | "jobs.view"
-  | "jobs.schedule"
-  | "jobs.cancel"
-  | "payments.record"
-  | "refunds.complete"
-  | "qa.review"
-  | "reports.edit"
-  | "reports.approve"
-  | "reports.deliver"
-  | "inspectors.view"
-  | "audit.view"
-  | "inspector_app.use";
-
-export const roleLabel: Record<StaffRole, string> = {
-  operations: "Operations",
-  qa: "QA reviewer",
-  inspector_lead: "Inspector lead",
-  inspector: "Inspector",
-  platform_admin: "Platform admin",
-  security_admin: "Security admin",
-};
-
-const grants: Record<StaffRole, Permission[]> = {
-  operations: ["jobs.view", "jobs.schedule", "jobs.cancel", "payments.record", "refunds.complete", "reports.deliver", "inspectors.view", "audit.view"],
-  qa: ["jobs.view", "qa.review", "reports.edit", "reports.approve", "audit.view"],
-  inspector_lead: ["jobs.view", "inspectors.view", "jobs.schedule", "inspector_app.use"],
-  inspector: ["inspector_app.use"],
-  platform_admin: ["jobs.view", "inspectors.view", "audit.view", "reports.edit"],
-  security_admin: ["audit.view"],
-};
-
-export function can(role: StaffRole, permission: Permission): boolean {
-  return grants[role].includes(permission);
-}
+export const SIGN_IN_ENABLED = OIDC_ISSUER !== null;
 
 const KEY = "pi.workforce.role";
 const listeners = new Set<() => void>();
 
-function read(): StaffRole {
+function readDevRole(): StaffRole {
   try {
     const value = window.localStorage.getItem(KEY);
-    return value && value in roleLabel ? (value as StaffRole) : "operations";
+    return value && (STAFF_ROLES as readonly string[]).includes(value) ? (value as StaffRole) : "operations";
   } catch {
     return "operations";
   }
 }
 
-function subscribe(listener: () => void) {
+function subscribeDev(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-export function useStaffRole() {
-  const role = useSyncExternalStore(subscribe, read, () => "operations" as StaffRole);
+/** Development acting user. Inspector maps to sample inspector INS-01 so "own jobs" works. */
+export function devActor(role: StaffRole = readDevRole()): { role: StaffRole; id: string; name: string } {
+  return { role, id: role === "inspector" ? "INS-01" : `dev-${role}`, name: `${roleLabel[role]} (sample user)` };
+}
+
+export type Staff = {
+  mode: "sign-in" | "development";
+  signedIn: boolean;
+  name: string;
+  roles: Role[];
+  /** First role, for labels. */
+  role: StaffRole;
+  can: (p: Permission) => boolean;
+  setRole: (r: StaffRole) => void;
+};
+
+export function useStaffRole(): Staff {
+  const devRole = useSyncExternalStore(subscribeDev, readDevRole, () => "operations" as StaffRole);
+  const session = useSyncExternalStore(subscribeSession, currentSession, () => null);
   const setRole = useCallback((next: StaffRole) => {
     try {
       window.localStorage.setItem(KEY, next);
@@ -75,10 +62,11 @@ export function useStaffRole() {
     }
     listeners.forEach((l) => l());
   }, []);
-  return { role, setRole, can: (p: Permission) => can(role, p) };
-}
 
-/** Name recorded in audit entries for actions taken in this browser. */
-export function actorName(role: StaffRole): string {
-  return `${roleLabel[role]} (sample user)`;
+  if (SIGN_IN_ENABLED) {
+    const roles = session?.roles ?? [];
+    const primary = (roles.find((r) => r !== "customer") ?? "inspector") as StaffRole;
+    return { mode: "sign-in", signedIn: session !== null, name: session?.name ?? "", roles, role: primary, can: (p) => rolesCan(roles, p), setRole };
+  }
+  return { mode: "development", signedIn: true, name: devActor(devRole).name, roles: [devRole], role: devRole, can: (p) => rolesCan([devRole], p), setRole };
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useOpsJobs } from "@/lib/operations/ops-store";
-import { sampleInspectors } from "@/lib/sample/sample-operations";
+import { useInspectors } from "@/lib/inspectors/inspectors-store";
+import { usingApi } from "@/lib/api/client";
 
 /**
  * Inspectors (SSOT 140.4): workload and quality signals from QA decisions. Signals, not a rating:
@@ -9,23 +10,10 @@ import { sampleInspectors } from "@/lib/sample/sample-operations";
  */
 export default function Inspectors() {
   const { jobs, ready } = useOpsJobs();
-  if (!ready) return <main className="ops-page"><p className="ops-muted">Loading…</p></main>;
-
-  const rows = sampleInspectors.map((i) => {
-    const mine = jobs.filter((j) => j.inspectorId === i.id);
-    const reviews = mine.flatMap((j) => j.qa);
-    return {
-      ...i,
-      upcoming: mine.filter((j) => j.status === "SCHEDULED").length,
-      inProgress: mine.filter((j) => j.status === "IN_PROGRESS").length,
-      inQa: mine.filter((j) => j.status === "SUBMITTED" || j.status === "QA_REVIEW").length,
-      done: mine.filter((j) => j.status === "APPROVED" || j.status === "DELIVERED").length,
-      reviewed: reviews.filter((q) => q.decision !== "PENDING").length,
-      changes: reviews.filter((q) => q.decision === "CHANGES_REQUESTED").length,
-      evidence: reviews.reduce((n, q) => n + q.evidenceCount, 0),
-      findings: reviews.length,
-    };
-  });
+  const { inspectors, ready: inspReady, error } = useInspectors(jobs);
+  if (error) return <main className="ops-page"><p className="ops-message ops-message--bad" role="alert">{error}</p></main>;
+  if (!ready || !inspReady) return <main className="ops-page"><p className="ops-muted">Loading…</p></main>;
+  const rows = inspectors.map((i) => ({ ...i, city: i.cities.join(", "), ...i.workload }));
 
   return (
     <main className="ops-page">
@@ -34,12 +22,12 @@ export default function Inspectors() {
           <p className="ops-kicker">INSPECTORS</p>
           <h1>Workload and quality signals</h1>
         </div>
-        <span className="sample-tag">Sample inspectors</span>
+        {!usingApi && <span className="sample-tag">Sample inspectors</span>}
       </header>
       <table className="ops-table">
         <thead>
           <tr>
-            <th>Inspector</th><th>City</th><th>Upcoming</th><th>In progress</th><th>In QA</th><th>Completed</th>
+            <th>Inspector</th><th>Cities</th><th>Status</th><th>Upcoming</th><th>In progress</th><th>In QA</th><th>Completed</th>
             <th>Findings reviewed</th><th>Changes requested</th><th>Evidence per finding</th>
           </tr>
         </thead>
@@ -48,19 +36,20 @@ export default function Inspectors() {
             <tr key={r.id}>
               <td>{r.name} <span className="ops-card-id">{r.id}</span></td>
               <td>{r.city}</td>
+              <td>{r.active ? "Active" : "Inactive"}{r.unavailable.length > 0 ? ` · ${r.unavailable.length} absence${r.unavailable.length === 1 ? "" : "s"}` : ""}</td>
               <td>{r.upcoming}</td>
               <td>{r.inProgress}</td>
               <td>{r.inQa}</td>
-              <td>{r.done}</td>
-              <td>{r.reviewed} of {r.findings}</td>
-              <td>{r.changes}</td>
-              <td>{r.findings ? (r.evidence / r.findings).toFixed(1) : "—"}</td>
+              <td>{r.completed}</td>
+              <td>{r.findingsReviewed} of {r.findingsTotal}</td>
+              <td>{r.changesRequested}</td>
+              <td>{r.evidencePerFinding ?? "—"}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <p className="ops-muted">
-        Changes requested come from QA decisions on each finding. Credentials, availability and onboarding need the Inspectors module in the backend (SSOT 140.8).
+        Changes requested come from QA decisions on each finding. Profiles, cities and absences are managed through the API (inspector leads and platform admins); an editing screen comes next.
       </p>
     </main>
   );

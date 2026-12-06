@@ -1,54 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import type { JobStatus, OpsJob } from "@pi/domain/operations";
+import type { OpsJob } from "@pi/domain/operations";
 import { paymentLabel, statusLabel } from "@pi/domain/operations";
+import { dashboardMetrics, OPEN_STATUSES } from "@pi/domain/metrics";
 import { formatInr } from "@pi/domain/trust";
 import { formatDateTime } from "@pi/domain/format";
-import { reportProblems } from "@pi/domain/report";
 import { useOpsJobs } from "@/lib/operations/ops-store";
-import { useReports } from "@/lib/reports/report-store";
-import { sampleInspectors } from "@/lib/sample/sample-operations";
+import { useReportSummaries } from "@/lib/reports/report-store";
+import { useInspectors } from "@/lib/inspectors/inspectors-store";
 
-const open: JobStatus[] = ["REQUESTED", "SCHEDULED", "IN_PROGRESS", "SUBMITTED", "QA_REVIEW", "APPROVED"];
-
-function hoursBetween(a: string, b: string): number {
-  return (new Date(b).getTime() - new Date(a).getTime()) / 3_600_000;
-}
-
-/** First time the audit log shows this job reaching a step, if it did. */
-function reachedAt(job: OpsJob, words: string): string | null {
-  return job.audit.find((e) => e.action.toLowerCase().includes(words))?.at ?? null;
-}
-
-/** Staff dashboard (SSOT 140.4): what needs action now, and how the operation is running. */
+/** Staff dashboard (SSOT 140.4, 107): what needs action now, and how the operation is running. Same numbers as GET /v1/admin/metrics. */
 export default function Dashboard() {
-  const { jobs, ready } = useOpsJobs();
-  const { all: reports } = useReports();
+  const { jobs, ready, error, source } = useOpsJobs();
+  const { summaries: reports } = useReportSummaries();
+  const { inspectors } = useInspectors(jobs);
+  if (error && jobs.length === 0) return <main className="ops-page"><p className="ops-message ops-message--bad" role="alert">{error}</p></main>;
   if (!ready) return <main className="ops-page"><p className="ops-muted">Loading…</p></main>;
 
-  const active = jobs.filter((j) => open.includes(j.status));
-  const counts = open.map((s) => ({ status: s, n: jobs.filter((j) => j.status === s).length }));
-  const toSchedule = jobs.filter((j) => j.status === "REQUESTED" && j.payment === "PAID");
-  const unpaid = jobs.filter((j) => j.payment === "PENDING" && j.status !== "CANCELLED");
-  const refunds = jobs.filter((j) => j.payment === "REFUND_PENDING");
-  const qaQueue = jobs.filter((j) => j.status === "SUBMITTED" || j.status === "QA_REVIEW");
-  const toDeliver = jobs.filter((j) => j.status === "APPROVED");
-
-  const delivered = jobs.filter((j) => j.status === "DELIVERED");
-  const turnaround = delivered
-    .map((j) => {
-      const end = reachedAt(j, "deliver");
-      return end ? hoursBetween(j.requestedAt, end) : null;
-    })
-    .filter((h): h is number => h !== null);
-  const avgTurnaround = turnaround.length ? turnaround.reduce((a, b) => a + b, 0) / turnaround.length : null;
-  const pipelineValue = active.filter((j) => j.payment === "PAID").reduce((n, j) => n + j.priceInr, 0);
-
-  const load = sampleInspectors.map((i) => ({
-    ...i,
-    jobs: active.filter((j) => j.inspectorId === i.id && (j.status === "SCHEDULED" || j.status === "IN_PROGRESS")).length,
-  }));
+  const m = dashboardMetrics(jobs, inspectors.map((i) => i.id));
+  const pick = (ids: string[]) => ids.map((id) => jobs.find((j) => j.id === id)).filter((j): j is OpsJob => j !== undefined);
+  const counts = OPEN_STATUSES.map((s) => ({ status: s, n: m.byStatus[s] }));
+  const load = m.inspectorLoad.map((l) => ({ ...l, inspector: inspectors.find((i) => i.id === l.inspectorId) }));
 
   return (
     <main className="ops-page">
@@ -57,7 +30,7 @@ export default function Dashboard() {
           <p className="ops-kicker">DASHBOARD</p>
           <h1>Operations today</h1>
         </div>
-        <span className="sample-tag">Sample data · saved in this browser</span>
+        {source === "sample" && <span className="sample-tag">Sample data · saved in this browser</span>}
       </header>
 
       <section className="ops-stats" aria-label="Jobs by status">
@@ -70,31 +43,31 @@ export default function Dashboard() {
       </section>
 
       <div className="ops-grid-dash">
-        <Queue title="Ready to schedule" empty="Nothing waiting." jobs={toSchedule} note={(j) => `Paid · ${j.customerNotes || "no customer note"}`} />
-        <Queue title="QA queue" empty="No reports waiting for QA." jobs={qaQueue} note={(j) => {
+        <Queue title="Ready to schedule" empty="Nothing waiting." jobs={pick(m.readyToSchedule)} note={(j) => `Paid · ${j.customerNotes || "no customer note"}`} />
+        <Queue title="QA queue" empty="No reports waiting for QA." jobs={pick(m.qaQueue)} note={(j) => {
           const r = reports[j.id];
           if (!r) return `${statusLabel[j.status]} · no report draft`;
-          const n = reportProblems(r).length;
+          const n = r.openChecks;
           return `${statusLabel[j.status]} · ${n === 0 ? "report ready" : `${n} report check${n === 1 ? "" : "s"} open`}`;
         }} href={(j) => `/reports/${j.id}`} />
-        <Queue title="Approved, not delivered" empty="Nothing to deliver." jobs={toDeliver} note={() => "Deliver to the customer"} />
-        <Queue title="Payments pending" empty="No pending payments." jobs={unpaid} note={(j) => `${paymentLabel[j.payment]} · ${formatInr(j.priceInr)}`} />
-        <Queue title="Refunds to complete" empty="No refunds pending." jobs={refunds} note={(j) => `${paymentLabel[j.payment]} · ${formatInr(j.priceInr)}`} />
+        <Queue title="Approved, not delivered" empty="Nothing to deliver." jobs={pick(m.toDeliver)} note={() => "Deliver to the customer"} />
+        <Queue title="Payments pending" empty="No pending payments." jobs={pick(m.paymentsPending)} note={(j) => `${paymentLabel[j.payment]} · ${formatInr(j.priceInr)}`} />
+        <Queue title="Refunds to complete" empty="No refunds pending." jobs={pick(m.refundsPending)} note={(j) => `${paymentLabel[j.payment]} · ${formatInr(j.priceInr)}`} />
 
         <section className="ops-panel">
           <h2>Running</h2>
           <dl className="ops-facts">
-            <div><dt>Open jobs</dt><dd>{active.length}</dd></div>
-            <div><dt>Paid work in progress</dt><dd>{formatInr(pipelineValue)}</dd></div>
-            <div><dt>Average request → delivery</dt><dd>{avgTurnaround === null ? "Not enough data" : `${Math.round(avgTurnaround)} hours (${turnaround.length} job${turnaround.length === 1 ? "" : "s"})`}</dd></div>
+            <div><dt>Open jobs</dt><dd>{m.openJobs}</dd></div>
+            <div><dt>Paid work in progress</dt><dd>{formatInr(m.paidWorkInProgressInr)}</dd></div>
+            <div><dt>Average request → delivery</dt><dd>{m.turnaroundHours.average === null ? "Not enough data" : `${m.turnaroundHours.average} hours (${m.turnaroundHours.jobs} job${m.turnaroundHours.jobs === 1 ? "" : "s"})`}</dd></div>
           </dl>
           <h3 className="ops-subhead">Inspector load (scheduled or in progress)</h3>
           <ul className="ops-load">
-            {load.map((i) => (
-              <li key={i.id}>
-                <span>{i.name} · {i.city}</span>
-                <meter min={0} max={4} value={i.jobs} aria-label={`${i.name} jobs`} />
-                <strong>{i.jobs}</strong>
+            {load.map((l) => (
+              <li key={l.inspectorId}>
+                <span>{l.inspector?.name ?? l.inspectorId} · {l.inspector?.cities.join(", ")}</span>
+                <meter min={0} max={Math.max(4, (l.inspector?.dailyCapacity ?? 2) * 2)} value={l.active} aria-label={`${l.inspector?.name ?? l.inspectorId} active jobs`} />
+                <strong>{l.active}</strong>
               </li>
             ))}
           </ul>

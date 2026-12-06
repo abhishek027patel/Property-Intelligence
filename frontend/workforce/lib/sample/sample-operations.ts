@@ -1,4 +1,5 @@
 import type { Inspector, OpsJob } from "@pi/domain/operations";
+import type { InspectorProfile } from "@pi/domain/inspectors";
 
 /** SAMPLE operations data: fictional customers, inspectors and jobs. */
 
@@ -120,3 +121,8 @@ export function sampleOpsJobs(): OpsJob[] {
 
 /** The sample jobs are dated January 2026; screens that need "today" use this so they show the data. */
 export const SAMPLE_TODAY = "2026-01-20";
+
+/** SAMPLE inspector profiles for screens that need availability and capacity. */
+export function sampleInspectorProfiles(): InspectorProfile[] {
+  return sampleInspectors.map((i) => ({ id: i.id, name: i.name, cities: [i.city], qualifications: ["Sample data"], active: true, userId: null, unavailable: [], dailyCapacity: 2 }));
+}

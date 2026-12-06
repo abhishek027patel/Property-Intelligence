@@ -23,9 +23,8 @@ STORAGE=postgres DATABASE_URL=postgres://pi:pi@localhost:5432/pi pnpm --filter @
 
 Migrations in `migrations/` run on start (or `pnpm --filter @pi/backend-monolith migrate`).
 
-Requests need an `Idempotency-Key` header on POST/PUT. Until real sign-in exists, set
-`X-Actor-Role: customer | inspector | operations | qa` (AUTH_MODE=dev-header). **Do not deploy with real
-data until authentication is implemented.**
+Requests need an `Idempotency-Key` header on POST/PUT. In development, set
+`X-Actor-Role: customer | inspector | operations | qa | inspector_lead | platform_admin | security_admin` (comma-separated for several; AUTH_MODE=dev-header). With `AUTH_MODE=oidc` the API verifies Keycloak tokens instead (`OIDC_STAFF_ISSUER`, `OIDC_CUSTOMER_ISSUER`, `OIDC_AUDIENCE`, optional `OIDC_INTERNAL_URL`; ADR-004). In production (`NODE_ENV=production`) the server refuses to start in dev-header mode unless `ALLOW_DEV_AUTH=true` (sample-data demos only). `CORS_ORIGINS` lists the browser apps allowed to call it.
 
 ## Layout
 
@@ -34,9 +33,9 @@ src/
   app.ts            wiring: stores, modules, middleware
   server.ts         process entry, migrations, graceful shutdown
   config.ts         environment variables
-  domain/           types shared with the frontend (copied; move to packages/domain later)
-  http/             problem details, correlation id, auth placeholder, idempotency, validation
-  platform/         aggregate store (memory | postgres) + transactional outbox, event bus, relay, integrations
+  domain/           re-exports of packages/domain (one source for frontend and backend rules; compiled in)
+  http/             problem details, correlation id, authentication, permissions, CORS, idempotency, validation
+  platform/         aggregate store (memory | postgres) + transactional outbox, event bus, relay, integrations, audit log
   modules/
     property/       intake, Property ID, workspace read model
     inspection/     inspector jobs, checklist, drafts, submit (re-checks completeness rules)
@@ -44,6 +43,11 @@ src/
     evidence/       upload slots — media goes straight to object storage
     intelligence/   property assistant: context retrieval, prompt, AI request log
     notifications/  reacts to events (log only until a provider is set)
+    identity/       Keycloak access-token verification (node:crypto, JWKS)
+    reports/        report authoring: drafts, versions, If-Match, readiness checks (gate approval)
+    payments/       manual payments and refunds with references; reconciliation
+    inspectors/     profiles, cities, absences, capacity; workload
+    admin/          /v1/me, dashboard metrics, audit log query and CSV export
 migrations/         SQL, one schema per module
 test/               node:test — API tests use in-memory storage
 ```

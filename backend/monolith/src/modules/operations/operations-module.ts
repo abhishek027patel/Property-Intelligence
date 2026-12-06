@@ -1,8 +1,11 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { OpsJob } from "../../domain/operations.ts";
-import { param, parse, requireRole, type Actor } from "../../http/middleware.ts";
-import { conflict, notFound } from "../../http/problem.ts";
+import { actorCan, param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
+import { jobActionPermission } from "../../domain/access.ts";
+import { schedulingProblems, type InspectorProfile } from "../../domain/inspectors.ts";
+import { auditDetail } from "../../platform/audit.ts";
+import { conflict, notFound, ProblemError } from "../../http/problem.ts";
 import { newEvent, type DomainEvent } from "../../platform/events.ts";
 import type { AggregateStore } from "../../platform/store.ts";
 import { apply, type Action } from "./workflow.ts";
@@ -59,24 +62,14 @@ export async function runJobAction(
   return saved.data;
 }
 
-/** Roles allowed to trigger each action. */
-const ROLE_FOR: Record<Action["type"], Actor["role"][]> = {
-  MARK_PAID: ["operations", "system"],
-  SCHEDULE: ["operations"],
-  START: ["inspector", "operations"],
-  SUBMIT: ["inspector", "operations"],
-  BEGIN_QA: ["qa", "operations"],
-  SET_QA: ["qa", "operations"],
-  APPROVE: ["qa", "operations"],
-  RETURN_TO_INSPECTOR: ["qa", "operations"],
-  DELIVER: ["operations"],
-  CANCEL: ["operations"],
-  MARK_REFUNDED: ["operations", "system"],
-};
-
-export function operationsRouter(deps: { jobs: AggregateStore<OpsJob> }) {
+export function operationsRouter(deps: {
+  jobs: AggregateStore<OpsJob>;
+  inspectors: AggregateStore<InspectorProfile>;
+  /** Open report checks for a job (empty = ready to approve). */
+  reportReadiness: (jobId: string) => Promise<string[]>;
+}) {
   const router = Router();
-  const staff = requireRole("operations", "qa");
+  const staff = requirePermission("jobs.view");
 
   router.get("/v1/ops/jobs", staff, async (req, res) => {
     const status = typeof req.query.status === "string" ? req.query.status : null;
@@ -90,14 +83,57 @@ export function operationsRouter(deps: { jobs: AggregateStore<OpsJob> }) {
     res.json(job.data);
   });
 
+  /** Internal notes (staff only, never shown to customers). Last write wins; every change is audited. */
+  router.put("/v1/ops/jobs/:jobId/notes", staff, async (req, res) => {
+    const jobId = param(req, "jobId");
+    const { internalNotes } = parse(z.object({ internalNotes: z.string().max(5000) }), req.body);
+    const stored = await deps.jobs.get(jobId);
+    if (!stored) throw notFound(`Job ${jobId}`);
+    const saved = await deps.jobs.save(jobId, { ...stored.data, internalNotes }, stored.version);
+    auditDetail(res, { action: "Internal notes changed", entityType: "job", entityId: jobId, before: { internalNotes: stored.data.internalNotes }, after: { internalNotes } });
+    res.json(saved.data);
+  });
+
   router.post("/v1/ops/jobs/:jobId/actions", async (req, res) => {
     const action = parse(actionSchema, req.body);
     const actor = res.locals.actor as Actor;
-    if (!ROLE_FOR[action.type].includes(actor.role)) {
-      res.status(403).type("application/problem+json").json({ type: "about:blank", title: "Not allowed for this role", status: 403 });
-      return;
+    const needed = jobActionPermission[action.type];
+    if (!actorCan(actor, needed)) throw new ProblemError(403, "forbidden", "Not allowed for this role", `Needs ${needed}.`);
+    const jobId = param(req, "jobId");
+    if (!actorCan(actor, "jobs.view")) {
+      // Inspectors act only on jobs assigned to them (SSOT 140.3).
+      const job = await deps.jobs.get(jobId);
+      const own = job?.data.inspectorId ? await deps.inspectors.get(job.data.inspectorId) : null;
+      if (!own || (own.data.id !== actor.id && own.data.userId !== actor.id)) throw new ProblemError(403, "forbidden", "Not your job");
     }
-    res.json(await runJobAction(deps.jobs, param(req, "jobId"), action, actor, res.locals.correlationId));
+    if (action.type === "SCHEDULE") {
+      const inspector = await deps.inspectors.get(action.inspectorId);
+      if (!inspector) throw new ProblemError(422, "unknown-inspector", "Unknown inspector", `No inspector ${action.inspectorId}.`);
+      const job = await deps.jobs.get(jobId);
+      if (!job) throw notFound(`Job ${jobId}`);
+      const all = (await deps.jobs.list()).map((j) => j.data);
+      const problems = schedulingProblems(inspector.data, job.data, action.scheduledAt, all);
+      if (problems.length > 0) {
+        throw new ProblemError(422, "cannot-schedule", "Inspector cannot take this slot", problems[0], problems.map((message) => ({ field: "inspectorId", code: "unavailable", message })));
+      }
+    }
+    if (action.type === "APPROVE") {
+      // SSOT 140.4: a report is approved only when its draft passes every readiness check.
+      const problems = await deps.reportReadiness(jobId);
+      if (problems.length > 0) {
+        throw new ProblemError(422, "report-not-ready", "Report is not ready to approve", `${problems.length} check(s) open.`, problems.map((message) => ({ field: "report", code: "not-ready", message })));
+      }
+    }
+    const before = await deps.jobs.get(jobId);
+    const after = await runJobAction(deps.jobs, jobId, action, actor, res.locals.correlationId);
+    auditDetail(res, {
+      action: `Job action ${action.type}`,
+      entityType: "job",
+      entityId: jobId,
+      before: before ? { status: before.data.status, payment: before.data.payment, inspectorId: before.data.inspectorId, scheduledAt: before.data.scheduledAt } : null,
+      after: { status: after.status, payment: after.payment, inspectorId: after.inspectorId, scheduledAt: after.scheduledAt, action },
+    });
+    res.json(after);
   });
 
   return router;

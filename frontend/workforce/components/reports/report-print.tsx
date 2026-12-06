@@ -14,9 +14,9 @@ const reviewText = { NOT_REQUIRED: "Not required", REQUIRED: "Required before co
  */
 export default function ReportPrint({ jobId }: { jobId: string }) {
   const { jobs, ready } = useOpsJobs();
-  const { report } = useReport(jobId);
+  const { report, ready: reportReady } = useReport(jobId);
   const job = jobs.find((j) => j.id === jobId);
-  if (!ready) return <p className="rp-note">Loading…</p>;
+  if (!ready || !reportReady) return <p className="rp-note">Loading…</p>;
   if (!job || !report) return <p className="rp-note">No report draft for {jobId}.</p>;
 
   const approved = job.status === "APPROVED" || job.status === "DELIVERED";

@@ -1,7 +1,13 @@
-# Local container run of the frontends.
-#   docker compose -f devops/docker/compose.yaml up --build
-# Figma frontend → http://localhost:3000, v0 frontend → http://localhost:3001, workforce → http://localhost:3002
-# Backend services and databases (PostgreSQL, Redis, object storage) are added here as they are built.
+# Local containers.
+#   docker compose -f devops/docker/compose.yaml up --build                      # frontends on sample data
+#   docker compose -f devops/docker/compose.yaml --profile backend up --build    # + API and PostgreSQL
+#   KEYCLOAK_ADMIN_PASSWORD=... docker compose -f devops/docker/compose.yaml --profile backend --profile identity up --build
+#
+# Figma frontend → http://localhost:3000, v0 → http://localhost:3001, workforce → http://localhost:3002,
+# API → http://localhost:8080, Keycloak → http://localhost:8180 (see devops/keycloak/README.md).
+#
+# The workforce image talks to the API and Keycloak only when built with WORKFORCE_API_URL / WORKFORCE_OIDC_ISSUER
+# set (Next.js compiles browser settings in). Without them it runs on sample data in the browser.
 
 name: property-intelligence
 
@@ -34,9 +40,72 @@ services:
       dockerfile: devops/docker/frontend.Dockerfile
       args:
         APP: workforce
+        NEXT_PUBLIC_CUSTOMER_APP_URL: http://localhost:3000
+        NEXT_PUBLIC_API_URL: ${WORKFORCE_API_URL:-}
+        NEXT_PUBLIC_OIDC_ISSUER: ${WORKFORCE_OIDC_ISSUER:-}
+        NEXT_PUBLIC_OIDC_CLIENT_ID: ${WORKFORCE_OIDC_CLIENT_ID:-pi-workforce}
     image: pi-frontend-workforce:local
-    environment:
-      NEXT_PUBLIC_CUSTOMER_APP_URL: http://localhost:3000
     ports:
       - "3002:3000"
     restart: unless-stopped
+
+  # --- profile "backend": the MVP API (backend/monolith) on PostgreSQL ---
+  postgres:
+    profiles: [backend]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pi-local-only}
+      POSTGRES_DB: pi
+    volumes:
+      - pi-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pi"]
+      interval: 5s
+      retries: 10
+
+  backend-monolith:
+    profiles: [backend]
+    build:
+      context: ../..
+      dockerfile: backend/monolith/Dockerfile
+    image: pi-backend-monolith:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      STORAGE: postgres
+      DATABASE_URL: postgres://pi:${POSTGRES_PASSWORD:-pi-local-only}@postgres:5432/pi
+      # dev-header trusts the caller and is refused in production unless ALLOW_DEV_AUTH=true (sample data only).
+      # With the identity profile: AUTH_MODE=oidc docker compose ... up
+      AUTH_MODE: ${AUTH_MODE:-dev-header}
+      ALLOW_DEV_AUTH: ${ALLOW_DEV_AUTH:-true}
+      OIDC_STAFF_ISSUER: http://localhost:8180/realms/pi-staff
+      OIDC_CUSTOMER_ISSUER: http://localhost:8180/realms/pi-customers
+      OIDC_INTERNAL_URL: http://keycloak:8080
+      CORS_ORIGINS: http://localhost:3000,http://localhost:3001,http://localhost:3002
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  # --- profile "identity": Keycloak in development mode with the two realms imported ---
+  keycloak:
+    profiles: [identity]
+    image: quay.io/keycloak/keycloak:26.8
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-} # set it for the admin console; never commit it
+      # Browsers and tokens use the public URL; the API fetches keys over the internal network.
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ../keycloak/pi-staff-realm.json:/opt/keycloak/data/import/pi-staff-realm.json:ro
+      - ../keycloak/pi-customers-realm.json:/opt/keycloak/data/import/pi-customers-realm.json:ro
+    ports:
+      - "8180:8080"
+    restart: unless-stopped
+
+volumes:
+  pi-postgres:

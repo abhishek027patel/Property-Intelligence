@@ -7,6 +7,8 @@ import { createApp, memoryStores, seedSampleData } from "../src/app.ts";
 import type { Config } from "../src/config.ts";
 import { createIntegrations, type LogNotifier } from "../src/platform/integrations.ts";
 import type { OutboxRelay } from "../src/platform/outbox-relay.ts";
+import { OidcVerifier } from "../src/modules/identity/oidc.ts";
+import { fakeIssuer } from "./helpers/fake-issuer.ts";
 
 process.env.NODE_ENV = "test";
 
@@ -15,6 +17,8 @@ const config: Config = {
   storage: "memory",
   databaseUrl: null,
   authMode: "dev-header",
+  oidc: { staffIssuer: null, customerIssuer: null, audience: "pi-api", internalBaseUrl: null },
+  corsOrigins: ["http://localhost:3002"],
   seedSampleData: true,
   llm: { provider: null, apiKey: null, model: null },
   objectStorage: { bucket: null, region: null },
@@ -41,12 +45,12 @@ after(() => {
   server.close();
 });
 
-type Role = "customer" | "inspector" | "operations" | "qa";
+type Role = "customer" | "inspector" | "operations" | "qa" | "inspector_lead" | "security_admin" | "platform_admin";
 
-async function call(method: string, path: string, role: Role, body?: unknown, key: string = randomUUID()) {
+async function call(method: string, path: string, role: Role, body?: unknown, key: string = randomUUID(), extra: Record<string, string> = {}) {
   const res = await fetch(base + path, {
     method,
-    headers: { "content-type": "application/json", "x-actor-role": role, "x-actor-id": `test-${role}`, "idempotency-key": key },
+    headers: { "content-type": "application/json", "x-actor-role": role, "x-actor-id": `test-${role}`, "idempotency-key": key, ...extra },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
@@ -130,13 +134,47 @@ test("workflow rules are enforced by the API", async () => {
   assert.equal(scheduled.body.status, "SCHEDULED");
 });
 
-test("QA approval and delivery publish events and notify", async () => {
+test("approval is blocked until the report passes its checks; then delivery notifies", async () => {
   const qa = (body: unknown) => call("POST", "/v1/ops/jobs/JOB-2041/actions", "qa", body);
   assert.equal((await qa({ type: "BEGIN_QA" })).status, 200);
   for (const findingId of ["F-014", "F-009", "F-021"]) {
     assert.equal((await qa({ type: "SET_QA", findingId, decision: "APPROVED", note: "" })).status, 200);
   }
+  const noDraft = await qa({ type: "APPROVE" });
+  assert.equal(noDraft.status, 422);
+  assert.equal(noDraft.body.type.endsWith("report-not-ready"), true);
+
+  assert.equal((await call("POST", "/v1/admin/reports/JOB-2041", "operations")).status, 403, "operations cannot author reports");
+  const started = await call("POST", "/v1/admin/reports/JOB-2041", "qa");
+  assert.equal(started.status, 201);
+  assert.equal(started.body.report.findings.length, 3, "one finding per QA item");
+  assert.ok(started.body.problems.length > 0);
+  assert.equal((await qa({ type: "APPROVE" })).status, 422);
+
+  const etag = started.headers.get("etag") ?? "";
+  const r = started.body.report;
+  const complete = {
+    inspectedOn: "2026-01-18",
+    decisionSignal: "Proceed with three conditions.",
+    summary: "No structural concern was observed in the assessed areas.",
+    nextSteps: "Confirm the moisture source before you commit.",
+    basis: r.basis,
+    systems: r.systems.map((x: { system: string }) => ({ system: x.system, coverage: x.system === "Documents" ? "LIMITED" : "ASSESSED", note: x.system === "Documents" ? "Completion certificate not provided" : "" })),
+    findings: r.findings.map((f: Record<string, unknown>) => ({ ...f, location: "Bedroom", summary: "Observed.", confidenceBasis: "Photos", recommendation: "Specialist review.", estimateMin: 1000, estimateMax: 2000 })),
+  };
+  assert.equal((await call("PUT", "/v1/admin/reports/JOB-2041", "qa", complete)).status, 428, "If-Match required");
+  const guaranteed = await call("PUT", "/v1/admin/reports/JOB-2041", "qa", { ...complete, summary: "We guarantee the structure." }, randomUUID(), { "if-match": etag });
+  assert.equal(guaranteed.status, 200);
+  assert.ok(guaranteed.body.problems.some((p: string) => p.includes("guarantee")));
+  assert.equal((await call("PUT", "/v1/admin/reports/JOB-2041", "qa", complete, randomUUID(), { "if-match": etag })).status, 412, "stale version");
+  const saved = await call("PUT", "/v1/admin/reports/JOB-2041", "qa", complete, randomUUID(), { "if-match": guaranteed.headers.get("etag") ?? "" });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.body.problems, []);
+  assert.equal(saved.body.versions.length, 3);
+
+  assert.equal((await call("POST", "/v1/ops/jobs/JOB-2041/actions", "operations", { type: "APPROVE" })).status, 403, "only QA approves");
   assert.equal((await qa({ type: "APPROVE" })).status, 200);
+  assert.equal((await call("PUT", "/v1/admin/reports/JOB-2041", "qa", complete, randomUUID(), { "if-match": saved.headers.get("etag") ?? "" })).status, 409, "locked after approval");
   const delivered = await call("POST", "/v1/ops/jobs/JOB-2041/actions", "operations", { type: "DELIVER" });
   assert.equal(delivered.body.status, "DELIVERED");
 
@@ -145,25 +183,126 @@ test("QA approval and delivery publish events and notify", async () => {
   assert.ok(notifier.sent.some((n) => n.template === "report-ready"));
 });
 
+test("manual payments move the job and are kept as records", async () => {
+  const body = { jobId: "JOB-2044", kind: "REFUND", amountInr: 100, method: "UPI", reference: "UTR123456" };
+  assert.equal((await call("POST", "/v1/admin/payments", "qa", body)).status, 403);
+  assert.equal((await call("POST", "/v1/admin/payments", "operations", body)).status, 409, "nothing to refund");
+  const tooMuch = await call("POST", "/v1/admin/payments", "operations", { ...body, kind: "PAYMENT", jobId: "JOB-2042", amountInr: 99_999 });
+  assert.equal(tooMuch.status, 422);
+  const list = await call("GET", "/v1/admin/payments", "operations");
+  assert.equal(list.status, 200);
+  const recon = await call("GET", "/v1/admin/payments/reconciliation", "operations");
+  assert.ok(recon.body.some((r: { jobId: string }) => r.jobId === "JOB-2044"));
+});
+
+test("scheduling checks the inspector's city, leave and capacity", async () => {
+  const pune = await call("POST", "/v1/ops/jobs/JOB-2044/actions", "operations", { type: "SCHEDULE", inspectorId: "INS-03", scheduledAt: "2027-03-10T10:00:00+05:30" });
+  assert.equal(pune.status, 422);
+  assert.match(pune.body.detail, /does not cover Indore/);
+
+  const profile = (await call("GET", "/v1/admin/inspectors/INS-02", "operations")).body;
+  assert.equal(typeof profile.workload.upcoming, "number");
+  const { version, workload: _w, id: _id, ...rest } = profile;
+  const update = { ...rest, unavailable: [{ from: "2027-03-10", to: "2027-03-12", reason: "Leave" }] };
+  assert.equal((await call("PUT", "/v1/admin/inspectors/INS-02", "operations", update, randomUUID(), { "if-match": `"${version}"` })).status, 403, "operations cannot edit profiles");
+  assert.equal((await call("PUT", "/v1/admin/inspectors/INS-02", "inspector_lead", update, randomUUID(), { "if-match": `"${version}"` })).status, 200);
+  const onLeave = await call("POST", "/v1/ops/jobs/JOB-2044/actions", "operations", { type: "SCHEDULE", inspectorId: "INS-02", scheduledAt: "2027-03-11T10:00:00+05:30" });
+  assert.equal(onLeave.status, 422);
+  assert.match(onLeave.body.detail, /unavailable/);
+  assert.equal((await call("POST", "/v1/ops/jobs/JOB-2044/actions", "operations", { type: "SCHEDULE", inspectorId: "INS-02", scheduledAt: "2027-03-15T10:00:00+05:30" })).status, 200);
+});
+
+test("inspectors only see their own jobs", async () => {
+  const res = await fetch(`${base}/v1/inspector/jobs`, { headers: { "x-actor-role": "inspector", "x-actor-id": "INS-01" } });
+  const jobs = (await res.json()) as { id: string }[];
+  assert.deepEqual(jobs.map((j) => j.id), ["JOB-2041"]);
+  const other = await fetch(`${base}/v1/inspector/jobs/JOB-2042/checklist`, { headers: { "x-actor-role": "inspector", "x-actor-id": "INS-01" } });
+  assert.equal(other.status, 404);
+});
+
+test("metrics, me and the audit log", async () => {
+  const me = await call("GET", "/v1/me", "qa");
+  assert.deepEqual(me.body.roles, ["qa"]);
+  assert.ok(me.body.permissions.includes("reports.approve"));
+  const metrics = await call("GET", "/v1/admin/metrics", "operations");
+  assert.equal(typeof metrics.body.byStatus.REQUESTED, "number");
+  assert.equal((await call("GET", "/v1/admin/metrics", "customer")).status, 403);
+
+  const audit = await call("GET", "/v1/admin/audit?entityId=JOB-2041", "security_admin");
+  assert.equal(audit.status, 200);
+  assert.ok(audit.body.some((r: { action: string }) => r.action === "Job action APPROVE"));
+  assert.ok(audit.body.some((r: { action: string; before: unknown }) => r.action.startsWith("Report saved") && r.before));
+  assert.equal((await call("POST", "/v1/admin/audit/export", "operations", {})).status, 403, "export needs audit.export");
+  const csv = await fetch(`${base}/v1/admin/audit/export`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-actor-role": "security_admin", "x-actor-id": "sec-1", "idempotency-key": randomUUID() },
+    body: JSON.stringify({ entityId: "JOB-2041" }),
+  });
+  assert.equal(csv.status, 200);
+  assert.match(await csv.text(), /^"Time","Actor"/);
+  const logged = await call("GET", "/v1/admin/audit?entityType=audit", "security_admin");
+  assert.ok(logged.body.some((r: { actorId: string }) => r.actorId === "sec-1"), "exports are audited");
+});
+
+test("CORS allows the workforce origin only", async () => {
+  const ok = await fetch(`${base}/v1/me`, { method: "OPTIONS", headers: { origin: "http://localhost:3002" } });
+  assert.equal(ok.status, 204);
+  assert.equal(ok.headers.get("access-control-allow-origin"), "http://localhost:3002");
+  const bad = await fetch(`${base}/v1/me`, { method: "OPTIONS", headers: { origin: "http://evil.test" } });
+  assert.equal(bad.status, 403);
+});
+
+test("AUTH_MODE=oidc: staff realm roles apply; customer realm tokens never get staff roles", async () => {
+  const staffKc = fakeIssuer("http://kc.test/realms/pi-staff");
+  const customerKc = fakeIssuer("http://kc.test/realms/pi-customers");
+  const oidcConfig: Config = { ...config, authMode: "oidc", oidc: { staffIssuer: "http://kc.test/realms/pi-staff", customerIssuer: "http://kc.test/realms/pi-customers", audience: "pi-api", internalBaseUrl: null } };
+  const built = createApp(oidcConfig, stores, integrations, {
+    verifiers: {
+      staff: new OidcVerifier({ issuer: "http://kc.test/realms/pi-staff", audience: "pi-api", fetcher: staffKc.fetcher }),
+      customer: new OidcVerifier({ issuer: "http://kc.test/realms/pi-customers", audience: "pi-api", fetcher: customerKc.fetcher }),
+    },
+  });
+  const srv = built.app.listen(0);
+  await new Promise((resolve) => srv.once("listening", resolve));
+  const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  const get = (path: string, token?: string) => fetch(url + path, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+  try {
+    assert.equal((await get("/v1/me")).status, 401);
+    const staff = await get("/v1/me", staffKc.token({ name: "Asha QA", realm_access: { roles: ["qa", "offline_access"] } }));
+    assert.equal(staff.status, 200);
+    assert.deepEqual(((await staff.json()) as { roles: string[] }).roles, ["qa"]);
+    const sneaky = await get("/v1/ops/jobs", customerKc.token({ realm_access: { roles: ["operations"] } }));
+    assert.equal(sneaky.status, 403, "customer realm cannot grant staff roles");
+    const forged = await get("/v1/me", fakeIssuer("http://kc.test/realms/pi-staff").token({ realm_access: { roles: ["platform_admin"] } }));
+    assert.equal(forged.status, 401, "token signed by another key");
+    assert.equal((await get("/v1/me", "x.y.z")).status, 401);
+  } finally {
+    srv.close();
+  }
+});
+
 test("inspector submit is rejected until the inspection is complete", async () => {
+  // JOB-2042 is assigned to INS-03; only that inspector can see and work on it.
+  const ins = (method: string, path: string, body?: unknown) => call(method, path, "inspector", body, randomUUID(), { "x-actor-id": "INS-03" });
+  assert.equal((await call("POST", "/v1/ops/jobs/JOB-2042/actions", "inspector", { type: "START" })).status, 403, "another inspector cannot start it");
   // Put the scheduled Pune job into progress, then try to submit an incomplete draft.
-  assert.equal((await call("POST", "/v1/ops/jobs/JOB-2042/actions", "inspector", { type: "START" })).status, 200);
+  assert.equal((await ins("POST", "/v1/ops/jobs/JOB-2042/actions", { type: "START" })).status, 200);
   const draft = { jobId: "JOB-2042", checkedInAt: new Date().toISOString(), results: {}, rooms: [], submittedAt: null, updatedAt: new Date().toISOString() };
-  assert.equal((await call("PUT", "/v1/inspector/jobs/JOB-2042/draft", "inspector", draft)).status, 200);
-  const incomplete = await call("POST", "/v1/inspector/jobs/JOB-2042/submit", "inspector");
+  assert.equal((await ins("PUT", "/v1/inspector/jobs/JOB-2042/draft", draft)).status, 200);
+  const incomplete = await ins("POST", "/v1/inspector/jobs/JOB-2042/submit");
   assert.equal(incomplete.status, 422);
   assert.ok(incomplete.body.errors.length >= 16);
 
-  const checklist = (await call("GET", "/v1/inspector/jobs/JOB-2042/checklist", "inspector")).body as { id: string }[];
+  const checklist = (await ins("GET", "/v1/inspector/jobs/JOB-2042/checklist")).body as { id: string }[];
   const results = Object.fromEntries(
     checklist.map((item) => [item.id, { coverage: "ASSESSED", coverageReason: "", severity: null, observation: "", photoEvidenceIds: [], measurement: "", noEvidenceReason: "" }]),
   );
   const complete = { ...draft, results, updatedAt: new Date().toISOString() };
-  assert.equal((await call("PUT", "/v1/inspector/jobs/JOB-2042/draft", "inspector", complete)).status, 200);
-  const submitted = await call("POST", "/v1/inspector/jobs/JOB-2042/submit", "inspector");
+  assert.equal((await ins("PUT", "/v1/inspector/jobs/JOB-2042/draft", complete)).status, 200);
+  const submitted = await ins("POST", "/v1/inspector/jobs/JOB-2042/submit");
   assert.equal(submitted.status, 200);
   assert.equal(submitted.body.status, "SUBMITTED");
-  assert.equal((await call("PUT", "/v1/inspector/jobs/JOB-2042/draft", "inspector", complete)).status, 409, "locked after submit");
+  assert.equal((await ins("PUT", "/v1/inspector/jobs/JOB-2042/draft", complete)).status, 409, "locked after submit");
 });
 
 test("evidence upload fails clearly while storage is not configured", async () => {

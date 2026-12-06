@@ -9,6 +9,7 @@ COPY backend/monolith/package.json backend/monolith/
 
 FROM base AS build
 RUN if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile --filter ./backend/monolith; else pnpm install --filter ./backend/monolith; fi
+COPY packages/domain packages/domain
 COPY backend/monolith backend/monolith
 RUN pnpm --filter ./backend/monolith build
 
@@ -22,8 +23,7 @@ COPY --from=prod-deps --chown=node:node /repo/node_modules /repo/node_modules
 COPY --from=prod-deps --chown=node:node /repo/backend/monolith/node_modules ./node_modules
 COPY --from=build --chown=node:node /repo/backend/monolith/package.json ./package.json
 COPY --from=build --chown=node:node /repo/backend/monolith/dist ./dist
-COPY --from=build --chown=node:node /repo/backend/monolith/migrations ./migrations
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1
-CMD ["node", "dist/server.js"]
+CMD ["node", "dist/backend/monolith/src/server.js"]

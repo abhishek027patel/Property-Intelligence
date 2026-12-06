@@ -6,13 +6,14 @@ import { paymentLabel, statusLabel } from "@pi/domain/operations";
 import { useOpsJobs } from "@/lib/operations/ops-store";
 import { formatInr } from "@pi/domain/trust";
 import { formatDateTime } from "@pi/domain/format";
-import { sampleInspectors } from "@/lib/sample/sample-operations";
+import { useInspectors } from "@/lib/inspectors/inspectors-store";
 
 const columns: JobStatus[] = ["REQUESTED", "SCHEDULED", "IN_PROGRESS", "SUBMITTED", "QA_REVIEW", "APPROVED", "DELIVERED"];
 
 /** Operations status board (SSOT 130.22): every job, by workflow state. */
 export default function OpsBoard() {
-  const { jobs, reset, ready } = useOpsJobs();
+  const { jobs, reset, ready, error, source } = useOpsJobs();
+  const { inspectors } = useInspectors(jobs);
   const cancelled = jobs.filter((j) => j.status === "CANCELLED");
   const needsAction = jobs.filter((j) => j.payment === "PENDING" || j.payment === "REFUND_PENDING" || j.status === "SUBMITTED" || (j.status === "REQUESTED" && j.payment === "PAID"));
 
@@ -24,13 +25,18 @@ export default function OpsBoard() {
           <h1>Inspection jobs</h1>
         </div>
         <div className="ops-head-actions">
-          <span className="sample-tag">Sample data · saved in this browser</span>
-          <button type="button" className="ops-button ops-button--ghost" onClick={reset}>
-            Reset sample data
-          </button>
+          {source === "sample" && (
+            <>
+              <span className="sample-tag">Sample data · saved in this browser</span>
+              <button type="button" className="ops-button ops-button--ghost" onClick={reset}>
+                Reset sample data
+              </button>
+            </>
+          )}
         </div>
       </header>
 
+      {error && <p className="ops-message ops-message--bad" role="alert">{error}</p>}
       {!ready ? (
         <p className="ops-muted">Loading jobs…</p>
       ) : (
@@ -83,7 +89,7 @@ export default function OpsBoard() {
                         {job.product} · {formatInr(job.priceInr)}
                       </small>
                       {job.scheduledAt && <small>{formatDateTime(job.scheduledAt)}</small>}
-                      {job.inspectorId && <small>{sampleInspectors.find((i) => i.id === job.inspectorId)?.name ?? job.inspectorId}</small>}
+                      {job.inspectorId && <small>{inspectors.find((i) => i.id === job.inspectorId)?.name ?? job.inspectorId}</small>}
                       <em className={`ops-pay ops-pay--${job.payment.toLowerCase()}`}>{paymentLabel[job.payment]}</em>
                     </Link>
                   ))}

@@ -27,7 +27,16 @@ ARG APP
 COPY --from=deps /repo /repo
 COPY packages packages
 COPY frontend/${APP} frontend/${APP}
-ENV NEXT_TELEMETRY_DISABLED=1
+# Browser settings are compiled into the bundle by Next.js, so they are build arguments. Empty = sample-data mode.
+ARG NEXT_PUBLIC_API_URL=""
+ARG NEXT_PUBLIC_OIDC_ISSUER=""
+ARG NEXT_PUBLIC_OIDC_CLIENT_ID=""
+ARG NEXT_PUBLIC_CUSTOMER_APP_URL=""
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
+    NEXT_PUBLIC_OIDC_ISSUER=${NEXT_PUBLIC_OIDC_ISSUER} \
+    NEXT_PUBLIC_OIDC_CLIENT_ID=${NEXT_PUBLIC_OIDC_CLIENT_ID} \
+    NEXT_PUBLIC_CUSTOMER_APP_URL=${NEXT_PUBLIC_CUSTOMER_APP_URL}
 RUN pnpm --filter "./frontend/${APP}" build
 
 # --- Runtime: Next.js standalone server, non-root ---

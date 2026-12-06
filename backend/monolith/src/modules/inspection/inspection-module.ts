@@ -2,7 +2,8 @@ import { Router } from "express";
 import { z } from "zod";
 import type { ChecklistItem, InspectionDraft, InspectionJob, ItemResult } from "../../domain/inspection.ts";
 import type { OpsJob } from "../../domain/operations.ts";
-import { param, parse, requireRole, type Actor } from "../../http/middleware.ts";
+import { actorCan, param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
+import type { InspectorProfile } from "../../domain/inspectors.ts";
 import { ProblemError, conflict, notFound } from "../../http/problem.ts";
 import type { AggregateStore } from "../../platform/store.ts";
 import { runJobAction } from "../operations/operations-module.ts";
@@ -59,12 +60,34 @@ export function inspectionRouter(deps: {
   drafts: AggregateStore<ApiDraft>;
   checklist: ChecklistItem[];
   opsJobs: AggregateStore<OpsJob>;
+  inspectors: AggregateStore<InspectorProfile>;
 }) {
   const router = Router();
-  const inspector = requireRole("inspector", "operations");
+  const inspector = requirePermission("inspector_app.use", "jobs.view");
+
+  /**
+   * SSOT 140.3: inspectors see their own jobs only. Staff who can view all jobs see everything.
+   * An inspector is matched by profile id (dev headers) or by the profile's linked identity-provider user.
+   */
+  async function visibleJobIds(actor: Actor): Promise<Set<string> | "all"> {
+    if (actorCan(actor, "jobs.view")) return "all";
+    const profiles = (await deps.inspectors.list()).map((p) => p.data).filter((p) => p.id === actor.id || (p.userId !== null && p.userId === actor.id));
+    const ids = new Set(profiles.map((p) => p.id));
+    return new Set((await deps.opsJobs.list()).filter((j) => j.data.inspectorId !== null && ids.has(j.data.inspectorId)).map((j) => j.id));
+  }
+
+  async function assertOwnJob(actor: Actor, jobId: string) {
+    const visible = await visibleJobIds(actor);
+    if (visible !== "all" && !visible.has(jobId)) throw notFound(`Job ${jobId}`);
+  }
+
+  router.param("jobId", (req, res, next, jobId: string) => {
+    assertOwnJob(res.locals.actor as Actor, jobId).then(() => next(), next);
+  });
 
   router.get("/v1/inspector/jobs", inspector, async (_req, res) => {
-    res.json((await deps.jobs.list()).map((j) => j.data));
+    const visible = await visibleJobIds(res.locals.actor as Actor);
+    res.json((await deps.jobs.list()).filter((j) => visible === "all" || visible.has(j.id)).map((j) => j.data));
   });
 
   router.get("/v1/inspector/jobs/:jobId/checklist", inspector, async (req, res) => {

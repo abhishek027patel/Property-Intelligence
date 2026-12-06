@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { DraftFinding, DraftSystem, ReportDraft } from "@pi/domain/report";
-import { emptyDraft, remediationRange, reportProblems } from "@pi/domain/report";
+import { remediationRange, reportProblems } from "@pi/domain/report";
 import type { ReviewStatus } from "@pi/domain/property";
 import type { AssessmentCoverage, ConfidenceBand, Severity, VerificationLevel } from "@pi/domain/trust";
 import { coverageLabel, formatInrRange, verificationLabel } from "@pi/domain/trust";
 import { statusLabel } from "@pi/domain/operations";
 import { formatDateTime } from "@pi/domain/format";
-import { actorName, useStaffRole } from "@/lib/auth/roles";
+import { useStaffRole } from "@/lib/auth/roles";
 import { useOpsJobs } from "@/lib/operations/ops-store";
 import { useReport } from "@/lib/reports/report-store";
 
@@ -29,17 +29,20 @@ function toNumber(value: string): number | null {
 /** Report authoring (SSOT 140.4): QA turns an inspection into the customer report. Saved in this browser for now. */
 export default function ReportEditor({ jobId }: { jobId: string }) {
   const { jobs, ready } = useOpsJobs();
-  const { report, save } = useReport(jobId);
-  const { role, can } = useStaffRole();
+  const { report, versions, save, start, ready: reportReady, error: reportError, reload } = useReport(jobId);
+  const { name, can } = useStaffRole();
   const [draft, setDraft] = useState<ReportDraft | null>(report);
   const [saved, setSaved] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const job = jobs.find((j) => j.id === jobId);
 
   useEffect(() => {
     if (report && saved) setDraft(report);
   }, [report, saved]);
 
-  if (!ready) return <main className="ops-page"><p className="ops-muted">Loading…</p></main>;
+  if (!ready || !reportReady) return <main className="ops-page"><p className="ops-muted">Loading…</p></main>;
+  if (reportError) return <main className="ops-page"><p className="ops-message ops-message--bad" role="alert">{reportError}</p></main>;
   if (!job) return <main className="ops-page"><h1>Job not found</h1><Link href="/reports">← Reports</Link></main>;
 
   const locked = job.status === "APPROVED" || job.status === "DELIVERED" || job.status === "CANCELLED" || !can("reports.edit");
@@ -55,16 +58,13 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
           <button
             type="button"
             className="ops-button"
+            disabled={busy}
             onClick={() => {
-              const d = emptyDraft(job.id, job.propertyId, job.propertyTitle, job.city, actorName(role));
-              d.inspectedOn = job.scheduledAt ? job.scheduledAt.slice(0, 10) : null;
-              // Start one finding per QA item so nothing the inspector recorded is lost.
-              d.findings = job.qa.map((q) => ({
-                id: q.findingId, title: q.title, system: "Structure", location: "", summary: "", severity: (["CRITICAL", "HIGH", "MEDIUM", "LOW"].includes(q.severity) ? q.severity : "MEDIUM") as Severity,
-                confidenceBand: "MEDIUM", confidenceBasis: "", verification: "INSPECTOR_OBSERVED", needsQuote: false, estimateMin: null, estimateMax: null, recommendation: "", professionalReview: "NOT_REQUIRED",
-              }));
-              save(d, actorName(role));
-              setDraft(d);
+              setBusy(true);
+              void start(job, name).then((result) => {
+                setBusy(false);
+                if (!result.ok) setMessage({ tone: "bad", text: result.reason });
+              });
             }}
           >
             Start report draft from inspection
@@ -72,6 +72,7 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
         ) : (
           <p className="ops-muted">A draft can be started once the inspection is submitted.</p>
         )}
+        {message && <p className={`ops-message ops-message--${message.tone}`} role="alert">{message.text}</p>}
       </main>
     );
   }
@@ -101,13 +102,40 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
             Print / PDF preview ↗
           </Link>
           {!locked && (
-            <button type="button" className="ops-button" disabled={saved} onClick={() => { save(draft, actorName(role)); setSaved(true); }}>
-              Save draft
+            <button
+              type="button"
+              className="ops-button"
+              disabled={saved || busy}
+              onClick={() => {
+                setBusy(true);
+                void save(draft, name).then((result) => {
+                  setBusy(false);
+                  if (result.ok) {
+                    setSaved(true);
+                    setMessage({ tone: "ok", text: "Saved as a new version." });
+                  } else setMessage({ tone: "bad", text: result.reason });
+                });
+              }}
+            >
+              {busy ? "Saving…" : "Save draft"}
             </button>
           )}
         </div>
       </header>
 
+      {message && (
+        <p className={`ops-message ops-message--${message.tone}`} role={message.tone === "bad" ? "alert" : "status"}>
+          {message.text}
+          {message.tone === "bad" && message.text.includes("Someone else saved") && (
+            <>
+              {" "}
+              <button type="button" className="ops-link-danger" onClick={() => { setSaved(true); setMessage(null); void reload(); }}>
+                Load their version (your unsaved changes are discarded)
+              </button>
+            </>
+          )}
+        </p>
+      )}
       {locked && <p className="ops-message ops-message--ok">{can("reports.edit") ? "This report is approved and locked. Changes need a new version (not built yet)." : "Read-only for your role."}</p>}
 
       <div className="ops-detail">
@@ -218,6 +246,19 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
             <p className="ops-muted">Checks: required text, coverage reasons, estimate ranges or quote flags, AI-detected findings reviewed, and no wording that implies certification or a guarantee.</p>
             <Link href={`/ops/jobs/${job.id}`}>Open job {job.id} →</Link>
           </section>
+          {versions.length > 0 && (
+            <section className="ops-panel">
+              <h2>Versions ({versions.length})</h2>
+              <ol className="ops-audit">
+                {[...versions].reverse().slice(0, 10).map((v) => (
+                  <li key={v.version}>
+                    <strong>Version {v.version}</strong>
+                    <small>{formatDateTime(v.savedAt)} · {v.savedBy}</small>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
           <section className="ops-panel">
             <h2>Remediation estimate</h2>
             <p className="ops-big">{total ? formatInrRange(total) : "No priced findings"}</p>

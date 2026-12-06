@@ -4,8 +4,14 @@
     "noEmit": false,
     "allowImportingTsExtensions": false,
     "outDir": "dist",
-    "rootDir": "src",
-    "sourceMap": true
+    "rootDir": "../..",
+    "sourceMap": true,
+    "lib": [
+      "ES2023"
+    ]
   },
-  "include": ["src"]
+  "include": [
+    "src",
+    "../../packages/domain/src"
+  ]
 }

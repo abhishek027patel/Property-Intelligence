@@ -12,7 +12,10 @@
     "./format": "./src/format.ts",
     "./inspection-rules": "./src/inspection-rules.ts",
     "./job-workflow": "./src/job-workflow.ts",
-    "./report": "./src/report.ts"
+    "./report": "./src/report.ts",
+    "./access": "./src/access.ts",
+    "./inspectors": "./src/inspectors.ts",
+    "./metrics": "./src/metrics.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

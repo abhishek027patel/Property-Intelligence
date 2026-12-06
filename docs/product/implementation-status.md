@@ -64,7 +64,7 @@ The plan's **first goal** (SSOT 122, 138) is to run 5–30 paid inspections and 
 | 17 Final QA / handoff | ❌ | ❌ |
 | 20 AI Designer | ⏸ later (SSOT 137) | ⏸ |
 
-Open product decision: **v0 visual identity** (green accent, light auth pages, Arial) vs SSOT 129 palette.
+v0 visual identity (green accent, light auth pages, Arial): **kept as is for now** (product owner, 6 Dec 2026; SSOT 141.7).
 
 ## 5. Backend and architecture (SSOT 42–56, 116)
 
@@ -72,25 +72,25 @@ Open product decision: **v0 visual identity** (green accent, light auth pages, A
 |---|---|
 | Modular monolith with module-owned schemas, outbox, events | ✅ `backend/monolith` |
 | Microservices target (gateway, property, inspection, documents, evidence, AI, notifications) | ✅ built, tested, images build |
-| Monolith modules: Identity, Payments, Documents, Reports authoring, Passport writes, Cost estimation | ❌ |
+| Monolith modules: Identity (OIDC) ✅, Reports authoring ✅, Payments (manual) ✅, Inspectors ✅, Admin/metrics ✅; Documents, Passport writes, Cost estimation, Support ❌ | 🟡 |
 | Workspace read model assembled from real data (not a fixture) | ❌ |
 | Bounded context design | 🟡 draft (`docs/architecture/bounded-contexts.md`) |
-| OpenAPI contract | 🟡 draft; missing assistant, documents, booking, auth endpoints |
+| OpenAPI contract | 🟡 draft v0.2 with the Workforce API; missing assistant, documents, booking endpoints |
 | Event schemas (JSON Schema per event) | ❌ names only |
 | Database ERD, service boundary spec, AI architecture doc, security doc | ❌ |
-| Shared `packages/domain` (types + rules used by frontend and monolith) | ❌ code is copied in two places |
-| ADRs | 🟡 ADR-001 monorepo, ADR-002 backend language |
+| Shared `packages/domain` (types + rules used by frontend and monolith) | ✅ one source; the monolith compiles it in |
+| ADRs | ✅ ADR-001 monorepo, ADR-002 backend language, ADR-003 workforce app, ADR-004 Keycloak |
 
 ## 6. Security and privacy (SSOT 57–59)
 
 | Item | Status |
 |---|---|
-| Authentication (OIDC/JWT) | ❌ dev headers only |
-| Role checks | 🟡 per endpoint in monolith; gateway forwards roles |
+| Authentication (OIDC/JWT) | ✅ Keycloak realms + API token verification + staff web sign-in (PKCE); customer web sign-in ❌ |
+| Role checks | ✅ per-action permissions shared by staff app and API; inspectors limited to their own jobs |
 | Scoped permissions, tenant isolation | ❌ |
 | Consent capture | 🟡 intake consent field |
 | Encryption, key and secrets management | ❌ |
-| Audit logging | 🟡 job audit trail only |
+| Audit logging | ✅ every API write with before/after, append-only, exports audited |
 | Data retention and deletion, DPDP processes | ❌ |
 | Security scanning in CI | ❌ |
 
@@ -131,8 +131,17 @@ National marketplace, lending, insurance, contractor workforce, digital twin / s
 9. Engineer-reviewed checklist and defect taxonomy loaded as data.
 10. Then: AI provider + evaluation dataset, customer dashboard, accessibility audit, staging deployment.
 
-## 10. Workforce W1 (SSOT 140.5) — 6 Dec 2026
+## 10. Workforce W1 (SSOT 140.5)
 
-Built in `frontend/workforce` on sample data: dashboard, job board and job page (actions gated by role), schedule, report authoring with approval checks, print/PDF view, inspectors, audit log with CSV export, inspector PWA. Shared rules in `packages/domain` (21 tests).
+**Frontend** (`frontend/workforce`): dashboard, job board and job page, schedule (with absences), report authoring with versions and approval checks, print/PDF, inspectors, audit log with export, inspector PWA. Works on sample data in the browser, or against the API when `NEXT_PUBLIC_API_URL` is set.
 
-Not yet: sign-in (identity provider 👤), backend modules for identity, reports, payments, inspectors and `/v1/admin` (SSOT 140.8), connecting the workforce app to the monolith, W2/W3 modules, mobile apps (SSOT 141, waiting on sign-in, storage and developer accounts 👤).
+**Backend** (`backend/monolith`, `/v1/admin/*`): Keycloak token verification, per-action permissions, reports (versions, If-Match, approval blocked until checks pass), manual payments and refunds with references and reconciliation, inspector profiles with city/absence/capacity checks on scheduling, inspectors see only their own jobs, platform audit log, dashboard metrics, internal notes. Migration `002_workforce.sql`.
+
+**Identity**: Keycloak realms `pi-staff` / `pi-customers` (ADR-004), Compose profile `identity`, staff web sign-in with PKCE.
+
+**Not yet:**
+- Inspector PWA still saves on the device only (needs object storage for photos before it can sync to `/v1/inspector`).
+- Server-side PDF and delivering the approved report into the customer workspace (the customer report still comes from the sample fixture).
+- Screens to edit inspector profiles and absences (the API exists), staff invitations and user admin (done in the Keycloak console for now).
+- Customer web sign-in and connecting `frontend/figma` / `frontend/v0` to the API.
+- W2 (customers & properties, documents queue, support & disputes, checklist management), W3, mobile apps (developer accounts pending).

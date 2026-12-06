@@ -3,6 +3,8 @@ import type { NextFunction, Request, Response } from "express";
 import { ZodError, type ZodType } from "zod";
 import { ProblemError } from "./problem.ts";
 import type { Config } from "../config.ts";
+import { can, knownRoles, type Permission, type Role } from "../domain/access.ts";
+import { OidcVerifier, TokenError } from "../modules/identity/oidc.ts";
 
 /** Every request gets a correlation id (SSOT 41, 100); echoed back and logged. */
 export function correlationId(req: Request, res: Response, next: NextFunction) {
@@ -26,30 +28,109 @@ export function requestLog(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-export type Actor = { id: string; role: "customer" | "inspector" | "operations" | "qa" | "system" };
+export type Actor = {
+  id: string;
+  name: string;
+  roles: Role[];
+  /** Internal callers (payment gateway webhooks, jobs). Only reachable with AUTH_MODE=dev-header today. */
+  system?: boolean;
+};
+
+export function actorCan(actor: Actor | undefined, permission: Permission): boolean {
+  return !!actor && (actor.system === true || can(actor.roles, permission));
+}
+
+function devHeaderActor(req: Request): Actor {
+  const raw = (req.header("x-actor-role") ?? "customer").split(",").map((r) => r.trim()).filter(Boolean);
+  if (raw.length === 1 && raw[0] === "system") return { id: req.header("x-actor-id") ?? "system", name: "System", roles: [], system: true };
+  const roles = knownRoles(raw);
+  if (roles.length !== raw.length || roles.length === 0) throw new ProblemError(401, "unauthenticated", "Unknown role");
+  const id = req.header("x-actor-id") ?? `dev-${roles.join("+")}`;
+  return { id, name: req.header("x-actor-name") ?? id, roles };
+}
 
 /**
- * Authentication placeholder. AUTH_MODE=dev-header trusts `X-Actor-Id` / `X-Actor-Role` headers so the
- * frontends and tests can act as different roles. Replace with OIDC/JWT validation before any real data.
+ * Authentication (SSOT 57, 140.6, ADR-004).
+ * - AUTH_MODE=oidc: `Authorization: Bearer <access token>` from Keycloak. Staff-realm tokens carry their realm
+ *   roles; customer-realm tokens only ever get the customer role, whatever roles they claim.
+ * - AUTH_MODE=dev-header: trusts `X-Actor-Id` / `X-Actor-Role` (comma-separated) for development and tests.
  */
-export function authenticate(config: Config) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    if (config.authMode === "disabled") {
-      res.locals.actor = { id: "anonymous", role: "operations" } satisfies Actor;
-      return next();
+export function authenticate(config: Config, verifiers: { staff: OidcVerifier | null; customer: OidcVerifier | null } = buildVerifiers(config)) {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (config.authMode === "disabled") {
+        res.locals.actor = { id: "anonymous", name: "Anonymous", roles: ["operations"] } satisfies Actor;
+        return next();
+      }
+      if (config.authMode === "dev-header") {
+        res.locals.actor = devHeaderActor(req);
+        return next();
+      }
+      const header = req.header("authorization") ?? "";
+      const token = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/.exec(header)?.[1];
+      if (!token) throw new ProblemError(401, "unauthenticated", "Sign in required", "Send an access token in the Authorization header.");
+      const issuer = OidcVerifier.peekIssuer(token);
+      const verifier = issuer === verifiers.staff?.issuer ? verifiers.staff : issuer === verifiers.customer?.issuer ? verifiers.customer : null;
+      if (!verifier) throw new ProblemError(401, "unauthenticated", "Token issuer is not accepted");
+      let claims;
+      try {
+        claims = await verifier.verify(token);
+      } catch (error) {
+        if (error instanceof TokenError) throw new ProblemError(401, "unauthenticated", "Invalid or expired token", error.message);
+        throw error;
+      }
+      const roles: Role[] = verifier === verifiers.customer ? ["customer"] : knownRoles(claims.realm_access?.roles ?? []).filter((r) => r !== "customer");
+      const name = claims.name ?? claims.preferred_username ?? claims.sub;
+      res.locals.actor = { id: claims.sub, name, roles } satisfies Actor;
+      next();
+    } catch (error) {
+      next(error);
     }
-    const role = req.header("x-actor-role") ?? "customer";
-    const allowed: Actor["role"][] = ["customer", "inspector", "operations", "qa", "system"];
-    if (!allowed.includes(role as Actor["role"])) return next(new ProblemError(401, "unauthenticated", "Unknown role"));
-    res.locals.actor = { id: req.header("x-actor-id") ?? `dev-${role}`, role } as Actor;
+  };
+}
+
+function buildVerifiers(config: Config) {
+  const { staffIssuer, customerIssuer, audience, internalBaseUrl } = config.oidc;
+  return {
+    staff: staffIssuer ? new OidcVerifier({ issuer: staffIssuer, audience, internalBaseUrl }) : null,
+    customer: customerIssuer ? new OidcVerifier({ issuer: customerIssuer, audience, internalBaseUrl }) : null,
+  };
+}
+
+/** Allows the request if the actor holds any of these roles. */
+export function requireRole(...roles: Role[]) {
+  return (_req: Request, res: Response, next: NextFunction) => {
+    const actor = res.locals.actor as Actor | undefined;
+    if (!actor || !(actor.system || actor.roles.some((r) => roles.includes(r)))) return next(new ProblemError(403, "forbidden", "Not allowed for this role"));
     next();
   };
 }
 
-export function requireRole(...roles: Actor["role"][]) {
+/** Allows the request if the actor has any of these permissions (SSOT 140.3: per action). */
+export function requirePermission(...permissions: Permission[]) {
   return (_req: Request, res: Response, next: NextFunction) => {
     const actor = res.locals.actor as Actor | undefined;
-    if (!actor || !roles.includes(actor.role)) return next(new ProblemError(403, "forbidden", "Not allowed for this role"));
+    if (!permissions.some((p) => actorCan(actor, p))) return next(new ProblemError(403, "forbidden", "Not allowed for this role", `Needs ${permissions.join(" or ")}.`));
+    next();
+  };
+}
+
+/** CORS for the browser apps listed in CORS_ORIGINS. */
+export function cors(origins: string[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const origin = req.header("origin");
+    if (origin && origins.includes(origin)) {
+      res.setHeader("access-control-allow-origin", origin);
+      res.setHeader("vary", "Origin");
+      res.setHeader("access-control-allow-headers", "authorization, content-type, idempotency-key, x-correlation-id, x-actor-id, x-actor-role, x-actor-name, if-match");
+      res.setHeader("access-control-allow-methods", "GET, POST, PUT, DELETE, OPTIONS");
+      res.setHeader("access-control-expose-headers", "x-correlation-id, etag, content-disposition");
+      res.setHeader("access-control-max-age", "600");
+    }
+    if (req.method === "OPTIONS") {
+      res.status(origin && origins.includes(origin) ? 204 : 403).end();
+      return;
+    }
     next();
   };
 }
