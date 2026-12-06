@@ -25,6 +25,7 @@ export const actionSchema: z.ZodType<Action> = z.discriminatedUnion("type", [
   z.object({ type: z.literal("APPROVE") }),
   z.object({ type: z.literal("DELIVER") }),
   z.object({ type: z.literal("MARK_REFUNDED") }),
+  z.object({ type: z.literal("START_REFUND"), reason: z.string().max(2000) }),
 ]);
 
 /** Which workflow actions produce which business events (SSOT 49). */
@@ -40,6 +41,7 @@ const EVENT_FOR: Partial<Record<Action["type"], string>> = {
   DELIVER: "ReportDelivered",
   CANCEL: "InspectionCancelled",
   MARK_REFUNDED: "RefundCompleted",
+  START_REFUND: "RefundApproved",
 };
 
 /** Applies an action and persists it with its event. Shared by the ops API and the inspector submit endpoint. */

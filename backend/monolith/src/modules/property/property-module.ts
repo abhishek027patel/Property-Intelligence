@@ -4,6 +4,8 @@ import { z } from "zod";
 import type { PropertySummary, PropertyWorkspace } from "../../domain/property.ts";
 import { param, parse, requireRole, type Actor } from "../../http/middleware.ts";
 import { canSeeProperty } from "../customer/customer-module.ts";
+import { missingDocuments, type StoredDocument } from "../../domain/documents.ts";
+import { toPropertyDocument } from "../documents/documents-module.ts";
 import { ProblemError, notFound } from "../../http/problem.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { AggregateStore } from "../../platform/store.ts";
@@ -19,6 +21,8 @@ export type PropertyRecord = PropertySummary & {
   createdBy: string;
   createdAt: string;
   consentAcceptedAt: string;
+  /** Set when staff merged this duplicate into another record. */
+  mergedInto?: string | null;
 };
 
 export const intakeSchema = z.object({
@@ -39,12 +43,16 @@ export function newPropertyId(city: string | undefined, now = new Date()): strin
   return `PI-${code}-${now.getUTCFullYear()}-${String(randomInt(0, 1_000_000)).padStart(6, "0")}`;
 }
 
-export function propertyRouter(deps: { properties: AggregateStore<PropertyRecord>; workspaces: AggregateStore<PropertyWorkspace> }) {
+export function propertyRouter(deps: {
+  properties: AggregateStore<PropertyRecord>;
+  workspaces: AggregateStore<PropertyWorkspace>;
+  documents?: AggregateStore<StoredDocument>;
+}) {
   const router = Router();
 
   router.post("/v1/properties", requireRole("customer", "operations", "platform_admin"), async (req, res) => {
     const body = parse(intakeSchema, req.body);
-    const existing = (await deps.properties.list()).find((p) => p.data.source.toLowerCase() === body.source.toLowerCase());
+    const existing = (await deps.properties.list()).find((p) => !p.data.mergedInto && p.data.source.toLowerCase() === body.source.toLowerCase());
     if (existing) {
       throw new ProblemError(409, "possible-duplicate", "This property may already exist", `A property with the same source exists: ${existing.id}.`);
     }
@@ -76,7 +84,17 @@ export function propertyRouter(deps: { properties: AggregateStore<PropertyRecord
     const [workspace, property] = await Promise.all([deps.workspaces.get(id), deps.properties.get(id)]);
     // Customers see only their own properties' reports; the sample property is public (SSOT 33, 57).
     if (!workspace || !canSeeProperty(res.locals.actor as Actor, property?.data ?? null, workspace.data)) throw notFound(`Report for ${id}`);
-    res.json(workspace.data);
+    if (workspace.data.isSample || !deps.documents) {
+      res.json(workspace.data);
+      return;
+    }
+    // Documents keep moving after delivery (uploads, professional review): show their current state.
+    const docs = (await deps.documents.list()).map((d) => d.data).filter((d) => d.propertyId === id && d.stored);
+    res.json({
+      ...workspace.data,
+      report: { ...workspace.data.report, documentCount: docs.length },
+      records: { ...workspace.data.records, documents: docs.map(toPropertyDocument), missingDocuments: missingDocuments(docs) },
+    });
   });
 
   return router;

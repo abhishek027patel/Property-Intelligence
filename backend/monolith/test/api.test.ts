@@ -502,6 +502,107 @@ test("online payment: customer pays through a Razorpay link; the signed webhook 
   }
 });
 
+test("W2 support: questions, internal notes, disputes through the SSOT 90 stages, refund outcome", async () => {
+  const cust = (method: string, path: string, body?: unknown, who = "cust-A") => call(method, path, "customer", body, randomUUID(), { "x-actor-id": who, "x-actor-name": `Buyer ${who}` });
+  const q = await cust("POST", "/v1/me/cases", { kind: "QUESTION", subject: "Report timing", text: "When will my report be ready please?" });
+  assert.equal(q.status, 201);
+  assert.equal((await call("POST", `/v1/admin/cases/${q.body.id}/messages`, "operations", { text: "Check QA queue first", internal: true })).status, 200);
+  assert.equal((await call("POST", `/v1/admin/cases/${q.body.id}/messages`, "operations", { text: "Tomorrow evening." })).status, 200);
+  const seen = await cust("GET", `/v1/me/cases/${q.body.id}`);
+  assert.equal(seen.body.messages.length, 2, "internal note hidden from the customer");
+  assert.equal((await cust("GET", `/v1/me/cases/${q.body.id}`, undefined, "cust-B")).status, 404);
+  assert.equal((await call("GET", "/v1/admin/cases", "customer")).status, 403);
+
+  // Dispute about the delivered journey job of cust-A.
+  const mine = (await cust("GET", "/v1/me/properties")).body as { jobs: { id: string; status: string; payment: string }[] }[];
+  const delivered = mine.flatMap((p) => p.jobs).find((j) => j.status === "DELIVERED" && j.payment === "PAID");
+  assert.ok(delivered, "journey job exists");
+  const d = await cust("POST", "/v1/me/cases", { kind: "DISPUTE", subject: "Crack finding is wrong", text: "There is no crack above the window, please check.", jobId: delivered.id });
+  assert.equal(d.status, 201);
+  assert.equal(d.body.stage, "COMPLAINT");
+  const stage = (to: string) => call("PUT", `/v1/admin/cases/${d.body.id}/stage`, "operations", { stage: to });
+  assert.equal((await stage("PLATFORM_REVIEW")).status, 409, "stages cannot be skipped");
+  for (const to of ["EVIDENCE_COLLECTION", "PROVIDER_RESPONSE", "PLATFORM_REVIEW", "RESOLUTION"]) assert.equal((await stage(to)).status, 200, to);
+  assert.equal((await call("POST", `/v1/admin/cases/${d.body.id}/outcome`, "qa", { kind: "REFUND", note: "Finding not supported by the photos." })).status, 403, "QA cannot decide disputes");
+  const out = await call("POST", `/v1/admin/cases/${d.body.id}/outcome`, "operations", { kind: "REFUND", note: "Finding not supported by the photos; full refund." });
+  assert.equal(out.status, 200);
+  assert.equal(out.body.status, "RESOLVED");
+  const job = (await call("GET", `/v1/ops/jobs/${delivered.id}`, "operations")).body;
+  assert.equal(job.payment, "REFUND_PENDING", "refund outcome hands the payout to operations");
+  assert.equal(job.status, "DELIVERED");
+});
+
+test("W2 documents: customer uploads, staff review, live in the workspace; missing list", async () => {
+  const cust = (method: string, path: string, body?: unknown, who = "cust-A") => call(method, path, "customer", body, randomUUID(), { "x-actor-id": who });
+  const prop = (await cust("GET", "/v1/me/properties")).body.find((p: { reportAvailable: boolean }) => p.reportAvailable);
+  const bytes = Buffer.from("%PDF-1.4 sale deed");
+  const slot = await cust("POST", `/v1/properties/${prop.id}/documents/uploads`, { type: "Sale deed", fileName: "deed.pdf", contentType: "application/pdf", sizeBytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"), documentDate: "2019-04-01" });
+  assert.equal(slot.status, 201);
+  assert.equal((await cust("POST", `/v1/properties/${prop.id}/documents/uploads`, { type: "Sale deed", fileName: "x.pdf", contentType: "application/pdf", sizeBytes: 1, sha256: "a".repeat(64) }, "cust-B")).status, 404);
+  const u = new URL(slot.body.uploadUrl);
+  assert.equal((await fetch(`${base}${u.pathname}${u.search}`, { method: "PUT", headers: { "content-type": "application/pdf" }, body: bytes })).status, 201);
+  assert.equal((await cust("POST", `/v1/documents/${slot.body.documentId}/complete`)).status, 200);
+
+  const queue = await call("GET", "/v1/admin/documents?status=UPLOADED", "qa");
+  assert.ok(queue.body.some((x: { id: string }) => x.id === slot.body.documentId));
+  const set = (body: unknown) => call("PUT", `/v1/admin/documents/${slot.body.documentId}/status`, "qa", body);
+  assert.equal((await set({ status: "PROFESSIONALLY_REVIEWED", note: "Chain verified to 2019" })).status, 422, "needs a named reviewer");
+  assert.equal((await set({ status: "PROFESSIONALLY_REVIEWED", note: "Chain verified to 2019", reviewer: "Adv. R. Mehta" })).status, 200);
+
+  const ws = await cust("GET", `/v1/properties/${prop.id}/workspace`);
+  const doc = ws.body.records.documents.find((x: { id: string }) => x.id === slot.body.documentId);
+  assert.equal(doc.status, "PROFESSIONALLY_REVIEWED");
+  assert.equal(ws.body.report.documentCount, 1);
+  assert.ok(!ws.body.records.missingDocuments.some((m: { type: string }) => m.type === "Sale deed"));
+  assert.ok(ws.body.records.missingDocuments.some((m: { type: string }) => m.type === "Encumbrance certificate"));
+  const file = await fetch(`${base}/v1/documents/${slot.body.documentId}/content`, { headers: { "x-actor-role": "customer", "x-actor-id": "cust-A" } });
+  assert.equal(file.status, 200);
+});
+
+test("W2 customers & properties: search, duplicates, merge only within one customer", async () => {
+  const mk = (who: string, source: string) =>
+    call("POST", "/v1/properties", "customer", { sourceMode: "address", source, propertyType: "Apartment", intent: "Considering purchase", city: "Indore", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } }, randomUUID(), { "x-actor-id": who });
+  const a = await mk("cust-dup", "Flat 7, Lotus Enclave, Palasia");
+  const b = await mk("cust-dup", "7 Lotus Enclave Palasia Indore");
+  const c = await mk("cust-other", "Lotus Enclave flat 7 Palasia");
+  const found = await call("GET", "/v1/admin/properties?q=lotus", "operations");
+  assert.ok(found.body.length >= 3);
+  assert.equal((await call("GET", "/v1/admin/properties?q=lotus", "inspector")).status, 403);
+  const detail = await call("GET", `/v1/admin/properties/${a.body.id}`, "operations");
+  assert.ok(detail.body.duplicates.some((d: { id: string }) => d.id === b.body.id));
+  assert.equal((await call("POST", `/v1/admin/properties/${c.body.id}/merge`, "operations", { into: a.body.id })).status, 422, "never across customers");
+  const merged = await call("POST", `/v1/admin/properties/${b.body.id}/merge`, "operations", { into: a.body.id });
+  assert.equal(merged.status, 200);
+  const list = (await call("GET", "/v1/me/properties", "customer", undefined, randomUUID(), { "x-actor-id": "cust-dup" })).body;
+  assert.deepEqual(list.map((p: { id: string }) => p.id), [a.body.id], "the merged duplicate disappears from the customer's list");
+});
+
+test("W2 checklists: draft → review → second-person approval publishes; new jobs pin the new version", async () => {
+  const admin = (method: string, path: string, body?: unknown) => call(method, path, "platform_admin", body, randomUUID(), { "x-actor-id": "admin-1" });
+  const draft = await admin("POST", "/v1/admin/checklists/RES-V0/new-version");
+  assert.equal(draft.status, 201);
+  assert.equal(draft.body.id, "RES-V1");
+  const items = [...draft.body.items, { id: "WTR-01", category: "Plumbing", label: "Water tank", guidance: "Check the overhead tank for leaks and lid.", taxonomy: { defectCategory: "Leak", typicalSeverity: "MEDIUM", evidenceRequirement: "Photo of tank and base", recommendedAction: "Plumber review", escalationCriteria: "Active leak", professionalReview: false, reinspection: false } }];
+  assert.equal((await admin("PUT", "/v1/admin/checklists/RES-V1", { title: draft.body.title, items, changeNote: "Added water tank" })).status, 200);
+  assert.equal((await admin("POST", "/v1/admin/checklists/RES-V1/submit")).status, 200);
+  assert.equal((await call("POST", "/v1/admin/checklists/RES-V1/approve", "inspector_lead", undefined, randomUUID(), { "x-actor-id": "admin-1" })).status, 409, "author cannot approve");
+  const ok = await call("POST", "/v1/admin/checklists/RES-V1/approve", "inspector_lead", undefined, randomUUID(), { "x-actor-id": "lead-1" });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.status, "PUBLISHED");
+  assert.equal((await admin("GET", "/v1/admin/checklists/RES-V0")).body.status, "RETIRED");
+
+  // Old jobs keep RES-V0; a newly scheduled job gets RES-V1 (with the new item).
+  const old = (await call("GET", "/v1/inspector/jobs/JOB-2041/checklist", "operations")).body as { id: string }[];
+  assert.ok(!old.some((i) => i.id === "WTR-01"));
+  const cust = (method: string, path: string, body?: unknown) => call(method, path, "customer", body, randomUUID(), { "x-actor-id": "cust-chk" });
+  const p = await cust("POST", "/v1/properties", { sourceMode: "address", source: "House 3, Checklist Colony, Indore", propertyType: "Independent home", intent: "Considering purchase", city: "Indore", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } });
+  const booked = await cust("POST", `/v1/properties/${p.body.id}/inspection-requests`, { product: "Inspection + Report" });
+  await call("POST", "/v1/admin/payments", "operations", { jobId: booked.body.id, kind: "PAYMENT", amountInr: 14900, method: "CASH", reference: "RCPT-CHK-1" });
+  assert.equal((await call("POST", `/v1/ops/jobs/${booked.body.id}/actions`, "operations", { type: "SCHEDULE", inspectorId: "INS-02", scheduledAt: "2027-05-10T10:00:00+05:30" })).status, 200);
+  const fresh = (await call("GET", `/v1/inspector/jobs/${booked.body.id}/checklist`, "operations")).body as { id: string }[];
+  assert.ok(fresh.some((i) => i.id === "WTR-01"));
+});
+
 test("assistant: sample answers work, free questions report the model is not configured", async () => {
   const sample = await call("POST", "/v1/properties/PI-IND-2026-000184/assistant", "customer", { question: "Which documents need review?" });
   assert.equal(sample.status, 200);

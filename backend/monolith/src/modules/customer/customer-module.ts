@@ -98,7 +98,7 @@ export function customerRouter(deps: Deps) {
   router.get("/v1/me/properties", requireRole("customer"), async (_req, res) => {
     const actor = res.locals.actor as Actor;
     const [properties, jobs, workspaces] = await Promise.all([deps.properties.list(), deps.jobs.list(), deps.workspaces.list()]);
-    const mine = properties.map((p) => p.data).filter((p) => p.createdBy === actor.id);
+    const mine = properties.map((p) => p.data).filter((p) => p.createdBy === actor.id && !p.mergedInto);
     res.json(
       mine
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -166,6 +166,7 @@ export function customerRouter(deps: Deps) {
 export async function upsertInspectionJob(
   stores: { inspectionJobs: AggregateStore<InspectionJob>; properties: AggregateStore<PropertyRecord> },
   job: OpsJob,
+  checklistId = "RES-V0",
 ): Promise<void> {
   if (!job.scheduledAt) return;
   const existing = await stores.inspectionJobs.get(job.id);
@@ -183,7 +184,8 @@ export async function upsertInspectionJob(
     scheduledAt: job.scheduledAt,
     accessContact: job.accessContact || "Operations will share access details",
     customerNotes: job.customerNotes,
-    checklistId: "RES-V0",
+    // Pinned at scheduling: the inspector works (and QA reviews) against this exact checklist version.
+    checklistId,
   }, 0);
 }
 

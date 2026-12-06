@@ -23,7 +23,14 @@ export type Permission =
   | "inspectors.manage"
   | "audit.view"
   | "audit.export"
-  | "inspector_app.use";
+  | "inspector_app.use"
+  | "support.handle"
+  | "disputes.resolve"
+  | "documents.review"
+  | "customers.view"
+  | "properties.merge"
+  | "checklists.manage"
+  | "checklists.approve";
 
 export const roleLabel: Record<Role, string> = {
   operations: "Operations",
@@ -36,11 +43,12 @@ export const roleLabel: Record<Role, string> = {
 };
 
 const grants: Record<Role, readonly Permission[]> = {
-  operations: ["jobs.view", "jobs.schedule", "jobs.cancel", "payments.record", "refunds.complete", "reports.deliver", "inspectors.view", "audit.view"],
-  qa: ["jobs.view", "qa.review", "reports.edit", "reports.approve", "audit.view"],
-  inspector_lead: ["jobs.view", "jobs.schedule", "inspectors.view", "inspectors.manage", "inspector_app.use"],
+  operations: ["jobs.view", "jobs.schedule", "jobs.cancel", "payments.record", "refunds.complete", "reports.deliver", "inspectors.view", "audit.view", "support.handle", "disputes.resolve", "documents.review", "customers.view", "properties.merge"],
+  qa: ["jobs.view", "qa.review", "reports.edit", "reports.approve", "audit.view", "documents.review", "support.handle", "checklists.approve"],
+  // Checklist approval (SSOT 23 "engineer approval") is given to inspector leads and QA until a dedicated engineer role is decided.
+  inspector_lead: ["jobs.view", "jobs.schedule", "inspectors.view", "inspectors.manage", "inspector_app.use", "checklists.approve"],
   inspector: ["inspector_app.use"],
-  platform_admin: ["jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view"],
+  platform_admin: ["jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage"],
   security_admin: ["audit.view", "audit.export"],
   customer: [],
 };
@@ -79,4 +87,5 @@ export const jobActionPermission: Record<Action["type"], Permission> = {
   DELIVER: "reports.deliver",
   CANCEL: "jobs.cancel",
   MARK_REFUNDED: "refunds.complete",
+  START_REFUND: "disputes.resolve",
 };

@@ -16,7 +16,9 @@ export type Action =
   | { type: "RETURN_TO_INSPECTOR"; reason: string }
   | { type: "DELIVER" }
   | { type: "CANCEL"; reason: string }
-  | { type: "MARK_REFUNDED" };
+  | { type: "MARK_REFUNDED" }
+  /** Refund decided after delivery (dispute outcome, SSOT 90). The job stays delivered; payment moves to refund pending. */
+  | { type: "START_REFUND"; reason: string };
 
 export type Result = { ok: true; job: OpsJob } | { ok: false; reason: string };
 
@@ -100,6 +102,11 @@ export function apply(job: OpsJob, action: Action, actor: string, at: string): R
         status: "CANCELLED",
         payment: job.payment === "PAID" ? "REFUND_PENDING" : job.payment,
       });
+
+    case "START_REFUND":
+      if (job.payment !== "PAID") return fail("Only paid jobs can be refunded.");
+      if (action.reason.trim() === "") return fail("Add the reason for the refund.");
+      return withAudit(job, actor, `Refund approved: ${action.reason.trim()}`, at, { payment: "REFUND_PENDING" });
 
     case "MARK_REFUNDED":
       if (job.payment !== "REFUND_PENDING") return fail("No refund is pending.");

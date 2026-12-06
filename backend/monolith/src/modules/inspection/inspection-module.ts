@@ -60,7 +60,8 @@ export function toRulesDraft(draft: ApiDraft): InspectionDraft {
 export function inspectionRouter(deps: {
   jobs: AggregateStore<InspectionJob>;
   drafts: AggregateStore<ApiDraft>;
-  checklist: ChecklistItem[];
+  /** The checklist version the job was scheduled with (SSOT 23: a report always matches the checklist used). */
+  checklistFor: (jobId: string) => Promise<ChecklistItem[]>;
   opsJobs: AggregateStore<OpsJob>;
   inspectors: AggregateStore<InspectorProfile>;
 }) {
@@ -80,7 +81,7 @@ export function inspectionRouter(deps: {
 
   router.get("/v1/inspector/jobs/:jobId/checklist", inspector, async (req, res) => {
     if (!(await deps.jobs.get(param(req, "jobId")))) throw notFound(`Job ${param(req, "jobId")}`);
-    res.json(deps.checklist);
+    res.json(await deps.checklistFor(param(req, "jobId")));
   });
 
   router.get("/v1/inspector/jobs/:jobId/draft", inspector, async (req, res) => {
@@ -108,7 +109,8 @@ export function inspectionRouter(deps: {
     const stored = await deps.drafts.get(jobId);
     if (!stored) throw notFound(`Draft for ${jobId}`);
     if (stored.data.submittedAt) throw conflict("This inspection was already submitted.");
-    const check = checkSubmission(toRulesDraft(stored.data), deps.checklist);
+    const checklist = await deps.checklistFor(jobId);
+    const check = checkSubmission(toRulesDraft(stored.data), checklist);
     if (!check.ready) {
       throw new ProblemError(422, "inspection-incomplete", "Inspection is not complete", `${check.incomplete.length} items need attention.`, [
         ...(check.notCheckedIn ? [{ field: "checkedInAt", code: "required", message: "Check in on arrival" }] : []),
@@ -121,7 +123,7 @@ export function inspectionRouter(deps: {
     // QA reviews what the inspector recorded: one item per issue (or one "confirm coverage" item).
     const current = await deps.opsJobs.get(jobId);
     let job = submitted;
-    if (current) job = (await deps.opsJobs.save(jobId, { ...current.data, qa: qaItemsFromInspection(toRulesDraft(stored.data), deps.checklist) }, current.version)).data;
+    if (current) job = (await deps.opsJobs.save(jobId, { ...current.data, qa: qaItemsFromInspection(toRulesDraft(stored.data), checklist) }, current.version)).data;
     res.json(job);
   });
 

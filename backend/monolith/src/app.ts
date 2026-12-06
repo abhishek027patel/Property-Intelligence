@@ -20,6 +20,13 @@ import { paymentsRouter, paymentWebhookRouter, type PaymentRecord } from "./modu
 import { reportReadiness, reportsRouter, type ReportRecord } from "./modules/reports/reports-module.ts";
 import { LocalDiskStorage } from "./platform/local-storage.ts";
 import { localStorageRouter } from "./platform/local-storage-router.ts";
+import { supportRouter } from "./modules/support/support-module.ts";
+import { documentsRouter } from "./modules/documents/documents-module.ts";
+import { propertiesAdminRouter } from "./modules/properties-admin/properties-admin-module.ts";
+import { checklistsRouter } from "./modules/checklists/checklists-module.ts";
+import type { SupportCase } from "./domain/support.ts";
+import type { StoredDocument } from "./domain/documents.ts";
+import { publishedVersion, type ChecklistVersion } from "./domain/checklists.ts";
 import { auditWrites, MemoryAuditLog, PgAuditLog, type AuditLog } from "./platform/audit.ts";
 import { EventBus, KafkaPublisherNotConfigured, NoopPublisher } from "./platform/events.ts";
 import type { Integrations } from "./platform/integrations.ts";
@@ -41,6 +48,9 @@ export type Stores = {
   reports: AggregateStore<ReportRecord>;
   payments: AggregateStore<PaymentRecord>;
   inspectors: AggregateStore<InspectorProfile>;
+  cases: AggregateStore<SupportCase>;
+  documents: AggregateStore<StoredDocument>;
+  checklists: AggregateStore<ChecklistVersion>;
   audit: AuditLog;
   outbox: Outbox;
   logAi: (entry: AiRequestLog) => Promise<void>;
@@ -59,6 +69,9 @@ export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryA
     reports: new MemoryStore(outbox),
     payments: new MemoryStore(outbox),
     inspectors: new MemoryStore(outbox),
+    cases: new MemoryStore(outbox),
+    documents: new MemoryStore(outbox),
+    checklists: new MemoryStore(outbox),
     audit: new MemoryAuditLog(),
     outbox,
     aiLog,
@@ -79,6 +92,9 @@ export function postgresStores(pool: pg.Pool): Stores {
     reports: new PgStore(pool, "reports.drafts"),
     payments: new PgStore(pool, "payments.records"),
     inspectors: new PgStore(pool, "inspectors.profiles"),
+    cases: new PgStore(pool, "support.cases"),
+    documents: new PgStore(pool, "documents.items"),
+    checklists: new PgStore(pool, "inspection.checklists"),
     audit: new PgAuditLog(pool),
     outbox: new PgOutbox(pool),
     logAi: async (e) => {
@@ -102,6 +118,14 @@ export async function seedSampleData(stores: Stores): Promise<void> {
     if (!(await stores.inspectors.get(i.id))) {
       await stores.inspectors.save(i.id, { id: i.id, name: i.name, cities: [i.city], qualifications: ["Sample data"], active: true, userId: null, unavailable: [], dailyCapacity: 2 }, 0);
     }
+  }
+  // Checklist v0 (sample) as the first published version. Real versions are drafted and approved in the Workforce app.
+  if (!(await stores.checklists.get("RES-V0"))) {
+    await stores.checklists.save("RES-V0", {
+      id: "RES-V0", family: "RES", version: 0, title: "Residential resale inspection (sample v0 — replace with the engineer-reviewed taxonomy)", status: "PUBLISHED",
+      items: checklist.map((i) => ({ ...i, taxonomy: null })), author: "sample", submittedAt: null, approvedBy: "sample", publishedAt: "2026-01-01T00:00:00+05:30",
+      changeNote: "Sample checklist from SSOT Section 5",
+    }, 0);
   }
   for (const job of (inspectionFixture as unknown as { jobs: InspectionJob[] }).jobs) {
     if (!(await stores.inspectionJobs.get(job.id))) await stores.inspectionJobs.save(job.id, job, 0);
@@ -146,8 +170,14 @@ export function createApp(
   app.use(authenticate(config, options.verifiers));
   app.use(auditWrites(stores.audit));
   app.use(idempotency());
-  app.use(propertyRouter({ properties: stores.properties, workspaces: stores.workspaces }));
-  app.use(inspectionRouter({ jobs: stores.inspectionJobs, drafts: stores.drafts, checklist, opsJobs: stores.opsJobs, inspectors: stores.inspectors }));
+  app.use(propertyRouter({ properties: stores.properties, workspaces: stores.workspaces, documents: stores.documents }));
+  const checklistFor = async (jobId: string) => {
+    const job = await stores.inspectionJobs.get(jobId);
+    const version = job ? await stores.checklists.get(job.data.checklistId) : null;
+    return version ? version.data.items : checklist;
+  };
+  const currentChecklistId = async () => publishedVersion((await stores.checklists.list()).map((c) => c.data), "RES")?.id ?? "RES-V0";
+  app.use(inspectionRouter({ jobs: stores.inspectionJobs, drafts: stores.drafts, checklistFor, opsJobs: stores.opsJobs, inspectors: stores.inspectors }));
   app.use(customerRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, payments: integrations.payments, customerAppUrl: config.customerAppUrl }));
   app.use(
     operationsRouter({
@@ -155,7 +185,7 @@ export function createApp(
       inspectors: stores.inspectors,
       reportReadiness: (jobId) => reportReadiness(stores.reports, jobId),
       prepareDelivery: (job) => prepareDelivery(stores, job),
-      onScheduled: (job) => upsertInspectionJob(stores, job),
+      onScheduled: async (job) => upsertInspectionJob(stores, job, await currentChecklistId()),
     }),
   );
   app.use(
@@ -164,12 +194,16 @@ export function createApp(
       jobs: stores.opsJobs,
       inspectionFindings: async (jobId) => {
         const draft = await stores.drafts.get(jobId);
-        return draft?.data.submittedAt ? reportFindingsFromInspection(toRulesDraft(draft.data), checklist) : null;
+        return draft?.data.submittedAt ? reportFindingsFromInspection(toRulesDraft(draft.data), await checklistFor(jobId)) : null;
       },
     }),
   );
   app.use(paymentsRouter({ payments: stores.payments, jobs: stores.opsJobs }));
   app.use(inspectorsRouter({ inspectors: stores.inspectors, jobs: stores.opsJobs }));
+  app.use(supportRouter({ cases: stores.cases, jobs: stores.opsJobs }));
+  app.use(documentsRouter({ documents: stores.documents, properties: stores.properties, storage: integrations.storage }));
+  app.use(propertiesAdminRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, documents: stores.documents, cases: stores.cases }));
+  app.use(checklistsRouter({ checklists: stores.checklists }));
   app.use(adminRouter({ jobs: stores.opsJobs, inspectors: stores.inspectors, audit: stores.audit }));
   app.use(evidenceRouter({ evidence: stores.evidence, storage: integrations.storage, inspectors: stores.inspectors, opsJobs: stores.opsJobs }));
   app.use(intelligenceRouter({ workspaces: stores.workspaces, llm: integrations.llm, log: stores.logAi }));

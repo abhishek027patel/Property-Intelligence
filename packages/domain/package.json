@@ -17,7 +17,11 @@
     "./inspectors": "./src/inspectors.ts",
     "./metrics": "./src/metrics.ts",
     "./publish": "./src/publish.ts",
-    "./inspection-handoff": "./src/inspection-handoff.ts"
+    "./inspection-handoff": "./src/inspection-handoff.ts",
+    "./support": "./src/support.ts",
+    "./documents": "./src/documents.ts",
+    "./property-records": "./src/property-records.ts",
+    "./checklists": "./src/checklists.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
