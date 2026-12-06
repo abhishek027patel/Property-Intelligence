@@ -7,6 +7,9 @@ import { notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import type { AggregateStore } from "../../platform/store.ts";
 import { runJobAction } from "../operations/operations-module.ts";
+import type { PaymentGateway } from "../../platform/integrations.ts";
+import type { AuditLog } from "../../platform/audit.ts";
+import express from "express";
 
 /**
  * Payments and refunds (SSOT 140.4, 140.8). Manual records until a payment gateway is chosen: staff record
@@ -78,5 +81,66 @@ export function paymentsRouter(deps: { payments: AggregateStore<PaymentRecord>; 
     res.status(201).json({ record, job: updated });
   });
 
+  return router;
+}
+
+/**
+ * Payment provider webhook. Mounted before authentication and JSON parsing: the provider's signature on the raw
+ * body is the authentication. Always answers 200 to a correctly signed call so the provider stops retrying;
+ * anything unexpected is logged and left for operations.
+ */
+export function paymentWebhookRouter(deps: { gateway: PaymentGateway; jobs: AggregateStore<OpsJob>; payments: AggregateStore<PaymentRecord>; audit: AuditLog }) {
+  const router = Router();
+  router.post(`/v1/payments/webhooks/${deps.gateway.provider}`, express.raw({ type: "*/*", limit: "1mb" }), async (req, res, next) => {
+    try {
+      const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      if (!deps.gateway.verifyWebhook(raw, req.header("x-razorpay-signature"))) {
+        res.status(401).type("application/problem+json").json({ type: "about:blank", title: "Invalid signature", status: 401 });
+        return;
+      }
+      let body: unknown;
+      try {
+        body = JSON.parse(raw.toString("utf8"));
+      } catch {
+        res.status(400).json({ status: "ignored", reason: "invalid json" });
+        return;
+      }
+      const event = deps.gateway.parseWebhook(body);
+      const log = (msg: string, extra: Record<string, unknown> = {}) => console.log(JSON.stringify({ level: "warn", msg, provider: deps.gateway.provider, ...extra }));
+      if (!event) {
+        res.json({ status: "ignored" });
+        return;
+      }
+      const stored = await deps.jobs.get(event.jobId);
+      if (!stored || stored.data.paymentLink?.id !== event.linkId) {
+        log("payment webhook for unknown job or link", { jobId: event.jobId, linkId: event.linkId });
+        res.json({ status: "ignored" });
+        return;
+      }
+      if (stored.data.payment !== "PENDING") {
+        res.json({ status: "already-recorded" });
+        return;
+      }
+      if (event.amountInr < stored.data.priceInr) {
+        log("payment webhook amount lower than price", { jobId: event.jobId, amountInr: event.amountInr, priceInr: stored.data.priceInr });
+        res.json({ status: "needs-review" });
+        return;
+      }
+      const system: Actor = { id: `${deps.gateway.provider}-webhook`, name: "Payment gateway", roles: [], system: true };
+      const job = await runJobAction(deps.jobs, event.jobId, { type: "MARK_PAID" }, system, (res.locals.correlationId as string | undefined) ?? null);
+      const record: PaymentRecord = {
+        id: randomUUID(), jobId: event.jobId, kind: "PAYMENT", amountInr: event.amountInr, method: "GATEWAY",
+        reference: event.paymentId, note: `${deps.gateway.provider}${event.method ? ` · ${event.method}` : ""}`, recordedAt: new Date().toISOString(), recordedBy: system.name,
+      };
+      await deps.payments.save(record.id, record, 0);
+      await deps.audit.append({
+        id: randomUUID(), at: record.recordedAt, actorId: system.id, actorName: system.name, action: "Payment received online", entityType: "job", entityId: event.jobId,
+        before: { payment: "PENDING" }, after: { payment: job.payment, amountInr: event.amountInr, reference: event.paymentId }, correlationId: (res.locals.correlationId as string | undefined) ?? null,
+      });
+      res.json({ status: "recorded" });
+    } catch (error) {
+      next(error);
+    }
+  });
   return router;
 }

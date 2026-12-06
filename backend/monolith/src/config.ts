@@ -40,7 +40,10 @@ export type Config = {
     forcePathStyle: boolean;
   };
   eventBroker: { brokers: string | null };
-  paymentGateway: { provider: string | null };
+  /** Online payment: "razorpay" or none (operations record payments manually). */
+  paymentGateway: { provider: "razorpay" | null; keyId: string | null; keySecret: string | null; webhookSecret: string | null };
+  /** Customer site address, for links back from payment pages and notifications. */
+  customerAppUrl: string;
 };
 
 function env(name: string): string | null {
@@ -54,6 +57,17 @@ function llmConfig(): Config["llm"] {
   const model = env("LLM_MODEL");
   if (provider && !model) throw new Error("LLM_PROVIDER is set but LLM_MODEL is not (model names come from configuration, not code)");
   return { provider: provider as LlmProviderName | null, apiKey: env("LLM_API_KEY"), model, baseUrl: env("LLM_BASE_URL") };
+}
+
+function paymentConfig(): Config["paymentGateway"] {
+  const provider = env("PAYMENT_PROVIDER");
+  if (provider && provider !== "razorpay") throw new Error(`PAYMENT_PROVIDER must be "razorpay" or unset, got "${provider}"`);
+  const cfg = { provider: provider as "razorpay" | null, keyId: env("RAZORPAY_KEY_ID"), keySecret: env("RAZORPAY_KEY_SECRET"), webhookSecret: env("RAZORPAY_WEBHOOK_SECRET") };
+  if (provider === "razorpay") {
+    const missing = ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"].filter((n) => !env(n));
+    if (missing.length) throw new Error(`PAYMENT_PROVIDER=razorpay needs ${missing.join(", ")}`);
+  }
+  return cfg;
 }
 
 function storageProvider(value: string): "local" | "s3" | "none" {
@@ -102,6 +116,7 @@ export function loadConfig(): Config {
       forcePathStyle: env("OBJECT_STORAGE_FORCE_PATH_STYLE") === "true",
     },
     eventBroker: { brokers: env("KAFKA_BROKERS") },
-    paymentGateway: { provider: env("PAYMENT_PROVIDER") },
+    paymentGateway: paymentConfig(),
+    customerAppUrl: (env("CUSTOMER_APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
   };
 }

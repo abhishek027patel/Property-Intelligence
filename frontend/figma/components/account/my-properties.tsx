@@ -12,7 +12,7 @@ import { customerApi, errorText, type MyProperty } from "@/lib/customer/api";
 
 /** What each job status means to a customer (no internal QA wording). */
 const statusText: Record<JobStatus, string> = {
-  REQUESTED: "Requested — we will contact you to confirm payment and a time",
+  REQUESTED: "Requested — we will confirm a time once payment is done",
   SCHEDULED: "Inspection scheduled",
   IN_PROGRESS: "Inspection under way",
   SUBMITTED: "Inspection done — report being prepared",
@@ -43,6 +43,24 @@ export default function MyProperties() {
   const { enabled, signedIn } = useCustomer();
   const [rows, setRows] = useState<MyProperty[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [paying, setPaying] = useState<string | null>(null);
+  const [returnedFrom, setReturnedFrom] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Back from the payment page: the payment is confirmed by the provider separately, so say so honestly.
+    setReturnedFrom(new URLSearchParams(window.location.search).get("payment"));
+  }, []);
+
+  const pay = async (jobId: string) => {
+    setPaying(jobId);
+    setError(null);
+    try {
+      window.location.assign(await customerApi.paymentLink(jobId));
+    } catch (e) {
+      setError(errorText(e));
+      setPaying(null);
+    }
+  };
 
   useEffect(() => {
     if (!CUSTOMER_ACCOUNTS || !signedIn) return;
@@ -87,6 +105,7 @@ export default function MyProperties() {
           </div>
           <Link className="acct-button" href="/properties/new">Add a property →</Link>
         </div>
+        {returnedFrom && <p className="acct-ok" role="status">Thanks — if your payment went through, {returnedFrom} will show as paid within a few minutes.</p>}
         {error && <p className="acct-alert" role="alert">{error}</p>}
         {!rows && !error && <p className="acct-muted">Loading…</p>}
         {rows && rows.length === 0 && (
@@ -113,6 +132,11 @@ export default function MyProperties() {
                         {job.product} · {formatInr(job.priceInr)} · {paymentText[job.payment]}
                         {job.scheduledAt ? ` · ${formatDateTime(job.scheduledAt)}` : ""}
                       </span>
+                      {job.payOnline && (
+                        <button type="button" className="acct-button" disabled={paying === job.id} onClick={() => void pay(job.id)}>
+                          {paying === job.id ? "Opening payment…" : `Pay ${formatInr(job.priceInr)} online`}
+                        </button>
+                      )}
                     </>
                   ) : (
                     <>

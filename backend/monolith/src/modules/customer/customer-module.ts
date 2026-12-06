@@ -13,6 +13,7 @@ import type { AggregateStore } from "../../platform/store.ts";
 import type { EvidenceRecord } from "../evidence/evidence-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 import type { ReportRecord } from "../reports/reports-module.ts";
+import type { PaymentGateway } from "../../platform/integrations.ts";
 
 /**
  * Customer side (SSOT 33, 84): my properties, booking an inspection, and the delivered report.
@@ -23,6 +24,8 @@ type Deps = {
   properties: AggregateStore<PropertyRecord>;
   workspaces: AggregateStore<PropertyWorkspace>;
   jobs: AggregateStore<OpsJob>;
+  payments: PaymentGateway;
+  customerAppUrl: string;
 };
 
 const OPEN: OpsJob["status"][] = ["REQUESTED", "SCHEDULED", "IN_PROGRESS", "SUBMITTED", "QA_REVIEW", "APPROVED"];
@@ -48,13 +51,40 @@ async function newJobId(jobs: AggregateStore<OpsJob>): Promise<string> {
   throw new Error("Could not allocate a job id");
 }
 
-/** What the customer sees about a job: status and payment, not internal notes, QA or audit. */
-function customerJob(j: OpsJob) {
-  return { id: j.id, product: j.product, priceInr: j.priceInr, status: j.status, payment: j.payment, requestedAt: j.requestedAt, scheduledAt: j.scheduledAt };
-}
-
 export function customerRouter(deps: Deps) {
   const router = Router();
+  const onlinePayments = deps.payments.provider !== "none";
+
+  /** What the customer sees about a job: status and payment, not internal notes, QA or audit. */
+  const customerJob = (j: OpsJob) => ({
+    id: j.id, product: j.product, priceInr: j.priceInr, status: j.status, payment: j.payment, requestedAt: j.requestedAt, scheduledAt: j.scheduledAt,
+    payOnline: onlinePayments && j.payment === "PENDING" && j.status !== "CANCELLED",
+  });
+
+  /** Online payment link (Razorpay) for the customer's own unpaid job. Reuses an unexpired link. */
+  router.post("/v1/me/jobs/:jobId/payment-link", requireRole("customer"), async (req, res) => {
+    const actor = res.locals.actor as Actor;
+    const jobId = param(req, "jobId");
+    const stored = await deps.jobs.get(jobId);
+    if (!stored || stored.data.customerId !== actor.id) throw notFound(`Job ${jobId}`);
+    const job = stored.data;
+    if (job.payment !== "PENDING" || job.status === "CANCELLED") throw conflict("This job has nothing to pay.");
+    const link = job.paymentLink;
+    if (link && (!link.expiresAt || Date.parse(link.expiresAt) - Date.now() > 10 * 60 * 1000)) {
+      res.json({ url: link.url });
+      return;
+    }
+    const created = await deps.payments.createPaymentLink({
+      jobId,
+      amountInr: job.priceInr,
+      description: `${job.product} — ${job.propertyTitle}, ${job.city} (${jobId})`,
+      customer: { name: job.customerName, email: job.customerEmail ?? actor.email ?? null },
+      callbackUrl: `${deps.customerAppUrl}/account?payment=${encodeURIComponent(jobId)}`,
+    });
+    await deps.jobs.save(jobId, { ...job, paymentLink: created }, stored.version);
+    auditDetail(res, { action: "Payment link created", entityType: "job", entityId: jobId, after: { provider: deps.payments.provider, linkId: created.id } });
+    res.status(201).json({ url: created.url });
+  });
 
   router.get("/v1/me/properties", requireRole("customer"), async (_req, res) => {
     const actor = res.locals.actor as Actor;
@@ -99,6 +129,7 @@ export function customerRouter(deps: Deps) {
       city: property.data.location,
       customerName: actor.name,
       customerId: actor.id,
+      customerEmail: actor.email ?? null,
       accessContact: body.accessContact ?? "",
       product: body.product,
       priceInr: PRODUCTS[body.product].priceInr,

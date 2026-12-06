@@ -3,6 +3,7 @@ import type { Config } from "../config.ts";
 import { notConfigured } from "../http/problem.ts";
 import { LocalDiskStorage } from "./local-storage.ts";
 import { S3Storage } from "./s3-storage.ts";
+import { RazorpayGateway } from "./razorpay.ts";
 import { createLlmProvider } from "./llm-providers.ts";
 
 /**
@@ -72,13 +73,28 @@ export class NotConfiguredStorage implements ObjectStorage {
 
 /* ---------------- Payments ---------------- */
 
+export type PaymentLink = { id: string; url: string; expiresAt: string | null };
+export type PaymentWebhookEvent = { kind: "PAID"; linkId: string; jobId: string; amountInr: number; paymentId: string; method: string | null };
+
+/** Online payment (PAYMENT_PROVIDER). Manual recording by operations always remains available. */
 export interface PaymentGateway {
-  createPaymentLink(jobId: string, amountInr: number): Promise<{ url: string }>;
+  readonly provider: string;
+  createPaymentLink(input: { jobId: string; amountInr: number; description: string; customer: { name: string; email: string | null }; callbackUrl: string }): Promise<PaymentLink>;
+  /** Checks the provider's signature on the raw webhook body. */
+  verifyWebhook(rawBody: Buffer, signature: string | undefined): boolean;
+  parseWebhook(body: unknown): PaymentWebhookEvent | null;
 }
 
 export class NotConfiguredPayments implements PaymentGateway {
-  async createPaymentLink(): Promise<{ url: string }> {
+  readonly provider = "none";
+  async createPaymentLink(): Promise<PaymentLink> {
     throw notConfigured("Payment gateway");
+  }
+  verifyWebhook(): boolean {
+    return false;
+  }
+  parseWebhook(): PaymentWebhookEvent | null {
+    return null;
   }
 }
 
@@ -118,7 +134,7 @@ export function createIntegrations(config: Config): Integrations {
         ? createLlmProvider(config.llm.provider, { model: config.llm.model, apiKey: config.llm.apiKey, baseUrl: config.llm.baseUrl })
         : new NotConfiguredLlm(),
     storage: createStorage(config),
-    payments: new NotConfiguredPayments(),
+    payments: createPayments(config),
     notifier: new LogNotifier(),
   };
 }
@@ -130,4 +146,12 @@ function createStorage(config: Config): ObjectStorage {
     return new S3Storage({ bucket: o.bucket, region: o.region, accessKeyId: o.accessKeyId, secretAccessKey: o.secretAccessKey, endpoint: o.endpoint, forcePathStyle: o.forcePathStyle });
   }
   return new NotConfiguredStorage();
+}
+
+function createPayments(config: Config): PaymentGateway {
+  const p = config.paymentGateway;
+  if (p.provider === "razorpay" && p.keyId && p.keySecret && p.webhookSecret) {
+    return new RazorpayGateway({ keyId: p.keyId, keySecret: p.keySecret, webhookSecret: p.webhookSecret });
+  }
+  return new NotConfiguredPayments();
 }

@@ -16,7 +16,7 @@ import { propertyRouter, type PropertyRecord } from "./modules/property/property
 import { adminRouter } from "./modules/admin/admin-module.ts";
 import { customerRouter, prepareDelivery, upsertInspectionJob } from "./modules/customer/customer-module.ts";
 import { inspectorsRouter } from "./modules/inspectors/inspectors-module.ts";
-import { paymentsRouter, type PaymentRecord } from "./modules/payments/payments-module.ts";
+import { paymentsRouter, paymentWebhookRouter, type PaymentRecord } from "./modules/payments/payments-module.ts";
 import { reportReadiness, reportsRouter, type ReportRecord } from "./modules/reports/reports-module.ts";
 import { LocalDiskStorage } from "./platform/local-storage.ts";
 import { localStorageRouter } from "./platform/local-storage-router.ts";
@@ -125,6 +125,8 @@ export function createApp(
   app.use(correlationId);
   app.use(requestLog);
   app.use(cors(config.corsOrigins));
+  // Payment provider webhooks need the raw body and carry their own signature: before JSON parsing and sign-in.
+  if (integrations.payments.provider !== "none") app.use(paymentWebhookRouter({ gateway: integrations.payments, jobs: stores.opsJobs, payments: stores.payments, audit: stores.audit }));
   app.use(express.json({ limit: "512kb" }));
 
   app.get("/healthz", (_req, res) => {
@@ -146,7 +148,7 @@ export function createApp(
   app.use(idempotency());
   app.use(propertyRouter({ properties: stores.properties, workspaces: stores.workspaces }));
   app.use(inspectionRouter({ jobs: stores.inspectionJobs, drafts: stores.drafts, checklist, opsJobs: stores.opsJobs, inspectors: stores.inspectors }));
-  app.use(customerRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs }));
+  app.use(customerRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, payments: integrations.payments, customerAppUrl: config.customerAppUrl }));
   app.use(
     operationsRouter({
       jobs: stores.opsJobs,

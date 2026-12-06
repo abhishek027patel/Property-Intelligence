@@ -12,6 +12,8 @@ import { createIntegrations, type LogNotifier } from "../src/platform/integratio
 import type { OutboxRelay } from "../src/platform/outbox-relay.ts";
 import { OidcVerifier } from "../src/modules/identity/oidc.ts";
 import { fakeIssuer } from "./helpers/fake-issuer.ts";
+import { RazorpayGateway } from "../src/platform/razorpay.ts";
+import { createHmac } from "node:crypto";
 
 process.env.NODE_ENV = "test";
 
@@ -26,7 +28,8 @@ const config: Config = {
   llm: { provider: null, apiKey: null, model: null, baseUrl: null },
   objectStorage: { provider: "local", localDir: mkdtempSync(join(tmpdir(), "pi-objects-")), publicBaseUrl: "http://storage.placeholder", signingKey: "test-only-signing-key", bucket: null, region: null, endpoint: null, accessKeyId: null, secretAccessKey: null, forcePathStyle: false },
   eventBroker: { brokers: null },
-  paymentGateway: { provider: null },
+  paymentGateway: { provider: null, keyId: null, keySecret: null, webhookSecret: null },
+  customerAppUrl: "http://localhost:3000",
 };
 
 let server: Server;
@@ -447,6 +450,45 @@ test("customer journey: intake → booking → payment → schedule → inspecti
   assert.equal(list.reportAvailable, true);
   assert.equal(list.jobs[0].status, "DELIVERED");
   assert.equal("internalNotes" in list.jobs[0], false, "customers never see internal notes");
+});
+
+test("online payment: customer pays through a Razorpay link; the signed webhook marks the job paid", async () => {
+  const fakeRzp: typeof fetch = async () => new Response(JSON.stringify({ id: "plink_T1", short_url: "https://rzp.io/i/test", expire_by: Math.floor(Date.now() / 1000) + 86400 }), { status: 200 });
+  const gateway = new RazorpayGateway({ keyId: "rzp_test", keySecret: "s", webhookSecret: "whsec_test", fetch: fakeRzp });
+  const built = createApp(config, stores, { ...integrations, payments: gateway });
+  const srv = built.app.listen(0);
+  await new Promise((resolve) => srv.once("listening", resolve));
+  const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  const req = async (method: string, path: string, who: string, body?: unknown) => {
+    const r = await fetch(url + path, { method, headers: { "content-type": "application/json", "x-actor-role": "customer", "x-actor-id": who, "x-actor-email": `${who}@example.test`, "idempotency-key": randomUUID() }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await r.text();
+    return { status: r.status, body: text ? JSON.parse(text) : null };
+  };
+  try {
+    const p = await req("POST", "/v1/properties", "cust-pay", { sourceMode: "address", source: "Plot 9, Pay Street, Indore", propertyType: "Villa", intent: "Considering purchase", city: "Indore", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } });
+    const job = await req("POST", `/v1/properties/${p.body.id}/inspection-requests`, "cust-pay", { product: "Digital Review" });
+    assert.equal(job.body.payOnline, true);
+    assert.equal((await req("POST", `/v1/me/jobs/${job.body.id}/payment-link`, "cust-other")).status, 404);
+    const link = await req("POST", `/v1/me/jobs/${job.body.id}/payment-link`, "cust-pay");
+    assert.equal(link.status, 201);
+    assert.equal(link.body.url, "https://rzp.io/i/test");
+
+    const event = Buffer.from(JSON.stringify({ event: "payment_link.paid", payload: { payment_link: { entity: { id: "plink_T1", reference_id: job.body.id, amount_paid: 490_000 } }, payment: { entity: { id: "pay_T1", method: "upi" } } } }));
+    const hook = (sig: string) => fetch(`${url}/v1/payments/webhooks/razorpay`, { method: "POST", headers: { "content-type": "application/json", "x-razorpay-signature": sig }, body: event });
+    assert.equal((await hook("bad")).status, 401);
+    const good = createHmac("sha256", "whsec_test").update(event).digest("hex");
+    assert.deepEqual(await (await hook(good)).json(), { status: "recorded" });
+    assert.deepEqual(await (await hook(good)).json(), { status: "already-recorded" }, "retries are harmless");
+
+    const mine = (await req("GET", "/v1/me/properties", "cust-pay")).body.find((x: { id: string }) => x.id === p.body.id);
+    assert.equal(mine.jobs[0].payment, "PAID");
+    assert.equal(mine.jobs[0].payOnline, false);
+    const records = (await call("GET", `/v1/admin/payments?jobId=${job.body.id}`, "operations")).body;
+    assert.equal(records[0].method, "GATEWAY");
+    assert.equal(records[0].reference, "pay_T1");
+  } finally {
+    srv.close();
+  }
 });
 
 test("assistant: sample answers work, free questions report the model is not configured", async () => {

@@ -31,6 +31,8 @@ export function requestLog(req: Request, res: Response, next: NextFunction) {
 export type Actor = {
   id: string;
   name: string;
+  /** From the token (or X-Actor-Email in development); used to notify customers. */
+  email?: string | null;
   roles: Role[];
   /** Internal callers (payment gateway webhooks, jobs). Only reachable with AUTH_MODE=dev-header today. */
   system?: boolean;
@@ -46,7 +48,7 @@ function devHeaderActor(req: Request): Actor {
   const roles = knownRoles(raw);
   if (roles.length !== raw.length || roles.length === 0) throw new ProblemError(401, "unauthenticated", "Unknown role");
   const id = req.header("x-actor-id") ?? `dev-${roles.join("+")}`;
-  return { id, name: req.header("x-actor-name") ?? id, roles };
+  return { id, name: req.header("x-actor-name") ?? id, roles, email: req.header("x-actor-email") ?? null };
 }
 
 /**
@@ -81,7 +83,7 @@ export function authenticate(config: Config, verifiers: { staff: OidcVerifier | 
       }
       const roles: Role[] = verifier === verifiers.customer ? ["customer"] : knownRoles(claims.realm_access?.roles ?? []).filter((r) => r !== "customer");
       const name = claims.name ?? claims.preferred_username ?? claims.sub;
-      res.locals.actor = { id: claims.sub, name, roles } satisfies Actor;
+      res.locals.actor = { id: claims.sub, name, roles, email: typeof claims.email === "string" ? claims.email : null } satisfies Actor;
       next();
     } catch (error) {
       next(error);

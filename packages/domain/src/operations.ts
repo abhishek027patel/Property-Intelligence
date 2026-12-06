@@ -37,6 +37,10 @@ export type OpsJob = {
   customerId?: string;
   /** How the inspector reaches the property (shared with the assigned inspector only). */
   accessContact?: string;
+  /** For notifications about this job ("inspection scheduled", "report ready"). */
+  customerEmail?: string | null;
+  /** Online payment link, when a payment gateway is configured. */
+  paymentLink?: { id: string; url: string; expiresAt: string | null } | null;
   product: "Inspection + Report" | "Digital Review";
   priceInr: number;
   payment: PaymentStatus;

@@ -71,7 +71,7 @@ export default function BookInspection({ propertyId }: { propertyId: string }) {
         <textarea rows={3} value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} />
       </label>
       {error && <p className="acct-alert" role="alert">{error}</p>}
-      <p className="acct-muted">Payment is not taken online yet. Our team confirms the price and payment with you before the inspection.</p>
+      <p className="acct-muted">After you request it, you can pay online from My properties if online payment is available; otherwise our team confirms payment with you before the inspection.</p>
       <button type="submit" className="acct-button" disabled={busy}>{busy ? "Sending…" : "Request inspection"}</button>
     </form>
   );

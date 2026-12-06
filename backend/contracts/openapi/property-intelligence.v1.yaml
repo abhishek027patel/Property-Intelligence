@@ -261,6 +261,26 @@ paths:
         "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/OpsJob" } } } }
         default: { $ref: "#/components/responses/Error" }
 
+  /v1/me/jobs/{jobId}/payment-link:
+    post:
+      tags: [Customer]
+      summary: Online payment link for the customer's own unpaid job (PAYMENT_PROVIDER=razorpay). Reuses an unexpired link.
+      operationId: createPaymentLink
+      parameters: [{ $ref: "#/components/parameters/JobId" }, { $ref: "#/components/parameters/IdempotencyKey" }]
+      responses:
+        "201": { description: Link created, content: { application/json: { schema: { type: object, properties: { url: { type: string } } } } } }
+        "503": { $ref: "#/components/responses/Error" }
+
+  /v1/payments/webhooks/razorpay:
+    post:
+      tags: [Customer]
+      summary: Razorpay webhook (payment_link.paid). Authenticated by X-Razorpay-Signature (HMAC-SHA256 of the raw body), not by a token.
+      operationId: razorpayWebhook
+      security: []
+      responses:
+        "200": { description: Processed or ignored }
+        "401": { description: Invalid signature }
+
   /v1/me/properties:
     get:
       tags: [Customer]

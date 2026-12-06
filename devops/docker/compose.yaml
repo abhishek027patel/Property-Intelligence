@@ -103,6 +103,12 @@ services:
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
+      # Online payment (optional): razorpay. Unset = operations record payments manually.
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      CUSTOMER_APP_URL: http://localhost:3000
     volumes:
       - pi-objects:/repo/backend/monolith/data
     ports:

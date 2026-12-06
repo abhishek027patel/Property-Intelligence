@@ -162,5 +162,6 @@ End to end on the API (one test covers it): customer signs in (Keycloak `pi-cust
 - `packages/web-auth`: one OIDC + API client for both web apps.
 - Honesty fixes: intake no longer shows a percentage "starting confidence" (now "Low — not inspected yet"); a published report has no "AI synthesis" panel; unknown asking price shows "Not provided".
 
-Not yet: online payment (gateway), customer document/photo uploads in intake, email/WhatsApp notifications, `frontend/v0` connection (v0 stays a design sample), prices are placeholders until the Phase 0 pricing decision (SSOT 77–83).
+Not yet: customer document/photo uploads in intake, email/WhatsApp notifications, `frontend/v0` connection (v0 stays a design sample), prices are placeholders until the Phase 0 pricing decision (SSOT 77–83).
 - **Evidence traceability:** each finding in a delivered report carries the photos taken for its checklist item; customers see the real photos (owner of a delivered report only); QA sees them beside each finding.
+- **Online payment (optional):** Razorpay Payment Links; signed webhook marks the job paid and records a GATEWAY payment; manual recording still available. Staff app: add and edit inspector profiles.
