@@ -2,7 +2,9 @@
 
 import { useOpsJobs } from "@/lib/operations/ops-store";
 import { useInspectors } from "@/lib/inspectors/inspectors-store";
+import Link from "next/link";
 import { usingApi } from "@/lib/api/client";
+import { useStaffRole } from "@/lib/auth/roles";
 
 /**
  * Inspectors (SSOT 140.4): workload and quality signals from QA decisions. Signals, not a rating:
@@ -11,6 +13,7 @@ import { usingApi } from "@/lib/api/client";
 export default function Inspectors() {
   const { jobs, ready } = useOpsJobs();
   const { inspectors, ready: inspReady, error } = useInspectors(jobs);
+  const { can } = useStaffRole();
   if (error) return <main className="ops-page"><p className="ops-message ops-message--bad" role="alert">{error}</p></main>;
   if (!ready || !inspReady) return <main className="ops-page"><p className="ops-muted">Loading…</p></main>;
   const rows = inspectors.map((i) => ({ ...i, city: i.cities.join(", "), ...i.workload }));
@@ -22,7 +25,10 @@ export default function Inspectors() {
           <p className="ops-kicker">INSPECTORS</p>
           <h1>Workload and quality signals</h1>
         </div>
-        {!usingApi && <span className="sample-tag">Sample inspectors</span>}
+        <div className="ops-head-actions">
+          {!usingApi && <span className="sample-tag">Sample inspectors</span>}
+          {usingApi && can("inspectors.manage") && <Link className="ops-button ops-link-button" href="/inspectors/new">Add inspector</Link>}
+        </div>
       </header>
       <table className="ops-table">
         <thead>
@@ -34,7 +40,7 @@ export default function Inspectors() {
         <tbody>
           {rows.map((r) => (
             <tr key={r.id}>
-              <td>{r.name} <span className="ops-card-id">{r.id}</span></td>
+              <td>{usingApi ? <Link href={`/inspectors/${r.id}`}>{r.name}</Link> : r.name} <span className="ops-card-id">{r.id}</span></td>
               <td>{r.city}</td>
               <td>{r.active ? "Active" : "Inactive"}{r.unavailable.length > 0 ? ` · ${r.unavailable.length} absence${r.unavailable.length === 1 ? "" : "s"}` : ""}</td>
               <td>{r.upcoming}</td>
@@ -49,7 +55,7 @@ export default function Inspectors() {
         </tbody>
       </table>
       <p className="ops-muted">
-        Changes requested come from QA decisions on each finding. Profiles, cities and absences are managed through the API (inspector leads and platform admins); an editing screen comes next.
+        Changes requested come from QA decisions on each finding. Open an inspector to edit cities, absences and capacity (inspector leads and platform admins). Scheduling refuses slots that break these.
       </p>
     </main>
   );
