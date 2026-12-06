@@ -14,6 +14,8 @@ export default function BookInspection({ propertyId }: { propertyId: string }) {
   const [date, setDate] = useState("");
   const [accessContact, setAccessContact] = useState("");
   const [notes, setNotes] = useState("");
+  const [phone, setPhone] = useState("");
+  const [whatsapp, setWhatsapp] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -24,7 +26,7 @@ export default function BookInspection({ propertyId }: { propertyId: string }) {
     setBusy(true);
     setError(null);
     try {
-      await customerApi.bookInspection(propertyId, { product, notes, accessContact, preferredDates: date ? [date] : [] });
+      await customerApi.bookInspection(propertyId, { product, notes, accessContact, preferredDates: date ? [date] : [], ...(phone.trim() ? { phone: phone.trim() } : {}), whatsappOptIn: whatsapp && phone.trim() !== "" });
       setDone(true);
     } catch (e) {
       setError(errorText(e));
@@ -70,6 +72,15 @@ export default function BookInspection({ propertyId }: { propertyId: string }) {
         Anything we should look at closely? (optional)
         <textarea rows={3} value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} />
       </label>
+      <label>
+        Mobile number (optional)
+        <input type="tel" inputMode="tel" autoComplete="tel" value={phone} maxLength={16} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit Indian mobile" />
+      </label>
+      <label className="acct-check">
+        <input type="checkbox" checked={whatsapp} disabled={phone.trim() === ""} onChange={(e) => setWhatsapp(e.target.checked)} />
+        Send me updates about this inspection on WhatsApp (scheduling, report ready). You can ask us to stop at any time.
+      </label>
+      <p className="acct-muted">We email updates to the address you signed in with.</p>
       {error && <p className="acct-alert" role="alert">{error}</p>}
       <p className="acct-muted">After you request it, you can pay online from My properties if online payment is available; otherwise our team confirms payment with you before the inspection.</p>
       <button type="submit" className="acct-button" disabled={busy}>{busy ? "Sending…" : "Request inspection"}</button>

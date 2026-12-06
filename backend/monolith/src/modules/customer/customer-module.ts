@@ -35,7 +35,16 @@ const bookingSchema = z.object({
   notes: z.string().trim().max(1000).default(""),
   accessContact: z.string().trim().max(200).default(""),
   preferredDates: z.array(z.string().date()).max(3).default([]),
+  /** Optional Indian mobile number; WhatsApp only with explicit opt-in. */
+  phone: z.string().trim().regex(/^(\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}$/, "Enter a 10-digit Indian mobile number").optional(),
+  whatsappOptIn: z.boolean().default(false),
 });
+
+function e164(phone: string | undefined): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/[^\d]/g, "");
+  return `+91${digits.slice(-10)}`;
+}
 
 export function canSeeProperty(actor: Actor, property: PropertyRecord | null, workspace: PropertyWorkspace | null): boolean {
   if (workspace?.isSample) return true;
@@ -130,6 +139,8 @@ export function customerRouter(deps: Deps) {
       customerName: actor.name,
       customerId: actor.id,
       customerEmail: actor.email ?? null,
+      customerPhone: e164(body.phone),
+      whatsappOptIn: Boolean(body.phone) && body.whatsappOptIn === true,
       accessContact: body.accessContact ?? "",
       product: body.product,
       priceInr: PRODUCTS[body.product].priceInr,

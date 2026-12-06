@@ -30,6 +30,7 @@ const config: Config = {
   eventBroker: { brokers: null },
   paymentGateway: { provider: null, keyId: null, keySecret: null, webhookSecret: null },
   customerAppUrl: "http://localhost:3000",
+  notifications: { email: { provider: null, apiKey: null, from: null }, whatsapp: { provider: null, token: null, phoneNumberId: null, apiVersion: null, language: null } },
 };
 
 let server: Server;
@@ -186,7 +187,7 @@ test("approval is blocked until the report passes its checks; then delivery noti
 
   await relay.drain();
   const notifier = integrations.notifier as LogNotifier;
-  assert.ok(notifier.sent.some((n) => n.template === "report-ready"));
+  assert.ok(!notifier.sent.some((n) => n.jobId === "JOB-2041"), "sample jobs have no contact details, so nothing is sent");
 });
 
 test("manual payments move the job and are kept as records", async () => {
@@ -363,7 +364,7 @@ test("evidence: inspectors upload only for their own jobs", async () => {
 });
 
 test("customer journey: intake → booking → payment → schedule → inspection → QA → report → delivered to the customer only", async () => {
-  const as = (who: string) => ({ "x-actor-id": who, "x-actor-name": `Buyer ${who}` });
+  const as = (who: string) => ({ "x-actor-id": who, "x-actor-name": `Buyer ${who}`, "x-actor-email": `${who}@example.test` });
   const cust = (method: string, path: string, body?: unknown, who = "cust-A") => call(method, path, "customer", body, randomUUID(), as(who));
   const created = await cust("POST", "/v1/properties", {
     sourceMode: "address", source: "Flat 4, Journey Heights, Vijay Nagar, Indore", propertyType: "Apartment", intent: "Considering purchase", city: "Indore", bedrooms: "2",
@@ -376,7 +377,7 @@ test("customer journey: intake → booking → payment → schedule → inspecti
   assert.equal((await cust("GET", "/v1/me/properties", undefined, "cust-B")).body.some((p: { id: string }) => p.id === pid), false);
   assert.equal((await cust("GET", `/v1/properties/${pid}`, undefined, "cust-B")).status, 404, "other customers cannot see it");
 
-  const booked = await cust("POST", `/v1/properties/${pid}/inspection-requests`, { product: "Inspection + Report", notes: "Check the bathroom", accessContact: "Seller agent", preferredDates: ["2027-04-05"] });
+  const booked = await cust("POST", `/v1/properties/${pid}/inspection-requests`, { product: "Inspection + Report", notes: "Check the bathroom", accessContact: "Seller agent", preferredDates: ["2027-04-05"], phone: "98765 43210", whatsappOptIn: true });
   assert.equal(booked.status, 201);
   assert.equal(booked.body.status, "REQUESTED");
   assert.equal(booked.body.priceInr, 14900);
@@ -450,6 +451,16 @@ test("customer journey: intake → booking → payment → schedule → inspecti
   assert.equal(list.reportAvailable, true);
   assert.equal(list.jobs[0].status, "DELIVERED");
   assert.equal("internalNotes" in list.jobs[0], false, "customers never see internal notes");
+
+  await relay.drain();
+  const sent = (integrations.notifier as LogNotifier).sent.filter((n) => n.jobId === jobId);
+  assert.deepEqual(
+    [...new Set(sent.map((n) => n.template))].sort(),
+    ["inspection-scheduled", "payment-received", "report-ready"],
+    "the customer hears about payment, scheduling and the report",
+  );
+  assert.ok(sent.some((n) => n.channel === "email" && n.to === "cust-A@example.test"));
+  assert.ok(sent.some((n) => n.channel === "whatsapp" && n.to === "+919876543210"), "WhatsApp because they opted in");
 });
 
 test("online payment: customer pays through a Razorpay link; the signed webhook marks the job paid", async () => {

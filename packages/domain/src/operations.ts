@@ -39,6 +39,10 @@ export type OpsJob = {
   accessContact?: string;
   /** For notifications about this job ("inspection scheduled", "report ready"). */
   customerEmail?: string | null;
+  /** Indian mobile number in E.164 (+91…), given at booking. */
+  customerPhone?: string | null;
+  /** Explicit opt-in to WhatsApp updates (DPDP: consent per purpose). */
+  whatsappOptIn?: boolean;
   /** Online payment link, when a payment gateway is configured. */
   paymentLink?: { id: string; url: string; expiresAt: string | null } | null;
   product: "Inspection + Report" | "Digital Review";

@@ -4,6 +4,7 @@ import { notConfigured } from "../http/problem.ts";
 import { LocalDiskStorage } from "./local-storage.ts";
 import { S3Storage } from "./s3-storage.ts";
 import { RazorpayGateway } from "./razorpay.ts";
+import { EmailNotifier, MultiNotifier, WhatsAppCloudNotifier } from "./notifiers.ts";
 import { createLlmProvider } from "./llm-providers.ts";
 
 /**
@@ -100,7 +101,16 @@ export class NotConfiguredPayments implements PaymentGateway {
 
 /* ---------------- Notifications (email / SMS / WhatsApp) ---------------- */
 
-export type Notification = { channel: "email" | "sms" | "whatsapp"; to: string; template: string; data: Record<string, unknown> };
+export type Notification = {
+  channel: "email" | "whatsapp";
+  to: string;
+  template: string;
+  subject: string;
+  text: string;
+  whatsappTemplate: string;
+  whatsappParams: string[];
+  jobId: string;
+};
 
 export interface Notifier {
   send(notification: Notification): Promise<void>;
@@ -135,7 +145,7 @@ export function createIntegrations(config: Config): Integrations {
         : new NotConfiguredLlm(),
     storage: createStorage(config),
     payments: createPayments(config),
-    notifier: new LogNotifier(),
+    notifier: createNotifier(config),
   };
 }
 
@@ -154,4 +164,14 @@ function createPayments(config: Config): PaymentGateway {
     return new RazorpayGateway({ keyId: p.keyId, keySecret: p.keySecret, webhookSecret: p.webhookSecret });
   }
   return new NotConfiguredPayments();
+}
+
+function createNotifier(config: Config): Notifier {
+  const n = config.notifications;
+  const targets: Notifier[] = [];
+  if (n.email.provider && n.email.apiKey && n.email.from) targets.push(new EmailNotifier(n.email.provider, { apiKey: n.email.apiKey, from: n.email.from }));
+  if (n.whatsapp.provider === "whatsapp-cloud" && n.whatsapp.token && n.whatsapp.phoneNumberId) {
+    targets.push(new WhatsAppCloudNotifier({ token: n.whatsapp.token, phoneNumberId: n.whatsapp.phoneNumberId, apiVersion: n.whatsapp.apiVersion ?? undefined, language: n.whatsapp.language ?? undefined }));
+  }
+  return targets.length ? new MultiNotifier(targets) : new LogNotifier();
 }

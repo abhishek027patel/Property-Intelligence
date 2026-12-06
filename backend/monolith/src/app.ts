@@ -117,7 +117,7 @@ export function createApp(
   options: { verifiers?: Parameters<typeof authenticate>[1] } = {},
 ): { app: Express; relay: OutboxRelay; bus: EventBus } {
   const bus = new EventBus(config.eventBroker.brokers ? new KafkaPublisherNotConfigured() : new NoopPublisher());
-  registerNotifications(bus, integrations.notifier);
+  registerNotifications(bus, integrations.notifier, { jobs: stores.opsJobs, customerAppUrl: config.customerAppUrl });
   const relay = new OutboxRelay(stores.outbox, bus);
 
   const app = express();

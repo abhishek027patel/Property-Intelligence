@@ -42,6 +42,11 @@ export type Config = {
   eventBroker: { brokers: string | null };
   /** Online payment: "razorpay" or none (operations record payments manually). */
   paymentGateway: { provider: "razorpay" | null; keyId: string | null; keySecret: string | null; webhookSecret: string | null };
+  /** Customer messages. Unset providers = logged only (never sent). */
+  notifications: {
+    email: { provider: "resend" | "sendgrid" | "postmark" | null; apiKey: string | null; from: string | null };
+    whatsapp: { provider: "whatsapp-cloud" | null; token: string | null; phoneNumberId: string | null; apiVersion: string | null; language: string | null };
+  };
   /** Customer site address, for links back from payment pages and notifications. */
   customerAppUrl: string;
 };
@@ -57,6 +62,19 @@ function llmConfig(): Config["llm"] {
   const model = env("LLM_MODEL");
   if (provider && !model) throw new Error("LLM_PROVIDER is set but LLM_MODEL is not (model names come from configuration, not code)");
   return { provider: provider as LlmProviderName | null, apiKey: env("LLM_API_KEY"), model, baseUrl: env("LLM_BASE_URL") };
+}
+
+function notificationConfig(): Config["notifications"] {
+  const email = env("NOTIFY_EMAIL_PROVIDER");
+  if (email && !["resend", "sendgrid", "postmark"].includes(email)) throw new Error(`NOTIFY_EMAIL_PROVIDER must be resend, sendgrid or postmark, got "${email}"`);
+  if (email && (!env("NOTIFY_EMAIL_API_KEY") || !env("NOTIFY_EMAIL_FROM"))) throw new Error("NOTIFY_EMAIL_PROVIDER needs NOTIFY_EMAIL_API_KEY and NOTIFY_EMAIL_FROM");
+  const wa = env("NOTIFY_WHATSAPP_PROVIDER");
+  if (wa && wa !== "whatsapp-cloud") throw new Error(`NOTIFY_WHATSAPP_PROVIDER must be whatsapp-cloud, got "${wa}"`);
+  if (wa && (!env("WHATSAPP_TOKEN") || !env("WHATSAPP_PHONE_NUMBER_ID"))) throw new Error("NOTIFY_WHATSAPP_PROVIDER needs WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID");
+  return {
+    email: { provider: email as Config["notifications"]["email"]["provider"], apiKey: env("NOTIFY_EMAIL_API_KEY"), from: env("NOTIFY_EMAIL_FROM") },
+    whatsapp: { provider: wa as "whatsapp-cloud" | null, token: env("WHATSAPP_TOKEN"), phoneNumberId: env("WHATSAPP_PHONE_NUMBER_ID"), apiVersion: env("WHATSAPP_API_VERSION"), language: env("WHATSAPP_TEMPLATE_LANGUAGE") },
+  };
 }
 
 function paymentConfig(): Config["paymentGateway"] {
@@ -117,6 +135,7 @@ export function loadConfig(): Config {
     },
     eventBroker: { brokers: env("KAFKA_BROKERS") },
     paymentGateway: paymentConfig(),
+    notifications: notificationConfig(),
     customerAppUrl: (env("CUSTOMER_APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
   };
 }
