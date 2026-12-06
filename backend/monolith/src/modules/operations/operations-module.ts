@@ -67,6 +67,10 @@ export function operationsRouter(deps: {
   inspectors: AggregateStore<InspectorProfile>;
   /** Open report checks for a job (empty = ready to approve). */
   reportReadiness: (jobId: string) => Promise<string[]>;
+  /** Before DELIVER: build what the customer will see; returns the step that saves it (null = nothing to publish). */
+  prepareDelivery?: (job: OpsJob) => Promise<null | (() => Promise<void>)>;
+  /** After SCHEDULE: make the job available in the assigned inspector's app. */
+  onScheduled?: (job: OpsJob) => Promise<void>;
 }) {
   const router = Router();
   const staff = requirePermission("jobs.view");
@@ -125,7 +129,10 @@ export function operationsRouter(deps: {
       }
     }
     const before = await deps.jobs.get(jobId);
+    const publish = action.type === "DELIVER" && before && deps.prepareDelivery ? await deps.prepareDelivery(before.data) : null;
     const after = await runJobAction(deps.jobs, jobId, action, actor, res.locals.correlationId);
+    if (publish) await publish();
+    if (action.type === "SCHEDULE" && deps.onScheduled) await deps.onScheduled(after);
     auditDetail(res, {
       action: `Job action ${action.type}`,
       entityType: "job",

@@ -1,0 +1,48 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { overallConfidence, publishWorkspace } from "../src/publish.ts";
+import { emptyDraft, SYSTEMS, type DraftFinding, type ReportDraft } from "../src/report.ts";
+
+const finding = (o: Partial<DraftFinding>): DraftFinding => ({
+  id: "F-1", title: "Damp", system: "Plumbing", location: "Bedroom", summary: "Moisture seen.", severity: "MEDIUM", confidenceBand: "HIGH",
+  confidenceBasis: "Meter reading", verification: "INSPECTOR_OBSERVED", needsQuote: false, estimateMin: 1000, estimateMax: 3000,
+  recommendation: "Specialist review.", professionalReview: "REQUIRED", ...o,
+});
+
+function draft(o: Partial<ReportDraft> = {}): ReportDraft {
+  return {
+    ...emptyDraft("JOB-1", "PI-IND-2026-000001", "2 BHK", "Indore", "qa"),
+    inspectedOn: "2026-12-01", decisionSignal: "Proceed with one condition.", summary: "One issue.", nextSteps: "Get the damp checked.",
+    systems: SYSTEMS.map((system) => ({ system, coverage: "ASSESSED", note: "" })),
+    findings: [finding({}), finding({ id: "F-2", title: "Cracked tile", severity: "LOW", needsQuote: true, estimateMin: null, estimateMax: null, professionalReview: "NOT_REQUIRED", confidenceBand: "MEDIUM" })],
+    ...o,
+  };
+}
+
+test("confidence is capped by the weakest finding and by coverage", () => {
+  assert.equal(overallConfidence(draft()).band, "MEDIUM");
+  assert.equal(overallConfidence(draft({ findings: [] })).band, "HIGH");
+  const limited = draft({ findings: [], systems: SYSTEMS.map((system) => ({ system, coverage: system === "Documents" ? "NOT_ASSESSED" : "ASSESSED", note: "x" })) });
+  assert.equal(overallConfidence(limited).band, "LOW");
+});
+
+test("published workspace comes only from the approved draft and stored evidence", () => {
+  const ws = publishWorkspace({
+    draft: draft(),
+    property: { id: "PI-IND-2026-000001", title: "2 BHK Apartment", location: "Indore", type: "Apartment" },
+    evidence: [{ id: "EV-1", checklistItemId: "PLB-01", fileName: "wall.jpg", capturedAt: "2026-12-01T10:00:00Z", capturedBy: "INS-01" }],
+    deliveredAt: "2026-12-03T12:00:00Z",
+    inspectorLabel: "Inspector",
+  });
+  assert.equal(ws.isSample, false);
+  assert.equal(ws.report.aiSynthesis, null, "a reviewer-written report is not labelled AI");
+  assert.deepEqual(ws.report.remediation, { min: 1000, max: 3000 });
+  assert.match(ws.report.remediationNote, /1 needs a vendor quote/);
+  assert.equal(ws.report.findings[0]?.estimate?.max, 3000);
+  assert.equal(ws.report.findings[1]?.estimate, null, "needs a quote → no number shown");
+  assert.equal(ws.report.systems.find((s) => s.system === "Plumbing")?.issueCount, 2);
+  assert.equal(ws.report.evidenceCount, 1);
+  assert.equal(ws.records.costs.negotiation.askingPrice, null);
+  assert.deepEqual(ws.report.decisionPoints, ["Damp"]);
+  assert.equal(ws.records.passport.length, 2);
+});

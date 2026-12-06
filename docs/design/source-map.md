@@ -15,7 +15,9 @@ The report workspace was rebuilt on 6 Dec 2026 from the Figma prototype; the hom
 | `/properties/[propertyId]/transform` | **Built.** Condition-led scopes, conceptual before/after (kitchen), step status |
 | `/properties/[propertyId]/assistant` | **Built (mocked).** Suggested questions with grounded sample answers; free text returns "not connected" |
 | `/` | Homepage (components in `components/home/`, copy in `lib/content/home.ts`) |
-| `/properties/new` | 6-step intake, ported nearly verbatim (`components/intake/intake-flow.tsx`) — next to refactor |
+| `/properties/new` | 6-step intake (`components/intake/intake-flow.tsx`). With accounts configured: sign-in, creates the property, then booking. `?book=<id>` books for an existing property |
+| `/account` | **Built.** My properties: inspection status in customer wording, payment status, open report when delivered |
+| `/auth/callback` | Keycloak sign-in return (PKCE) |
 
 How it is built:
 - `@pi/domain` (`packages/domain`) — types: `trust.ts` (coverage, verification, issue, confidence bands, INR ranges), `property.ts` (property, systems, findings, evidence, report).

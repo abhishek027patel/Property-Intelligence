@@ -56,6 +56,8 @@ jobs:
         run: pnpm --filter @pi/domain typecheck
       - name: Unit tests
         run: pnpm --filter @pi/domain test
+      - name: Typecheck web-auth
+        run: pnpm --filter @pi/web-auth typecheck
 
   backend-monolith:
     name: Backend · monolith

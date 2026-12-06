@@ -119,7 +119,7 @@ export default function CostsView({ costs }: { costs: CostIntelligence }) {
         <dl>
           <div>
             <dt>Asking price</dt>
-            <dd>{formatInr(negotiation.askingPrice)}</dd>
+            <dd>{negotiation.askingPrice === null ? "Not provided" : formatInr(negotiation.askingPrice)}</dd>
           </div>
           <div>
             <dt>Estimated repairs</dt>

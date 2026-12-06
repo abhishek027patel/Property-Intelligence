@@ -7,12 +7,14 @@ import type { PropertyWorkspace } from "./domain/property.ts";
 import type { InspectorProfile } from "./domain/inspectors.ts";
 import { authenticate, correlationId, cors, errorHandler, idempotency, notFoundHandler, requestLog } from "./http/middleware.ts";
 import { evidenceRouter, type EvidenceRecord } from "./modules/evidence/evidence-module.ts";
-import { inspectionRouter } from "./modules/inspection/inspection-module.ts";
+import { inspectionRouter, toRulesDraft } from "./modules/inspection/inspection-module.ts";
+import { reportFindingsFromInspection } from "./domain/inspection-handoff.ts";
 import { intelligenceRouter, type AiRequestLog } from "./modules/intelligence/intelligence-module.ts";
 import { registerNotifications } from "./modules/notifications/notifications-module.ts";
 import { operationsRouter } from "./modules/operations/operations-module.ts";
 import { propertyRouter, type PropertyRecord } from "./modules/property/property-module.ts";
 import { adminRouter } from "./modules/admin/admin-module.ts";
+import { customerRouter, prepareDelivery, upsertInspectionJob } from "./modules/customer/customer-module.ts";
 import { inspectorsRouter } from "./modules/inspectors/inspectors-module.ts";
 import { paymentsRouter, type PaymentRecord } from "./modules/payments/payments-module.ts";
 import { reportReadiness, reportsRouter, type ReportRecord } from "./modules/reports/reports-module.ts";
@@ -144,8 +146,26 @@ export function createApp(
   app.use(idempotency());
   app.use(propertyRouter({ properties: stores.properties, workspaces: stores.workspaces }));
   app.use(inspectionRouter({ jobs: stores.inspectionJobs, drafts: stores.drafts, checklist, opsJobs: stores.opsJobs, inspectors: stores.inspectors }));
-  app.use(operationsRouter({ jobs: stores.opsJobs, inspectors: stores.inspectors, reportReadiness: (jobId) => reportReadiness(stores.reports, jobId) }));
-  app.use(reportsRouter({ reports: stores.reports, jobs: stores.opsJobs }));
+  app.use(customerRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs }));
+  app.use(
+    operationsRouter({
+      jobs: stores.opsJobs,
+      inspectors: stores.inspectors,
+      reportReadiness: (jobId) => reportReadiness(stores.reports, jobId),
+      prepareDelivery: (job) => prepareDelivery(stores, job),
+      onScheduled: (job) => upsertInspectionJob(stores, job),
+    }),
+  );
+  app.use(
+    reportsRouter({
+      reports: stores.reports,
+      jobs: stores.opsJobs,
+      inspectionFindings: async (jobId) => {
+        const draft = await stores.drafts.get(jobId);
+        return draft?.data.submittedAt ? reportFindingsFromInspection(toRulesDraft(draft.data), checklist) : null;
+      },
+    }),
+  );
   app.use(paymentsRouter({ payments: stores.payments, jobs: stores.opsJobs }));
   app.use(inspectorsRouter({ inspectors: stores.inspectors, jobs: stores.opsJobs }));
   app.use(adminRouter({ jobs: stores.opsJobs, inspectors: stores.inspectors, audit: stores.audit }));

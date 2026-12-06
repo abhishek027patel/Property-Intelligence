@@ -357,6 +357,81 @@ test("evidence: inspectors upload only for their own jobs", async () => {
   assert.equal((await call("POST", "/v1/evidence/uploads", "operations", { ...body, jobId: "JOB-9999" })).status, 404, "unknown job");
 });
 
+test("customer journey: intake → booking → payment → schedule → inspection → QA → report → delivered to the customer only", async () => {
+  const as = (who: string) => ({ "x-actor-id": who, "x-actor-name": `Buyer ${who}` });
+  const cust = (method: string, path: string, body?: unknown, who = "cust-A") => call(method, path, "customer", body, randomUUID(), as(who));
+  const created = await cust("POST", "/v1/properties", {
+    sourceMode: "address", source: "Flat 4, Journey Heights, Vijay Nagar, Indore", propertyType: "Apartment", intent: "Considering purchase", city: "Indore", bedrooms: "2",
+    consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() },
+  });
+  assert.equal(created.status, 201);
+  const pid = created.body.id as string;
+
+  assert.equal((await cust("GET", "/v1/me/properties")).body.filter((p: { id: string }) => p.id === pid).length, 1);
+  assert.equal((await cust("GET", "/v1/me/properties", undefined, "cust-B")).body.some((p: { id: string }) => p.id === pid), false);
+  assert.equal((await cust("GET", `/v1/properties/${pid}`, undefined, "cust-B")).status, 404, "other customers cannot see it");
+
+  const booked = await cust("POST", `/v1/properties/${pid}/inspection-requests`, { product: "Inspection + Report", notes: "Check the bathroom", accessContact: "Seller agent", preferredDates: ["2027-04-05"] });
+  assert.equal(booked.status, 201);
+  assert.equal(booked.body.status, "REQUESTED");
+  assert.equal(booked.body.priceInr, 14900);
+  assert.equal((await cust("POST", `/v1/properties/${pid}/inspection-requests`, { product: "Inspection + Report" })).status, 409, "one open inspection per property");
+  assert.equal((await cust("POST", `/v1/properties/${pid}/inspection-requests`, { product: "Inspection + Report" }, "cust-B")).status, 404);
+  const jobId = booked.body.id as string;
+
+  assert.equal((await call("POST", "/v1/admin/payments", "operations", { jobId, kind: "PAYMENT", amountInr: 14900, method: "UPI", reference: "UTR-JOURNEY-1" })).status, 201);
+  assert.equal((await call("POST", `/v1/ops/jobs/${jobId}/actions`, "operations", { type: "SCHEDULE", inspectorId: "INS-01", scheduledAt: "2027-04-05T10:00:00+05:30" })).status, 200);
+
+  const ins = (method: string, path: string, body?: unknown) => call(method, path, "inspector", body, randomUUID(), { "x-actor-id": "INS-01" });
+  const myJobs = (await ins("GET", "/v1/inspector/jobs")).body as { id: string; address: string; accessContact: string }[];
+  const mine = myJobs.find((j) => j.id === jobId);
+  assert.ok(mine, "scheduling puts the job in the inspector's app");
+  assert.match(mine.address, /Journey Heights/);
+  assert.equal(mine.accessContact, "Seller agent");
+
+  assert.equal((await ins("POST", `/v1/ops/jobs/${jobId}/actions`, { type: "START" })).status, 200);
+  const checklist = (await ins("GET", `/v1/inspector/jobs/${jobId}/checklist`)).body as { id: string }[];
+  const first = checklist[0]?.id ?? "";
+  const results: Record<string, Record<string, unknown>> = Object.fromEntries(checklist.map((item) => [item.id, { coverage: "ASSESSED", coverageReason: "", severity: null, observation: "", photoEvidenceIds: [], measurement: "", noEvidenceReason: "" }]));
+  results[first] = { ...results[first], severity: "MEDIUM", observation: "Hairline crack above the window", noEvidenceReason: "Owner did not allow photos" };
+  const draft = { jobId, checkedInAt: new Date().toISOString(), results, rooms: [], submittedAt: null, updatedAt: new Date().toISOString() };
+  assert.equal((await ins("PUT", `/v1/inspector/jobs/${jobId}/draft`, draft)).status, 200);
+  const submitted = await ins("POST", `/v1/inspector/jobs/${jobId}/submit`);
+  assert.equal(submitted.status, 200);
+  assert.deepEqual(submitted.body.qa.map((q: { findingId: string }) => q.findingId), [`F-${first}`], "QA gets what the inspector recorded");
+
+  const qa = (body: unknown) => call("POST", `/v1/ops/jobs/${jobId}/actions`, "qa", body);
+  assert.equal((await qa({ type: "BEGIN_QA" })).status, 200);
+  assert.equal((await qa({ type: "SET_QA", findingId: `F-${first}`, decision: "APPROVED", note: "" })).status, 200);
+  const started = await call("POST", `/v1/admin/reports/${jobId}`, "qa");
+  assert.equal(started.status, 201);
+  const f = started.body.report.findings[0];
+  assert.equal(f.summary, "Hairline crack above the window", "report finding pre-filled from the inspection");
+  const r = started.body.report;
+  const complete = {
+    inspectedOn: "2027-04-05", decisionSignal: "Proceed with one check.", summary: "One minor crack observed.", nextSteps: "Ask a structural engineer to look at it.", basis: r.basis,
+    systems: r.systems.map((x: { system: string }) => ({ system: x.system, coverage: "ASSESSED", note: "" })),
+    findings: [{ ...f, location: "Living room", recommendation: "Engineer review.", estimateMin: 2000, estimateMax: 5000, professionalReview: "REQUIRED" }],
+  };
+  const saved = await call("PUT", `/v1/admin/reports/${jobId}`, "qa", complete, randomUUID(), { "if-match": started.headers.get("etag") ?? "" });
+  assert.deepEqual(saved.body.problems, []);
+  assert.equal((await qa({ type: "APPROVE" })).status, 200);
+  assert.equal((await cust("GET", `/v1/properties/${pid}/workspace`)).status, 404, "nothing visible before delivery");
+  assert.equal((await call("POST", `/v1/ops/jobs/${jobId}/actions`, "operations", { type: "DELIVER" })).status, 200);
+
+  const ws = await cust("GET", `/v1/properties/${pid}/workspace`);
+  assert.equal(ws.status, 200);
+  assert.equal(ws.body.isSample, false);
+  assert.equal(ws.body.report.findings[0].title, f.title);
+  assert.deepEqual(ws.body.report.remediation, { min: 2000, max: 5000 });
+  assert.equal(ws.body.report.aiSynthesis, null);
+  assert.equal((await cust("GET", `/v1/properties/${pid}/workspace`, undefined, "cust-B")).status, 404, "another customer cannot read it");
+  const list = (await cust("GET", "/v1/me/properties")).body.find((p: { id: string }) => p.id === pid);
+  assert.equal(list.reportAvailable, true);
+  assert.equal(list.jobs[0].status, "DELIVERED");
+  assert.equal("internalNotes" in list.jobs[0], false, "customers never see internal notes");
+});
+
 test("assistant: sample answers work, free questions report the model is not configured", async () => {
   const sample = await call("POST", "/v1/properties/PI-IND-2026-000184/assistant", "customer", { question: "Which documents need review?" });
   assert.equal(sample.status, 200);

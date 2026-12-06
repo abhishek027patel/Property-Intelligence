@@ -15,7 +15,9 @@
     "./report": "./src/report.ts",
     "./access": "./src/access.ts",
     "./inspectors": "./src/inspectors.ts",
-    "./metrics": "./src/metrics.ts"
+    "./metrics": "./src/metrics.ts",
+    "./publish": "./src/publish.ts",
+    "./inspection-handoff": "./src/inspection-handoff.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -8,14 +8,15 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 - Where each screen came from and what is next: `docs/design/source-map.md`.
 - What is done and what remains against the SSOT: `docs/product/implementation-status.md` (update it when you finish a slice).
 - Monorepo layout (ADR-001, `docs/architecture/adr/0001-monorepo-structure.md`):
-  - `frontend/figma` — customer frontend in the Figma design direction (port 3000). Homepage, intake, property workspace (7 sections).
+  - `frontend/figma` — customer frontend in the Figma design direction (port 3000). Homepage, intake (creates the property and books an inspection when accounts are configured), My properties (`/account`), property workspace (7 sections; sample property server-rendered, customer reports loaded in the browser with the customer's token).
   - `frontend/workforce` — staff app (port 3002, SSOT 140, ADR-003): dashboard, jobs (`/ops`), schedule, report authoring and print, inspectors, audit log, inspector PWA (`/inspector`). Figma design direction. Per-action permissions in `lib/auth/roles.ts`; the role switcher is a sign-in placeholder.
   - `frontend/v0` — Next.js frontend in the v0 design direction (port 3001).
   - `backend/monolith` — Express + TypeScript modular monolith (MVP). `backend/microservices` — polyglot target architecture (ASP.NET gateway, Spring Boot, Django, FastAPI, Node). Both implement `backend/contracts/openapi/`; read `backend/README.md` first.
   - External integrations stay behind ports. AI model: any provider via `LLM_PROVIDER` (openai, anthropic, gemini, openai-compatible) — never hard-code one vendor. File storage: `OBJECT_STORAGE_PROVIDER` = local disk or s3 (any S3-compatible cloud). Payments and notifications are not configured yet. Never commit keys.
   - Identity: Keycloak (ADR-004), realms in `devops/keycloak/`. The API verifies tokens with `AUTH_MODE=oidc`; `dev-header` is for development and tests only. Permissions per action live in `packages/domain/src/access.ts` — change them there, never per app.
   - The monolith compiles `packages/domain` in (its `src/domain/*.ts` files re-export it). Do not copy rules into the backend.
-  - `packages/domain` (`@pi/domain`) — shared domain types and pure rules (trust, inspection, job workflow, report readiness) with tests. Put rules here, not in an app.
+  - `packages/domain` (`@pi/domain`) — shared domain types and pure rules (trust, inspection, job workflow, report readiness, publishing a report to the customer, inspection → QA hand-off) with tests. Put rules here, not in an app.
+  - `packages/web-auth` (`@pi/web-auth`) — browser sign-in (OIDC + PKCE) and API client shared by the web apps.
   - `devops/` — Docker, Kubernetes; CI in `.github/workflows/ci.yml`.
 - Both customer frontends are developed. Apply product rules in all frontends. Do not copy styles between them; share logic through `packages/`.
 - Original exports (read-only, do not edit or import): Figma Make in `reference/figma-make/`, v0 in `reference/v0/`.

@@ -2,10 +2,17 @@
 
 /**
  * Property intake — 6-step flow (SSOT Phase 3), ported almost verbatim from the Figma prototype
- * (reference/figma-make/src/App.tsx). Uploads stay in the browser; nothing is sent anywhere yet.
+ * (reference/figma-make/src/App.tsx). With customer accounts configured, the last step creates the property
+ * record (POST /v1/properties) and offers inspection booking; otherwise it stays a preview on this device.
+ * Document and photo uploads still stay in this tab (customer uploads are not connected yet).
  * Next: split into components, add per-step validation and a typed intake service.
  */
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { CUSTOMER_ACCOUNTS } from "@/lib/config";
+import { customerAuth, useCustomer } from "@/lib/customer/auth";
+import { customerApi, errorText } from "@/lib/customer/api";
+import BookInspection from "@/components/account/book-inspection";
 
 type SourceMode = "url" | "address" | "id";
 type UploadedFile = { name: string; size: string; type: string; url?: string };
@@ -17,6 +24,7 @@ type IntakeDraft = {
   intent: string;
   bedrooms: string;
   area: string;
+  city?: string;
 };
 const INTAKE_DRAFT_KEY = "pi.intake.draft";
 
@@ -173,6 +181,11 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
   const [intent, setIntent] = useState("Considering purchase");
   const [bedrooms, setBedrooms] = useState("");
   const [area, setArea] = useState("");
+  const [city, setCity] = useState("");
+  const customer = useCustomer();
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [documents, setDocuments] = useState<UploadedFile[]>([]);
   const [photos, setPhotos] = useState<UploadedFile[]>([]);
   const [documentPreview, setDocumentPreview] = useState<UploadedFile | null>(null);
@@ -218,6 +231,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
         if (saved.intent) setIntent(saved.intent);
         if (saved.bedrooms) setBedrooms(saved.bedrooms);
         if (saved.area) setArea(saved.area);
+        if (saved.city) setCity(saved.city);
       }
     } catch {
       /* ignore unreadable drafts */
@@ -226,13 +240,50 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
   }, [initialSource]);
   useEffect(() => {
     if (!restored) return;
-    const draft: IntakeDraft = { step, sourceMode, propertySource, propertyType, intent, bedrooms, area };
+    const draft: IntakeDraft = { step, sourceMode, propertySource, propertyType, intent, bedrooms, area, city };
     try {
       window.localStorage.setItem(INTAKE_DRAFT_KEY, JSON.stringify(draft));
     } catch {
       /* storage unavailable: progress is not saved */
     }
-  }, [restored, step, sourceMode, propertySource, propertyType, intent, bedrooms, area]);
+  }, [restored, step, sourceMode, propertySource, propertyType, intent, bedrooms, area, city]);
+
+  /** Creates the property record. Needs sign-in; the draft stays on this device across the sign-in redirect. */
+  const startIntelligence = async () => {
+    if (!CUSTOMER_ACCOUNTS) {
+      setStarted(true);
+      return;
+    }
+    if (!customer.signedIn) {
+      void customerAuth.signIn("/properties/new");
+      return;
+    }
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const created = await customerApi.createProperty({
+        sourceMode,
+        source: propertySource.trim(),
+        propertyType,
+        intent,
+        ...(city.trim() ? { city: city.trim() } : {}),
+        ...(bedrooms.trim() ? { bedrooms: bedrooms.trim() } : {}),
+        ...(area.trim() ? { area: area.trim() } : {}),
+        consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() },
+      });
+      setCreatedId(created.id);
+      setStarted(true);
+      try {
+        window.localStorage.removeItem(INTAKE_DRAFT_KEY);
+      } catch {
+        /* nothing to clear */
+      }
+    } catch (e) {
+      setSubmitError(errorText(e));
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const canContinue = step !== 0 || propertySource.trim().length > 2;
   const next = () => setStep((current) => Math.min(5, current + 1));
@@ -242,7 +293,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
     <div className="intake-app">
       <header className="topbar">
         <a className="brand" href="/"><span>PI</span><strong>PROPERTY<br />INTELLIGENCE</strong></a>
-        <div className="topbar__centre"><i /><span>Property intake · preview</span></div>
+        <div className="topbar__centre"><i /><span>{CUSTOMER_ACCOUNTS ? "Add a property" : "Property intake · preview"}</span></div>
         <a className="save-link" href="/">Save and exit</a>
       </header>
 
@@ -266,7 +317,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
             </button>
           ))}
         </nav>
-        <div className="stepper__trust"><span>ON THIS DEVICE ONLY</span><p>Nothing you enter is sent anywhere yet. Details are saved in this browser; files stay in this tab.</p></div>
+        <div className="stepper__trust">{CUSTOMER_ACCOUNTS ? <><span>SAVED ON THIS DEVICE UNTIL YOU SUBMIT</span><p>Details are sent only when you create the property record in the last step. Files stay in this tab.</p></> : <><span>ON THIS DEVICE ONLY</span><p>Nothing you enter is sent anywhere yet. Details are saved in this browser; files stay in this tab.</p></>}</div>
       </aside>
 
       <main className="workspace">
@@ -317,6 +368,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
               <div className="optional-block">
                 <div><strong>A little more context</strong><span>Optional</span></div>
                 <div className="field-row">
+                  <Field label="City" value={city} onChange={setCity} placeholder="For example: Indore" />
                   <Field label="Bedrooms" value={bedrooms} onChange={setBedrooms} placeholder="For example: 3" />
                   <Field label="Approximate area" value={area} onChange={setArea} placeholder="For example: 1,850 sq ft" />
                 </div>
@@ -415,13 +467,30 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
                       <span>NEW PROPERTY RECORD</span>
                       <h2>{propertyType}</h2>
                       <p>{sourceMode === "id" ? `Property ID: ${propertySource}` : propertySource}</p>
-                      <div><span><small>Documents</small><strong>{documents.length || "—"}</strong></span><span><small>Photos</small><strong>{photos.length || "—"}</strong></span><span><small>Starting confidence</small><strong>{documents.length || photos.length ? "72%" : "48%"}</strong></span></div>
+                      <div><span><small>Documents</small><strong>{documents.length || "—"}</strong></span><span><small>Photos</small><strong>{photos.length || "—"}</strong></span><span><small>Starting confidence</small><strong>Low — not inspected yet</strong></span></div>
                     </div>
                   </div>
                   <div className="what-next"><strong>What happens next</strong><div><span>01</span><p><b>Establish identity</b>Match the exact property and surrounding context.</p></div><div><span>02</span><p><b>Analyze inputs</b>Organize documents, photos and known information.</p></div><div><span>03</span><p><b>Show next actions</b>Reveal gaps, early signals and inspection options.</p></div></div>
-                  <button className="start-intelligence" onClick={() => setStarted(true)}><span><small>CREATE PROPERTY</small>Start Property Intelligence</span><i>→</i></button>
+                  {submitError && <p className="acct-alert" role="alert">{submitError}</p>}
+                  <button className="start-intelligence" disabled={submitting} onClick={() => void startIntelligence()}>
+                    <span>
+                      <small>{CUSTOMER_ACCOUNTS && !customer.signedIn ? "SIGN IN TO CREATE" : "CREATE PROPERTY"}</small>
+                      {submitting ? "Creating the property record…" : CUSTOMER_ACCOUNTS && !customer.signedIn ? "Sign in and create the property" : "Start Property Intelligence"}
+                    </span>
+                    <i>→</i>
+                  </button>
                   <p className="consent">By continuing, you confirm you are authorized to upload the information provided.</p>
                 </>
+              ) : createdId ? (
+                <div className="success-view">
+                  <div className="success-mark"><i>✓</i><span /><span /></div>
+                  <Eyebrow>Property record created</Eyebrow>
+                  <h1>Your property<br />is on record.</h1>
+                  <div className="property-id"><span>PROPERTY ID</span><strong>{createdId}</strong></div>
+                  <p>Next, book an inspection. Uploaded documents and photos stayed on this device; you can share them with our team after booking.</p>
+                  <BookInspection propertyId={createdId} />
+                  <Link className="button" href="/account"><span>Go to my properties</span><i>→</i></Link>
+                </div>
               ) : (
                 <div className="success-view">
                   <div className="success-mark"><i>✓</i><span /><span /></div>

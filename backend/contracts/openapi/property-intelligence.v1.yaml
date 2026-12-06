@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Property Intelligence API
-  version: 0.2.0-draft
+  version: 0.3.0-draft
   description: |
     MVP public API used by the frontends (BFF role inside the modular monolith).
     Draft derived from the typed models in frontend/figma/lib/domain and the workflow in
@@ -27,6 +27,7 @@ tags:
   - name: Operations
   - name: Evidence
   - name: Workforce
+  - name: Customer
 
 paths:
   /v1/properties:
@@ -215,7 +216,7 @@ paths:
   /v1/ops/jobs/{jobId}/actions:
     post:
       tags: [Operations]
-      summary: Apply a workflow action (rules in lib/operations/workflow.ts)
+      summary: Apply a workflow action (rules in packages/domain/src/job-workflow.ts). SCHEDULE puts the job in the inspector's app; DELIVER publishes the approved report to the customer's workspace.
       operationId: applyJobAction
       parameters:
         - { $ref: "#/components/parameters/JobId" }
@@ -259,6 +260,48 @@ paths:
       responses:
         "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/OpsJob" } } } }
         default: { $ref: "#/components/responses/Error" }
+
+  /v1/me/properties:
+    get:
+      tags: [Customer]
+      summary: The signed-in customer's properties with inspection status (no internal notes, QA or audit)
+      operationId: myProperties
+      responses:
+        "200": { description: OK }
+
+  /v1/properties/{propertyId}:
+    get:
+      tags: [Customer]
+      summary: One property (owner or staff only; others get 404)
+      operationId: getProperty
+      parameters: [{ $ref: "#/components/parameters/PropertyId" }]
+      responses:
+        "200": { description: OK }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/properties/{propertyId}/inspection-requests:
+    post:
+      tags: [Customer]
+      summary: Book an inspection (owner only; one open job per property). Payment is recorded by operations.
+      operationId: requestInspection
+      parameters:
+        - { $ref: "#/components/parameters/PropertyId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product]
+              properties:
+                product: { type: string, enum: ["Inspection + Report", "Digital Review"] }
+                notes: { type: string, maxLength: 1000 }
+                accessContact: { type: string, maxLength: 200 }
+                preferredDates: { type: array, maxItems: 3, items: { type: string, format: date } }
+      responses:
+        "201": { description: Requested }
+        "409": { $ref: "#/components/responses/Error" }
 
   /v1/me:
     get:

@@ -33,6 +33,10 @@ export type OpsJob = {
   propertyTitle: string;
   city: string;
   customerName: string;
+  /** Identity-provider subject of the customer who booked it (absent on sample jobs). */
+  customerId?: string;
+  /** How the inspector reaches the property (shared with the assigned inspector only). */
+  accessContact?: string;
   product: "Inspection + Report" | "Digital Review";
   priceInr: number;
   payment: PaymentStatus;
@@ -62,4 +66,10 @@ export const paymentLabel: Record<PaymentStatus, string> = {
   PAID: "Paid",
   REFUND_PENDING: "Refund pending",
   REFUNDED: "Refunded",
+};
+
+/** Products and list prices in INR (SSOT 77–83 pricing is a Phase 0 decision; these are placeholders). */
+export const PRODUCTS: Record<OpsJob["product"], { priceInr: number; description: string }> = {
+  "Inspection + Report": { priceInr: 14_900, description: "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report." },
+  "Digital Review": { priceInr: 4_900, description: "Review of the documents and photos you provide. No site visit." },
 };

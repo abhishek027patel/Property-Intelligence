@@ -1,21 +1,22 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import EvidenceView from "@/components/layers/evidence-view";
 import { getPropertyWorkspace } from "@/lib/services/property-service";
+import { renderSection } from "@/lib/workspace/sections";
+import { RemoteSection } from "@/components/workspace/remote-workspace";
+import { CUSTOMER_ACCOUNTS } from "@/lib/config";
 
 type Params = { params: Promise<{ propertyId: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { propertyId } = await params;
   const workspace = await getPropertyWorkspace(propertyId);
-  return { title: workspace ? `Evidence · ${workspace.property.title} — Property Intelligence` : "Property not found" };
+  return { title: workspace ? `Evidence · ${workspace.property.title} — Property Intelligence` : "Property report — Property Intelligence" };
 }
 
 export default async function Page({ params }: Params) {
   const { propertyId } = await params;
   const workspace = await getPropertyWorkspace(propertyId);
-  if (!workspace) notFound();
-  return (
-    <EvidenceView evidence={workspace.records.evidence} totalCount={workspace.report.evidenceCount} />
-  );
+  if (workspace) return renderSection("evidence", workspace);
+  if (CUSTOMER_ACCOUNTS) return <RemoteSection section="evidence" />;
+  notFound();
 }

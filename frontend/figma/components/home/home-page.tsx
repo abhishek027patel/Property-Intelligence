@@ -5,6 +5,7 @@ import Eyebrow from "@/components/ui/eyebrow";
 import Faq from "@/components/home/faq";
 import PropertyModel from "@/components/home/property-model";
 import PropertySearch from "@/components/home/property-search";
+import AccountLink from "@/components/account/account-link";
 import {
   INTAKE_PATH,
   capabilities,
@@ -36,6 +37,7 @@ export default function HomePage() {
             </a>
           ))}
         </div>
+        <AccountLink />
         <Link className="nav-cta" href={INTAKE_PATH}>
           Check a property <i aria-hidden="true">→</i>
         </Link>

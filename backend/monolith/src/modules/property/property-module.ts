@@ -2,7 +2,8 @@ import { randomInt } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import type { PropertySummary, PropertyWorkspace } from "../../domain/property.ts";
-import { param, parse, requireRole } from "../../http/middleware.ts";
+import { param, parse, requireRole, type Actor } from "../../http/middleware.ts";
+import { canSeeProperty } from "../customer/customer-module.ts";
 import { ProblemError, notFound } from "../../http/problem.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { AggregateStore } from "../../platform/store.ts";
@@ -48,7 +49,7 @@ export function propertyRouter(deps: { properties: AggregateStore<PropertyRecord
       throw new ProblemError(409, "possible-duplicate", "This property may already exist", `A property with the same source exists: ${existing.id}.`);
     }
     const id = newPropertyId(body.city);
-    const actor = res.locals.actor.id as string;
+    const actor = (res.locals.actor as Actor).id;
     const record: PropertyRecord = {
       id,
       title: body.bedrooms ? `${body.bedrooms} BHK ${body.propertyType}` : body.propertyType,
@@ -71,8 +72,10 @@ export function propertyRouter(deps: { properties: AggregateStore<PropertyRecord
   });
 
   router.get("/v1/properties/:propertyId/workspace", async (req, res) => {
-    const workspace = await deps.workspaces.get(param(req, "propertyId"));
-    if (!workspace) throw notFound(`Property ${param(req, "propertyId")}`);
+    const id = param(req, "propertyId");
+    const [workspace, property] = await Promise.all([deps.workspaces.get(id), deps.properties.get(id)]);
+    // Customers see only their own properties' reports; the sample property is public (SSOT 33, 57).
+    if (!workspace || !canSeeProperty(res.locals.actor as Actor, property?.data ?? null, workspace.data)) throw notFound(`Report for ${id}`);
     res.json(workspace.data);
   });
 

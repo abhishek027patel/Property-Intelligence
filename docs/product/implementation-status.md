@@ -153,3 +153,13 @@ National marketplace, lending, insurance, contractor workforce, digital twin / s
 - **Storage is configurable** (product owner, 6 Dec 2026): `OBJECT_STORAGE_PROVIDER=local` (server disk, default) or `s3` (any S3-compatible cloud: AWS S3, Cloudflare R2, MinIO, DigitalOcean Spaces, Backblaze B2, Google Cloud Storage interop). Signed with node:crypto / Python stdlib, tested against AWS's published signature example. Monolith and evidence-service.
 - **AI is provider-agnostic** (product owner, 6 Dec 2026): `LLM_PROVIDER` = openai, anthropic, gemini or openai-compatible (Ollama/vLLM self-hosted, Groq, OpenRouter, Mistral, DeepSeek, Azure AI…). Monolith and ai-service; no vendor SDKs; keys never in errors or logs.
 - **Inspector app syncs to the API**: full-size photos queue in IndexedDB, upload via signed links with SHA-256 check, draft sync with "server has newer" conflict choice, submit re-checked by the server, inspectors limited to their own jobs (including evidence).
+
+## 12. Customer side connected (6 Dec 2026)
+
+End to end on the API (one test covers it): customer signs in (Keycloak `pi-customers`) → intake creates the property → books an inspection → operations records payment and schedules → the job appears in the assigned inspector's app → inspector submits → QA items are created from what the inspector recorded (one "confirm coverage" item when nothing was found) → report findings are pre-filled from the inspection → QA approves → operations delivers → the approved report is published to the customer's workspace (only that customer and staff can open it).
+
+- `frontend/figma`: sign-in, My properties (`/account`), intake connected, booking form, customer reports loaded in the browser. Without `NEXT_PUBLIC_API_URL` + `NEXT_PUBLIC_OIDC_ISSUER` the site behaves as before (sample report, intake preview).
+- `packages/web-auth`: one OIDC + API client for both web apps.
+- Honesty fixes: intake no longer shows a percentage "starting confidence" (now "Low — not inspected yet"); a published report has no "AI synthesis" panel; unknown asking price shows "Not provided".
+
+Not yet: online payment (gateway), customer document/photo uploads in intake, linking photos to individual findings in the published report (they are listed in the evidence library), email/WhatsApp notifications, `frontend/v0` connection (v0 stays a design sample), prices are placeholders until the Phase 0 pricing decision (SSOT 77–83).

@@ -59,7 +59,12 @@ function summary(id: string, r: ReportRecord) {
   return { jobId: id, version: r.current.version, updatedAt: r.current.updatedAt, updatedBy: r.current.updatedBy, openChecks: reportProblems(r.current).length };
 }
 
-export function reportsRouter(deps: { reports: AggregateStore<ReportRecord>; jobs: AggregateStore<OpsJob> }) {
+export function reportsRouter(deps: {
+  reports: AggregateStore<ReportRecord>;
+  jobs: AggregateStore<OpsJob>;
+  /** Findings pre-filled from the submitted inspection, or null if the job has no inspector draft (sample jobs). */
+  inspectionFindings?: (jobId: string) => Promise<DraftFinding[] | null>;
+}) {
   const router = Router();
   const view = requirePermission("jobs.view", "reports.edit");
   const edit = requirePermission("reports.edit");
@@ -97,7 +102,8 @@ export function reportsRouter(deps: { reports: AggregateStore<ReportRecord>; job
     const actor = res.locals.actor as Actor;
     const draft = emptyDraft(jobId, job.data.propertyId, job.data.propertyTitle, job.data.city, actor.name);
     draft.inspectedOn = job.data.scheduledAt ? job.data.scheduledAt.slice(0, 10) : null;
-    draft.findings = job.data.qa.map((q) => ({
+    const fromInspection = deps.inspectionFindings ? await deps.inspectionFindings(jobId) : null;
+    draft.findings = fromInspection ?? job.data.qa.filter((q) => q.findingId !== "COVERAGE").map((q) => ({
       id: q.findingId, title: q.title, system: "Structure", location: "", summary: "",
       severity: (["CRITICAL", "HIGH", "MEDIUM", "LOW"].includes(q.severity) ? q.severity : "MEDIUM") as Severity,
       confidenceBand: "MEDIUM", confidenceBasis: "", verification: "INSPECTOR_OBSERVED", needsQuote: false,

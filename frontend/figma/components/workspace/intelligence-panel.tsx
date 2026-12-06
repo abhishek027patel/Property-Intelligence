@@ -58,12 +58,14 @@ export default function IntelligencePanel({
         <p>{report.remediationNote}</p>
       </section>
 
-      <section className="pi-intel-ai">
-        <span>AI SYNTHESIS · NEEDS REVIEW</span>
-        <h3>{report.aiSynthesis.title}</h3>
-        <p>{report.aiSynthesis.text}</p>
-        <OpenEvidenceButton findingId={report.aiSynthesis.findingId}>View connected evidence →</OpenEvidenceButton>
-      </section>
+      {report.aiSynthesis && (
+        <section className="pi-intel-ai">
+          <span>AI SYNTHESIS · NEEDS REVIEW</span>
+          <h3>{report.aiSynthesis.title}</h3>
+          <p>{report.aiSynthesis.text}</p>
+          <OpenEvidenceButton findingId={report.aiSynthesis.findingId}>View connected evidence →</OpenEvidenceButton>
+        </section>
+      )}
 
       <footer>
         <button type="button" disabled>

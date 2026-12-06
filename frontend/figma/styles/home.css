@@ -312,3 +312,6 @@ to { opacity:1; transform:none }
 .home-footer nav { align-content:start }
 .home-negotiation article>button:disabled { opacity:.6; cursor:not-allowed }
 .home-pricing>header>p { grid-column:1/-1; grid-row:auto; max-width:none; margin-top:16px; text-align:center }
+
+/* Account link (only when customer accounts are configured) */
+.home-nav>.acct-nav-link { color:var(--text); font-size:13px; margin-right:18px }

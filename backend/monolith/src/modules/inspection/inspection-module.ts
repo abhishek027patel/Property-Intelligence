@@ -4,6 +4,7 @@ import type { ChecklistItem, InspectionDraft, InspectionJob, ItemResult } from "
 import type { OpsJob } from "../../domain/operations.ts";
 import { param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
 import { jobAccess } from "./ownership.ts";
+import { qaItemsFromInspection } from "../../domain/inspection-handoff.ts";
 import type { InspectorProfile } from "../../domain/inspectors.ts";
 import { ProblemError, conflict, notFound } from "../../http/problem.ts";
 import type { AggregateStore } from "../../platform/store.ts";
@@ -115,8 +116,12 @@ export function inspectionRouter(deps: {
         ...check.roomIssues.flatMap(({ room, problems }) => problems.map((m) => ({ field: `rooms.${room.id}`, code: "invalid", message: m }))),
       ]);
     }
-    const job = await runJobAction(deps.opsJobs, jobId, { type: "SUBMIT" }, res.locals.actor as Actor, res.locals.correlationId);
+    const submitted = await runJobAction(deps.opsJobs, jobId, { type: "SUBMIT" }, res.locals.actor as Actor, res.locals.correlationId);
     await deps.drafts.save(jobId, { ...stored.data, submittedAt: new Date().toISOString() }, stored.version);
+    // QA reviews what the inspector recorded: one item per issue (or one "confirm coverage" item).
+    const current = await deps.opsJobs.get(jobId);
+    let job = submitted;
+    if (current) job = (await deps.opsJobs.save(jobId, { ...current.data, qa: qaItemsFromInspection(toRulesDraft(stored.data), deps.checklist) }, current.version)).data;
     res.json(job);
   });
 

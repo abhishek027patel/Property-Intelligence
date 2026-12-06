@@ -83,7 +83,8 @@ export type HealthReport = {
   nextSteps: string;
   remediation: InrRange;
   remediationNote: string;
-  aiSynthesis: { title: string; text: string; findingId: string };
+  /** Null when no AI synthesis exists (a reviewer-written report is never labelled as AI). */
+  aiSynthesis: { title: string; text: string; findingId: string } | null;
   systems: SystemAssessment[];
   findings: Finding[];
   actions: RecommendedAction[];
@@ -157,7 +158,8 @@ export type OwnershipCostItem = {
 };
 
 export type NegotiationView = {
-  askingPrice: number;
+  /** Null when the customer has not told us the asking price. */
+  askingPrice: number | null;
   remediation: InrRange;
   comparableCount: number | null;
   comparableRange: InrRange | null;
