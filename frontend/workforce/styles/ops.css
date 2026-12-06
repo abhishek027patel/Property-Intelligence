@@ -164,3 +164,15 @@
 .ops-thumb { display: grid; place-items: center; width: 88px; height: 66px; overflow: hidden; border: 1px solid var(--line2); border-radius: 4px; background: var(--s3); color: var(--muted); font-size: 12px; text-align: center; }
 .ops-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .ops-thumb:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* Support threads and dispute stages */
+.ops-thread { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ops-msg { padding: 10px 12px; border: 1px solid var(--line2); background: var(--s2); }
+.ops-msg--staff { border-left: 3px solid var(--blue); }
+.ops-msg--customer { border-left: 3px solid var(--cyan); }
+.ops-msg--internal { border-style: dashed; background: var(--s1); }
+.ops-msg small { color: var(--muted); font-size: 12px; }
+.ops-msg p { margin: 4px 0 0; font-size: 14px; white-space: pre-wrap; }
+.ops-stages { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.ops-stages .is-done { color: var(--text); }
+.ops-stages .is-current { color: #fff; font-weight: 600; }

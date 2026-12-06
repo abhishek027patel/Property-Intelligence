@@ -12,7 +12,11 @@ const links: { href: string; label: string; permission: Permission }[] = [
   { href: "/ops", label: "Jobs", permission: "jobs.view" },
   { href: "/schedule", label: "Schedule", permission: "jobs.view" },
   { href: "/reports", label: "Reports", permission: "jobs.view" },
+  { href: "/customers", label: "Properties", permission: "customers.view" },
+  { href: "/documents", label: "Documents", permission: "documents.review" },
+  { href: "/support", label: "Support", permission: "support.handle" },
   { href: "/inspectors", label: "Inspectors", permission: "inspectors.view" },
+  { href: "/checklists", label: "Checklists", permission: "jobs.view" },
   { href: "/audit", label: "Audit log", permission: "audit.view" },
   { href: "/inspector", label: "Inspector app", permission: "inspector_app.use" },
 ];

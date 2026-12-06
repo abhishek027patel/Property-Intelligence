@@ -166,3 +166,12 @@ Not yet: customer document/photo uploads in intake, `frontend/v0` connection (v0
 - **Evidence traceability:** each finding in a delivered report carries the photos taken for its checklist item; customers see the real photos (owner of a delivered report only); QA sees them beside each finding.
 - **Online payment (optional):** Razorpay Payment Links; signed webhook marks the job paid and records a GATEWAY payment; manual recording still available. Staff app: add and edit inspector profiles.
 - **Customer notifications (optional):** email (Resend, SendGrid or Postmark) and WhatsApp Cloud API templates, opt-in per booking; payment received, scheduled, report ready, cancelled, refunded. SMS is not built (India DLT registration needed first).
+
+## 13. Workforce W2 (SSOT 140.5) — 6 Dec 2026
+
+- **Support & disputes:** customers open questions, complaints or disputes (`/account/support`); staff reply, add internal notes the customer never sees, and move disputes through the SSOT 90 stages (complaint → evidence → provider response → platform review → re-inspection (optional) → resolution → closed). A refund outcome moves the job to "refund pending" for operations to pay out (new `START_REFUND` action; the Java port in `inspection-service` does not have it yet).
+- **Documents queue:** customers upload documents per property (signed links, hash check); staff move them through the SSOT 21 statuses; "professionally reviewed" needs the reviewer's name; the customer's workspace shows current statuses and what is missing for a resale purchase.
+- **Customers & properties:** staff search by ID, address, city or customer; full record with jobs, documents and cases; likely duplicates by address similarity; merge within one customer only.
+- **Checklist & taxonomy:** versioned checklists with SSOT 23 taxonomy fields; draft → submit → second-person approval publishes and retires the previous version; jobs keep the version they were first scheduled with.
+
+Decision to confirm (👤): SSOT 23 says checklist publishing needs **engineer** approval. There is no engineer role yet, so `checklists.approve` is given to inspector leads and QA reviewers, with the rule that the author cannot approve their own version.

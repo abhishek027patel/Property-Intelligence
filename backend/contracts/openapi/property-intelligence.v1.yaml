@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Property Intelligence API
-  version: 0.3.0-draft
+  version: 0.4.0-draft
   description: |
     MVP public API used by the frontends (BFF role inside the modular monolith).
     Draft derived from the typed models in frontend/figma/lib/domain and the workflow in
@@ -322,6 +322,24 @@ paths:
       responses:
         "201": { description: Requested }
         "409": { $ref: "#/components/responses/Error" }
+
+  /v1/me/cases:
+    get: { tags: [Customer], summary: "The customer's support cases (internal notes removed)", operationId: myCases, responses: { "200": { description: OK } } }
+    post: { tags: [Customer], summary: "Open a question, complaint or dispute (disputes need a jobId of the customer's)", operationId: openCase, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "201": { description: Created } } }
+  /v1/me/cases/{caseId}/messages:
+    post: { tags: [Customer], summary: Reply to a case, operationId: replyCase, parameters: [{ name: caseId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK } } }
+  /v1/properties/{propertyId}/documents:
+    get: { tags: [Customer], summary: Documents with status and what is missing (owner or staff), operationId: propertyDocuments, parameters: [{ $ref: "#/components/parameters/PropertyId" }], responses: { "200": { description: OK } } }
+  /v1/properties/{propertyId}/documents/uploads:
+    post: { tags: [Customer], summary: Signed upload link for a property document; then POST /v1/documents/{id}/complete, operationId: documentUpload, parameters: [{ $ref: "#/components/parameters/PropertyId" }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "201": { description: Created } } }
+  /v1/admin/cases:
+    get: { tags: [Workforce], summary: "Support queue (support.handle); also /{id}, /{id}/messages, /{id}/status, /{id}/stage, /{id}/outcome (disputes.resolve)", operationId: listCases, responses: { "200": { description: OK } } }
+  /v1/admin/documents:
+    get: { tags: [Workforce], summary: "Documents queue (documents.review); PUT /v1/admin/documents/{id}/status", operationId: documentsQueue, responses: { "200": { description: OK } } }
+  /v1/admin/properties:
+    get: { tags: [Workforce], summary: "Property search (customers.view); /{id} record with duplicates; POST /{id}/merge (properties.merge)", operationId: searchProperties, responses: { "200": { description: OK } } }
+  /v1/admin/checklists:
+    get: { tags: [Workforce], summary: "Checklist versions; /{id}, POST /{id}/new-version, PUT /{id}, POST /{id}/submit, /return, /approve (checklists.approve, not the author)", operationId: listChecklists, responses: { "200": { description: OK } } }
 
   /v1/me:
     get:

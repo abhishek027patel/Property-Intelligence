@@ -103,7 +103,10 @@ export default function MyProperties() {
             <p className="acct-kicker">MY PROPERTIES</p>
             <h1>Your properties</h1>
           </div>
-          <Link className="acct-button" href="/properties/new">Add a property →</Link>
+          <div className="acct-actions">
+            <Link className="acct-button acct-button--ghost" href="/account/support">Help & requests</Link>
+            <Link className="acct-button" href="/properties/new">Add a property →</Link>
+          </div>
         </div>
         {returnedFrom && <p className="acct-ok" role="status">Thanks — if your payment went through, {returnedFrom} will show as paid within a few minutes.</p>}
         {error && <p className="acct-alert" role="alert">{error}</p>}
@@ -144,6 +147,7 @@ export default function MyProperties() {
                       <Link href={`/properties/new?book=${encodeURIComponent(p.id)}`}>Book an inspection →</Link>
                     </>
                   )}
+                  <Link href={`/account/properties/${encodeURIComponent(p.id)}/documents`}>Documents →</Link>
                   {p.reportAvailable && (
                     <Link className="acct-button" href={`/properties/${encodeURIComponent(p.id)}/report`}>Open report →</Link>
                   )}

@@ -33,3 +33,13 @@
 @media (max-width: 720px) { .acct-card { grid-template-columns: 1fr; } }
 .acct-form label.acct-check { display: flex; align-items: flex-start; gap: 10px; }
 .acct-form label.acct-check input { min-height: auto; margin-top: 3px; }
+.acct-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.acct-card--stack { grid-template-columns: 1fr; }
+.acct-case-head { display: grid; gap: 4px; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.acct-case-head strong { font-size: 16px; }
+.acct-thread ol { display: grid; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.acct-thread li { padding: 10px 12px; border: 1px solid var(--line2); border-left: 3px solid var(--cyan); background: var(--s2); }
+.acct-thread li.is-staff { border-left-color: var(--blue); }
+.acct-thread small { color: var(--muted); font-size: 12px; }
+.acct-thread p { margin: 4px 0 0; font-size: 14px; white-space: pre-wrap; }
+.acct-missing { margin: 0; padding-left: 18px; color: var(--text); font-size: 14px; line-height: 1.6; }

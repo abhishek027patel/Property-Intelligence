@@ -18,6 +18,8 @@ The report workspace was rebuilt on 6 Dec 2026 from the Figma prototype; the hom
 | `/properties/new` | 6-step intake (`components/intake/intake-flow.tsx`). With accounts configured: sign-in, creates the property, then booking. `?book=<id>` books for an existing property |
 | `/account` | **Built.** My properties: inspection status in customer wording, payment status, open report when delivered |
 | `/auth/callback` | Keycloak sign-in return (PKCE) |
+| `/account/support` | **Built (W2).** Help & requests: questions, complaints, disputes with visible stages and decision |
+| `/account/properties/[id]/documents` | **Built (W2).** Upload documents, review status, what is missing |
 
 How it is built:
 - `@pi/domain` (`packages/domain`) — types: `trust.ts` (coverage, verification, issue, confidence bands, INR ranges), `property.ts` (property, systems, findings, evidence, report).
@@ -48,6 +50,10 @@ Staff screens moved out of the customer app on 6 Dec 2026. Figma design directio
 | `/schedule` | **Built (W1).** 14-day grid by inspector (IST), unassigned row, jobs waiting for a slot |
 | `/reports`, `/reports/[jobId]` | **Built (W1).** Report authoring: summary, decision signal, coverage per system with reasons, findings (observation, confidence band + basis, verification, estimate range or quote flag, review). Approval checks from `@pi/domain/report` (also blocks certification/guarantee wording) |
 | `/print/reports/[jobId]` | **Built (W1).** Printable report (A4, Save as PDF); DRAFT banner until approved. Light page for paper only |
+| `/customers`, `/customers/[propertyId]` | **Built (W2).** Property search; record with jobs, documents, cases; duplicates and merge |
+| `/documents` | **Built (W2).** Documents queue: open file, SSOT 21 status, named professional reviewer, notes |
+| `/support`, `/support/[caseId]` | **Built (W2).** Requests and disputes; internal notes; SSOT 90 stages; outcome (refund hands payout to operations) |
+| `/checklists`, `/checklists/[id]` | **Built (W2).** Versions with taxonomy; draft, submit, return, approve and publish |
 | `/inspectors` | **Built (W1).** Workload and QA-derived quality signals as counts, not ratings |
 | `/audit` | **Built (W1).** All job audit entries, filter by actor and text, CSV export (formula-safe) |
 | `/inspector`, `/inspector/jobs/[jobId]` | **Built (SSOT Phase 18).** Inspector PWA: check-in, 16-item checklist, coverage + reasons, findings with photos, measurements, rooms; offline, saved on the device |
