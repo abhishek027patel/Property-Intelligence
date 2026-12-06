@@ -229,6 +229,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: OpenAPI contract parses (structure check)
+        run: ruby -ryaml -e 'd = YAML.load_file("backend/contracts/openapi/property-intelligence.v1.yaml"); abort("no paths") unless d["paths"].is_a?(Hash) && d["openapi"]; puts "#{d["paths"].size} paths"'
       - name: Keycloak realm imports are valid JSON
         run: for f in devops/keycloak/*-realm.json; do python3 -m json.tool "$f" > /dev/null; done
       - name: Render kustomize overlays
