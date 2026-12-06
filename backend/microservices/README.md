@@ -49,8 +49,8 @@ The job workflow (`inspection-service/.../Workflow.java`) is a direct port of
 
 | Integration | Where | Configure with | Behaviour now |
 |---|---|---|---|
-| AI model | `ai-service/app/llm.py` (`LLMProvider`) | `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL_SMALL/MID/ADVANCED` | **503** "AI model provider is not configured" (logged) |
-| Object storage | `evidence-service/app/storage.py` (`ObjectStorage`) | provider credentials | Upload slots return **503** here; the monolith stores files on local disk (current choice) |
+| AI model | `ai-service/app/providers.py` (`LLMProvider`) | `LLM_PROVIDER` = openai · anthropic · gemini · openai-compatible (+ `LLM_BASE_URL`), `LLM_API_KEY`, `LLM_MODEL_SMALL/MID/ADVANCED` | Any provider; unset = **503** "AI model provider is not configured" (logged) |
+| Object storage | `evidence-service/app/storage.py` (`ObjectStorage`) | `OBJECT_STORAGE_PROVIDER=s3` + bucket, region, keys, optional endpoint | S3-compatible: cloud (AWS, R2, Spaces, B2, GCS interop) or MinIO on your own servers; unset = **503** |
 | Email / SMS / WhatsApp | `notification-service/src/notifications.ts` (`Sender`) | provider credentials | Logged, not sent |
 | Identity provider | `gateway/Program.cs` | `AUTH_MODE` | Dev headers (`X-Actor-Role`, `X-Actor-Id`); **not safe for real data** |
 | Document/evidence → Kafka | outbox tables | — | Events stored, not published |

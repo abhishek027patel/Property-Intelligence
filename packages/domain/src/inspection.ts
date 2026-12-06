@@ -26,9 +26,11 @@ export type ChecklistItem = {
 export type CapturedPhoto = {
   id: string;
   name: string;
-  /** Small JPEG thumbnail kept on the device. Full-size upload needs the evidence service. */
+  /** Small JPEG preview kept in the draft. The full-size file waits on the device until it is uploaded. */
   thumbnail: string;
   capturedAt: string;
+  /** Set once the full-size file is stored and its SHA-256 checked by the server (evidence record id). */
+  evidenceId?: string | null;
 };
 
 export type ItemResult = {

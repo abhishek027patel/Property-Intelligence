@@ -101,3 +101,14 @@
   .insp-facts--grid div:nth-child(2) { border-right: 0; }
   .insp-facts--grid div:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
 }
+
+/* Sync with the API */
+.insp-sync { margin: 0; padding: 8px 16px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.insp-banner p { margin: 0; }
+.insp-banner ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+.insp-banner-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.insp-banner-actions button { min-height: 40px; padding: 0 14px; border: 1px solid var(--line2); border-radius: 6px; background: var(--s3); color: #fff; font: inherit; font-size: 14px; }
+.insp-photos li { position: relative; }
+.insp-photo-stub { display: grid; place-items: center; width: 100%; aspect-ratio: 1; background: var(--s3); color: var(--muted); font-size: 12px; text-align: center; }
+.insp-photo-state { position: absolute; left: 4px; bottom: 4px; padding: 1px 6px; border-radius: 999px; background: rgba(0, 0, 0, .75); color: var(--orange); font-size: 12px; }
+.insp-photo-state.is-up { color: var(--green); }

@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
-import { param, parse, requirePermission } from "../../http/middleware.ts";
+import { param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
+import type { InspectorProfile } from "../../domain/inspectors.ts";
+import type { OpsJob } from "../../domain/operations.ts";
+import { jobAccess } from "../inspection/ownership.ts";
 import { conflict, notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
@@ -35,11 +38,27 @@ export const uploadSchema = z.object({
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 });
 
-export function evidenceRouter(deps: { evidence: AggregateStore<EvidenceRecord>; storage: ObjectStorage }) {
+export function evidenceRouter(deps: {
+  evidence: AggregateStore<EvidenceRecord>;
+  storage: ObjectStorage;
+  inspectors: AggregateStore<InspectorProfile>;
+  opsJobs: AggregateStore<OpsJob>;
+}) {
   const router = Router();
+  const { assertOwnJob } = jobAccess(deps);
+
+  /** Evidence record, only if the caller may see its job. */
+  async function ownEvidence(actor: Actor, id: string) {
+    const stored = await deps.evidence.get(id);
+    if (!stored) throw notFound(`Evidence ${id}`);
+    await assertOwnJob(actor, stored.data.jobId);
+    return stored;
+  }
 
   router.post("/v1/evidence/uploads", requirePermission("inspector_app.use", "jobs.view"), async (req, res) => {
     const body = parse(uploadSchema, req.body);
+    if (!(await deps.opsJobs.get(body.jobId))) throw notFound(`Job ${body.jobId}`);
+    await assertOwnJob(res.locals.actor as Actor, body.jobId);
     const id = `EV-${randomUUID()}`;
     const objectKey = `jobs/${body.jobId}/evidence/${id}`;
     // Local disk for now (signed upload link); 503 if storage is switched off — never a fake URL.
@@ -60,8 +79,7 @@ export function evidenceRouter(deps: { evidence: AggregateStore<EvidenceRecord>;
   /** After the client uploaded to the signed URL: check the file is there with the declared size and SHA-256. */
   router.post("/v1/evidence/:evidenceId/complete", requirePermission("inspector_app.use", "jobs.view"), async (req, res) => {
     const id = param(req, "evidenceId");
-    const stored = await deps.evidence.get(id);
-    if (!stored) throw notFound(`Evidence ${id}`);
+    const stored = await ownEvidence(res.locals.actor as Actor, id);
     if (stored.data.status === "STORED") {
       res.json(stored.data);
       return;
@@ -80,15 +98,14 @@ export function evidenceRouter(deps: { evidence: AggregateStore<EvidenceRecord>;
   });
 
   router.get("/v1/evidence/:evidenceId", requirePermission("inspector_app.use", "jobs.view"), async (req, res) => {
-    const stored = await deps.evidence.get(param(req, "evidenceId"));
-    if (!stored) throw notFound(`Evidence ${param(req, "evidenceId")}`);
+    const stored = await ownEvidence(res.locals.actor as Actor, param(req, "evidenceId"));
     res.json(stored.data);
   });
 
   /** The file itself, for signed-in staff. Streams from storage; never cached by shared caches. */
   router.get("/v1/evidence/:evidenceId/content", requirePermission("jobs.view", "inspector_app.use"), async (req, res) => {
-    const stored = await deps.evidence.get(param(req, "evidenceId"));
-    if (!stored || stored.data.status !== "STORED") throw notFound(`Evidence ${param(req, "evidenceId")}`);
+    const stored = await ownEvidence(res.locals.actor as Actor, param(req, "evidenceId"));
+    if (stored.data.status !== "STORED") throw notFound(`Evidence ${param(req, "evidenceId")}`);
     const stream = await deps.storage.read(stored.data.objectKey);
     if (!stream) throw notFound("Evidence file");
     res.setHeader("content-type", stored.data.contentType);

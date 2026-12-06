@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, sessionmaker
 
 from .db import Evidence, OutboxEvent, make_sessionmaker
-from .storage import NotConfiguredStorage, ObjectStorage, StorageNotConfigured
+from .storage import ObjectStorage, StorageNotConfigured, storage_from_env
 
 app = FastAPI(title="evidence-service", version="0.1.0")
 _sessions: sessionmaker[Session] | None = None
@@ -23,7 +23,7 @@ def get_session():
 
 
 def get_storage() -> ObjectStorage:
-    return NotConfiguredStorage()
+    return storage_from_env()
 
 
 def problem(status: int, title: str, detail: str) -> JSONResponse:

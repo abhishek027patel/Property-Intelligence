@@ -9,7 +9,8 @@ from sqlalchemy import DateTime, Integer, String, create_engine, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from .grounding import PROMPT_VERSION, SYSTEM_PROMPT, build_context, valid_citations
-from .llm import LLMProvider, Message, ProviderNotConfigured, get_provider, route
+from .llm import TIER_MODEL_ENV, LLMProvider, Message, ProviderNotConfigured, get_provider, route
+from .providers import ProviderError
 
 app = FastAPI(title="ai-service", version="0.1.0")
 
@@ -53,10 +54,19 @@ def get_session():
         yield session
 
 
+@app.exception_handler(ProviderError)
+async def provider_failed(_request: Request, exc: ProviderError):
+    return JSONResponse(
+        {"type": "about:blank", "title": "AI provider error", "status": 502 if exc.status != 504 else 504, "detail": str(exc)},
+        status_code=502 if exc.status != 504 else 504,
+        media_type="application/problem+json",
+    )
+
+
 @app.exception_handler(ProviderNotConfigured)
 async def not_configured(_request: Request, _exc: ProviderNotConfigured):
     return JSONResponse(
-        {"type": "about:blank", "title": "AI model provider is not configured", "status": 503, "detail": "Set LLM_PROVIDER and LLM_API_KEY and add an adapter. See backend/microservices/README.md."},
+        {"type": "about:blank", "title": "AI model provider is not configured", "status": 503, "detail": "Set LLM_PROVIDER (openai, anthropic, gemini or openai-compatible), LLM_API_KEY and the LLM_MODEL_* tier models. See backend/microservices/README.md."},
         status_code=503,
         media_type="application/problem+json",
     )
@@ -107,6 +117,8 @@ def assistant(property_id: str, body: AssistantRequest, session: Session = Depen
             }
         messages = [Message("system", SYSTEM_PROMPT), Message("user", f"Records:\n{build_context(records, body.question)}\n\nQuestion: {body.question}")]
         try:
+            if provider.name != "not-configured" and not rule["model"]:
+                raise ProviderNotConfigured(f"Set {TIER_MODEL_ENV[rule['tier']]} for the {rule['tier']} tier")
             completion = provider.complete(rule["model"] or "", messages, rule["max_output_tokens"])
         except ProviderNotConfigured:
             log.status = "not-configured"

@@ -2,6 +2,8 @@ import type { Readable } from "node:stream";
 import type { Config } from "../config.ts";
 import { notConfigured } from "../http/problem.ts";
 import { LocalDiskStorage } from "./local-storage.ts";
+import { S3Storage } from "./s3-storage.ts";
+import { createLlmProvider } from "./llm-providers.ts";
 
 /**
  * Ports for external services. Each has a "not configured" implementation that fails clearly (HTTP 503)
@@ -110,16 +112,22 @@ export function createIntegrations(config: Config): Integrations {
   if (config.objectStorage.provider === "local" && !config.objectStorage.signingKey && process.env.NODE_ENV !== "test") {
     console.warn(JSON.stringify({ level: "warn", msg: "OBJECT_STORAGE_SIGNING_KEY not set: upload links stop working after a restart" }));
   }
-  if (config.llm.provider) {
-    console.warn(`LLM_PROVIDER=${config.llm.provider} is set but no adapter is implemented yet; AI stays disabled.`);
-  }
   return {
-    llm: new NotConfiguredLlm(),
-    storage:
-      config.objectStorage.provider === "local"
-        ? new LocalDiskStorage({ root: config.objectStorage.localDir, publicBaseUrl: config.objectStorage.publicBaseUrl, signingKey: config.objectStorage.signingKey })
-        : new NotConfiguredStorage(),
+    llm:
+      config.llm.provider && config.llm.model
+        ? createLlmProvider(config.llm.provider, { model: config.llm.model, apiKey: config.llm.apiKey, baseUrl: config.llm.baseUrl })
+        : new NotConfiguredLlm(),
+    storage: createStorage(config),
     payments: new NotConfiguredPayments(),
     notifier: new LogNotifier(),
   };
+}
+
+function createStorage(config: Config): ObjectStorage {
+  const o = config.objectStorage;
+  if (o.provider === "local") return new LocalDiskStorage({ root: o.localDir, publicBaseUrl: o.publicBaseUrl, signingKey: o.signingKey });
+  if (o.provider === "s3" && o.bucket && o.region && o.accessKeyId && o.secretAccessKey) {
+    return new S3Storage({ bucket: o.bucket, region: o.region, accessKeyId: o.accessKeyId, secretAccessKey: o.secretAccessKey, endpoint: o.endpoint, forcePathStyle: o.forcePathStyle });
+  }
+  return new NotConfiguredStorage();
 }

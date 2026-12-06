@@ -1,4 +1,5 @@
 /** Runtime configuration from environment variables. No secrets have defaults. */
+import { LLM_PROVIDERS, type LlmProviderName } from "./platform/llm-providers.ts";
 
 export type Config = {
   port: number;
@@ -19,9 +20,25 @@ export type Config = {
   corsOrigins: string[];
   seedSampleData: boolean;
   /** External integrations: all unset until providers are chosen (see README). */
-  llm: { provider: string | null; apiKey: string | null; model: string | null };
-  /** "local" = files on this server's disk (current choice); "none" = uploads return 503. Cloud adapters later. */
-  objectStorage: { provider: "local" | "none"; localDir: string; publicBaseUrl: string; signingKey: string | null; bucket: string | null; region: string | null };
+  /** Any supported provider (src/platform/llm-providers.ts); none set = AI answers are "not configured". */
+  llm: { provider: LlmProviderName | null; apiKey: string | null; model: string | null; baseUrl: string | null };
+  /**
+   * Where evidence and document files live — the deployer's choice:
+   * "local" = this server's disk (default) · "s3" = any S3-compatible cloud bucket (AWS S3, Cloudflare R2, MinIO,
+   * DigitalOcean Spaces, Backblaze B2, Google Cloud Storage interop) · "none" = uploads return 503.
+   */
+  objectStorage: {
+    provider: "local" | "s3" | "none";
+    localDir: string;
+    publicBaseUrl: string;
+    signingKey: string | null;
+    bucket: string | null;
+    region: string | null;
+    endpoint: string | null;
+    accessKeyId: string | null;
+    secretAccessKey: string | null;
+    forcePathStyle: boolean;
+  };
   eventBroker: { brokers: string | null };
   paymentGateway: { provider: string | null };
 };
@@ -31,8 +48,20 @@ function env(name: string): string | null {
   return value && value.trim() !== "" ? value.trim() : null;
 }
 
-function storageProvider(value: string): "local" | "none" {
-  if (value !== "local" && value !== "none") throw new Error(`OBJECT_STORAGE_PROVIDER must be "local" or "none", got "${value}"`);
+function llmConfig(): Config["llm"] {
+  const provider = env("LLM_PROVIDER");
+  if (provider && !(LLM_PROVIDERS as string[]).includes(provider)) throw new Error(`LLM_PROVIDER must be one of ${LLM_PROVIDERS.join(", ")}, got "${provider}"`);
+  const model = env("LLM_MODEL");
+  if (provider && !model) throw new Error("LLM_PROVIDER is set but LLM_MODEL is not (model names come from configuration, not code)");
+  return { provider: provider as LlmProviderName | null, apiKey: env("LLM_API_KEY"), model, baseUrl: env("LLM_BASE_URL") };
+}
+
+function storageProvider(value: string): "local" | "s3" | "none" {
+  if (value !== "local" && value !== "s3" && value !== "none") throw new Error(`OBJECT_STORAGE_PROVIDER must be "local", "s3" or "none", got "${value}"`);
+  if (value === "s3") {
+    const missing = ["OBJECT_STORAGE_BUCKET", "OBJECT_STORAGE_REGION", "OBJECT_STORAGE_ACCESS_KEY_ID", "OBJECT_STORAGE_SECRET_ACCESS_KEY"].filter((n) => !env(n));
+    if (missing.length) throw new Error(`OBJECT_STORAGE_PROVIDER=s3 needs ${missing.join(", ")}`);
+  }
   return value;
 }
 
@@ -58,7 +87,7 @@ export function loadConfig(): Config {
     oidc: { staffIssuer, customerIssuer, audience: env("OIDC_AUDIENCE") ?? "pi-api", internalBaseUrl: env("OIDC_INTERNAL_URL") },
     corsOrigins: (env("CORS_ORIGINS") ?? "http://localhost:3000,http://localhost:3001,http://localhost:3002").split(",").map((o) => o.trim()).filter(Boolean),
     seedSampleData: (env("SEED_SAMPLE_DATA") ?? "true") === "true",
-    llm: { provider: env("LLM_PROVIDER"), apiKey: env("LLM_API_KEY"), model: env("LLM_MODEL") },
+    llm: llmConfig(),
     objectStorage: {
       provider: storageProvider(env("OBJECT_STORAGE_PROVIDER") ?? "local"),
       localDir: env("OBJECT_STORAGE_LOCAL_DIR") ?? "./data/objects",
@@ -67,6 +96,10 @@ export function loadConfig(): Config {
       signingKey: env("OBJECT_STORAGE_SIGNING_KEY"),
       bucket: env("OBJECT_STORAGE_BUCKET"),
       region: env("OBJECT_STORAGE_REGION"),
+      endpoint: env("OBJECT_STORAGE_ENDPOINT"),
+      accessKeyId: env("OBJECT_STORAGE_ACCESS_KEY_ID"),
+      secretAccessKey: env("OBJECT_STORAGE_SECRET_ACCESS_KEY"),
+      forcePathStyle: env("OBJECT_STORAGE_FORCE_PATH_STYLE") === "true",
     },
     eventBroker: { brokers: env("KAFKA_BROKERS") },
     paymentGateway: { provider: env("PAYMENT_PROVIDER") },

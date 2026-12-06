@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { formatDateTime } from "@pi/domain/format";
-import { sampleJobs } from "@/lib/sample/sample-inspection";
+import JobList from "@/components/inspector/job-list";
+import SampleTag from "@/components/inspector/sample-tag";
 
-/** Assigned jobs. Sample data until the inspection service and inspector sign-in exist. */
+/** Assigned jobs: this inspector's jobs from the API, or sample jobs when no API is configured. */
 export default function InspectorJobsPage() {
   return (
     <div className="insp-shell">
@@ -11,24 +11,12 @@ export default function InspectorJobsPage() {
           PI
         </Link>
         <strong>Inspector</strong>
-        <span className="sample-tag">Sample jobs</span>
+        <SampleTag />
       </header>
       <main className="insp-page">
         <h1>Assigned jobs</h1>
-        <p className="insp-muted">Your work is saved on this device as you go, including when you are offline.</p>
-        <ul className="insp-jobs">
-          {sampleJobs.map((job) => (
-            <li key={job.id}>
-              <Link href={`/inspector/jobs/${job.id}`}>
-                <span className="insp-kicker">
-                  {job.id} · {formatDateTime(job.scheduledAt)}
-                </span>
-                <strong>{job.propertyTitle}</strong>
-                <small>{job.address}</small>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <p className="insp-muted">Your work is saved on this device as you go, including when you are offline, and syncs to operations when connected.</p>
+        <JobList />
       </main>
     </div>
   );

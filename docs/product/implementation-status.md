@@ -140,7 +140,7 @@ National marketplace, lending, insurance, contractor workforce, digital twin / s
 **Identity**: Keycloak realms `pi-staff` / `pi-customers` (ADR-004), Compose profile `identity`, staff web sign-in with PKCE.
 
 **Not yet:**
-- Inspector PWA still saves on the device only. Storage now exists (local disk, signed upload links, hash check), so syncing drafts and full-size photos to `/v1/inspector` and `/v1/evidence` is the next step.
+- Inspector PWA: syncs drafts and full-size photos when the API is configured (section 11). Push notifications and background sync while the app is closed need the native app (SSOT 141).
 - Server-side PDF and delivering the approved report into the customer workspace (the customer report still comes from the sample fixture).
 - Screens to edit inspector profiles and absences (the API exists), staff invitations and user admin (done in the Keycloak console for now).
 - Customer web sign-in and connecting `frontend/figma` / `frontend/v0` to the API.
@@ -150,3 +150,6 @@ National marketplace, lending, insurance, contractor workforce, digital twin / s
 
 - **Object storage: local disk** (product owner's choice for now). Monolith adapter with S3-style signed upload links, size limit, SHA-256 check on completion, staff-only download, Docker volume. Single server only; cloud storage later through the same interface.
 - **Gateway: Kong option** beside YARP for the microservices stack (`backend/microservices/gateway-kong`, Compose profile `kong`, tested in CI). Open-source Kong is frozen at 3.9.x; YARP stays the default.
+- **Storage is configurable** (product owner, 6 Dec 2026): `OBJECT_STORAGE_PROVIDER=local` (server disk, default) or `s3` (any S3-compatible cloud: AWS S3, Cloudflare R2, MinIO, DigitalOcean Spaces, Backblaze B2, Google Cloud Storage interop). Signed with node:crypto / Python stdlib, tested against AWS's published signature example. Monolith and evidence-service.
+- **AI is provider-agnostic** (product owner, 6 Dec 2026): `LLM_PROVIDER` = openai, anthropic, gemini or openai-compatible (Ollama/vLLM self-hosted, Groq, OpenRouter, Mistral, DeepSeek, Azure AI…). Monolith and ai-service; no vendor SDKs; keys never in errors or logs.
+- **Inspector app syncs to the API**: full-size photos queue in IndexedDB, upload via signed links with SHA-256 check, draft sync with "server has newer" conflict choice, submit re-checked by the server, inspectors limited to their own jobs (including evidence).

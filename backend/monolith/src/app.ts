@@ -149,7 +149,7 @@ export function createApp(
   app.use(paymentsRouter({ payments: stores.payments, jobs: stores.opsJobs }));
   app.use(inspectorsRouter({ inspectors: stores.inspectors, jobs: stores.opsJobs }));
   app.use(adminRouter({ jobs: stores.opsJobs, inspectors: stores.inspectors, audit: stores.audit }));
-  app.use(evidenceRouter({ evidence: stores.evidence, storage: integrations.storage }));
+  app.use(evidenceRouter({ evidence: stores.evidence, storage: integrations.storage, inspectors: stores.inspectors, opsJobs: stores.opsJobs }));
   app.use(intelligenceRouter({ workspaces: stores.workspaces, llm: integrations.llm, log: stores.logAi }));
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -1,10 +1,6 @@
-import { notFound } from "next/navigation";
-import InspectionApp from "@/components/inspector/inspection-app";
-import { getInspectionJob, residentialChecklist } from "@/lib/sample/sample-inspection";
+import JobLoader from "@/components/inspector/job-loader";
 
 export default async function InspectionJobPage({ params }: { params: Promise<{ jobId: string }> }) {
   const { jobId } = await params;
-  const job = getInspectionJob(jobId);
-  if (!job) notFound();
-  return <InspectionApp job={job} checklist={residentialChecklist} />;
+  return <JobLoader jobId={jobId} />;
 }

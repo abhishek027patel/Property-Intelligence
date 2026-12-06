@@ -23,8 +23,8 @@ const config: Config = {
   oidc: { staffIssuer: null, customerIssuer: null, audience: "pi-api", internalBaseUrl: null },
   corsOrigins: ["http://localhost:3002"],
   seedSampleData: true,
-  llm: { provider: null, apiKey: null, model: null },
-  objectStorage: { provider: "local", localDir: mkdtempSync(join(tmpdir(), "pi-objects-")), publicBaseUrl: "http://storage.placeholder", signingKey: "test-only-signing-key", bucket: null, region: null },
+  llm: { provider: null, apiKey: null, model: null, baseUrl: null },
+  objectStorage: { provider: "local", localDir: mkdtempSync(join(tmpdir(), "pi-objects-")), publicBaseUrl: "http://storage.placeholder", signingKey: "test-only-signing-key", bucket: null, region: null, endpoint: null, accessKeyId: null, secretAccessKey: null, forcePathStyle: false },
   eventBroker: { brokers: null },
   paymentGateway: { provider: null },
 };
@@ -344,6 +344,17 @@ test("evidence: a file that does not match its declared hash is rejected", async
   assert.equal((await fetch(`${base}${url.pathname}${url.search}`, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: bytes })).status, 201);
   const done = await call("POST", `/v1/evidence/${slot.body.evidenceId}/complete`, "operations");
   assert.equal(done.status, 422);
+});
+
+test("evidence: inspectors upload only for their own jobs", async () => {
+  const body = { jobId: "JOB-2042", checklistItemId: "STR-03", fileName: "c.jpg", contentType: "image/jpeg", sizeBytes: 10, sha256: "c".repeat(64) };
+  const other = await call("POST", "/v1/evidence/uploads", "inspector", body, randomUUID(), { "x-actor-id": "INS-01" });
+  assert.equal(other.status, 404, "JOB-2042 belongs to INS-03");
+  const own = await call("POST", "/v1/evidence/uploads", "inspector", body, randomUUID(), { "x-actor-id": "INS-03" });
+  assert.equal(own.status, 201);
+  const peek = await fetch(`${base}/v1/evidence/${own.body.evidenceId}`, { headers: { "x-actor-role": "inspector", "x-actor-id": "INS-01" } });
+  assert.equal(peek.status, 404);
+  assert.equal((await call("POST", "/v1/evidence/uploads", "operations", { ...body, jobId: "JOB-9999" })).status, 404, "unknown job");
 });
 
 test("assistant: sample answers work, free questions report the model is not configured", async () => {

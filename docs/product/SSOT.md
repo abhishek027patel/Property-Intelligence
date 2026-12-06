@@ -6136,6 +6136,8 @@ Apple Developer Program, Google Play Console, Expo account (for EAS builds), Fir
 1. ✅ **Identity provider: self-hosted Keycloak** (product owner, 6 Dec 2026; ADR-004). Open source (Apache 2.0, CNCF). Two realms: `pi-staff` (MFA required) and `pi-customers`. OIDC Authorization Code + PKCE for web and mobile.
 2. ⏳ Owner of the Apple Developer, Google Play, Expo and Firebase accounts — to be added later by the product owner.
 3. ✅ v0 visual identity (green accent, light auth pages): **kept as is for now** (product owner, 6 Dec 2026). Revisit before the v0 frontend is used by customers.
+4. ✅ **File storage is configurable**: local server disk or any S3-compatible cloud bucket, chosen per deployment (product owner, 6 Dec 2026).
+5. ✅ **AI models are provider-agnostic**: OpenAI, Anthropic, Google Gemini or any OpenAI-compatible server (including self-hosted open models), chosen per deployment (product owner, 6 Dec 2026).
 
 ---
 

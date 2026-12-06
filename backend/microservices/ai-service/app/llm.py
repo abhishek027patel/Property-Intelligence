@@ -1,8 +1,10 @@
-"""LLM provider port and model routing (SSOT 24–26).
+"""LLM provider port and model routing (SSOT 24–26). Not tied to any one model vendor.
 
-No provider is connected: `NotConfiguredProvider` raises, and the API answers 503. To connect a provider,
-implement `LLMProvider` (e.g. an Anthropic or OpenAI adapter) and return it from `get_provider()` when
-LLM_PROVIDER and LLM_API_KEY are set. Keys only from environment variables or a secrets manager.
+Choose a provider with LLM_PROVIDER (adapters in providers.py):
+  openai | anthropic | gemini | openai-compatible (Ollama/vLLM on our own servers, Groq, Together, OpenRouter,
+  Mistral, DeepSeek, Azure AI…, needs LLM_BASE_URL). Unset = `NotConfiguredProvider` (the API answers 503).
+Model names per cost tier come from LLM_MODEL_SMALL / LLM_MODEL_MID / LLM_MODEL_ADVANCED.
+Keys only from environment variables or a secrets manager.
 """
 import os
 from dataclasses import dataclass
@@ -64,4 +66,6 @@ def route(feature: str) -> dict:
 
 
 def get_provider() -> LLMProvider:
-    return NotConfiguredProvider()
+    from .providers import provider_from_env
+
+    return provider_from_env()

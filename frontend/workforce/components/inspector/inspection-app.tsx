@@ -9,6 +9,9 @@ import { coverageLabel } from "@pi/domain/trust";
 import { loadDraft, makeThumbnail, saveDraft, type SaveResult } from "@/lib/inspection/draft-store";
 import { checkSubmission, itemProblems, problemText, roomProblems } from "@pi/domain/inspection-rules";
 import { formatDateTime } from "@pi/domain/format";
+import { usingApi, api } from "@/lib/api/client";
+import { putPhoto } from "@/lib/inspection/photo-store";
+import { fetchServerDraft, submitInspection, syncDraft, waitingPhotos } from "@/lib/inspection/sync";
 
 type View = { name: "overview" } | { name: "checklist" } | { name: "item"; itemId: string } | { name: "rooms" } | { name: "review" };
 
@@ -34,13 +37,40 @@ function newId(prefix: string) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-/** Inspector field workflow (SSOT Phase 18). Everything is saved on the device after each change. */
+type SyncState =
+  | { kind: "idle" }
+  | { kind: "syncing" }
+  | { kind: "synced"; at: string; waiting: number }
+  | { kind: "offline" | "error"; message: string }
+  | { kind: "conflict"; message: string };
+
+/** Copies evidence ids from a synced snapshot onto the current draft (the user may have kept editing). */
+function withEvidenceIds(current: InspectionDraft, synced: InspectionDraft): InspectionDraft {
+  const ids = new Map<string, string>();
+  for (const r of Object.values(synced.results)) for (const p of r.photos) if (p.evidenceId) ids.set(p.id, p.evidenceId);
+  if (ids.size === 0) return current;
+  const results = Object.fromEntries(
+    Object.entries(current.results).map(([k, r]) => [k, { ...r, photos: r.photos.map((p) => (ids.has(p.id) && !p.evidenceId ? { ...p, evidenceId: ids.get(p.id) } : p)) }]),
+  );
+  return { ...current, results };
+}
+
+/**
+ * Inspector field workflow (SSOT Phase 18). Everything is saved on the device after each change.
+ * With the API connected, photos (full size) and the draft also sync to the server in the background.
+ */
 export default function InspectionApp({ job, checklist }: { job: InspectionJob; checklist: ChecklistItem[] }) {
   const [draft, setDraft] = useState<InspectionDraft | null>(null);
   const [view, setView] = useState<View>({ name: "overview" });
   const [saveState, setSaveState] = useState<SaveResult>({ ok: true });
   const online = useOnline();
   const topRef = useRef<HTMLDivElement>(null);
+  const [sync, setSync] = useState<SyncState>({ kind: "idle" });
+  const [submitError, setSubmitError] = useState<{ message: string; problems: string[] } | null>(null);
+  const syncing = useRef(false);
+  const again = useRef(false);
+  const draftRef = useRef<InspectionDraft | null>(null);
+  draftRef.current = draft;
 
   useEffect(() => {
     setDraft(loadDraft(job.id));
@@ -54,6 +84,81 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
       return next;
     });
   }, []);
+
+  /** Background sync: one at a time; if the draft changed meanwhile, run again. */
+  const runSync = useCallback(async () => {
+    if (!usingApi) return;
+    if (syncing.current) {
+      again.current = true;
+      return;
+    }
+    const current = draftRef.current;
+    if (!current || current.submittedAt) return;
+    syncing.current = true;
+    setSync({ kind: "syncing" });
+    const result = await syncDraft(current);
+    setDraft((d) => {
+      if (!d) return d;
+      const merged = withEvidenceIds(d, result.draft);
+      if (merged !== d) saveDraft(merged);
+      return merged;
+    });
+    if (result.ok) setSync({ kind: "synced", at: new Date().toISOString(), waiting: result.waiting });
+    else setSync(result.kind === "conflict" ? { kind: "conflict", message: result.message } : { kind: result.kind, message: result.message });
+    syncing.current = false;
+    if (again.current) {
+      again.current = false;
+      void runSync();
+    }
+  }, []);
+
+  // Sync 1.5 s after the last change, and when the connection comes back.
+  const updatedAt = draft?.updatedAt;
+  useEffect(() => {
+    if (!usingApi || !updatedAt || sync.kind === "conflict") return;
+    const t = setTimeout(() => void runSync(), 1500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run on edits and reconnects only
+  }, [updatedAt, online, runSync]);
+
+  const keepMine = () => {
+    update((d) => d); // newer timestamp: the server accepts it over its copy
+    setSync({ kind: "idle" });
+  };
+  const useServer = async () => {
+    const server = await fetchServerDraft(job.id).catch(() => null);
+    if (!server) {
+      setSync({ kind: "error", message: "Could not load the server's version. Try again." });
+      return;
+    }
+    setDraft(server);
+    saveDraft(server);
+    setSync({ kind: "synced", at: new Date().toISOString(), waiting: 0 });
+  };
+
+  const checkIn = () => {
+    update((d) => ({ ...d, checkedInAt: new Date().toISOString() }));
+    // Tell operations the inspection has started (ignored if it already has).
+    if (usingApi) void api(`/v1/ops/jobs/${encodeURIComponent(job.id)}/actions`, { method: "POST", body: { type: "START" } }).catch(() => undefined);
+  };
+
+  const submit = async () => {
+    setSubmitError(null);
+    if (!usingApi) {
+      update((d) => ({ ...d, submittedAt: new Date().toISOString() }));
+      return;
+    }
+    await api(`/v1/ops/jobs/${encodeURIComponent(job.id)}/actions`, { method: "POST", body: { type: "START" } }).catch(() => undefined);
+    setSync({ kind: "syncing" });
+    const result = await submitInspection(draftRef.current ?? draft!);
+    setDraft(result.draft);
+    saveDraft(result.draft);
+    if (result.ok) setSync({ kind: "synced", at: new Date().toISOString(), waiting: 0 });
+    else {
+      setSync({ kind: "error", message: result.message });
+      setSubmitError({ message: result.message, problems: result.problems });
+    }
+  };
 
   const go = (next: View) => {
     setView(next);
@@ -99,9 +204,10 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
       )}
       {!online && saveState.ok && (
         <p className="insp-banner" role="status">
-          You are offline. Keep working — everything is saved on this device.
+          You are offline. Keep working — everything is saved on this device{usingApi ? " and will sync when you reconnect" : ""}.
         </p>
       )}
+      {usingApi && online && !locked && <SyncBanner state={sync} waiting={waitingPhotos(draft)} onRetry={() => void runSync()} onKeepMine={keepMine} onUseServer={() => void useServer()} />}
 
       {view.name === "overview" && (
         <Overview
@@ -110,7 +216,7 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
           completeCount={check.completeCount}
           totalCount={check.totalCount}
           locked={locked}
-          onCheckIn={() => update((d) => ({ ...d, checkedInAt: new Date().toISOString() }))}
+          onCheckIn={checkIn}
           onStart={() => go({ name: "checklist" })}
           onRooms={() => go({ name: "rooms" })}
           onReview={() => go({ name: "review" })}
@@ -128,6 +234,7 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
           itemId={view.itemId}
           result={draft.results[view.itemId] ?? emptyResult()}
           locked={locked}
+          jobId={job.id}
           onChange={(result) => update((d) => ({ ...d, results: { ...d.results, [view.itemId]: result } }))}
           onNavigate={(itemId) => go(itemId ? { name: "item", itemId } : { name: "checklist" })}
         />
@@ -144,7 +251,9 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
           onOpenItem={(itemId) => go({ name: "item", itemId })}
           onRooms={() => go({ name: "rooms" })}
           onCheckIn={() => go({ name: "overview" })}
-          onSubmit={() => update((d) => ({ ...d, submittedAt: new Date().toISOString() }))}
+          submitting={sync.kind === "syncing"}
+          submitError={submitError}
+          onSubmit={() => void submit()}
         />
       )}
     </div>
@@ -279,6 +388,7 @@ export function Checklist(props: {
 }
 
 export function ItemEditor(props: {
+  jobId: string;
   checklist: ChecklistItem[];
   itemId: string;
   result: ItemResult;
@@ -311,7 +421,10 @@ export function ItemEditor(props: {
     try {
       const added = [];
       for (const file of files.slice(0, room)) {
-        added.push({ id: newId("PH"), name: file.name, thumbnail: await makeThumbnail(file), capturedAt: new Date().toISOString() });
+        const id = newId("PH");
+        // Full-size file waits in IndexedDB until uploaded; the draft keeps only a small preview.
+        if (usingApi) await putPhoto(id, { blob: file, jobId: props.jobId, itemId: props.itemId, name: file.name });
+        added.push({ id, name: file.name, thumbnail: await makeThumbnail(file), capturedAt: new Date().toISOString(), evidenceId: null });
       }
       set({ photos: [...r.photos, ...added] });
       if (files.length > room) setPhotoError(`Only ${room} photo(s) added — limit is ${MAX_PHOTOS_PER_ITEM} per item.`);
@@ -384,8 +497,13 @@ export function ItemEditor(props: {
           <ul className="insp-photos">
             {r.photos.map((photo) => (
               <li key={photo.id}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- data URL thumbnail stored on device */}
-                <img src={photo.thumbnail} alt={`${item.label} — ${photo.name}`} />
+                {photo.thumbnail ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- data URL thumbnail stored on device
+                  <img src={photo.thumbnail} alt={`${item.label} — ${photo.name}`} />
+                ) : (
+                  <span className="insp-photo-stub">Stored on server</span>
+                )}
+                {usingApi && <small className={`insp-photo-state${photo.evidenceId ? " is-up" : ""}`}>{photo.evidenceId ? "Uploaded" : "Waiting"}</small>}
                 {!props.locked && (
                   <button type="button" aria-label={`Remove ${photo.name}`} onClick={() => set({ photos: r.photos.filter((p) => p.id !== photo.id) })}>
                     ×
@@ -402,7 +520,11 @@ export function ItemEditor(props: {
           </label>
         )}
         {photoError && <p className="insp-error">{photoError}</p>}
-        <p className="insp-muted">Photos are kept on this device as small previews. Full-size upload needs the evidence service (not built yet).</p>
+        <p className="insp-muted">
+          {usingApi
+            ? "Full-size photos upload in the background and are checked by the server (SHA-256). Until then they stay on this device."
+            : "Photos are kept on this device as small previews (sample mode — no server connected)."}
+        </p>
         {r.severity && r.photos.length === 0 && (
           <label className="insp-text">
             <span>No photo? Say why</span>
@@ -482,6 +604,8 @@ export function Review(props: {
   onOpenItem: (itemId: string) => void;
   onRooms: () => void;
   onCheckIn: () => void;
+  submitting?: boolean;
+  submitError?: { message: string; problems: string[] } | null;
   onSubmit: () => void;
 }) {
   const { check, draft } = props;
@@ -496,8 +620,9 @@ export function Review(props: {
             {check.totalCount} items · {check.findingCount} findings · {photoCount} photos · {draft.rooms.length} rooms
           </p>
           <p>
-            Saved on this device {formatDateTime(draft.submittedAt)}. It goes to operations for QA once the evidence service
-            exists. Until then, do not clear this browser&apos;s data.
+            {usingApi
+              ? `Sent to operations ${formatDateTime(draft.submittedAt)}. QA will review it against the uploaded evidence.`
+              : `Saved on this device ${formatDateTime(draft.submittedAt)} (sample mode — no server connected). Do not clear this browser's data.`}
           </p>
         </section>
         <Link className="insp-secondary" href="/inspector">
@@ -551,10 +676,60 @@ export function Review(props: {
       ))}
       {check.ready && <p className="insp-ok">Everything required is recorded.</p>}
 
-      <button type="button" className="insp-primary" disabled={!check.ready} onClick={props.onSubmit}>
-        Submit inspection
+      {props.submitError && (
+        <div className="insp-banner insp-banner--bad" role="alert">
+          <p>{props.submitError.message}</p>
+          {props.submitError.problems.length > 0 && (
+            <ul>
+              {props.submitError.problems.slice(0, 8).map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <button type="button" className="insp-primary" disabled={!check.ready || props.submitting} onClick={props.onSubmit}>
+        {props.submitting ? "Uploading and submitting…" : "Submit inspection"}
       </button>
       <p className="insp-muted">After submitting, items are locked. Operations QA reviews findings against their evidence.</p>
     </main>
+  );
+}
+
+function SyncBanner(props: { state: SyncState; waiting: number; onRetry: () => void; onKeepMine: () => void; onUseServer: () => void }) {
+  const { state } = props;
+  if (state.kind === "conflict") {
+    return (
+      <div className="insp-banner insp-banner--bad" role="alert">
+        <p>The server has a newer version of this inspection (another device saved it). Choose which to keep.</p>
+        <div className="insp-banner-actions">
+          <button type="button" onClick={props.onUseServer}>Use the server version</button>
+          <button type="button" onClick={props.onKeepMine}>Keep this device&apos;s version</button>
+        </div>
+      </div>
+    );
+  }
+  if (state.kind === "error" || state.kind === "offline") {
+    return (
+      <div className="insp-banner insp-banner--bad" role="status">
+        <p>Not synced: {state.message} Your work is safe on this device.</p>
+        <div className="insp-banner-actions">
+          <button type="button" onClick={props.onRetry}>Try again</button>
+        </div>
+      </div>
+    );
+  }
+  const text =
+    state.kind === "syncing"
+      ? "Syncing…"
+      : state.kind === "synced"
+        ? `Synced ${formatDateTime(state.at)}${props.waiting ? ` · ${props.waiting} photo(s) waiting` : ""}`
+        : props.waiting
+          ? `${props.waiting} photo(s) waiting to upload`
+          : "Changes sync automatically";
+  return (
+    <p className="insp-sync" role="status">
+      {text}
+    </p>
   );
 }

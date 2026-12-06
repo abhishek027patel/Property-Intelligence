@@ -84,10 +84,21 @@ services:
       OIDC_CUSTOMER_ISSUER: http://localhost:8180/realms/pi-customers
       OIDC_INTERNAL_URL: http://keycloak:8080
       CORS_ORIGINS: http://localhost:3000,http://localhost:3001,http://localhost:3002
-      # Evidence files on local disk (current storage choice). Upload links point at PUBLIC_API_URL.
-      OBJECT_STORAGE_PROVIDER: local
+      # File storage — your choice: local (this server's disk, default) or s3 (any S3-compatible cloud bucket).
+      OBJECT_STORAGE_PROVIDER: ${OBJECT_STORAGE_PROVIDER:-local}
       PUBLIC_API_URL: http://localhost:8080
       OBJECT_STORAGE_SIGNING_KEY: ${OBJECT_STORAGE_SIGNING_KEY:-}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
+      OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-}
+      OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-}
+      OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
+      OBJECT_STORAGE_FORCE_PATH_STYLE: ${OBJECT_STORAGE_FORCE_PATH_STYLE:-false}
+      # AI model — any provider: openai, anthropic, gemini, or openai-compatible (Ollama/vLLM on your own machine, Groq, OpenRouter…).
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
     volumes:
       - pi-objects:/repo/backend/monolith/data
     ports:
