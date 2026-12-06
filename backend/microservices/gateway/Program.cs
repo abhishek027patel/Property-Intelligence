@@ -18,7 +18,7 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 var authMode = app.Configuration["AUTH_MODE"] ?? "dev-header";
-string[] roles = ["customer", "inspector", "operations", "qa"];
+string[] roles = ["customer", "inspector", "operations", "qa", "inspector_lead", "platform_admin", "security_admin", "system"];
 
 app.UseRateLimiter();
 
@@ -43,7 +43,7 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
     {
         var role = ctx.Request.Headers["X-Actor-Role"].ToString();
         if (string.IsNullOrEmpty(role)) role = "customer";
-        if (!roles.Contains(role))
+        if (role.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Any(r => !roles.Contains(r)))
         {
             await Results.Problem(statusCode: 401, title: "Unknown role").ExecuteAsync(ctx);
             return;

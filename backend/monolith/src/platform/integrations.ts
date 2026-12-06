@@ -1,5 +1,7 @@
+import type { Readable } from "node:stream";
 import type { Config } from "../config.ts";
 import { notConfigured } from "../http/problem.ts";
+import { LocalDiskStorage } from "./local-storage.ts";
 
 /**
  * Ports for external services. Each has a "not configured" implementation that fails clearly (HTTP 503)
@@ -42,13 +44,26 @@ export class NotConfiguredLlm implements LlmProvider {
 /* ---------------- Object storage for evidence and documents (SSOT 52, 72) ---------------- */
 
 export type UploadSlot = { uploadUrl: string; expiresAt: string; objectKey: string };
+export type StoredObject = { sizeBytes: number; sha256: string };
 
+/** Pre-signed upload model: clients upload straight to storage, the API never proxies large files in. */
 export interface ObjectStorage {
+  readonly provider: string;
   createUploadSlot(objectKey: string, contentType: string, sizeBytes: number): Promise<UploadSlot>;
+  /** Size and SHA-256 of a stored object, or null if it is not there. */
+  stat(objectKey: string): Promise<StoredObject | null>;
+  read(objectKey: string): Promise<Readable | null>;
 }
 
 export class NotConfiguredStorage implements ObjectStorage {
+  readonly provider = "none";
   async createUploadSlot(): Promise<UploadSlot> {
+    throw notConfigured("Object storage");
+  }
+  async stat(): Promise<StoredObject | null> {
+    throw notConfigured("Object storage");
+  }
+  async read(): Promise<Readable | null> {
     throw notConfigured("Object storage");
   }
 }
@@ -92,12 +107,18 @@ export type Integrations = {
 };
 
 export function createIntegrations(config: Config): Integrations {
+  if (config.objectStorage.provider === "local" && !config.objectStorage.signingKey && process.env.NODE_ENV !== "test") {
+    console.warn(JSON.stringify({ level: "warn", msg: "OBJECT_STORAGE_SIGNING_KEY not set: upload links stop working after a restart" }));
+  }
   if (config.llm.provider) {
     console.warn(`LLM_PROVIDER=${config.llm.provider} is set but no adapter is implemented yet; AI stays disabled.`);
   }
   return {
     llm: new NotConfiguredLlm(),
-    storage: new NotConfiguredStorage(),
+    storage:
+      config.objectStorage.provider === "local"
+        ? new LocalDiskStorage({ root: config.objectStorage.localDir, publicBaseUrl: config.objectStorage.publicBaseUrl, signingKey: config.objectStorage.signingKey })
+        : new NotConfiguredStorage(),
     payments: new NotConfiguredPayments(),
     notifier: new LogNotifier(),
   };

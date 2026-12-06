@@ -6,7 +6,8 @@ take over from monolith modules one at a time.
 
 | Service | Technology (SSOT) | Port | Owns | Status |
 |---|---|---|---|---|
-| `gateway` | ASP.NET Core 8 + YARP (SSOT 44) | 8080 | Routing, correlation ids, rate limiting, idempotency-key check, auth placeholder | Built |
+| `gateway` | ASP.NET Core 8 + YARP (SSOT 44) | 8080 | Routing, correlation ids, rate limiting, idempotency-key check, auth placeholder | Built (default) |
+| `gateway-kong` | Kong 3.9 open source, DB-less (option) | 8000 | Same routes and checks as `gateway`, declarative `kong.yml` | Built — profile `kong`, see [gateway-kong/README.md](gateway-kong/README.md) |
 | `property-service` | Spring Boot 3.3, Java 21 (SSOT 43) | 8081 | Property ID, intake | Built |
 | `inspection-service` | Spring Boot 3.3, Java 21 (SSOT 43) | 8082 | Job workflow, scheduling, QA, audit | Built (ops API); inspector drafts are in the monolith only |
 | `document-service` | Django 5 + DRF (SSOT 45) | 8083 | Documents, SSOT 21 statuses, missing-documents list | Built |
@@ -49,7 +50,7 @@ The job workflow (`inspection-service/.../Workflow.java`) is a direct port of
 | Integration | Where | Configure with | Behaviour now |
 |---|---|---|---|
 | AI model | `ai-service/app/llm.py` (`LLMProvider`) | `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL_SMALL/MID/ADVANCED` | **503** "AI model provider is not configured" (logged) |
-| Object storage | `evidence-service/app/storage.py` (`ObjectStorage`) | provider credentials | Upload slots return **503** |
+| Object storage | `evidence-service/app/storage.py` (`ObjectStorage`) | provider credentials | Upload slots return **503** here; the monolith stores files on local disk (current choice) |
 | Email / SMS / WhatsApp | `notification-service/src/notifications.ts` (`Sender`) | provider credentials | Logged, not sent |
 | Identity provider | `gateway/Program.cs` | `AUTH_MODE` | Dev headers (`X-Actor-Role`, `X-Actor-Id`); **not safe for real data** |
 | Document/evidence → Kafka | outbox tables | — | Events stored, not published |

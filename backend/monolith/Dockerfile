@@ -23,6 +23,9 @@ COPY --from=prod-deps --chown=node:node /repo/node_modules /repo/node_modules
 COPY --from=prod-deps --chown=node:node /repo/backend/monolith/node_modules ./node_modules
 COPY --from=build --chown=node:node /repo/backend/monolith/package.json ./package.json
 COPY --from=build --chown=node:node /repo/backend/monolith/dist ./dist
+# Local object storage (evidence files). Mount a volume here so files survive restarts.
+RUN mkdir -p /repo/backend/monolith/data/objects && chown -R node:node /repo/backend/monolith/data
+VOLUME ["/repo/backend/monolith/data"]
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1

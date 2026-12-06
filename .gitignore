@@ -9,3 +9,6 @@ next-env.d.ts
 !.env.example
 .DS_Store
 .vercel
+
+# Local object storage (evidence files)
+backend/monolith/data/

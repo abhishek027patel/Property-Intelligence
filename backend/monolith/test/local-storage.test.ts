@@ -1,0 +1,26 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import { createHash } from "node:crypto";
+import { LocalDiskStorage } from "../src/platform/local-storage.ts";
+
+test("local storage keeps files inside its folder and checks size", async () => {
+  const storage = new LocalDiskStorage({ root: mkdtempSync(join(tmpdir(), "pi-ls-")), publicBaseUrl: "http://api.test", signingKey: "k" });
+  assert.throws(() => storage.pathFor("../etc/passwd"), /Invalid object key/);
+  assert.throws(() => storage.pathFor("jobs/../../x"), /Invalid object key/);
+  assert.throws(() => storage.pathFor("/abs"), /Invalid object key/);
+  const n = await storage.write("jobs/J/evidence/E1", Readable.from([Buffer.from("hello")]), 10);
+  assert.equal(n, 5);
+  assert.deepEqual(await storage.stat("jobs/J/evidence/E1"), { sizeBytes: 5, sha256: createHash("sha256").update("hello").digest("hex") });
+  await assert.rejects(storage.write("jobs/J/evidence/E2", Readable.from([Buffer.alloc(20)]), 10), /larger/);
+  assert.equal(await storage.stat("jobs/J/evidence/E2"), null, "partial file removed");
+  const slot = await storage.createUploadSlot("jobs/J/evidence/E3", "image/jpeg", 100);
+  const u = new URL(slot.uploadUrl);
+  assert.equal(u.origin, "http://api.test");
+  const sig = u.searchParams.get("sig") ?? "";
+  assert.ok(storage.verify(["PUT", "jobs/J/evidence/E3", "image/jpeg", "100", u.searchParams.get("expires") ?? ""], sig));
+  assert.ok(!storage.verify(["PUT", "jobs/J/evidence/E3", "image/jpeg", "1000", u.searchParams.get("expires") ?? ""], sig), "size is signed");
+});

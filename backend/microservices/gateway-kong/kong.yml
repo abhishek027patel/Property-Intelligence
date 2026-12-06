@@ -1,0 +1,108 @@
+# Kong Gateway (open-source 3.9), DB-less — the alternative to the YARP gateway in ../gateway.
+# Same routes and the same request checks; pick one per environment (see README.md).
+# Hostnames match docker-compose.yml. The Workforce API (/v1/admin, /v1/me) is served by backend/monolith
+# (run it with PORT=8090) until a workforce service exists (SSOT 140.8).
+_format_version: "3.0"
+_transform: true
+
+services:
+  - name: property-service
+    url: http://property-service:8081
+    routes:
+      - name: properties
+        paths: ["/v1/properties"]
+        strip_path: false
+  - name: inspection-service
+    url: http://inspection-service:8082
+    routes:
+      - name: ops
+        paths: ["/v1/ops"]
+        strip_path: false
+      - name: inspector
+        paths: ["/v1/inspector"]
+        strip_path: false
+  - name: document-service
+    url: http://document-service:8083
+    routes:
+      - name: documents
+        paths: ["/v1/documents"]
+        strip_path: false
+      - name: property-documents
+        # Regex routes win over plain prefixes, like the Order values in the YARP config.
+        paths: ["~/v1/properties/[^/]+/documents(/.*)?$"]
+        regex_priority: 10
+        strip_path: false
+  - name: evidence-service
+    url: http://evidence-service:8084
+    routes:
+      - name: evidence
+        paths: ["/v1/evidence"]
+        strip_path: false
+  - name: ai-service
+    url: http://ai-service:8085
+    routes:
+      - name: ai
+        paths: ["/v1/ai"]
+        strip_path: false
+      - name: assistant
+        paths: ["~/v1/properties/[^/]+/assistant$"]
+        regex_priority: 10
+        strip_path: false
+  - name: workforce
+    url: http://host.docker.internal:8090
+    routes:
+      - name: workforce-admin
+        paths: ["/v1/admin"]
+        strip_path: false
+      - name: workforce-me
+        paths: ["~/v1/me$"]
+        strip_path: false
+
+plugins:
+  # Correlation id on every request, echoed back (SSOT 41).
+  - name: correlation-id
+    config:
+      header_name: X-Correlation-Id
+      generator: uuid
+      echo_downstream: true
+  # Same limit as the YARP gateway: 120 requests per minute per client IP.
+  - name: rate-limiting
+    config:
+      minute: 120
+      limit_by: ip
+      policy: local
+  # JSON bodies only; evidence files go straight to storage via signed links.
+  - name: request-size-limiting
+    config:
+      allowed_payload_size: 1
+      size_unit: megabytes
+  # Request checks (same as gateway/Program.cs): Idempotency-Key on POST/PUT, and in development the
+  # X-Actor-Role header must be a known role. Bearer tokens pass through; the services verify them
+  # (open-source Kong has no OpenID Connect plugin — see README.md).
+  - name: pre-function
+    config:
+      access:
+        - |
+          local path = kong.request.get_path()
+          if path:sub(1, 4) ~= "/v1/" then return end
+          local problem = { ["Content-Type"] = "application/problem+json" }
+          if kong.request.get_header("authorization") then
+            -- With a token, identity comes only from the token: never forward caller-supplied actor headers.
+            kong.service.request.clear_header("X-Actor-Role")
+            kong.service.request.clear_header("X-Actor-Id")
+            kong.service.request.clear_header("X-Actor-Name")
+          else
+            local roles = { customer = true, inspector = true, operations = true, qa = true,
+                            inspector_lead = true, platform_admin = true, security_admin = true, system = true }
+            local role = kong.request.get_header("x-actor-role") or "customer"
+            for r in string.gmatch(role, "[^,%s]+") do
+              if not roles[r] then
+                return kong.response.exit(401, { type = "about:blank", title = "Unknown role", status = 401 }, problem)
+              end
+            end
+            kong.service.request.set_header("X-Actor-Role", role)
+          end
+          local method = kong.request.get_method()
+          if (method == "POST" or method == "PUT") and not kong.request.get_header("idempotency-key") then
+            return kong.response.exit(400, { type = "about:blank", title = "Idempotency-Key header is required", status = 400 }, problem)
+          end

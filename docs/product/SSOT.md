@@ -6519,6 +6519,8 @@ Technology:
 
 **ASP.NET Core**
 
+> **v2.2 implementation note:** default is ASP.NET Core + YARP (`backend/microservices/gateway`). A **Kong** option (open source 3.9, DB-less, same routes and checks) is available at the product owner's request (`backend/microservices/gateway-kong`, Compose profile `kong`). Open-source Kong no longer gets new releases after 3.9; choose a licence before using it in production.
+
 Responsibilities:
 
 - authentication enforcement

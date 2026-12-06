@@ -1,6 +1,9 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { createApp, memoryStores, seedSampleData } from "../src/app.ts";
@@ -21,7 +24,7 @@ const config: Config = {
   corsOrigins: ["http://localhost:3002"],
   seedSampleData: true,
   llm: { provider: null, apiKey: null, model: null },
-  objectStorage: { bucket: null, region: null },
+  objectStorage: { provider: "local", localDir: mkdtempSync(join(tmpdir(), "pi-objects-")), publicBaseUrl: "http://storage.placeholder", signingKey: "test-only-signing-key", bucket: null, region: null },
   eventBroker: { brokers: null },
   paymentGateway: { provider: null },
 };
@@ -305,17 +308,42 @@ test("inspector submit is rejected until the inspection is complete", async () =
   assert.equal((await ins("PUT", "/v1/inspector/jobs/JOB-2042/draft", complete)).status, 409, "locked after submit");
 });
 
-test("evidence upload fails clearly while storage is not configured", async () => {
-  const res = await call("POST", "/v1/evidence/uploads", "inspector", {
-    jobId: "JOB-2042",
-    checklistItemId: "STR-01",
-    fileName: "wall.jpg",
-    contentType: "image/jpeg",
-    sizeBytes: 1000,
-    sha256: "a".repeat(64),
+test("evidence: signed upload to local storage, integrity check, then download", async () => {
+  const bytes = Buffer.from("not really a jpeg, but the bytes are what matter");
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const slot = await call("POST", "/v1/evidence/uploads", "operations", {
+    jobId: "JOB-2042", checklistItemId: "STR-01", fileName: "wall.jpg", contentType: "image/jpeg", sizeBytes: bytes.length, sha256,
   });
-  assert.equal(res.status, 503);
-  assert.match(res.body.title, /not configured/);
+  assert.equal(slot.status, 201);
+  const url = new URL(slot.body.uploadUrl);
+  const local = `${base}${url.pathname}${url.search}`;
+
+  assert.equal((await call("POST", `/v1/evidence/${slot.body.evidenceId}/complete`, "operations")).status, 409, "not uploaded yet");
+  const tampered = local.replace(/sig=[^&]+/, "sig=AAAA");
+  assert.equal((await fetch(tampered, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: bytes })).status, 403);
+  assert.equal((await fetch(local, { method: "PUT", headers: { "content-type": "image/png" }, body: bytes })).status, 400, "content type is part of the link");
+  assert.equal((await fetch(local, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: Buffer.concat([bytes, bytes]) })).status, 413);
+  const put = await fetch(local, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: bytes });
+  assert.equal(put.status, 201, "no bearer token needed: the signature is the permission");
+
+  const done = await call("POST", `/v1/evidence/${slot.body.evidenceId}/complete`, "operations");
+  assert.equal(done.status, 200);
+  assert.equal(done.body.status, "STORED");
+  const file = await fetch(`${base}/v1/evidence/${slot.body.evidenceId}/content`, { headers: { "x-actor-role": "operations" } });
+  assert.equal(file.status, 200);
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), bytes);
+  assert.equal((await fetch(`${base}/v1/evidence/${slot.body.evidenceId}/content`, { headers: { "x-actor-role": "customer" } })).status, 403);
+});
+
+test("evidence: a file that does not match its declared hash is rejected", async () => {
+  const bytes = Buffer.from("original");
+  const slot = await call("POST", "/v1/evidence/uploads", "operations", {
+    jobId: "JOB-2042", checklistItemId: "STR-02", fileName: "a.jpg", contentType: "image/jpeg", sizeBytes: bytes.length, sha256: "b".repeat(64),
+  });
+  const url = new URL(slot.body.uploadUrl);
+  assert.equal((await fetch(`${base}${url.pathname}${url.search}`, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: bytes })).status, 201);
+  const done = await call("POST", `/v1/evidence/${slot.body.evidenceId}/complete`, "operations");
+  assert.equal(done.status, 422);
 });
 
 test("assistant: sample answers work, free questions report the model is not configured", async () => {

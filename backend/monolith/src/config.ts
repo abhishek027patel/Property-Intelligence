@@ -20,7 +20,8 @@ export type Config = {
   seedSampleData: boolean;
   /** External integrations: all unset until providers are chosen (see README). */
   llm: { provider: string | null; apiKey: string | null; model: string | null };
-  objectStorage: { bucket: string | null; region: string | null };
+  /** "local" = files on this server's disk (current choice); "none" = uploads return 503. Cloud adapters later. */
+  objectStorage: { provider: "local" | "none"; localDir: string; publicBaseUrl: string; signingKey: string | null; bucket: string | null; region: string | null };
   eventBroker: { brokers: string | null };
   paymentGateway: { provider: string | null };
 };
@@ -28,6 +29,11 @@ export type Config = {
 function env(name: string): string | null {
   const value = process.env[name];
   return value && value.trim() !== "" ? value.trim() : null;
+}
+
+function storageProvider(value: string): "local" | "none" {
+  if (value !== "local" && value !== "none") throw new Error(`OBJECT_STORAGE_PROVIDER must be "local" or "none", got "${value}"`);
+  return value;
 }
 
 export function loadConfig(): Config {
@@ -53,7 +59,15 @@ export function loadConfig(): Config {
     corsOrigins: (env("CORS_ORIGINS") ?? "http://localhost:3000,http://localhost:3001,http://localhost:3002").split(",").map((o) => o.trim()).filter(Boolean),
     seedSampleData: (env("SEED_SAMPLE_DATA") ?? "true") === "true",
     llm: { provider: env("LLM_PROVIDER"), apiKey: env("LLM_API_KEY"), model: env("LLM_MODEL") },
-    objectStorage: { bucket: env("OBJECT_STORAGE_BUCKET"), region: env("OBJECT_STORAGE_REGION") },
+    objectStorage: {
+      provider: storageProvider(env("OBJECT_STORAGE_PROVIDER") ?? "local"),
+      localDir: env("OBJECT_STORAGE_LOCAL_DIR") ?? "./data/objects",
+      /** Address clients use to reach this API (upload links point here). */
+      publicBaseUrl: env("PUBLIC_API_URL") ?? `http://localhost:${env("PORT") ?? 8080}`,
+      signingKey: env("OBJECT_STORAGE_SIGNING_KEY"),
+      bucket: env("OBJECT_STORAGE_BUCKET"),
+      region: env("OBJECT_STORAGE_REGION"),
+    },
     eventBroker: { brokers: env("KAFKA_BROKERS") },
     paymentGateway: { provider: env("PAYMENT_PROVIDER") },
   };

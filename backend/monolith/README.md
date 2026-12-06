@@ -57,7 +57,7 @@ test/               node:test — API tests use in-memory storage
 | Integration | Port (interface) | Environment variables (unset) | Behaviour now |
 |---|---|---|---|
 | AI model | `LlmProvider` | `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL` | Assistant answers prepared sample questions; other questions return **503 not configured** (logged in the AI request log) |
-| Object storage | `ObjectStorage` | `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_REGION` | Upload requests return **503** |
+| Object storage | `ObjectStorage` | `OBJECT_STORAGE_PROVIDER` (`local` default, or `none`), `OBJECT_STORAGE_LOCAL_DIR` (`./data/objects`), `PUBLIC_API_URL`, `OBJECT_STORAGE_SIGNING_KEY` | **Local disk** (current choice): signed upload link → client PUTs the file → `POST /v1/evidence/{id}/complete` checks size and SHA-256 → `GET /v1/evidence/{id}/content` for staff. One server only; back up the folder. A cloud adapter can replace it without client changes. |
 | Payments | `PaymentGateway` | `PAYMENT_PROVIDER` | Operations record payments manually |
 | Notifications | `Notifier` | — | Logged, not sent |
 | Event broker | `ExternalPublisher` | `KAFKA_BROKERS` | Events stay in the outbox and are delivered in-process |

@@ -84,6 +84,12 @@ services:
       OIDC_CUSTOMER_ISSUER: http://localhost:8180/realms/pi-customers
       OIDC_INTERNAL_URL: http://keycloak:8080
       CORS_ORIGINS: http://localhost:3000,http://localhost:3001,http://localhost:3002
+      # Evidence files on local disk (current storage choice). Upload links point at PUBLIC_API_URL.
+      OBJECT_STORAGE_PROVIDER: local
+      PUBLIC_API_URL: http://localhost:8080
+      OBJECT_STORAGE_SIGNING_KEY: ${OBJECT_STORAGE_SIGNING_KEY:-}
+    volumes:
+      - pi-objects:/repo/backend/monolith/data
     ports:
       - "8080:8080"
     restart: unless-stopped
@@ -109,3 +115,4 @@ services:
 
 volumes:
   pi-postgres:
+  pi-objects:

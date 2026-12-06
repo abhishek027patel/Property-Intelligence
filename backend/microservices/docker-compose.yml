@@ -36,6 +36,24 @@ services:
       interval: 5s
       retries: 30
 
+  # Alternative gateway (profile "kong"): same routes and checks as YARP, on port 8000. See gateway-kong/README.md.
+  gateway-kong:
+    profiles: [kong]
+    image: kong:3.9
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/kong.yml
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      KONG_ADMIN_LISTEN: 127.0.0.1:8001
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_HEADERS: "off"
+    volumes:
+      - ./gateway-kong/kong.yml:/kong/kong.yml:ro
+    ports: ["8000:8000"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service]
+
   gateway:
     build: { context: gateway }
     environment:

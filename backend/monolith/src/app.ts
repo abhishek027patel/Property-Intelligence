@@ -16,6 +16,8 @@ import { adminRouter } from "./modules/admin/admin-module.ts";
 import { inspectorsRouter } from "./modules/inspectors/inspectors-module.ts";
 import { paymentsRouter, type PaymentRecord } from "./modules/payments/payments-module.ts";
 import { reportReadiness, reportsRouter, type ReportRecord } from "./modules/reports/reports-module.ts";
+import { LocalDiskStorage } from "./platform/local-storage.ts";
+import { localStorageRouter } from "./platform/local-storage-router.ts";
 import { auditWrites, MemoryAuditLog, PgAuditLog, type AuditLog } from "./platform/audit.ts";
 import { EventBus, KafkaPublisherNotConfigured, NoopPublisher } from "./platform/events.ts";
 import type { Integrations } from "./platform/integrations.ts";
@@ -129,12 +131,14 @@ export function createApp(
   app.get("/readyz", async (_req, res) => {
     try {
       await stores.outbox.pending(1);
-      res.json({ status: "ready", storage: config.storage });
+      res.json({ status: "ready", storage: config.storage, objects: integrations.storage.provider });
     } catch {
       res.status(503).json({ status: "not-ready" });
     }
   });
 
+  // Signed-URL uploads for local storage: the signature is the permission (like a cloud pre-signed URL).
+  if (integrations.storage instanceof LocalDiskStorage) app.use(localStorageRouter(integrations.storage));
   app.use(authenticate(config, options.verifiers));
   app.use(auditWrites(stores.audit));
   app.use(idempotency());

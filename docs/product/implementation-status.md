@@ -140,8 +140,13 @@ National marketplace, lending, insurance, contractor workforce, digital twin / s
 **Identity**: Keycloak realms `pi-staff` / `pi-customers` (ADR-004), Compose profile `identity`, staff web sign-in with PKCE.
 
 **Not yet:**
-- Inspector PWA still saves on the device only (needs object storage for photos before it can sync to `/v1/inspector`).
+- Inspector PWA still saves on the device only. Storage now exists (local disk, signed upload links, hash check), so syncing drafts and full-size photos to `/v1/inspector` and `/v1/evidence` is the next step.
 - Server-side PDF and delivering the approved report into the customer workspace (the customer report still comes from the sample fixture).
 - Screens to edit inspector profiles and absences (the API exists), staff invitations and user admin (done in the Keycloak console for now).
 - Customer web sign-in and connecting `frontend/figma` / `frontend/v0` to the API.
 - W2 (customers & properties, documents queue, support & disputes, checklist management), W3, mobile apps (developer accounts pending).
+
+## 11. Storage and gateway options (6 Dec 2026)
+
+- **Object storage: local disk** (product owner's choice for now). Monolith adapter with S3-style signed upload links, size limit, SHA-256 check on completion, staff-only download, Docker volume. Single server only; cloud storage later through the same interface.
+- **Gateway: Kong option** beside YARP for the microservices stack (`backend/microservices/gateway-kong`, Compose profile `kong`, tested in CI). Open-source Kong is frozen at 3.9.x; YARP stays the default.
