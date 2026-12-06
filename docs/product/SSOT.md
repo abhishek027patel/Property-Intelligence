@@ -1,8 +1,8 @@
 # Property Intelligence Platform
 ## Master Single Source of Truth — Product, Architecture, Design, and AI-Assisted Engineering
-**Version:** 2.1  
+**Version:** 2.2  
 **Date:** 5 December 2026  
-**Status:** Product strategy baseline + design-to-code operating standard (v2.1: review fixes, lean MVP architecture, Phase 0 operating plan, AI Designer & Interior Design Studio — see Section 139)
+**Status:** Product strategy baseline + design-to-code operating standard (v2.2: Workforce app and mobile apps — Sections 140–141; v2.1: review fixes, lean MVP architecture, Phase 0 operating plan, AI Designer — see Section 139)
 
 > This document consolidates the previously discussed product strategy, business model, system design, frontend architecture, AI strategy, performance engineering, validation roadmap, and the current Figma → v0 → coding-agent workflow. It is the canonical product-level reference. Feature requirements, approved Figma frames, API contracts, architecture decision records, and code remain the authoritative artifacts for their respective domains, as defined in Section 127.
 
@@ -1158,6 +1158,8 @@ This becomes a fundamentally richer property experience.
 
 # 32. Multiple Frontend Applications
 
+> **v2.2:** the application list and phasing are in **Section 140** (Workforce web: operations + admin) and **Section 141** (Android and iOS apps). Inspectors use a web app inside Workforce until the native inspector app ships.
+
 The platform should use multiple specialized frontend applications.
 
 Important distinction:
@@ -1242,6 +1244,8 @@ Strategic idea:
 ---
 
 # 35. Operations Web
+
+> **v2.2:** built as the **Workforce web app** (`frontend/workforce`) with an admin panel — see Section 140.
 
 Potential:
 
@@ -1344,6 +1348,8 @@ Capabilities:
 ---
 
 # 40. Frontend Monorepo
+
+> **v2.2:** the actual repository layout is `frontend/{figma,v0,workforce}`, `mobile/{inspector,customer}` (planned), `packages/domain`, `backend/{monolith,microservices}`, `devops/` — see ADR-001, ADR-003 and Section 140.7.
 
 Recommended:
 
@@ -2833,6 +2839,8 @@ This moat must be proven through real usage.
 ---
 
 # 95. Frontend Rollout
+
+> **v2.2 rollout:** customer web (exists) → Workforce W1 → backend W1 + connection → inspector mobile (M1) → Workforce W2 → customer mobile (M2) → Workforce W3. Details in Sections 140.5, 140.9 and 141.
 
 ### Phase 1
 
@@ -5957,6 +5965,179 @@ At weeks 11–13, compare results with the thresholds and decide **BUILD / PIVOT
 
 ---
 
+# 140. Workforce App and Admin Panel
+
+**Status:** Approved for development (v2.2). Defaults applied by the product owner's "start development": Figma design only; inspector app as a web app inside Workforce until the native app.
+
+## 140.1 Why
+
+Today the customer website also contains the inspector screens (`/inspector`) and the operations console (`/ops`). Workers and customers have different users, security needs and release cycles, so they should be **separate applications** sharing one backend. This matches the plan's existing direction (SSOT 32–35, 95: Public Web, Inspector Mobile and Operations Web are the three Phase 1 apps).
+
+## 140.2 Applications
+
+| # | Application | Users | Platform | SSOT ref | When |
+|---|---|---|---|---|---|
+| 1 | **Customer web** (`frontend/figma`, `frontend/v0`) | Buyers, sellers | Web | 33 | Exists |
+| 2 | **Workforce web — "PI Workforce"** (`frontend/workforce`, new) | Operations, QA, inspector leads, admins | Web (desktop-first) | 35, 38 | **Next** |
+| 3 | Inspector app — interim | Inspectors | Web app (PWA) inside Workforce web | 34, 71 | Moves with #2 |
+| 4 | **Inspector mobile** (`mobile/inspector`, new) | Inspectors | Android + iOS | 34, 71, 95 Phase 1 | After #2 |
+| 5 | **Customer mobile** (`mobile/customer`, new) | Buyers, sellers | Android + iOS | 36, 95 Phase 2 | After #4 |
+
+All five use the **same backend API**. Workforce screens get their own API area (`/v1/admin/*`, `/v1/ops/*`), which is the "Workforce BFF" in SSOT 41.
+
+## 140.3 Roles (SSOT 58)
+
+| Role | Can do |
+|---|---|
+| Operations | Jobs, scheduling, payments and refunds, customers, support |
+| QA reviewer | QA queue, approve or return findings, approve reports |
+| Inspector lead | Inspector profiles, availability, quality metrics |
+| Inspector | Own jobs only (inspector app) |
+| Platform admin | Users and roles, settings, checklist publishing, integrations |
+| Security admin | Audit log, sessions, access reviews |
+
+Permissions are scoped per action (for example "approve report", "issue refund"), not just per role.
+
+## 140.4 Modules
+
+| Module | What it does | Exists today? |
+|---|---|---|
+| **Dashboard** | Today's inspections, needs-action list, QA queue, refunds pending, report turnaround, inspector utilisation (SSOT 107 metrics) | 🟡 needs-action list only |
+| **Jobs & scheduling** | Status board, calendar view, assign inspector by city and availability, reschedule, cancel | 🟡 board + assignment |
+| **QA review** | Findings beside their evidence, approve / request changes with note, return to inspector | ✅ |
+| **Report authoring** | Turn an approved inspection into a report: edit wording, cost ranges, recommendations; preview; **PDF**; versions; deliver | ❌ |
+| **Customers & properties** | Search customers and properties, intake submissions, duplicate detection and merge, property record | ❌ |
+| **Inspectors** | Profiles, qualifications, cities, availability, workload, quality (correction rate, reinspection rate) | ❌ |
+| **Payments & refunds** | Payment list and status, manual recording until a gateway exists, refunds, reconciliation | 🟡 manual record + refund |
+| **Documents queue** | Document statuses, assign professional (legal/engineer) review, missing-document follow-up | ❌ (backend in document-service) |
+| **Support & disputes** | Customer requests, complaints, dispute workflow (SSOT 90): evidence → response → review → resolution | ❌ |
+| **Checklist & taxonomy** | Versioned inspection checklists and defect taxonomy (SSOT 23); publishing needs engineer approval | ❌ |
+| **Admin** | Users, invitations, roles, settings (cities, prices, turnaround targets), integrations status | ❌ |
+| **Audit log** | Every staff action, filterable; export for reviews (SSOT 57) | 🟡 per-job audit only |
+| **AI usage & cost** | Requests, tokens, cost by feature, failures (SSOT 26, 105) | ❌ (backend log exists) |
+
+## 140.5 Phasing
+
+| Phase | Scope | Why first |
+|---|---|---|
+| **W1 — pilot-critical** | Staff sign-in + roles, dashboard, jobs & scheduling, QA, **report authoring + PDF**, manual payments/refunds, inspector list, audit log, inspector PWA moved here | Needed to run Phase 0 paid inspections (SSOT 138) |
+| **W2 — operations depth** | Customers & properties, documents queue, support & disputes, checklist & taxonomy management | Needed once volume grows past a handful of jobs |
+| **W3 — management** | Analytics, AI usage & cost, settings, integrations status, inspector quality metrics | Needed for unit economics and scaling decisions |
+
+## 140.6 Design and security
+
+- **One design**, in the Figma black-first system (desktop-dense, as the current `/ops` screens). No separate v0 version for staff tools.
+- Separate address (for example `ops.<domain>`, SSOT 35), never indexed by search engines.
+- Staff sign-in with multi-factor authentication; sessions expire; optional office/VPN IP allowlist.
+- Every write is audited (who, what, when, before/after).
+- Customer personal data is shown only to roles that need it; exports are logged.
+
+## 140.7 Repository changes
+
+```text
+frontend/
+  figma/        customer web (Figma design) — /ops and /inspector move OUT
+  v0/           customer web (v0 design)
+  workforce/    NEW: operations + admin + interim inspector PWA (port 3002)
+mobile/         LATER (Section 141)
+  inspector/    Expo app — Android + iOS
+  customer/     Expo app — Android + iOS
+packages/
+  domain/       NEW: shared types + business rules (trust model, inspection rules, job workflow), with tests
+  ui/           LATER: shared tokens/components if web and mobile need them
+backend/
+  monolith/     + workforce API modules (Section 140.8)
+  microservices/ + gateway routes for /v1/admin
+devops/         + workforce image, Compose service, Kubernetes deployment
+```
+
+Detailed steps:
+1. Create `packages/domain`: move `trust`, `property`, `inspection`, `operations` types, `rules.ts`, `workflow.ts` and their tests into it. Both web apps import `@pi/domain` instead of keeping copies. (The monolith keeps its copy until the package also builds to JavaScript for Node; then it switches too.)
+2. Create `frontend/workforce` (Next.js + TypeScript, same tokens as `frontend/figma`).
+3. Move `/ops`, `/inspector`, their components, stores, sample data and styles from `frontend/figma` to `frontend/workforce`. Links from Workforce to a customer report use a configurable customer-app URL.
+4. Add the W1 admin pages.
+5. CI: add `workforce` to the frontend and Docker matrices; add `packages/domain` tests. Docker/Compose/Kubernetes: add the workforce image and deployment.
+6. Update `AGENTS.md`, `README.md`, `docs/design/source-map.md`, `docs/product/implementation-status.md`, and add **ADR-003** (separate workforce app, shared domain package, mobile approach).
+
+## 140.8 Backend changes for Workforce
+
+| Area | Change | Monolith module |
+|---|---|---|
+| Identity | Staff users, invitations, roles, permissions, sessions, MFA via the identity provider | new `identity` |
+| Inspectors | Profiles, cities, availability, workload | new `inspectors` |
+| Report authoring | Create report draft from an approved inspection; edit; versions; approve; deliver; PDF generation | new `reports` |
+| Payments | Payment and refund records (manual now, gateway later) | new `payments` |
+| Support | Tickets, disputes, resolution | new `support` |
+| Checklists | Versioned checklists and taxonomy, approval to publish | `inspection` |
+| Audit | Query endpoint across all modules | `platform` |
+| Metrics | Dashboard numbers (counts, turnaround, utilisation) | read model |
+| API | `/v1/admin/*` (staff-only), extend OpenAPI contract | — |
+
+The microservices gateway gets matching `/v1/admin` routes; services follow later.
+
+## 140.9 Sequence
+
+| Step | Work | Depends on |
+|---|---|---|
+| 0 | Plan approved and added to the SSOT (v2.2) ✅ | You |
+| 1 | `packages/domain`, `frontend/workforce`, move `/ops` + `/inspector`, CI/Docker/K8s | Step 0 |
+| 2 | W1 frontend screens (dashboard, scheduling calendar, report authoring + PDF, inspectors, audit log) | Step 1 |
+| 3 | Backend W1 modules (identity, reports, payments, inspectors, admin API) and connect Workforce + customer web to the monolith | Step 1 |
+| 4 | Identity provider and object storage connected | Your choices (Section 141.7) |
+| 5 | Inspector mobile app (M1) | Steps 3–4 |
+| 6 | W2 modules | Step 3 |
+| 7 | Customer mobile app (M2) | Step 5 |
+| 8 | W3 modules | Step 6 |
+
+---
+
+# 141. Mobile Apps (Android and iOS)
+
+**Status:** Planned (v2.2). Inspector app first (M1), customer app second (M2). Start after Workforce W1 and the backend sign-in and storage are in place.
+
+## 141.1 Technology
+**React Native with Expo**, TypeScript (SSOT A.5.2 already names React Native + Expo).
+- One codebase builds both Android and iOS.
+- Reuses `@pi/domain`, so the inspection rules on the phone are exactly the server's rules.
+- Expo libraries cover the needs: camera, image picker, file system and SQLite (offline queue), secure storage for sign-in tokens, push notifications, background tasks.
+- Builds and store submissions via Expo EAS.
+
+## 141.2 Order — recommendation
+1. **Inspector app first** (SSOT 95 Phase 1). Inspectors need the camera, offline work in basements, and background uploads, which a web app does poorly.
+2. **Customer app second** (SSOT 36, Phase 2). The customer website already works on phones, so the app adds notifications and convenience rather than new capability.
+
+## 141.3 Inspector app — features
+Sign-in, assigned jobs, check-in, offline checklist, camera with capture time and item link, measurements and room dimensions, findings, **offline queue with resumable full-size photo uploads**, background sync, conflict handling, storage and battery warnings, submit.
+
+## 141.4 Customer app — features
+Sign-in, my properties, add a property (intake), book and pay for an inspection, report and evidence viewer, documents upload, Passport, assistant, notifications ("inspection scheduled", "report ready").
+
+## 141.5 Backend changes for mobile — "not much" is right
+
+The API, data and business rules stay the same. These additions are needed:
+
+| # | Change | Why |
+|---|---|---|
+| 1 | Sign-in for mobile: OIDC Authorization Code + PKCE, refresh tokens, revoke on logout or lost device | Secure mobile login |
+| 2 | Push notifications: register device tokens; notification-service adapter for FCM (Android) and APNs (iOS) | "Report ready" etc. |
+| 3 | Resumable / multipart photo and video uploads straight to storage, with SHA-256 check on completion (evidence-service already checks the hash) | Large media on weak networks |
+| 4 | Offline sync policy: draft versions exist; add a clear conflict rule and a "server has newer" response the app can resolve | Same job edited on two devices |
+| 5 | API versioning + "minimum supported app version" endpoint | Force updates when needed |
+| 6 | Paginated lists, image thumbnails, signed media URLs | Small, fast payloads |
+| 7 | Deep links / universal links | Open the right screen from a notification |
+| 8 | Device and session list per user | Security (lost phones) |
+| 9 | In-app account deletion and privacy policy | Required by Google Play and the Apple App Store |
+
+## 141.6 Accounts you will need
+Apple Developer Program, Google Play Console, Expo account (for EAS builds), Firebase project (FCM push).
+
+## 141.7 Open decisions
+
+1. Identity provider for staff and customers (self-hosted Keycloak, or a managed service such as Auth0, AWS Cognito or Clerk).
+2. Owner of the Apple Developer, Google Play, Expo and Firebase accounts.
+
+---
+
 # Appendix A — Detailed System Design Reference
 
 The following appendix preserves the service-level architecture developed in the earlier standalone System Design v2 document. It is included here so this SSOT contains both the strategic plan and the detailed architecture. The governing product/architecture status and any later approved ADRs in the main body take precedence if a legacy statement in this appendix conflicts with a newer decision.
@@ -8702,4 +8883,5 @@ The event model also follows the distinction between domain events and cross-ser
 | 1.0 | October 2026 | Original consolidated product, architecture, software-development and business plan |
 | 2.0 | 5 December 2026 | Consolidated SSOT and added current research on Figma, v0, OpenCode, Claude Code, Codex; merged the detailed service-level system design appendix; added complete Figma and v0 phase prompt systems; added coding-agent engineering workflow, shared instructions, quality gates, and current execution sequence |
 | 2.1 | 5 December 2026 | Review fixes: trust model split into independent dimensions; platform conflict-of-interest safeguards; India-specific TCO costs, negotiation-range caveat, DPDP Act, and market-access / substitute / liability / data-source risks; MVP backend set as a modular monolith (polyglot microservices = target state; Kafka when justified); sequencing reconciled with Phase 0; design priority reordered (Health Report and Inspector Capture before Intake); added Phases 18–20 (Inspector Capture, Minimal Operations, AI Designer) with Figma and v0 prompts; free-plan tooling notes; added Section 137 AI Designer & Interior Design Studio (full customer design freedom, decoration, lighting, furniture placement, modular kitchen, wardrobe, templates, consultation mode, future custom model) and Section 138 Phase 0 Operating Plan; removed export artefacts and fixed appendix numbering |
+| 2.2 | 6 December 2026 | Added Section 140 Workforce App and Admin Panel (roles, 13 modules, W1–W3 phasing, design and security, repository and backend changes) and Section 141 Mobile Apps (React Native + Expo, inspector app first, customer app second, backend additions for mobile, accounts needed); notes in Sections 32, 35, 40 and 95 |
 
