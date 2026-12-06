@@ -36,6 +36,8 @@ export type EvidenceItem = {
   capturedAt: string; // ISO 8601
   capturedBy: string;
   verification: VerificationLevel;
+  /** API path of the stored file (signed-in viewers only). Absent for sample evidence. */
+  contentPath?: string;
 };
 
 export type ReviewStatus = "NOT_REQUIRED" | "REQUIRED" | "COMPLETED";

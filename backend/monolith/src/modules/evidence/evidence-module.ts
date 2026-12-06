@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
-import { param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
+import { actorCan, param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
 import type { InspectorProfile } from "../../domain/inspectors.ts";
 import type { OpsJob } from "../../domain/operations.ts";
 import { jobAccess } from "../inspection/ownership.ts";
@@ -102,10 +102,26 @@ export function evidenceRouter(deps: {
     res.json(stored.data);
   });
 
-  /** The file itself, for signed-in staff. Streams from storage; never cached by shared caches. */
-  router.get("/v1/evidence/:evidenceId/content", requirePermission("jobs.view", "inspector_app.use"), async (req, res) => {
-    const stored = await ownEvidence(res.locals.actor as Actor, param(req, "evidenceId"));
-    if (stored.data.status !== "STORED") throw notFound(`Evidence ${param(req, "evidenceId")}`);
+  /** Evidence for one job, for QA ("findings beside their evidence", SSOT 140.4). */
+  router.get("/v1/admin/jobs/:jobId/evidence", requirePermission("jobs.view"), async (req, res) => {
+    const jobId = param(req, "jobId");
+    res.json((await deps.evidence.list()).map((e) => e.data).filter((e) => e.jobId === jobId).sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
+  });
+
+  /**
+   * The file itself. Staff and the job's inspector; and the customer who booked the job once the report is
+   * delivered (the evidence behind their report). Streams from storage; never cached by shared caches.
+   */
+  router.get("/v1/evidence/:evidenceId/content", async (req, res) => {
+    const actor = res.locals.actor as Actor;
+    const id = param(req, "evidenceId");
+    const record = await deps.evidence.get(id);
+    if (!record) throw notFound(`Evidence ${id}`);
+    const job = await deps.opsJobs.get(record.data.jobId);
+    const customerMayView = actor.roles.includes("customer") && job?.data.customerId === actor.id && job.data.status === "DELIVERED";
+    const stored = customerMayView ? record : await ownEvidence(actor, id);
+    if (!customerMayView && !actorCan(actor, "jobs.view") && !actorCan(actor, "inspector_app.use")) throw notFound(`Evidence ${id}`);
+    if (stored.data.status !== "STORED") throw notFound(`Evidence ${id}`);
     const stream = await deps.storage.read(stored.data.objectKey);
     if (!stream) throw notFound("Evidence file");
     res.setHeader("content-type", stored.data.contentType);

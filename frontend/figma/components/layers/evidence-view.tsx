@@ -1,5 +1,6 @@
 "use client";
 
+import EvidencePhoto from "@/components/workspace/evidence-photo";
 import { useState } from "react";
 import { useEvidenceDrawer } from "@/components/workspace/evidence-context";
 import type { EvidenceKind, EvidenceRecord } from "@pi/domain/property";
@@ -122,7 +123,8 @@ export default function EvidenceView({ evidence, totalCount }: { evidence: Evide
                 aria-label={`${item.id}, ${item.caption}${findingId ? `, open evidence chain for ${findingId}` : ""}`}
               >
                 <div className={`pi-evidence-image evidence-image-${index % 3}${item.kind === "AI_ANALYSIS" ? " is-ai" : ""}`}>
-                  <span />
+                  <EvidencePhoto path={item.contentPath} alt={`${item.caption} — evidence ${item.id}`} />
+                  {!item.contentPath && <span />}
                   <i>{item.id}</i>
                   <b>{verificationShort[item.verification].toUpperCase()}</b>
                 </div>

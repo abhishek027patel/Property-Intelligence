@@ -11,13 +11,14 @@ export class ApiError extends Error {
 }
 
 type Problem = { title?: string; detail?: string; errors?: { message: string }[] };
-export type ApiCall = <T>(path: string, init?: { method?: string; body?: unknown; headers?: Record<string, string> }) => Promise<{ data: T; etag: string | null }>;
+type Init = { method?: string; body?: unknown; headers?: Record<string, string>; as?: "json" | "blob" };
+export type ApiCall = <T>(path: string, init?: Init) => Promise<{ data: T; etag: string | null }>;
 
 export function createApiClient(config: { baseUrl: string | null; authHeaders: () => Promise<Record<string, string>> }): ApiCall {
-  return async function api<T>(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) {
+  return async function api<T>(path: string, init: Init = {}) {
     if (!config.baseUrl) throw new ApiError(0, "The API is not configured.", []);
     const method = init.method ?? "GET";
-    const headers: Record<string, string> = { accept: "application/json", ...init.headers };
+    const headers: Record<string, string> = { accept: init.as === "blob" ? "*/*" : "application/json", ...init.headers };
     if (init.body !== undefined) headers["content-type"] = "application/json";
     if (method === "POST" || method === "PUT") headers["idempotency-key"] ??= crypto.randomUUID();
     Object.assign(headers, await config.authHeaders());
@@ -32,7 +33,8 @@ export function createApiClient(config: { baseUrl: string | null; authHeaders: (
       const problem: Problem = type.includes("json") ? ((await res.json()) as Problem) : {};
       throw new ApiError(res.status, problem.detail ?? problem.title ?? `Request failed (${res.status})`, problem.errors?.map((e) => e.message) ?? []);
     }
-    const data = (type.includes("json") ? await res.json() : await res.text()) as T;
+    // "blob" for protected files (evidence photos) shown through object URLs.
+    const data = (init.as === "blob" ? await res.blob() : type.includes("json") ? await res.json() : await res.text()) as T;
     return { data, etag: res.headers.get("etag") };
   };
 }

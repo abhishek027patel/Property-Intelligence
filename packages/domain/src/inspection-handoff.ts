@@ -8,7 +8,7 @@ import type { DraftFinding } from "./report.ts";
 
 export const NO_FINDINGS_ID = "COVERAGE";
 
-const findingId = (itemId: string) => `F-${itemId}`;
+import { findingIdForChecklistItem as findingId } from "./publish.ts";
 
 function issues(draft: InspectionDraft, checklist: ChecklistItem[]) {
   return checklist.flatMap((item) => {

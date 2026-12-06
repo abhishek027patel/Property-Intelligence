@@ -16,6 +16,8 @@ import { reportProblems } from "@pi/domain/report";
 import { useInspectors, type InspectorRow } from "@/lib/inspectors/inspectors-store";
 import { usingApi } from "@/lib/api/client";
 import { paymentMethods, recordPayment, type PaymentMethod } from "@/lib/payments/payments";
+import { photosForFinding, useJobEvidence, type JobEvidence } from "@/lib/evidence/evidence";
+import EvidenceThumb from "@/components/evidence/evidence-thumb";
 
 const decisionText: Record<QaDecision, string> = {
   PENDING: "Pending",
@@ -29,6 +31,7 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
   const { name, can } = useStaffRole();
   const { report } = useReport(jobId);
   const { inspectors } = useInspectors(jobs);
+  const evidence = useJobEvidence(jobId);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const job = jobs.find((j) => j.id === jobId);
@@ -160,6 +163,7 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
                     finding={finding}
                     editable={job.status === "QA_REVIEW" && can("qa.review")}
                     evidenceHref={customerReportUrl(job.propertyId, "evidence")}
+                    photos={photosForFinding(evidence, finding.findingId)}
                     onDecide={(decision, note) => run({ type: "SET_QA", findingId: finding.findingId, decision, note }, `${finding.findingId}: ${decisionText[decision].toLowerCase()}.`)}
                   />
                 ))}
@@ -260,11 +264,13 @@ function QaRow({
   finding,
   editable,
   evidenceHref,
+  photos,
   onDecide,
 }: {
   finding: OpsJob["qa"][number];
   editable: boolean;
   evidenceHref: string | null;
+  photos: JobEvidence[];
   onDecide: (decision: QaDecision, note: string) => Promise<boolean>;
 }) {
   const [note, setNote] = useState(finding.note);
@@ -283,6 +289,13 @@ function QaRow({
             </Link>
           )}
         </small>
+        {photos.length > 0 && (
+          <div className="ops-thumbs" aria-label={`Photos for ${finding.findingId}`}>
+            {photos.map((p) => (
+              <EvidenceThumb key={p.id} item={p} />
+            ))}
+          </div>
+        )}
         {finding.note && <p className="ops-muted">Note: {finding.note}</p>}
       </div>
       <div className="ops-qa-actions">

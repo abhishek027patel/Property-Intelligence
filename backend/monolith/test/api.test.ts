@@ -334,7 +334,7 @@ test("evidence: signed upload to local storage, integrity check, then download",
   const file = await fetch(`${base}/v1/evidence/${slot.body.evidenceId}/content`, { headers: { "x-actor-role": "operations" } });
   assert.equal(file.status, 200);
   assert.deepEqual(Buffer.from(await file.arrayBuffer()), bytes);
-  assert.equal((await fetch(`${base}/v1/evidence/${slot.body.evidenceId}/content`, { headers: { "x-actor-role": "customer" } })).status, 403);
+  assert.equal((await fetch(`${base}/v1/evidence/${slot.body.evidenceId}/content`, { headers: { "x-actor-role": "customer" } })).status, 404, "customers only see evidence of their own delivered reports");
 });
 
 test("evidence: a file that does not match its declared hash is rejected", async () => {
@@ -395,7 +395,14 @@ test("customer journey: intake → booking → payment → schedule → inspecti
   const checklist = (await ins("GET", `/v1/inspector/jobs/${jobId}/checklist`)).body as { id: string }[];
   const first = checklist[0]?.id ?? "";
   const results: Record<string, Record<string, unknown>> = Object.fromEntries(checklist.map((item) => [item.id, { coverage: "ASSESSED", coverageReason: "", severity: null, observation: "", photoEvidenceIds: [], measurement: "", noEvidenceReason: "" }]));
-  results[first] = { ...results[first], severity: "MEDIUM", observation: "Hairline crack above the window", noEvidenceReason: "Owner did not allow photos" };
+  // The inspector photographs the crack: signed upload, then the server checks the hash.
+  const photo = Buffer.from("crack photo bytes");
+  const photoSlot = await ins("POST", "/v1/evidence/uploads", { jobId, checklistItemId: first, fileName: "crack.jpg", contentType: "image/jpeg", sizeBytes: photo.length, sha256: createHash("sha256").update(photo).digest("hex") });
+  assert.equal(photoSlot.status, 201);
+  const slotUrl = new URL(photoSlot.body.uploadUrl);
+  assert.equal((await fetch(`${base}${slotUrl.pathname}${slotUrl.search}`, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: photo })).status, 201);
+  assert.equal((await ins("POST", `/v1/evidence/${photoSlot.body.evidenceId}/complete`)).status, 200);
+  results[first] = { ...results[first], severity: "MEDIUM", observation: "Hairline crack above the window", photoEvidenceIds: [photoSlot.body.evidenceId] };
   const draft = { jobId, checkedInAt: new Date().toISOString(), results, rooms: [], submittedAt: null, updatedAt: new Date().toISOString() };
   assert.equal((await ins("PUT", `/v1/inspector/jobs/${jobId}/draft`, draft)).status, 200);
   const submitted = await ins("POST", `/v1/inspector/jobs/${jobId}/submit`);
@@ -427,6 +434,14 @@ test("customer journey: intake → booking → payment → schedule → inspecti
   assert.equal(ws.body.report.findings[0].title, f.title);
   assert.deepEqual(ws.body.report.remediation, { min: 2000, max: 5000 });
   assert.equal(ws.body.report.aiSynthesis, null);
+  const linked = ws.body.report.findings[0].evidence;
+  assert.deepEqual(linked.map((e: { id: string }) => e.id), [photoSlot.body.evidenceId], "the finding shows its own photo");
+  const own = await fetch(`${base}${linked[0].contentPath}`, { headers: { "x-actor-role": "customer", "x-actor-id": "cust-A" } });
+  assert.equal(own.status, 200);
+  assert.deepEqual(Buffer.from(await own.arrayBuffer()), photo);
+  assert.equal((await fetch(`${base}${linked[0].contentPath}`, { headers: { "x-actor-role": "customer", "x-actor-id": "cust-B" } })).status, 404);
+  const qaList = await call("GET", `/v1/admin/jobs/${jobId}/evidence`, "qa");
+  assert.equal(qaList.body.length, 1);
   assert.equal((await cust("GET", `/v1/properties/${pid}/workspace`, undefined, "cust-B")).status, 404, "another customer cannot read it");
   const list = (await cust("GET", "/v1/me/properties")).body.find((p: { id: string }) => p.id === pid);
   assert.equal(list.reportAvailable, true);

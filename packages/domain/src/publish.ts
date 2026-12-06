@@ -9,6 +9,11 @@ import type { ConfidenceBand, Confidence } from "./trust.ts";
 
 export type StoredEvidence = { id: string; checklistItemId: string; fileName: string; capturedAt: string; capturedBy: string };
 
+/** Report findings started from the inspection carry the checklist item in their id (F-<item>); its photos belong to it. */
+export function findingIdForChecklistItem(checklistItemId: string): string {
+  return `F-${checklistItemId}`;
+}
+
 const SEVERITY_ORDER = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 } as const;
 const BAND_ORDER: ConfidenceBand[] = ["LOW", "MEDIUM", "HIGH"];
 
@@ -50,8 +55,10 @@ export function publishWorkspace(input: {
     estimate: f.needsQuote || f.estimateMin === null || f.estimateMax === null ? null : { min: f.estimateMin, max: f.estimateMax },
     professionalReview: f.professionalReview,
     recommendation: f.recommendation,
-    // Photos are linked to checklist items, not yet to individual findings; they are listed in the evidence library.
-    evidence: [],
+    // Photos taken for the checklist item this finding came from: the evidence behind the claim.
+    evidence: evidence
+      .filter((e) => findingIdForChecklistItem(e.checklistItemId) === f.id)
+      .map((e) => ({ id: e.id, kind: "PHOTO" as const, caption: e.fileName, capturedAt: e.capturedAt, capturedBy: e.capturedBy, verification: "EVIDENCE_RECORDED" as const, contentPath: `/v1/evidence/${e.id}/content` })),
     conclusionChain: [
       { label: "Observation", text: f.summary },
       { label: "Finding", text: f.title },
@@ -85,7 +92,8 @@ export function publishWorkspace(input: {
     capturedBy: e.capturedBy,
     verification: "EVIDENCE_RECORDED",
     location: `Checklist item ${e.checklistItemId}`,
-    relatedFindingId: null,
+    relatedFindingId: draft.findings.some((f) => f.id === findingIdForChecklistItem(e.checklistItemId)) ? findingIdForChecklistItem(e.checklistItemId) : null,
+    contentPath: `/v1/evidence/${e.id}/content`,
   }));
 
   const day = deliveredAt.slice(0, 10);

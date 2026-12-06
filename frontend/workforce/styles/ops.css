@@ -158,3 +158,9 @@
 .ops-schedule .is-away { background: rgba(239, 68, 68, .06); }
 .ops-away { display: block; margin-bottom: 4px; color: #fca5a5; font-size: 12px; }
 .ops-change { color: var(--text); font-size: 13px; max-width: 420px; }
+
+/* Evidence beside QA findings */
+.ops-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ops-thumb { display: grid; place-items: center; width: 88px; height: 66px; overflow: hidden; border: 1px solid var(--line2); border-radius: 4px; background: var(--s3); color: var(--muted); font-size: 12px; text-align: center; }
+.ops-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.ops-thumb:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }

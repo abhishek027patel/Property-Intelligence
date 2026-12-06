@@ -37,6 +37,11 @@ export const customerApi = {
   bookInspection: async (propertyId: string, body: { product: OpsJob["product"]; notes: string; accessContact: string; preferredDates: string[] }) =>
     (await api<CustomerJob>(`/v1/properties/${encodeURIComponent(propertyId)}/inspection-requests`, { method: "POST", body })).data,
   workspace: async (propertyId: string) => (await api<PropertyWorkspace>(`/v1/properties/${encodeURIComponent(propertyId)}/workspace`)).data,
+  /** A protected file (evidence photo) by its API path. */
+  file: async (path: string) => {
+    if (!/^\/v1\/evidence\/[\w-]+\/content$/.test(path)) throw new ApiError(400, "Invalid file path", []);
+    return (await api<Blob>(path, { as: "blob" })).data;
+  },
 };
 
 export function errorText(e: unknown): string {

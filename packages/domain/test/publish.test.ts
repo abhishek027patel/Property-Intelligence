@@ -9,6 +9,22 @@ const finding = (o: Partial<DraftFinding>): DraftFinding => ({
   recommendation: "Specialist review.", professionalReview: "REQUIRED", ...o,
 });
 
+test("photos are attached to the finding that came from their checklist item", () => {
+  const ws = publishWorkspace({
+    draft: draft({ findings: [finding({ id: "F-PLB-01" })] }),
+    property: { id: "P", title: "T", location: "L", type: "Apartment" },
+    evidence: [
+      { id: "EV-1", checklistItemId: "PLB-01", fileName: "a.jpg", capturedAt: "2026-12-01T10:00:00Z", capturedBy: "INS-01" },
+      { id: "EV-2", checklistItemId: "STR-09", fileName: "b.jpg", capturedAt: "2026-12-01T10:00:00Z", capturedBy: "INS-01" },
+    ],
+    deliveredAt: "2026-12-03T12:00:00Z",
+    inspectorLabel: "Inspector",
+  });
+  assert.deepEqual(ws.report.findings[0]?.evidence.map((e) => e.id), ["EV-1"]);
+  assert.equal(ws.report.findings[0]?.evidence[0]?.contentPath, "/v1/evidence/EV-1/content");
+  assert.deepEqual(ws.records.evidence.map((e) => e.relatedFindingId), ["F-PLB-01", null]);
+});
+
 function draft(o: Partial<ReportDraft> = {}): ReportDraft {
   return {
     ...emptyDraft("JOB-1", "PI-IND-2026-000001", "2 BHK", "Indore", "qa"),
@@ -30,7 +46,10 @@ test("published workspace comes only from the approved draft and stored evidence
   const ws = publishWorkspace({
     draft: draft(),
     property: { id: "PI-IND-2026-000001", title: "2 BHK Apartment", location: "Indore", type: "Apartment" },
-    evidence: [{ id: "EV-1", checklistItemId: "PLB-01", fileName: "wall.jpg", capturedAt: "2026-12-01T10:00:00Z", capturedBy: "INS-01" }],
+    evidence: [
+      { id: "EV-1", checklistItemId: "PLB-01", fileName: "wall.jpg", capturedAt: "2026-12-01T10:00:00Z", capturedBy: "INS-01" },
+      { id: "EV-2", checklistItemId: "STR-09", fileName: "roof.jpg", capturedAt: "2026-12-01T10:05:00Z", capturedBy: "INS-01" },
+    ],
     deliveredAt: "2026-12-03T12:00:00Z",
     inspectorLabel: "Inspector",
   });
@@ -41,7 +60,7 @@ test("published workspace comes only from the approved draft and stored evidence
   assert.equal(ws.report.findings[0]?.estimate?.max, 3000);
   assert.equal(ws.report.findings[1]?.estimate, null, "needs a quote → no number shown");
   assert.equal(ws.report.systems.find((s) => s.system === "Plumbing")?.issueCount, 2);
-  assert.equal(ws.report.evidenceCount, 1);
+  assert.equal(ws.report.evidenceCount, 2);
   assert.equal(ws.records.costs.negotiation.askingPrice, null);
   assert.deepEqual(ws.report.decisionPoints, ["Damp"]);
   assert.equal(ws.records.passport.length, 2);

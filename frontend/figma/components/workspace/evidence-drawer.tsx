@@ -1,5 +1,6 @@
 "use client";
 
+import EvidencePhoto from "./evidence-photo";
 import { useEffect, useRef } from "react";
 import type { EvidenceKind, Finding } from "@pi/domain/property";
 import { confidenceLabel, verificationShort } from "@pi/domain/trust";
@@ -66,7 +67,8 @@ export default function EvidenceDrawer({ finding, onClose }: { finding: Finding;
           {finding.evidence.map((item, index) => (
             <article key={item.id}>
               <div className={`pi-evidence-image evidence-image-${index % 3}`}>
-                <span />
+                <EvidencePhoto path={item.contentPath} alt={`${item.caption} — evidence ${item.id}`} />
+                {!item.contentPath && <span />}
                 <i>{item.id}</i>
                 <b>{verificationShort[item.verification].toUpperCase()}</b>
               </div>
