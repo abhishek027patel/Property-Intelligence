@@ -218,7 +218,9 @@ test("scheduling checks the inspector's city, leave and capacity", async () => {
 test("inspectors only see their own jobs", async () => {
   const res = await fetch(`${base}/v1/inspector/jobs`, { headers: { "x-actor-role": "inspector", "x-actor-id": "INS-01" } });
   const jobs = (await res.json()) as { id: string }[];
-  assert.deepEqual(jobs.map((j) => j.id), ["JOB-2041"]);
+  // JOB-2041 is assigned in the sample data; JOB-2045 was scheduled for INS-01 in an earlier test, which puts it in the app.
+  assert.deepEqual(jobs.map((j) => j.id).sort(), ["JOB-2041", "JOB-2045"]);
+  assert.ok(!jobs.some((j) => j.id === "JOB-2042"), "JOB-2042 belongs to INS-03");
   const other = await fetch(`${base}/v1/inspector/jobs/JOB-2042/checklist`, { headers: { "x-actor-role": "inspector", "x-actor-id": "INS-01" } });
   assert.equal(other.status, 404);
 });
