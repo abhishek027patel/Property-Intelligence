@@ -1,12 +1,12 @@
-# Regenerates pnpm-lock.yaml on demand (Actions → "Lockfile" → Run workflow) and publishes it as an artifact.
-# Used when dependencies change and nobody has a local pnpm install; commit the downloaded file.
+# Regenerates pnpm-lock.yaml on demand (Actions → "Lockfile" → Run workflow) and pushes it to the branch
+# "chore/lockfile" for review and merge. Used when dependencies change and nobody has a local pnpm install.
 name: Lockfile
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # only to push the chore/lockfile branch
 
 jobs:
   lockfile:
@@ -19,8 +19,11 @@ jobs:
           node-version: 22
       - name: Resolve dependencies (no install)
         run: pnpm install --lockfile-only
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pnpm-lock
-          path: pnpm-lock.yaml
-          retention-days: 7
+      - name: Push to chore/lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B chore/lockfile
+          git add pnpm-lock.yaml
+          git commit -m "Regenerate pnpm-lock.yaml" || { echo "Lockfile unchanged"; exit 0; }
+          git push --force origin chore/lockfile
