@@ -12,3 +12,6 @@ next-env.d.ts
 
 # Local object storage (evidence files)
 backend/monolith/data/
+
+# Local Kubernetes secrets (copy from the *.env.example files)
+devops/kubernetes/overlays/*/*.env

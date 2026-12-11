@@ -1,11 +1,14 @@
 # Local cluster (kind, minikube, Docker Desktop) using images built by devops/docker/compose.yaml.
-#   docker compose -f devops/docker/compose.yaml build
-#   kind load docker-image pi-frontend-figma:local pi-frontend-v0:local pi-frontend-workforce:local   # kind only
+#   docker compose -f devops/docker/compose.yaml --profile backend build
+#   kind load docker-image pi-frontend-figma:local pi-frontend-v0:local pi-frontend-workforce:local pi-backend-monolith:local   # kind only
+#   cd devops/kubernetes/overlays/local && for f in postgres api keycloak; do cp $f.env.example $f.env; done   # then edit
 #   kubectl apply -k devops/kubernetes/overlays/local
+#   kubectl -n property-intelligence port-forward svc/backend-api 8080:80   (and svc/keycloak 8180:8080)
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../../base
+  - postgres.yaml
 images:
   - name: ghcr.io/abhishek027patel/pi-frontend-figma
     newName: pi-frontend-figma
@@ -16,6 +19,14 @@ images:
   - name: ghcr.io/abhishek027patel/pi-frontend-workforce
     newName: pi-frontend-workforce
     newTag: local
+  - name: ghcr.io/abhishek027patel/pi-backend-monolith
+    newName: pi-backend-monolith
+    newTag: local
+namespace: property-intelligence
+secretGenerator:
+  - { name: pi-postgres, envs: [postgres.env] }
+  - { name: pi-api-secrets, envs: [api.env] }
+  - { name: pi-keycloak-secrets, envs: [keycloak.env] }
 patches:
   - target: { kind: Deployment }
     patch: |-
@@ -25,3 +36,21 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/imagePullPolicy
         value: IfNotPresent
+  # Same URLs as docker compose: browsers reach Keycloak and the API through port-forwards on localhost.
+  - target: { kind: ConfigMap, name: pi-api-config }
+    patch: |-
+      - { op: replace, path: /data/OIDC_STAFF_ISSUER, value: "http://localhost:8180/realms/pi-staff" }
+      - { op: replace, path: /data/OIDC_CUSTOMER_ISSUER, value: "http://localhost:8180/realms/pi-customers" }
+      - { op: replace, path: /data/CORS_ORIGINS, value: "http://localhost:3000,http://localhost:3001,http://localhost:3002" }
+      - { op: replace, path: /data/CUSTOMER_APP_URL, value: "http://localhost:3000" }
+      - { op: replace, path: /data/PUBLIC_API_URL, value: "http://localhost:8080" }
+      - { op: replace, path: /data/OBJECT_STORAGE_PROVIDER, value: local }
+      - { op: replace, path: /data/SEED_SAMPLE_DATA, value: "true" }
+  # Keycloak in development mode with its own embedded database.
+  - target: { kind: ConfigMap, name: pi-keycloak-config }
+    patch: |-
+      - { op: replace, path: /data/KC_DB, value: dev-file }
+      - { op: replace, path: /data/KC_HOSTNAME, value: "http://localhost:8180" }
+  - target: { kind: Deployment, name: keycloak }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/args, value: ["start-dev", "--import-realm"] }

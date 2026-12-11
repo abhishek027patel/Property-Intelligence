@@ -1,0 +1,22 @@
+# Production: TLS ingress, two replicas of each customer-facing app, images pinned by tag.
+# Before applying, create the secrets (devops/kubernetes/README.md) and replace example.com and the image tags.
+#   kubectl apply -k devops/kubernetes/overlays/production
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - ingress.yaml
+images:
+  - { name: ghcr.io/abhishek027patel/pi-backend-monolith, newTag: "0.1.0" }
+  - { name: ghcr.io/abhishek027patel/pi-frontend-figma, newTag: "0.1.0" }
+  - { name: ghcr.io/abhishek027patel/pi-frontend-workforce, newTag: "0.1.0" }
+replicas:
+  - { name: backend-api, count: 2 }
+  - { name: frontend-figma, count: 2 }
+patches:
+  # The v0 design direction is not served publicly.
+  - target: { kind: Deployment, name: frontend-v0 }
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 0

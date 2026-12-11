@@ -1,0 +1,64 @@
+# Pod disruption budgets: at most one pod of each app down during voluntary disruptions (drains, upgrades).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: backend-api }
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: backend-api } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: keycloak }
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: keycloak } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: frontend-figma }
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: frontend-figma } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: frontend-workforce }
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: frontend-workforce } }
+---
+# Network: nothing reaches a pod unless a policy below allows it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny-ingress }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+# The ingress controller may reach the apps. Change the namespace label if your controller is not in "ingress-nginx".
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-from-ingress-controller }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/part-of: property-intelligence }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: ingress-nginx }
+---
+# The API fetches signing keys (JWKS) from Keycloak over the cluster network.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-api-to-keycloak }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: keycloak }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: backend-api }
+      ports:
+        - { port: 8080, protocol: TCP }

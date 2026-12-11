@@ -17,15 +17,28 @@ updates:
   - package-ecosystem: docker
     directories: ["/devops/docker", "/backend/monolith", "/backend/microservices/gateway", "/backend/microservices/property-service", "/backend/microservices/inspection-service", "/backend/microservices/document-service", "/backend/microservices/evidence-service", "/backend/microservices/ai-service", "/backend/microservices/notification-service"]
     schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    groups:
+      base-images:
+        patterns: ["*"]
   - package-ecosystem: maven
     directories: ["/backend/microservices/property-service", "/backend/microservices/inspection-service"]
     schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
     groups:
       spring:
         patterns: ["*"]
   - package-ecosystem: pip
     directories: ["/backend/microservices/document-service", "/backend/microservices/evidence-service", "/backend/microservices/ai-service"]
     schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    groups:
+      python:
+        patterns: ["*"]
   - package-ecosystem: nuget
     directory: /backend/microservices/gateway
     schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    groups:
+      dotnet:
+        patterns: ["*"]

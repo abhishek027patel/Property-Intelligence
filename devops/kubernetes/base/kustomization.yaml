@@ -6,3 +6,6 @@ resources:
   - frontend-figma.yaml
   - frontend-v0.yaml
   - frontend-workforce.yaml
+  - backend-api.yaml
+  - keycloak.yaml
+  - policies.yaml

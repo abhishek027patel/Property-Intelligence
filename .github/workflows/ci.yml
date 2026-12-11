@@ -233,7 +233,11 @@ jobs:
         run: ruby -ryaml -e 'd = YAML.load_file("backend/contracts/openapi/property-intelligence.v1.yaml"); abort("no paths") unless d["paths"].is_a?(Hash) && d["openapi"]; puts "#{d["paths"].size} paths"'
       - name: Keycloak realm imports are valid JSON
         run: for f in devops/keycloak/*-realm.json; do python3 -m json.tool "$f" > /dev/null; done
-      - name: Render kustomize overlays
+      - name: Render kustomize overlays and validate against the Kubernetes schemas
         run: |
-          kubectl kustomize devops/kubernetes/base > /dev/null
-          kubectl kustomize devops/kubernetes/overlays/local > /dev/null
+          for f in devops/kubernetes/overlays/local/*.env.example; do cp "$f" "${f%.example}"; done
+          for dir in base overlays/local overlays/production; do
+            echo "== $dir"
+            kubectl kustomize "devops/kubernetes/$dir" > "/tmp/k8s-${dir//\//-}.yaml"
+            docker run --rm -i ghcr.io/yannh/kubeconform:v0.6.7-alpine -strict -summary - < "/tmp/k8s-${dir//\//-}.yaml"
+          done

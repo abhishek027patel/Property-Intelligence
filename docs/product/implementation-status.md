@@ -75,7 +75,7 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 | Monolith modules: Identity ✅, Reports ✅, Payments ✅, Inspectors ✅, Admin ✅, Customer ✅, Support ✅, Documents ✅, Checklists ✅, Management ✅; Passport writes, cost estimation library ❌ | 🟡 |
 | Workspace read model assembled from real data (not a fixture) | ✅ published from the approved report; documents live |
 | Bounded context design | 🟡 draft (`docs/architecture/bounded-contexts.md`) |
-| OpenAPI contract | 🟡 draft v0.4 (customer, workforce, W2); parsed in CI; no contract tests yet |
+| OpenAPI contract | 🟡 draft v0.5: all 73 monolith operations listed (newer ones without full schemas); contract test in CI |
 | Event schemas (JSON Schema per event) | ❌ names only |
 | Database ERD, service boundary spec, AI architecture doc, security doc | ❌ |
 | Shared `packages/domain` (types + rules used by frontend and monolith) | ✅ one source; the monolith compiles it in |
@@ -92,7 +92,7 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 | Encryption, key and secrets management | ❌ |
 | Audit logging | ✅ every API write with before/after, append-only, exports audited |
 | Data retention and deletion, DPDP processes | ❌ |
-| Security scanning in CI | ❌ |
+| Security scanning in CI | ✅ CodeQL (TS/JS, Python, Java, C#), gitleaks secret scan, `pnpm audit`, dependency review on PRs, Dependabot (grouped) |
 
 ## 7. Quality, observability, delivery (SSOT 60–70, 103)
 
@@ -101,7 +101,7 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 | Unit tests (rules, workflow) | ✅ TS (frontend + monolith), Java, Python, Node |
 | API tests | ✅ monolith, Django, FastAPI |
 | Component, end-to-end, visual regression, accessibility tests | ❌ |
-| Contract tests (implementations vs OpenAPI) | ❌ |
+| Contract tests (implementations vs OpenAPI) | 🟡 monolith: routes and contract must match both ways; microservices not yet |
 | Load / performance tests, performance budgets | ❌ |
 | AI evaluation golden dataset and release gates (SSOT 25) | ❌ |
 | Lint / static analysis | ❌ |
@@ -109,10 +109,10 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 | Metrics and traces (OpenTelemetry), business and AI dashboards | ❌ |
 | CI: typecheck, test, build, Docker images | ✅ |
 | CI: push images, staging deploy, smoke tests, approval, production | ❌ |
-| `pnpm-lock.yaml` committed | ❌ |
+| `pnpm-lock.yaml` committed | ✅ frozen installs in CI and Docker |
 | GitHub Actions on Node 20 (deprecated warnings) | 🟡 bump action versions |
 | Docker Compose (frontends; microservices stack) | ✅ |
-| Kubernetes manifests | 🟡 frontends only; no backend, ingress, TLS, secrets |
+| Kubernetes manifests | ✅ frontends, API, Keycloak; probes, PDBs, NetworkPolicies; production overlay with TLS ingress; secrets created in-cluster; validated with kubeconform in CI. Microservices not yet |
 
 ## 8. Correctly deferred by the plan (SSOT 85, 115) — ⏸
 
@@ -185,3 +185,12 @@ Decision to confirm (👤): SSOT 23 says checklist publishing needs **engineer**
 - Inspector quality metrics were already in W1 (`/inspectors`).
 
 With W3, all three workforce phases in SSOT 140.5 are built. Remaining work is listed in the tables above (Passport event writing, cost library, mobile apps, security/testing/operations items).
+
+## 15. Engineering hardening — 11 Dec 2026
+
+- **Lockfile:** `pnpm-lock.yaml` committed; CI and Docker builds use `--frozen-lockfile`. Regenerate with the "Lockfile" workflow (Actions → run).
+- **Security scanning** (`.github/workflows/security.yml`, on push, PRs and weekly): CodeQL for all four languages, gitleaks (`.gitleaks.toml`), `pnpm audit` for high-severity production advisories, dependency review on pull requests. Dependabot opens grouped weekly updates per ecosystem.
+- **Contract test** (`backend/monolith/test/contract.test.ts`): fails CI when the API serves a route the contract does not list, or the contract lists one the API does not serve.
+- **Kubernetes** (`devops/kubernetes/README.md`): API and Keycloak added; local overlay runs PostgreSQL in the cluster; production overlay adds a TLS ingress. Migrations take a PostgreSQL advisory lock so API replicas can start together.
+
+Still open here: lint, OpenTelemetry, end-to-end and accessibility tests, full schemas for the newer contract operations, image publishing and deploy pipeline.
