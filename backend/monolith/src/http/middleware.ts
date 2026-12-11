@@ -175,7 +175,7 @@ export function parse<T>(schema: ZodType<T>, value: unknown): T {
         "validation",
         "Request is not valid",
         "One or more fields are invalid.",
-        error.issues.map((i) => ({ field: i.path.join("."), code: i.code, message: i.message })),
+        error.issues.map((i) => ({ field: i.path.map(String).join("."), code: i.code, message: i.message })),
       );
     }
     throw error;
