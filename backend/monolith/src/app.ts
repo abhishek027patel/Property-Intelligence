@@ -32,6 +32,7 @@ import type { AiCall } from "./domain/analytics.ts";
 import type { PlatformSettings } from "./domain/settings.ts";
 import { auditWrites, MemoryAuditLog, PgAuditLog, type AuditLog } from "./platform/audit.ts";
 import { EventBus, KafkaPublisherNotConfigured, NoopPublisher } from "./platform/events.ts";
+import { recordAiCall, recordDomainEvent } from "./platform/metrics.ts";
 import type { Integrations } from "./platform/integrations.ts";
 import { OutboxRelay } from "./platform/outbox-relay.ts";
 import { MemoryOutbox, MemoryStore, PgOutbox, PgStore, type AggregateStore, type Outbox } from "./platform/store.ts";
@@ -157,6 +158,7 @@ export function createApp(
 ): { app: Express; relay: OutboxRelay; bus: EventBus } {
   const bus = new EventBus(config.eventBroker.brokers ? new KafkaPublisherNotConfigured() : new NoopPublisher());
   registerNotifications(bus, integrations.notifier, { jobs: stores.opsJobs, customerAppUrl: config.customerAppUrl });
+  bus.subscribe("*", async (event) => recordDomainEvent(event));
   const relay = new OutboxRelay(stores.outbox, bus);
 
   const app = express();
@@ -226,7 +228,7 @@ export function createApp(
   );
   app.use(adminRouter({ jobs: stores.opsJobs, inspectors: stores.inspectors, audit: stores.audit }));
   app.use(evidenceRouter({ evidence: stores.evidence, storage: integrations.storage, inspectors: stores.inspectors, opsJobs: stores.opsJobs }));
-  app.use(intelligenceRouter({ workspaces: stores.workspaces, llm: integrations.llm, log: stores.logAi }));
+  app.use(intelligenceRouter({ workspaces: stores.workspaces, llm: integrations.llm, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(notFoundHandler);
   app.use(errorHandler);
 

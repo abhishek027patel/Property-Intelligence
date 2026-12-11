@@ -46,7 +46,7 @@
 .source-tabs button.is-active>span { color:#fff; border-color:var(--blue); background:var(--blue) }
 .source-tabs button.is-active strong { color:#fff }
 .source-input { margin-top:26px }
-.selection-block>label { color:var(--text); font-size:14px }
+.selection-block>label,.selection-block>.selection-label { color:var(--text); font-size:14px }
 .reassurance { display:flex; gap:12px; align-items:start; margin-top:19px; padding:13px 15px; border-left:1px solid var(--cyan); background:rgba(34,211,238,.04) }
 .reassurance>i { width:5px; height:5px; margin-top:3px; border-radius:50%; background:var(--cyan) }
 .reassurance strong { font-size:13px }
@@ -57,7 +57,7 @@
 50% { top:90% }
  }
 .selection-block { margin-top:36px }
-.selection-block>label { display:block; margin-bottom:13px }
+.selection-block>label,.selection-block>.selection-label { display:block; margin-bottom:13px }
 .choice-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:9px }
 .choice-grid button { position:relative; min-height:120px; display:flex; flex-direction:column; justify-content:space-between; padding:15px; color:var(--text); border:1px solid var(--line); border-radius:4px; background:var(--s1); text-align:left }
 .choice-grid button:hover { border-color:var(--muted) }

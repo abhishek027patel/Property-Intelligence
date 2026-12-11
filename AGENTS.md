@@ -12,6 +12,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
   - `frontend/workforce` — staff app (port 3002, SSOT 140, ADR-003): dashboard, jobs (`/ops`), schedule, report authoring and print, inspectors, audit log, inspector PWA (`/inspector`). Figma design direction. Per-action permissions in `lib/auth/roles.ts`; the role switcher is a sign-in placeholder.
   - `frontend/v0` — Next.js frontend in the v0 design direction (port 3001).
   - `backend/monolith` — Express + TypeScript modular monolith (MVP). `backend/microservices` — polyglot target architecture (ASP.NET gateway, Spring Boot, Django, FastAPI, Node). Both implement `backend/contracts/openapi/`; read `backend/README.md` first.
+  - Telemetry: OpenTelemetry in the API (`backend/monolith/src/telemetry.ts`), off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set; vendor-neutral OTLP. Metrics never carry personal data or property ids.
   - External integrations stay behind ports. AI model: any provider via `LLM_PROVIDER` (openai, anthropic, gemini, openai-compatible) — never hard-code one vendor. File storage: `OBJECT_STORAGE_PROVIDER` = local disk or s3 (any S3-compatible cloud). Payments and notifications are not configured yet. Never commit keys.
   - Identity: Keycloak (ADR-004), realms in `devops/keycloak/`. The API verifies tokens with `AUTH_MODE=oidc`; `dev-header` is for development and tests only. Permissions per action live in `packages/domain/src/access.ts` — change them there, never per app.
   - The monolith compiles `packages/domain` in (its `src/domain/*.ts` files re-export it). Do not copy rules into the backend.
@@ -55,7 +56,8 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 - Typecheck: `pnpm typecheck` (frontends and `@pi/domain`)
 - Build: `pnpm build`, `pnpm build:figma`, `pnpm build:v0`, `pnpm build:workforce`
 - Docker: `pnpm docker:build`, `pnpm docker:up`
-- Tests: `pnpm test` (Node's built-in test runner on `*.test.ts`, no extra dependencies). Lint: not set up yet.
+- Tests: `pnpm test` (Node's built-in test runner on `*.test.ts`, no extra dependencies).
+- Lint: `pnpm lint` (ESLint: TypeScript, React hooks, jsx-a11y, Next.js; CI allows no warnings) and `pnpm lint:py` (Ruff for the Python services).
 
 ## Required workflow
 1. Read this file and the relevant SSOT sections.

@@ -4,16 +4,27 @@
   "private": true,
   "type": "module",
   "description": "Property Intelligence modular monolith (Express + TypeScript). One module per bounded context.",
-  "engines": { "node": ">=22.6" },
+  "engines": {
+    "node": ">=22.6"
+  },
   "scripts": {
-    "dev": "node --experimental-strip-types --watch src/server.ts",
-    "start": "node dist/backend/monolith/src/server.js",
+    "dev": "node --experimental-strip-types --import ./src/telemetry.ts --watch src/server.ts",
+    "start": "node --import ./dist/backend/monolith/src/telemetry.js dist/backend/monolith/src/server.js",
     "build": "tsc -p tsconfig.build.json && node -e \"require('node:fs').cpSync('migrations', 'dist/backend/monolith/migrations', { recursive: true })\"",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test \"test/**/*.test.ts\"",
     "migrate": "node --experimental-strip-types src/platform/migrate-cli.ts"
   },
   "dependencies": {
+    "@opentelemetry/api": "^1.9.0",
+    "@opentelemetry/exporter-metrics-otlp-http": ">=0.203.0 <1",
+    "@opentelemetry/exporter-trace-otlp-http": ">=0.203.0 <1",
+    "@opentelemetry/instrumentation": ">=0.203.0 <1",
+    "@opentelemetry/instrumentation-express": ">=0.52.0 <1",
+    "@opentelemetry/instrumentation-http": ">=0.203.0 <1",
+    "@opentelemetry/instrumentation-pg": ">=0.56.0 <1",
+    "@opentelemetry/sdk-metrics": "^2.0.1",
+    "@opentelemetry/sdk-node": ">=0.203.0 <1",
     "express": "^5.1.0",
     "pg": "^8.13.1",
     "zod": "^4.6.6"

@@ -104,9 +104,9 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 | Contract tests (implementations vs OpenAPI) | 🟡 monolith: routes and contract must match both ways; microservices not yet |
 | Load / performance tests, performance budgets | ❌ |
 | AI evaluation golden dataset and release gates (SSOT 25) | ❌ |
-| Lint / static analysis | ❌ |
+| Lint / static analysis | ✅ ESLint (TypeScript, React hooks, jsx-a11y, Next.js) for all TS workspaces; Ruff (incl. security rules) for Python; CodeQL. Java/C# rely on compiler + CodeQL |
 | Structured logs, correlation ids, health checks | ✅ |
-| Metrics and traces (OpenTelemetry), business and AI dashboards | ❌ |
+| Metrics and traces (OpenTelemetry), business and AI dashboards | 🟡 API: traces (HTTP, Express, PostgreSQL), AI call and business-event metrics, trace ids in logs, OTLP to any backend. Dashboards and microservices not yet |
 | CI: typecheck, test, build, Docker images | ✅ |
 | CI: push images, staging deploy, smoke tests, approval, production | ❌ |
 | `pnpm-lock.yaml` committed | ✅ frozen installs in CI and Docker |
@@ -194,4 +194,7 @@ With W3, all three workforce phases in SSOT 140.5 are built. Remaining work is l
 - **Contract test** (`backend/monolith/test/contract.test.ts`): fails CI when the API serves a route the contract does not list, or the contract lists one the API does not serve.
 - **Kubernetes** (`devops/kubernetes/README.md`): API and Keycloak added; local overlay runs PostgreSQL in the cluster; production overlay adds a TLS ingress. Migrations take a PostgreSQL advisory lock so API replicas can start together.
 
-Still open here: lint, OpenTelemetry, end-to-end and accessibility tests, full schemas for the newer contract operations, image publishing and deploy pipeline.
+- **Lint:** `pnpm lint` and `pnpm lint:py`, enforced in CI. Fixing the first findings closed real accessibility gaps: the intake upload areas could not be reached by keyboard, choice groups had no accessible name, and dialogs closed only by mouse.
+- **OpenTelemetry (API):** set `OTEL_EXPORTER_OTLP_ENDPOINT` to turn it on. Traces for every request including database calls; metrics `pi.ai.requests`, `pi.ai.duration`, `pi.ai.tokens` (by feature, provider, model, outcome) and `pi.domain.events` (by event type); logs carry the trace id.
+
+Still open here: dashboards, telemetry in the microservices, end-to-end and accessibility tests, full schemas for the newer contract operations, image publishing and deploy pipeline.

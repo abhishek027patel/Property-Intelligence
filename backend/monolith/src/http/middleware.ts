@@ -5,6 +5,7 @@ import { ProblemError } from "./problem.ts";
 import type { Config } from "../config.ts";
 import { can, knownRoles, type Permission, type Role } from "../domain/access.ts";
 import { OidcVerifier, TokenError } from "../modules/identity/oidc.ts";
+import { currentTraceId } from "../platform/metrics.ts";
 
 /** Every request gets a correlation id (SSOT 41, 100); echoed back and logged. */
 export function correlationId(req: Request, res: Response, next: NextFunction) {
@@ -18,11 +19,12 @@ export function correlationId(req: Request, res: Response, next: NextFunction) {
 /** One JSON log line per request. Never logs bodies (they can contain personal data). */
 export function requestLog(req: Request, res: Response, next: NextFunction) {
   const start = process.hrtime.bigint();
+  res.locals.traceId = currentTraceId();
   res.on("finish", () => {
     const ms = Number(process.hrtime.bigint() - start) / 1e6;
     if (process.env.NODE_ENV === "test") return;
     console.log(
-      JSON.stringify({ level: "info", msg: "http", method: req.method, path: req.path, status: res.statusCode, ms: Math.round(ms), correlationId: res.locals.correlationId }),
+      JSON.stringify({ level: "info", msg: "http", method: req.method, path: req.path, status: res.statusCode, ms: Math.round(ms), correlationId: res.locals.correlationId, traceId: res.locals.traceId ?? undefined }),
     );
   });
   next();
@@ -205,6 +207,6 @@ export function errorHandler(error: unknown, _req: Request, res: Response, _next
     res.status(400).type("application/problem+json").json(new ProblemError(400, "invalid-json", "Body is not valid JSON").toProblem(correlation));
     return;
   }
-  console.error(JSON.stringify({ level: "error", msg: "unhandled", correlationId: correlation, error: error instanceof Error ? error.stack : String(error) }));
+  console.error(JSON.stringify({ level: "error", msg: "unhandled", correlationId: correlation, traceId: currentTraceId() ?? undefined, error: error instanceof Error ? error.stack : String(error) }));
   res.status(500).type("application/problem+json").json({ type: "about:blank", title: "Internal error", status: 500, correlationId: correlation });
 }

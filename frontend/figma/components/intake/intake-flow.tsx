@@ -365,7 +365,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
             <section className="step-view">
               <StepHeader index="02" title="Add what you know." body="A few simple details help us prepare the right intelligence. Nothing here needs to be exact." />
               <div className="selection-block">
-                <label id="intake-property-type">What kind of property is this?</label>
+                <span className="selection-label" id="intake-property-type">What kind of property is this?</span>
                 <div className="choice-grid" role="group" aria-labelledby="intake-property-type">
                   {["Apartment", "Independent home", "Villa", "Plot / land"].map((item) => (
                     <button key={item} className={propertyType === item ? "is-selected" : ""} onClick={() => setPropertyType(item)}><span className="choice-shape" /><strong>{item}</strong>{propertyType === item && <i>✓</i>}</button>
@@ -373,7 +373,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
                 </div>
               </div>
               <div className="selection-block">
-                <label id="intake-intent">What are you doing with this property?</label>
+                <span className="selection-label" id="intake-intent">What are you doing with this property?</span>
                 <div className="intent-grid" role="group" aria-labelledby="intake-intent">
                   {["Considering purchase", "Already own it", "Preparing to sell", "Advising a client"].map((item) => (
                     <button key={item} className={intent === item ? "is-selected" : ""} onClick={() => setIntent(item)}><i /><span>{item}</span></button>
