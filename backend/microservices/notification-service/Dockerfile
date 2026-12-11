@@ -1,6 +1,6 @@
 # Build from the repository root:
 #   docker build -f backend/microservices/notification-service/Dockerfile -t pi-notification-service .
-FROM node:22-alpine AS base
+FROM node:25-alpine AS base
 RUN corepack enable
 WORKDIR /repo
 COPY package.json pnpm-workspace.yaml ./
@@ -15,7 +15,7 @@ RUN pnpm --filter ./backend/microservices/notification-service build
 FROM base AS prod-deps
 RUN if [ -f pnpm-lock.yaml ]; then pnpm install --prod --frozen-lockfile --filter ./backend/microservices/notification-service; else pnpm install --prod --filter ./backend/microservices/notification-service; fi
 
-FROM node:22-alpine
+FROM node:25-alpine
 ENV NODE_ENV=production PORT=8086
 WORKDIR /repo/backend/microservices/notification-service
 COPY --from=prod-deps --chown=node:node /repo/node_modules /repo/node_modules

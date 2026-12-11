@@ -1,6 +1,6 @@
 # Build from the repository root:
 #   docker build -f backend/monolith/Dockerfile -t pi-backend-monolith .
-FROM node:22-alpine AS base
+FROM node:25-alpine AS base
 RUN corepack enable
 WORKDIR /repo
 COPY package.json pnpm-workspace.yaml ./
@@ -16,7 +16,7 @@ RUN pnpm --filter ./backend/monolith build
 FROM base AS prod-deps
 RUN if [ -f pnpm-lock.yaml ]; then pnpm install --prod --frozen-lockfile --filter ./backend/monolith; else pnpm install --prod --filter ./backend/monolith; fi
 
-FROM node:22-alpine AS runner
+FROM node:25-alpine AS runner
 ENV NODE_ENV=production PORT=8080
 WORKDIR /repo/backend/monolith
 COPY --from=prod-deps --chown=node:node /repo/node_modules /repo/node_modules
