@@ -377,7 +377,9 @@ test("customer journey: intake → booking → payment → schedule → inspecti
   assert.equal((await cust("GET", "/v1/me/properties", undefined, "cust-B")).body.some((p: { id: string }) => p.id === pid), false);
   assert.equal((await cust("GET", `/v1/properties/${pid}`, undefined, "cust-B")).status, 404, "other customers cannot see it");
 
-  const booked = await cust("POST", `/v1/properties/${pid}/inspection-requests`, { product: "Inspection + Report", notes: "Check the bathroom", accessContact: "Seller agent", preferredDates: ["2027-04-05"], phone: "98765 43210", whatsappOptIn: true });
+  const bookingBody = { product: "Inspection + Report", notes: "Check the bathroom", accessContact: "Seller agent", preferredDates: ["2027-04-05"], phone: "98765 43210", whatsappOptIn: true };
+  assert.equal((await cust("POST", `/v1/properties/${pid}/inspection-requests`, bookingBody)).status, 422, "terms and privacy notice must be accepted first");
+  const booked = await cust("POST", `/v1/properties/${pid}/inspection-requests`, { ...bookingBody, acceptPolicies: true });
   assert.equal(booked.status, 201);
   assert.equal(booked.body.status, "REQUESTED");
   assert.equal(booked.body.priceInr, 14900);
@@ -477,7 +479,7 @@ test("online payment: customer pays through a Razorpay link; the signed webhook 
   };
   try {
     const p = await req("POST", "/v1/properties", "cust-pay", { sourceMode: "address", source: "Plot 9, Pay Street, Indore", propertyType: "Villa", intent: "Considering purchase", city: "Indore", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } });
-    const job = await req("POST", `/v1/properties/${p.body.id}/inspection-requests`, "cust-pay", { product: "Digital Review" });
+    const job = await req("POST", `/v1/properties/${p.body.id}/inspection-requests`, "cust-pay", { product: "Digital Review", acceptPolicies: true });
     assert.equal(job.body.payOnline, true);
     assert.equal((await req("POST", `/v1/me/jobs/${job.body.id}/payment-link`, "cust-other")).status, 404);
     const link = await req("POST", `/v1/me/jobs/${job.body.id}/payment-link`, "cust-pay");
@@ -596,7 +598,7 @@ test("W2 checklists: draft → review → second-person approval publishes; new 
   assert.ok(!old.some((i) => i.id === "WTR-01"));
   const cust = (method: string, path: string, body?: unknown) => call(method, path, "customer", body, randomUUID(), { "x-actor-id": "cust-chk" });
   const p = await cust("POST", "/v1/properties", { sourceMode: "address", source: "House 3, Checklist Colony, Indore", propertyType: "Independent home", intent: "Considering purchase", city: "Indore", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } });
-  const booked = await cust("POST", `/v1/properties/${p.body.id}/inspection-requests`, { product: "Inspection + Report" });
+  const booked = await cust("POST", `/v1/properties/${p.body.id}/inspection-requests`, { product: "Inspection + Report", acceptPolicies: true });
   await call("POST", "/v1/admin/payments", "operations", { jobId: booked.body.id, kind: "PAYMENT", amountInr: 14900, method: "CASH", reference: "RCPT-CHK-1" });
   assert.equal((await call("POST", `/v1/ops/jobs/${booked.body.id}/actions`, "operations", { type: "SCHEDULE", inspectorId: "INS-02", scheduledAt: "2027-05-10T10:00:00+05:30" })).status, 200);
   const fresh = (await call("GET", `/v1/inspector/jobs/${booked.body.id}/checklist`, "operations")).body as { id: string }[];
@@ -619,7 +621,7 @@ test("W3: settings change prices for new bookings; analytics, AI usage and integ
   assert.equal(offered.body.find((p: { name: string }) => p.name === "Digital Review").priceInr, 3900);
   const cust = (method: string, path: string, body?: unknown) => call(method, path, "customer", body, randomUUID(), { "x-actor-id": "cust-w3" });
   const p = await cust("POST", "/v1/properties", { sourceMode: "address", source: "Flat 1, Settings Tower, Indore", propertyType: "Apartment", intent: "Considering purchase", city: "Indore", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } });
-  const booked = await cust("POST", `/v1/properties/${p.body.id}/inspection-requests`, { product: "Digital Review" });
+  const booked = await cust("POST", `/v1/properties/${p.body.id}/inspection-requests`, { product: "Digital Review", acceptPolicies: true });
   assert.equal(booked.body.priceInr, 3900, "new bookings use the price from Settings");
 
   const a = await call("GET", "/v1/admin/analytics?from=2020-01-01", "operations");
@@ -645,4 +647,64 @@ test("assistant: sample answers work, free questions report the model is not con
   const free = await call("POST", "/v1/properties/PI-IND-2026-000184/assistant", "customer", { question: "Is the roof waterproof?" });
   assert.equal(free.status, 503);
   assert.ok(stores.aiLog.some((e) => e.status === "not-configured"));
+});
+
+test("privacy: consent at booking, data export, deletion waits for open work, then anonymises and erases", async () => {
+  const who = "cust-priv";
+  const cust = (method: string, path: string, body?: unknown) => call(method, path, "customer", body, randomUUID(), { "x-actor-id": who, "x-actor-name": "Priya Test", "x-actor-email": "priya@example.test" });
+  const p = await cust("POST", "/v1/properties", {
+    sourceMode: "address", source: "Flat 9, Privacy Towers, Palasia, Indore", propertyType: "Apartment", intent: "Considering purchase", city: "Indore",
+    consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() },
+  });
+  assert.equal(p.status, 201);
+  const pid = p.body.id as string;
+  assert.equal((await cust("GET", "/v1/me/privacy")).body.needsAcceptance, true);
+  const booked = await cust("POST", `/v1/properties/${pid}/inspection-requests`, { product: "Inspection + Report", phone: "98765 11111", accessContact: "Seller, 98111 22222", acceptPolicies: true });
+  assert.equal(booked.status, 201);
+  const privacy = await cust("GET", "/v1/me/privacy");
+  assert.equal(privacy.body.needsAcceptance, false);
+  assert.equal(privacy.body.consents.service.termsVersion, privacy.body.policies.termsVersion);
+  assert.equal((await cust("POST", "/v1/me/consents", { purpose: "ai-training", granted: true })).status, 201);
+  assert.equal((await cust("POST", "/v1/me/consents", { purpose: "service", granted: false })).status, 422);
+
+  const bytes = Buffer.from("%PDF-1.4 private deed");
+  const slot = await cust("POST", `/v1/properties/${pid}/documents/uploads`, { type: "Sale deed", fileName: "priya-deed.pdf", contentType: "application/pdf", sizeBytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
+  const u = new URL(slot.body.uploadUrl);
+  assert.equal((await fetch(`${base}${u.pathname}${u.search}`, { method: "PUT", headers: { "content-type": "application/pdf" }, body: bytes })).status, 201);
+  assert.equal((await cust("POST", `/v1/documents/${slot.body.documentId}/complete`)).status, 200);
+
+  const exported = await cust("POST", "/v1/me/data-export");
+  assert.equal(exported.status, 200);
+  assert.equal(exported.body.account.email, "priya@example.test");
+  assert.equal(exported.body.bookings[0].phone, "+919876511111");
+  assert.equal(exported.body.documents.length, 1);
+  assert.equal(exported.body.consents.length, 2);
+  assert.equal(exported.body.bookings[0].internalNotes, undefined, "internal notes are not exported");
+
+  const request = await cust("POST", "/v1/me/deletion-request", { reason: "Bought elsewhere" });
+  assert.equal(request.status, 201);
+  assert.equal((await cust("POST", "/v1/me/deletion-request", {})).status, 409, "one open request at a time");
+  const rid = request.body.id as string;
+  assert.equal((await call("GET", `/v1/admin/privacy/requests/${rid}`, "operations")).status, 403);
+  const plan = await call("GET", `/v1/admin/privacy/requests/${rid}`, "security_admin");
+  assert.equal(plan.body.plan.holds.length, 1, "the booking is still open");
+  assert.equal((await call("POST", `/v1/admin/privacy/requests/${rid}/complete`, "security_admin")).status, 409);
+
+  const jobId = booked.body.id as string;
+  assert.equal((await call("POST", `/v1/ops/jobs/${jobId}/actions`, "operations", { type: "CANCEL", reason: "Customer withdrew" })).status, 200);
+  const done = await call("POST", `/v1/admin/privacy/requests/${rid}/complete`, "security_admin");
+  assert.equal(done.status, 200);
+  assert.deepEqual(done.body.request.outcome, { jobsAnonymised: 1, casesAnonymised: 0, documentsErased: 1, propertiesUnlinked: 1, consentsUnlinked: 2 });
+  assert.match(done.body.nextStep, /Keycloak/);
+
+  const job = (await call("GET", `/v1/ops/jobs/${jobId}`, "operations")).body;
+  assert.equal(job.customerName, "Deleted customer");
+  assert.equal(job.customerPhone, null);
+  assert.equal(job.accessContact, undefined);
+  assert.equal(job.priceInr, 14900, "the business record stays");
+  assert.equal((await cust("GET", "/v1/me/properties")).body.length, 0, "no longer linked to the account");
+  const file = await fetch(`${base}/v1/documents/${slot.body.documentId}/content`, { headers: { "x-actor-role": "qa", "x-actor-id": "qa-1" } });
+  assert.notEqual(file.status, 200, "the file is gone");
+  const audit = (await call("GET", `/v1/admin/audit?entityId=${rid}`, "security_admin")).body as { action: string }[];
+  assert.ok(audit.some((a) => a.action === "Customer data deleted"));
 });

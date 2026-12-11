@@ -5,6 +5,7 @@ import type { JobStatus, OpsJob, PaymentStatus } from "@pi/domain/operations";
 import type { CaseKind, SupportCase } from "@pi/domain/support";
 import type { DocumentType } from "@pi/domain/documents";
 import type { ProductSetting } from "@pi/domain/settings";
+import type { ConsentPurpose, ConsentRecord, DeletionRequest, PolicyVersions } from "@pi/domain/privacy";
 import type { MissingDocument, PropertyDocument } from "@pi/domain/property";
 import { ApiError, createApiClient } from "@pi/web-auth/api";
 import { API_URL } from "@/lib/config";
@@ -22,6 +23,13 @@ const api = createApiClient({
 });
 
 export type CustomerJob = { id: string; product: OpsJob["product"]; priceInr: number; status: JobStatus; payment: PaymentStatus; requestedAt: string; scheduledAt: string | null; payOnline: boolean };
+export type MyPrivacy = {
+  policies: PolicyVersions;
+  purposes: Record<ConsentPurpose, { label: string; description: string; required: boolean }>;
+  consents: Record<ConsentPurpose, ConsentRecord | null>;
+  needsAcceptance: boolean;
+  deletionRequest: DeletionRequest | null;
+};
 export type MyProperty = PropertySummary & { createdAt: string; reportAvailable: boolean; jobs: CustomerJob[] };
 
 export type IntakeInput = {
@@ -38,7 +46,7 @@ export type IntakeInput = {
 export const customerApi = {
   myProperties: async () => (await api<MyProperty[]>("/v1/me/properties")).data,
   createProperty: async (input: IntakeInput) => (await api<PropertySummary>("/v1/properties", { method: "POST", body: input })).data,
-  bookInspection: async (propertyId: string, body: { product: OpsJob["product"]; notes: string; accessContact: string; preferredDates: string[]; phone?: string; whatsappOptIn: boolean }) =>
+  bookInspection: async (propertyId: string, body: { product: OpsJob["product"]; notes: string; accessContact: string; preferredDates: string[]; phone?: string; whatsappOptIn: boolean; acceptPolicies?: boolean }) =>
     (await api<CustomerJob>(`/v1/properties/${encodeURIComponent(propertyId)}/inspection-requests`, { method: "POST", body })).data,
   workspace: async (propertyId: string) => (await api<PropertyWorkspace>(`/v1/properties/${encodeURIComponent(propertyId)}/workspace`)).data,
   /** Online payment page for the customer's unpaid job (Razorpay). */
@@ -61,6 +69,11 @@ export const customerApi = {
     if (!put.ok) throw new ApiError(put.status, `Upload failed (${put.status})`, []);
     return (await api<PropertyDocument>(`/v1/documents/${encodeURIComponent(slot.documentId)}/complete`, { method: "POST" })).data;
   },
+  privacy: async () => (await api<MyPrivacy>("/v1/me/privacy")).data,
+  setConsent: async (purpose: ConsentPurpose, granted: boolean) => (await api<ConsentRecord>("/v1/me/consents", { method: "POST", body: { purpose, granted } })).data,
+  exportData: async () => (await api<unknown>("/v1/me/data-export", { method: "POST" })).data,
+  requestDeletion: async (reason: string) => (await api<DeletionRequest>("/v1/me/deletion-request", { method: "POST", body: { reason } })).data,
+  cancelDeletion: async () => (await api<DeletionRequest>("/v1/me/deletion-request/cancel", { method: "POST" })).data,
   /** A protected file (evidence photo) by its API path. */
   file: async (path: string) => {
     if (!/^\/v1\/evidence\/[\w-]+\/content$/.test(path)) throw new ApiError(400, "Invalid file path", []);

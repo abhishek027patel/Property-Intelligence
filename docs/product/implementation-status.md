@@ -11,7 +11,7 @@ Legend: ✅ done · 🟡 partial · ❌ not started · ⏸ correctly deferred by
 What still blocks a real pilot:
 
 1. 👤 **Phase 0 decisions** (Section 2): city, prices, engineer-reviewed checklist, report sign-off, insurance, terms and privacy notice. These matter more than any remaining code.
-2. **Privacy basics before real customer data** (SSOT 59): retention rules, account and data deletion, consent records, privacy notice in the product.
+2. **Privacy: legal text and retention periods** (👤 counsel): the software for consent, data export and deletion exists; the terms and privacy notice are drafts.
 3. **Deployment**: images are built but not published; no staging environment or deploy pipeline.
 
 The biggest remaining **MVP code gap** is AI (SSOT 84): only the report assistant exists. Evidence organisation, report drafting, document extraction, image understanding and summarisation are not built, nor the evaluation dataset and release gates that must come with them (SSOT 25).
@@ -91,10 +91,10 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 | Authentication (OIDC/JWT) | ✅ Keycloak realms, API token verification, staff and customer web sign-in (PKCE) |
 | Role checks | ✅ per-action permissions shared by staff app and API; inspectors limited to their own jobs |
 | Scoped permissions, tenant isolation | ❌ |
-| Consent capture | 🟡 intake consent field |
+| Consent capture | ✅ per purpose (terms + privacy notice, optional AI training), append-only, with the policy versions accepted; asked at booking; withdrawable in the account |
 | Encryption, key and secrets management | ❌ |
 | Audit logging | ✅ every API write with before/after, append-only, exports audited |
-| Data retention and deletion, DPDP processes | ❌ (needed before real customer data) |
+| Data retention and deletion, DPDP processes | 🟡 data export (right of access) and account deletion with a staff workflow; **retention periods, legal text and breach process are 👤 owner/counsel decisions** |
 | Security scanning in CI | ✅ CodeQL (TS/JS, Python, Java, C#), gitleaks secret scan, `pnpm audit`, dependency review on PRs, Dependabot (grouped) |
 
 ## 7. Quality, observability, delivery (SSOT 60–70, 103)
@@ -124,7 +124,7 @@ National marketplace, lending, insurance, contractor workforce, digital twin / s
 ## 9. Recommended order for what remains (11 Dec 2026)
 
 1. 👤 Phase 0 decisions (Section 2).
-2. Privacy basics (SSOT 59): retention periods, account and data deletion, consent records and versioned terms, privacy notice; encryption at rest is configured per deployment.
+2. ✅ Privacy software (consent, export, deletion). 👤 Counsel: final terms and privacy notice, retention periods, what deletion keeps.
 3. Deploy: publish images, staging environment, smoke tests, approval to production (SSOT 69).
 4. End-to-end tests of the paid-inspection loop, and an accessibility audit (SSOT 70, 130.16).
 5. AI MVP features with evaluation (SSOT 24–25, 84): document extraction and summarisation first, then report drafting and evidence organisation; human approval stays mandatory.
@@ -199,3 +199,12 @@ With W3, all three workforce phases in SSOT 140.5 are built. Remaining work is l
 - **OpenTelemetry (API):** set `OTEL_EXPORTER_OTLP_ENDPOINT` to turn it on. Traces for every request including database calls; metrics `pi.ai.requests`, `pi.ai.duration`, `pi.ai.tokens` (by feature, provider, model, outcome) and `pi.domain.events` (by event type); logs carry the trace id.
 
 Still open here: dashboards, telemetry in the microservices, end-to-end and accessibility tests, full schemas for the newer contract operations, image publishing and deploy pipeline.
+
+## 16. Privacy (SSOT 57, 59; DPDP Act) — 11 Dec 2026
+
+- **Consent:** customers accept the terms and privacy notice when they book (once per version) and can allow or withdraw anonymised AI-training use. Every decision is a new record with the versions accepted. Versions and a "reviewed by counsel" flag are in Settings; until it is set, customers see the policies marked as drafts.
+- **Data export:** Privacy & data → "Download my data" gives a JSON copy of everything held about the customer (audited).
+- **Account deletion:** the customer requests it; a platform or security admin sees what will be erased, anonymised and kept, and why. It waits while a booking, refund or case is open. Carrying it out deletes uploaded document files, removes contact details and names, unlinks properties and consent records, and tells staff to delete the sign-in account in Keycloak.
+- **Privacy notice page** (`/privacy`): describes what the software does, marked as a draft. It is not legal text.
+
+👤 Decisions for the product owner and counsel: final terms and privacy notice; retention periods (payments, audit log, cases, evidence); whether a property's report and photos stay after the customer deletes their account (the software keeps them without any link to the customer, as the property is the central record); breach-notification process; Keycloak user deletion is manual for now.

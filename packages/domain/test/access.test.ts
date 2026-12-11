@@ -10,7 +10,7 @@ test("permissions are the union of roles", () => {
   assert.ok(can(["qa"], "reports.approve"));
   assert.ok(!can(["operations"], "reports.approve"));
   assert.ok(can(["operations", "qa"], "reports.approve"));
-  assert.deepEqual(permissionsFor(["security_admin"]), ["audit.export", "audit.view", "integrations.view"]);
+  assert.deepEqual(permissionsFor(["security_admin"]), ["audit.export", "audit.view", "integrations.view", "privacy.manage"]);
 });
 
 test("customers have no staff permissions", () => {

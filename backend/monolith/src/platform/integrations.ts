@@ -57,6 +57,8 @@ export interface ObjectStorage {
   /** Size and SHA-256 of a stored object, or null if it is not there. */
   stat(objectKey: string): Promise<StoredObject | null>;
   read(objectKey: string): Promise<Readable | null>;
+  /** Removes an object; no error if it is already gone (erasure requests, SSOT 59). */
+  delete(objectKey: string): Promise<void>;
 }
 
 export class NotConfiguredStorage implements ObjectStorage {
@@ -68,6 +70,9 @@ export class NotConfiguredStorage implements ObjectStorage {
     throw notConfigured("Object storage");
   }
   async read(): Promise<Readable | null> {
+    throw notConfigured("Object storage");
+  }
+  async delete(): Promise<void> {
     throw notConfigured("Object storage");
   }
 }

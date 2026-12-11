@@ -105,6 +105,7 @@ export default function MyProperties() {
           </div>
           <div className="acct-actions">
             <Link className="acct-button acct-button--ghost" href="/account/support">Help & requests</Link>
+            <Link className="acct-button acct-button--ghost" href="/account/privacy">Privacy & data</Link>
             <Link className="acct-button" href="/properties/new">Add a property →</Link>
           </div>
         </div>

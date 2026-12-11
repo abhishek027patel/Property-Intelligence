@@ -43,3 +43,14 @@
 .acct-thread small { color: var(--muted); font-size: 12px; }
 .acct-thread p { margin: 4px 0 0; font-size: 14px; white-space: pre-wrap; }
 .acct-missing { margin: 0; padding-left: 18px; color: var(--text); font-size: 14px; line-height: 1.6; }
+/* Privacy & data (SSOT 59) */
+.acct-privacy { display: grid; gap: 18px; }
+.acct-privacy h2 { margin: 0; font-size: 18px; }
+.acct-consent { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.acct-consent small { color: var(--muted); font-size: 12px; }
+.acct-consent p { margin: 4px 0; }
+.acct-button--danger { border-color: var(--red); background: transparent; color: var(--red); }
+.acct-legal { max-width: 760px; }
+.acct-legal h2 { margin: 28px 0 8px; font-size: 18px; }
+.acct-legal p, .acct-legal li { color: var(--text); font-size: 15px; line-height: 1.6; }
+@media (max-width: 640px) { .acct-consent { flex-direction: column; align-items: flex-start; } }

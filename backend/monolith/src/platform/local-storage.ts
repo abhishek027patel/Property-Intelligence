@@ -75,6 +75,10 @@ export class LocalDiskStorage implements ObjectStorage {
     }
   }
 
+  async delete(objectKey: string): Promise<void> {
+    await rm(this.pathFor(objectKey), { force: true });
+  }
+
   async read(objectKey: string): Promise<Readable | null> {
     const file = this.pathFor(objectKey);
     try {

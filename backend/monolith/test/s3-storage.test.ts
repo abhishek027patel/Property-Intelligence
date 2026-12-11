@@ -36,3 +36,18 @@ test("stat streams the object to compute size and SHA-256; 404 means missing", a
   assert.deepEqual(await s3.stat("jobs/J/evidence/E1"), { sizeBytes: body.length, sha256: createHash("sha256").update(body).digest("hex") });
   assert.equal(await s3.stat("jobs/J/evidence/missing"), null);
 });
+
+test("delete sends a signed DELETE; 404 from a compatible store counts as already gone", async () => {
+  const seen: { url: string; method: string | undefined }[] = [];
+  const fake: typeof fetch = async (input, init) => {
+    seen.push({ url: String(input), method: init?.method });
+    return new Response(null, { status: String(input).includes("missing") ? 404 : 204 });
+  };
+  const s3 = new S3Storage({ ...example, fetch: fake });
+  await s3.delete("properties/P/documents/D1");
+  await s3.delete("properties/P/documents/missing");
+  assert.equal(seen[0]?.method, "DELETE");
+  assert.ok(seen[0]?.url.includes("X-Amz-Signature="));
+  const failing = new S3Storage({ ...example, fetch: async () => new Response(null, { status: 403 }) });
+  await assert.rejects(failing.delete("x"), /returned 403/);
+});

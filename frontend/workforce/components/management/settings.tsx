@@ -28,7 +28,7 @@ export default function SettingsView() {
   const setPrice = (i: number, patch: Partial<AiPrice>) => setS({ ...s, aiPrices: s.aiPrices.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
   const save = async () => {
     try {
-      const { data, etag: e } = await api<PlatformSettings>("/v1/admin/settings", { method: "PUT", body: { products: s.products, aiPrices: s.aiPrices }, headers: etag ? { "if-match": etag } : {} });
+      const { data, etag: e } = await api<PlatformSettings>("/v1/admin/settings", { method: "PUT", body: { products: s.products, aiPrices: s.aiPrices, policies: s.policies }, headers: etag ? { "if-match": etag } : {} });
       setS(data);
       setEtag(e);
       setMessage({ tone: "ok", text: "Saved. New bookings use these prices; existing jobs keep theirs." });
@@ -77,6 +77,15 @@ export default function SettingsView() {
           </tbody>
         </table>
         <button type="button" className="ops-button ops-button--ghost" onClick={() => setS({ ...s, aiPrices: [...s.aiPrices, { provider: "", model: "", inputPerMillionInr: 0, outputPerMillionInr: 0 }] })}>+ Add a model</button>
+      </section>
+      <section className="ops-panel">
+        <h2>Terms and privacy notice</h2>
+        <p className="ops-muted">Versions customers accept when they book (SSOT 59). Changing a version asks every customer to accept again at their next booking. Publish the new text first.</p>
+        <div className="ops-grid-2">
+          <label className="ops-field"><span>Terms version</span><input className="ops-input" value={s.policies.termsVersion} maxLength={40} onChange={(e) => setS({ ...s, policies: { ...s.policies, termsVersion: e.target.value } })} /></label>
+          <label className="ops-field"><span>Privacy notice version</span><input className="ops-input" value={s.policies.privacyNoticeVersion} maxLength={40} onChange={(e) => setS({ ...s, policies: { ...s.policies, privacyNoticeVersion: e.target.value } })} /></label>
+        </div>
+        <label className="ops-check"><input type="checkbox" checked={s.policies.reviewedByCounsel} onChange={(e) => setS({ ...s, policies: { ...s.policies, reviewedByCounsel: e.target.checked } })} /> Reviewed and approved by counsel (removes the &ldquo;draft&rdquo; label customers see)</label>
       </section>
     </main>
   );

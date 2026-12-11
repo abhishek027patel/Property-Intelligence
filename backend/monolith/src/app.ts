@@ -33,6 +33,8 @@ import type { PlatformSettings } from "./domain/settings.ts";
 import { auditWrites, MemoryAuditLog, PgAuditLog, type AuditLog } from "./platform/audit.ts";
 import { EventBus, KafkaPublisherNotConfigured, NoopPublisher } from "./platform/events.ts";
 import { recordAiCall, recordDomainEvent } from "./platform/metrics.ts";
+import type { ConsentRecord, DeletionRequest } from "./domain/privacy.ts";
+import { consentGate, privacyRouter } from "./modules/privacy/privacy-module.ts";
 import type { Integrations } from "./platform/integrations.ts";
 import { OutboxRelay } from "./platform/outbox-relay.ts";
 import { MemoryOutbox, MemoryStore, PgOutbox, PgStore, type AggregateStore, type Outbox } from "./platform/store.ts";
@@ -61,6 +63,8 @@ export type Stores = {
   /** AI request log for usage and cost (W3). */
   aiCalls: () => Promise<AiCall[]>;
   settings: AggregateStore<PlatformSettings>;
+  consents: AggregateStore<ConsentRecord>;
+  deletionRequests: AggregateStore<DeletionRequest>;
 };
 
 export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryAuditLog } {
@@ -80,6 +84,8 @@ export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryA
     documents: new MemoryStore(outbox),
     checklists: new MemoryStore(outbox),
     settings: new MemoryStore(outbox),
+    consents: new MemoryStore(outbox),
+    deletionRequests: new MemoryStore(outbox),
     aiCalls: async () => aiLog.map((e) => ({ feature: e.feature, provider: e.provider, model: e.model, inputTokens: e.inputTokens, outputTokens: e.outputTokens, latencyMs: e.latencyMs, status: e.status, at: e.at ?? new Date().toISOString() })),
     audit: new MemoryAuditLog(),
     outbox,
@@ -105,6 +111,8 @@ export function postgresStores(pool: pg.Pool): Stores {
     documents: new PgStore(pool, "documents.items"),
     checklists: new PgStore(pool, "inspection.checklists"),
     settings: new PgStore(pool, "platform.settings"),
+    consents: new PgStore(pool, "privacy.consents"),
+    deletionRequests: new PgStore(pool, "privacy.deletion_requests"),
     aiCalls: async () => {
       const { rows } = await pool.query<{ feature: string; provider: string | null; model: string | null; input_tokens: number | null; output_tokens: number | null; latency_ms: number | null; status: string; created_at: Date }>(
         "select feature, provider, model, input_tokens, output_tokens, latency_ms, status, created_at from intelligence.ai_requests where created_at > now() - interval '400 days' order by created_at desc limit 100000",
@@ -195,7 +203,8 @@ export function createApp(
   };
   const currentChecklistId = async () => publishedVersion((await stores.checklists.list()).map((c) => c.data), "RES")?.id ?? "RES-V0";
   app.use(inspectionRouter({ jobs: stores.inspectionJobs, drafts: stores.drafts, checklistFor, opsJobs: stores.opsJobs, inspectors: stores.inspectors }));
-  app.use(customerRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, payments: integrations.payments, customerAppUrl: config.customerAppUrl, prices: async () => (await currentSettings(stores.settings)).data.products }));
+  const policies = async () => (await currentSettings(stores.settings)).data.policies;
+  app.use(customerRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, payments: integrations.payments, customerAppUrl: config.customerAppUrl, prices: async () => (await currentSettings(stores.settings)).data.products, consent: consentGate({ consents: stores.consents, policies }) }));
   app.use(
     operationsRouter({
       jobs: stores.opsJobs,
@@ -218,6 +227,7 @@ export function createApp(
   app.use(paymentsRouter({ payments: stores.payments, jobs: stores.opsJobs }));
   app.use(inspectorsRouter({ inspectors: stores.inspectors, jobs: stores.opsJobs }));
   app.use(supportRouter({ cases: stores.cases, jobs: stores.opsJobs }));
+  app.use(privacyRouter({ consents: stores.consents, requests: stores.deletionRequests, policies, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
   app.use(documentsRouter({ documents: stores.documents, properties: stores.properties, storage: integrations.storage }));
   app.use(propertiesAdminRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, documents: stores.documents, cases: stores.cases }));
   app.use(checklistsRouter({ checklists: stores.checklists }));
