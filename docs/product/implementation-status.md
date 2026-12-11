@@ -190,6 +190,7 @@ With W3, all three workforce phases in SSOT 140.5 are built. Remaining work is l
 
 - **Lockfile:** `pnpm-lock.yaml` committed; CI and Docker builds use `--frozen-lockfile`. Regenerate with the "Lockfile" workflow (Actions → run).
 - **Security scanning** (`.github/workflows/security.yml`, on push, PRs and weekly): CodeQL for all four languages, gitleaks (`.gitleaks.toml`), `pnpm audit` for high-severity production advisories, dependency review on pull requests. Dependabot opens grouped weekly updates per ecosystem.
+- **First audit findings fixed:** Next.js 16.3.3 → 16.5.1 in all three frontends (critical remote-code-execution advisories) and zod 3 → 4 in the API (memory-exhaustion advisory).
 - **Contract test** (`backend/monolith/test/contract.test.ts`): fails CI when the API serves a route the contract does not list, or the contract lists one the API does not serve.
 - **Kubernetes** (`devops/kubernetes/README.md`): API and Keycloak added; local overlay runs PostgreSQL in the cluster; production overlay adds a TLS ingress. Migrations take a PostgreSQL advisory lock so API replicas can start together.
 
