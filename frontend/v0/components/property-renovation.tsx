@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { BeforeAfterSlider } from './motion/before-after-slider'
@@ -14,7 +15,7 @@ const recommendations = [
   { title: 'Refresh kitchen finishes', reason: 'Existing waterproofing is documented, but the finish package is nearing its service window.', tag: 'Optional', budget: '₹ 3.5L–₹ 5.8L', timeline: '4–6 weeks', tone: 'sage' },
 ]
 
-function Shell({ children, property }: { children: React.ReactNode; property: PropertySummary }) { return <main className="pi-shell renovation-shell"><header className="pi-topbar"><a className="pi-brand" href="/"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></a><div className="pi-breadcrumb"><span>Properties</span><ChevronRight /><span>{property.id}</span><ChevronRight /><strong>Renovation</strong></div><div className="pi-top-actions"><span className="pi-secure"><ShieldCheck /> Private workspace</span><span className="pi-avatar">AR</span></div></header>{children}</main> }
+function Shell({ children, property }: { children: React.ReactNode; property: PropertySummary }) { return <main className="pi-shell renovation-shell"><header className="pi-topbar"><Link className="pi-brand" href="/"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></Link><div className="pi-breadcrumb"><span>Properties</span><ChevronRight /><span>{property.id}</span><ChevronRight /><strong>Renovation</strong></div><div className="pi-top-actions"><span className="pi-secure"><ShieldCheck /> Private workspace</span><span className="pi-avatar">AR</span></div></header>{children}</main> }
 
 export function PropertyRenovation({ property }: { property: PropertySummary }) {
   const [room, setRoom] = useState('Overview')

@@ -125,7 +125,7 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
     update((d) => d); // newer timestamp: the server accepts it over its copy
     setSync({ kind: "idle" });
   };
-  const useServer = async () => {
+  const takeServerCopy = async () => {
     const server = await fetchServerDraft(job.id).catch(() => null);
     if (!server) {
       setSync({ kind: "error", message: "Could not load the server's version. Try again." });
@@ -207,7 +207,7 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
           You are offline. Keep working — everything is saved on this device{usingApi ? " and will sync when you reconnect" : ""}.
         </p>
       )}
-      {usingApi && online && !locked && <SyncBanner state={sync} waiting={waitingPhotos(draft)} onRetry={() => void runSync()} onKeepMine={keepMine} onUseServer={() => void useServer()} />}
+      {usingApi && online && !locked && <SyncBanner state={sync} waiting={waitingPhotos(draft)} onRetry={() => void runSync()} onKeepMine={keepMine} onUseServer={() => void takeServerCopy()} />}
 
       {view.name === "overview" && (
         <Overview

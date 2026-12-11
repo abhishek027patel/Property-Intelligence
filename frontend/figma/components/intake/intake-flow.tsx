@@ -139,6 +139,15 @@ function Dropzone({
         onFiles(Array.from(event.dataTransfer.files));
       }}
       onClick={() => inputRef.current?.click()}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          inputRef.current?.click();
+        }
+      }}
+      role="button"
+      tabIndex={0}
+      aria-label={`Add ${kind}: drop files here or press Enter to browse`}
     >
       <input
         ref={inputRef}
@@ -189,6 +198,12 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
   const [documents, setDocuments] = useState<UploadedFile[]>([]);
   const [photos, setPhotos] = useState<UploadedFile[]>([]);
   const [documentPreview, setDocumentPreview] = useState<UploadedFile | null>(null);
+  useEffect(() => {
+    if (!documentPreview) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setDocumentPreview(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [documentPreview]);
   const [started, setStarted] = useState(false);
 
   const addDocuments = (files: File[]) => {
@@ -292,9 +307,9 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
   return (
     <div className="intake-app">
       <header className="topbar">
-        <a className="brand" href="/"><span>PI</span><strong>PROPERTY<br />INTELLIGENCE</strong></a>
+        <Link className="brand" href="/"><span>PI</span><strong>PROPERTY<br />INTELLIGENCE</strong></Link>
         <div className="topbar__centre"><i /><span>{CUSTOMER_ACCOUNTS ? "Add a property" : "Property intake · preview"}</span></div>
-        <a className="save-link" href="/">Save and exit</a>
+        <Link className="save-link" href="/">Save and exit</Link>
       </header>
 
       <div className="mobile-progress">
@@ -350,16 +365,16 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
             <section className="step-view">
               <StepHeader index="02" title="Add what you know." body="A few simple details help us prepare the right intelligence. Nothing here needs to be exact." />
               <div className="selection-block">
-                <label>What kind of property is this?</label>
-                <div className="choice-grid">
+                <label id="intake-property-type">What kind of property is this?</label>
+                <div className="choice-grid" role="group" aria-labelledby="intake-property-type">
                   {["Apartment", "Independent home", "Villa", "Plot / land"].map((item) => (
                     <button key={item} className={propertyType === item ? "is-selected" : ""} onClick={() => setPropertyType(item)}><span className="choice-shape" /><strong>{item}</strong>{propertyType === item && <i>✓</i>}</button>
                   ))}
                 </div>
               </div>
               <div className="selection-block">
-                <label>What are you doing with this property?</label>
-                <div className="intent-grid">
+                <label id="intake-intent">What are you doing with this property?</label>
+                <div className="intent-grid" role="group" aria-labelledby="intake-intent">
                   {["Considering purchase", "Already own it", "Preparing to sell", "Advising a client"].map((item) => (
                     <button key={item} className={intent === item ? "is-selected" : ""} onClick={() => setIntent(item)}><i /><span>{item}</span></button>
                   ))}
@@ -414,6 +429,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
                   <div className="photo-grid">
                     {photos.map((photo, index) => (
                       <div key={`${photo.name}-${index}`}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- local preview of a file the user picked (blob URL); next/image cannot optimise it */}
                         <img src={photo.url} alt={photo.name} />
                         <span><strong>{index === 0 ? "Primary photo" : `Photo ${String(index + 1).padStart(2, "0")}`}</strong><small>{photo.name}</small></span>
                         <button onClick={() => setPhotos(photos.filter((_, itemIndex) => itemIndex !== index))}>×</button>
@@ -499,7 +515,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
                   <p>This preview does not create a record yet. When intake is connected, this step creates the property record and starts the Health Report process.</p>
                   <div className="property-id"><span>PROPERTY ID</span><strong>Assigned on submission</strong></div>
                   <div className="analysis-progress"><div><span>Platform connection</span><b>Not connected yet</b></div><small>Your details are saved on this device and will be here when you come back.</small></div>
-                  <a className="button" href="/properties/PI-IND-2026-000184/report"><span>See a sample report</span><i>→</i></a>
+                  <Link className="button" href="/properties/PI-IND-2026-000184/report"><span>See a sample report</span><i>→</i></Link>
                 </div>
               )}
             </section>
@@ -519,8 +535,8 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
       </main>
 
       {documentPreview && (
-        <div className="preview-overlay" onMouseDown={() => setDocumentPreview(null)}>
-          <aside className="document-preview" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="preview-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDocumentPreview(null); }}>
+          <aside className="document-preview" role="dialog" aria-modal="true" aria-label={`Preview of ${documentPreview.name}`}>
             <header><div><span>DOCUMENT PREVIEW</span><strong>{documentPreview.name}</strong></div><button onClick={() => setDocumentPreview(null)}>×</button></header>
             <div className="document-sheet"><div className="sheet-mark">PI</div><span>PROPERTY DOCUMENT</span><h2>{documentPreview.name}</h2><p>Preview in this browser</p>{Array.from({ length: 9 }, (_, index) => <i key={index} className={index % 3 === 0 ? "short" : ""} />)}<div className="sheet-scan" /></div>
             <footer><span><i />Ready for analysis</span><strong>{documentPreview.type} · {documentPreview.size}</strong></footer>

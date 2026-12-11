@@ -39,13 +39,12 @@ export default function EvidenceDrawer({ finding, onClose }: { finding: Finding;
   const titleId = `evidence-drawer-${finding.id}`;
 
   return (
-    <div className="pi-drawer-overlay" onMouseDown={onClose}>
+    <div className="pi-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <aside
         className="pi-evidence-drawer"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onMouseDown={(event) => event.stopPropagation()}
       >
         <header>
           <div>

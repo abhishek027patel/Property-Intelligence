@@ -1,9 +1,10 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import type { PropertySummary } from '@/lib/properties'
 import { SideDrawer } from './motion/side-drawer'
-import { CalendarDays, CheckCircle2, ChevronRight, Clock3, Download, FileImage, FileText, Filter, Search, ShieldCheck, X } from 'lucide-react'
+import { ChevronRight, Download, FileImage, FileText, Filter, Search, ShieldCheck, X } from 'lucide-react'
 
 const items = [
   { id: 'EV-018', title: 'West elevation moisture mark', type: 'Photo', finding: 'F-04', date: '18 Jun 2026', status: 'Inspector Observed', tone: 'green', note: 'Surface staining is visible below the west-facing sill. Cross-checked against the inspection note.' },
@@ -14,7 +15,8 @@ const items = [
   { id: 'EV-036', title: 'Drainage test video', type: 'Video', finding: '—', date: '19 Jun 2026', status: 'Incomplete', tone: 'attention', note: 'The upload is present, but the final 12 seconds are missing from the source file.' },
 ]
 
-const docs = [
+// Sample document list kept from the v0 design (not rendered yet).
+const _docs = [
   { title: 'Independent inspection report', meta: 'PDF · 18 pages · 19 Jun 2026', status: 'Source Checked', date: '19 Jun 2026', icon: FileText },
   { title: 'Kitchen waterproofing certificate', meta: 'PDF · 2 pages · 20 Jun 2026', status: 'Source Checked', date: '20 Jun 2026', icon: ShieldCheck },
   { title: 'Owner renovation invoice', meta: 'PDF · 1 page · 20 Jun 2026', status: 'Review Required', date: '20 Jun 2026', icon: FileText },
@@ -24,7 +26,7 @@ const docs = [
 function Status({ value, tone }: { value: string; tone?: string }) { return <span className={`evidence-status ${tone ?? value.toLowerCase().replaceAll(' ', '-')}`}><i />{value}</span> }
 
 function Shell({ children, active, property }: { children: React.ReactNode; active: string; property: PropertySummary }) {
-  return <main className="pi-shell"><header className="pi-topbar"><a className="pi-brand" href="/"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></a><div className="pi-breadcrumb"><span>Properties</span><ChevronRight /><span>{property.id}</span><ChevronRight /><strong>{active}</strong></div><div className="pi-top-actions"><span className="pi-secure"><ShieldCheck /> Private workspace</span><span className="pi-avatar">AR</span></div></header>{children}</main>
+  return <main className="pi-shell"><header className="pi-topbar"><Link className="pi-brand" href="/"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></Link><div className="pi-breadcrumb"><span>Properties</span><ChevronRight /><span>{property.id}</span><ChevronRight /><strong>{active}</strong></div><div className="pi-top-actions"><span className="pi-secure"><ShieldCheck /> Private workspace</span><span className="pi-avatar">AR</span></div></header>{children}</main>
 }
 
 export function PropertyEvidence({ property }: { property: PropertySummary }) {

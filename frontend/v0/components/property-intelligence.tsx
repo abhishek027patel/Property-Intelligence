@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { CountUp } from './motion/count-up'
@@ -32,7 +33,7 @@ export function PropertyIntelligence({ property }: { property: PropertySummary }
   return (
     <main className="pi-shell">
       <header className="pi-topbar">
-        <a className="pi-brand" href="/"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></a>
+        <Link className="pi-brand" href="/"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></Link>
         <div className="pi-breadcrumb"><span>Properties</span><ChevronRight /><strong>{property.id}</strong></div>
         <div className="pi-top-actions"><span className="pi-secure"><LockKeyhole /> Private workspace</span><button className="pi-icon-button" aria-label="Search"><Search /></button><div className="pi-avatar">AR</div></div>
       </header>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DOCUMENT_TYPES, documentStatusLabel, type DocumentType } from "@pi/domain/documents";
 import type { MissingDocument, PropertyDocument } from "@pi/domain/property";
 import { CUSTOMER_ACCOUNTS } from "@/lib/config";
@@ -21,10 +21,13 @@ export default function PropertyDocuments({ propertyId }: { propertyId: string }
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const load = () => customerApi.documents(propertyId).then(setData).catch((e: unknown) => setError(errorText(e)));
+  const load = useCallback(
+    () => customerApi.documents(propertyId).then(setData).catch((e: unknown) => setError(errorText(e))),
+    [propertyId],
+  );
   useEffect(() => {
     if (CUSTOMER_ACCOUNTS && signedIn) void load();
-  }, [signedIn, propertyId]);
+  }, [signedIn, load]);
 
   if (!CUSTOMER_ACCOUNTS || !signedIn) {
     return (

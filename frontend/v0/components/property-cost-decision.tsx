@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import type { PropertySummary } from '@/lib/properties'
 import { RevealBar } from './motion/reveal-bar'
@@ -14,7 +15,7 @@ const estimates: Estimate[] = [
 ]
 
 function Shell({ active, property, children }: { active: string; property: PropertySummary; children: React.ReactNode }) {
-  return <main className="pi-shell"><header className="pi-topbar"><a className="pi-brand" href="/"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></a><div className="pi-breadcrumb"><span>Properties</span><ChevronRight /><span>{property.id}</span><ChevronRight /><strong>{active}</strong></div><div className="pi-top-actions"><span className="pi-secure"><ShieldCheck /> Private workspace</span><span className="pi-avatar">AR</span></div></header>{children}</main>
+  return <main className="pi-shell"><header className="pi-topbar"><Link className="pi-brand" href="/"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></Link><div className="pi-breadcrumb"><span>Properties</span><ChevronRight /><span>{property.id}</span><ChevronRight /><strong>{active}</strong></div><div className="pi-top-actions"><span className="pi-secure"><ShieldCheck /> Private workspace</span><span className="pi-avatar">AR</span></div></header>{children}</main>
 }
 
 function Sidebar({ active, property }: { active: string; property: PropertySummary }) {

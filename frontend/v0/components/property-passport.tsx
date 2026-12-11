@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { CountUp } from './motion/count-up'
@@ -15,7 +16,7 @@ const events = [
   { date: '12 JUN 2026', title: 'Property record opened', type: 'provider', icon: CalendarDays, summary: 'This property was added to the private property workspace.', detail: 'The passport is now the persistent source of record for future evidence, projects, and warranties.', provider: 'A. Rao', cost: '—', verification: 'Identity on record', warranty: '—' },
 ]
 
-function Shell({ children, property }: { children: React.ReactNode; property: PropertySummary }) { return <main className="pi-shell passport-shell"><header className="pi-topbar"><a className="pi-brand" href="/"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></a><div className="pi-breadcrumb"><span>Properties</span><ChevronRight /><span>{property.id}</span><ChevronRight /><strong>Passport</strong></div><div className="pi-top-actions"><span className="pi-secure"><ShieldCheck /> Private workspace</span><span className="pi-avatar">AR</span></div></header>{children}</main> }
+function Shell({ children, property }: { children: React.ReactNode; property: PropertySummary }) { return <main className="pi-shell passport-shell"><header className="pi-topbar"><Link className="pi-brand" href="/"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></Link><div className="pi-breadcrumb"><span>Properties</span><ChevronRight /><span>{property.id}</span><ChevronRight /><strong>Passport</strong></div><div className="pi-top-actions"><span className="pi-secure"><ShieldCheck /> Private workspace</span><span className="pi-avatar">AR</span></div></header>{children}</main> }
 
 export function PropertyPassport({ property }: { property: PropertySummary }) {
   const [open, setOpen] = useState(0)

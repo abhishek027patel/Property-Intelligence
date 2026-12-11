@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Image from 'next/image'
 import { motion } from 'framer-motion'
-import { ArrowDownRight, ArrowUpRight, Check, ChevronRight, Circle, Crosshair, FileText, Menu, MoveHorizontal, Play, ScanLine, Search, ShieldCheck, Sparkles, X } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, Check, ChevronRight, Circle, Crosshair, FileText, Menu, MoveHorizontal, Search, ShieldCheck, Sparkles, X } from 'lucide-react'
 
 const metrics = [
   ['STRUCTURE', 'ASSESSED', '0 ISSUES'],
@@ -58,7 +58,7 @@ export function PropertyPlatform() {
 
       <section className="entry-section" id="analyze"><div><Label>START WITH A PROPERTY / 02</Label><h2>Bring any property<br /><span>into focus.</span></h2><p>Paste a listing, enter an address, or upload the documents you already have. We&apos;ll build the intelligence layer.</p></div><div className="property-entry"><div className="entry-tabs"><span className="active">Property URL</span><span>Address</span><span>Documents</span></div><div className="entry-input"><Search size={18} /><input value={address} onChange={e => setAddress(e.target.value)} placeholder="Paste property URL or enter address" aria-label="Property URL or address" /><button aria-label="Analyze property"><ArrowUpRight size={18} /></button></div><div className="entry-meta"><span><ShieldCheck size={14} /> Your data stays private</span><span>⌘ ↵ to analyze</span></div></div></section>
 
-      <div className="trust-strip"><span>BUILT AROUND WHAT MATTERS</span>{['Independent inspection', 'Evidence-linked findings', 'Human professional review', 'Transparent estimates', 'Secure property data'].map((item, i) => <span key={item}><Check size={13} />{item}</span>)}</div>
+      <div className="trust-strip"><span>BUILT AROUND WHAT MATTERS</span>{['Independent inspection', 'Evidence-linked findings', 'Human professional review', 'Transparent estimates', 'Secure property data'].map((item) => <span key={item}><Check size={13} />{item}</span>)}</div>
 
       <section className="intelligence-section" id="intelligence"><motion.div {...reveal}><SectionIntro eyebrow="PROPERTY INTELLIGENCE / 03" title={<>Your property,<br /><span>understood.</span></>}><p>Not more data. A clearer picture of what the data means.</p></SectionIntro></motion.div><motion.div className="intel-interface" {...reveal}><div className="interface-top"><span>PROPERTY HEALTH REPORT <b>/</b> 24—06—2026</span><span>PI—02481 <Circle size={7} fill="currentColor" /></span></div><div className="intel-main"><div className="health-score"><span>SYSTEMS ASSESSED · SAMPLE</span><strong>5/6</strong><small>Documents limited</small><div className="score-ring"><div /></div></div><div className="intel-metrics">{[['Structure', '0', 'Assessed'], ['Electrical', '1', 'Assessed'], ['Plumbing', '1', 'Assessed'], ['Interior', '0', 'Assessed'], ['Exterior', '1', 'Assessed'], ['Documents', '2', 'Limited']].map(([n, v, s]) => <div className="intel-row" key={n}><span>{n}</span><b>{v}</b><small>{s}</small><i><span style={{ width: `${v}%` }} /></i></div>)}</div><div className="finding"><Label>ACTIVE FINDING</Label><h3>Possible moisture intrusion</h3><span className="status-pill">MEDIUM CONCERN</span><p>6 supporting evidence items</p><a href="#evidence">View evidence <ArrowUpRight size={14} /></a></div></div><div className="interface-bottom"><span><Crosshair size={13} /> Evidence-linked</span><span><FileText size={13} /> 36 pages analyzed</span><span>v2.4 intelligence engine</span></div></motion.div></section>
 

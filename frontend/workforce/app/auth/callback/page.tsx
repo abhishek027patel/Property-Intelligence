@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { completeSignIn } from "@/lib/auth/oidc";
 import "@/styles/ops.css";
@@ -21,7 +22,7 @@ export default function AuthCallbackPage() {
           <>
             <h1>Sign-in did not complete</h1>
             <p className="ops-message ops-message--bad" role="alert">{error}</p>
-            <a className="ops-button ops-link-button" href="/">Try again</a>
+            <Link className="ops-button ops-link-button" href="/">Try again</Link>
           </>
         ) : (
           <p className="ops-muted">Signing you in…</p>
