@@ -23,6 +23,7 @@
     "@opentelemetry/instrumentation-express": ">=0.52.0 <1",
     "@opentelemetry/instrumentation-http": ">=0.203.0 <1",
     "@opentelemetry/instrumentation-pg": ">=0.56.0 <1",
+    "@opentelemetry/sdk-metrics": "^3.1.2",
     "@opentelemetry/sdk-node": ">=0.203.0 <1",
     "express": "^5.1.0",
     "pg": "^8.13.1",
