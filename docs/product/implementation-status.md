@@ -58,9 +58,9 @@ The biggest remaining **MVP code gap** is AI (SSOT 84): only the report assistan
 | 3 Intake | 🟡 ported nearly verbatim; needs component split and per-step validation | 🟡 |
 | 19 Minimal operations | ✅ (now in `frontend/workforce`) | ❌ |
 | 4, 6–10 Intelligence, evidence, costs, passport, transform, assistant | ✅ sample data | 🟡 trust-fixed |
-| 11 Customer workspace / dashboard | ❌ | 🟡 exists |
-| 12 Search and compare | ❌ | 🟡 exists |
-| 13 Sign-in and account | ❌ | 🟡 screens only, light theme |
+| 11 Customer workspace / dashboard | ✅ built from the design system (no Figma frame) | ✅ connected |
+| 12 Search and compare | ✅ built from the design system | ✅ connected |
+| 13 Sign-in and account | ✅ Keycloak sign-in, profile, privacy | ✅ Keycloak hand-off, profile, settings, help |
 | 14 Responsive audit | 🟡 checked at 1440 / 390 px | ❌ |
 | 15 Motion | 🟡 prototype motion + reduced-motion | 🟡 |
 | 16 Accessibility + performance audit | ❌ (basics only: labels, focus, zoom) | ❌ |
@@ -74,7 +74,7 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 | Item | Status |
 |---|---|
 | Modular monolith with module-owned schemas, outbox, events | ✅ `backend/monolith` |
-| Microservices target (gateway, property, inspection, documents, evidence, AI, notifications) | ✅ built, tested, images build |
+| Microservices target (gateway, property, inspection, documents, evidence, AI, notifications) | 🟡 11 of 81 operations; the rest go to the monolith through the gateway (strangler). Progress in CI's parity table; plan in `docs/architecture/microservices-ownership.md` |
 | Monolith modules: Identity ✅, Reports ✅, Payments ✅, Inspectors ✅, Admin ✅, Customer ✅, Support ✅, Documents ✅, Checklists ✅, Management ✅; Passport writes, cost estimation library ❌ | 🟡 |
 | Workspace read model assembled from real data (not a fixture) | ✅ published from the approved report; documents live |
 | Bounded context design | 🟡 draft (`docs/architecture/bounded-contexts.md`) |
@@ -208,3 +208,12 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 - **Privacy notice page** (`/privacy`): describes what the software does, marked as a draft. It is not legal text.
 
 👤 Decisions for the product owner and counsel: final terms and privacy notice; retention periods (payments, audit log, cases, evidence); whether a property's report and photos stay after the customer deletes their account (the software keeps them without any link to the customer, as the property is the central record); breach-notification process; Keycloak user deletion is manual for now.
+
+## 17. Customer frontends complete, READMEs, microservices foundation — 12 Dec 2026
+
+- **Figma frontend:** overview dashboard (needs attention, in progress, reports ready, not booked), search (`/` or Ctrl/⌘ K; queries not stored), compare 2–4 reports (missing values say so), profile linking to Keycloak for password, two-step verification and devices. Shared rules in `@pi/domain/customer-views`.
+- **v0 frontend:** connected to sign-in and the API with its look unchanged: dashboard, intake with document upload and booking, nine property screens on the real report, assistant, search, compare, profile, privacy, security, help. Invented content removed (social sign-in, OTP, fake user, health score, fake activity).
+- **Shared:** customer API client in `@pi/web-auth/customer`, sample property in `@pi/domain/sample`.
+- **Security fix:** the assistant answered about any property for any signed-in user; it now checks ownership like the report.
+- **READMEs** rewritten for every app and package.
+- **Microservices:** both gateways generated from `routes.json`; a parity check in CI found and fixed 12 routes that would have returned 404; gateway verifies Keycloak tokens; webhook and storage uploads pass without a user token. 11 of 81 operations are in services; the remaining 70 are planned per service in `docs/architecture/microservices-ownership.md`.
