@@ -6,12 +6,15 @@ Legend: ✅ done · 🟡 partial · ❌ not started · ⏸ correctly deferred by
 
 ## 1. Summary
 
-The plan's **first goal** (SSOT 122, 138) is to run 5–30 paid inspections and prove buyers will pay. For that, the software needs: a report you can hand to a customer, an inspector capture tool, intake, and a way to run jobs. All four exist as **working screens on sample data**. What blocks a real pilot is mostly **not code**: the Phase 0 business decisions (👤), plus four software gaps:
+*Updated 11 Dec 2026.* The plan's **first goal** (SSOT 122, 138) is to run 5–30 paid inspections and prove buyers will pay. The software for that loop now exists end to end on the real backend: intake → booking and payment → scheduling → inspector capture with photo sync → QA → report authoring and approval → report delivered to the customer, with sign-in (Keycloak), file storage, audit log, support and disputes.
 
-1. Frontends are **not connected to the backend** (everything is sample data in the browser).
-2. **No sign-in** (dev-header placeholder) — unsafe for real customer data.
-3. **No print/PDF report** — Phase 0 needs a deliverable report (SSOT 138.2, 130.8).
-4. **No real file storage** — inspector photos stay on the device as thumbnails.
+What still blocks a real pilot:
+
+1. 👤 **Phase 0 decisions** (Section 2): city, prices, engineer-reviewed checklist, report sign-off, insurance, terms and privacy notice. These matter more than any remaining code.
+2. **Privacy basics before real customer data** (SSOT 59): retention rules, account and data deletion, consent records, privacy notice in the product.
+3. **Deployment**: images are built but not published; no staging environment or deploy pipeline.
+
+The biggest remaining **MVP code gap** is AI (SSOT 84): only the report assistant exists. Evidence organisation, report drafting, document extraction, image understanding and summarisation are not built, nor the evaluation dataset and release gates that must come with them (SSOT 25).
 
 ## 2. Phase 0 operating plan (SSOT 77–83, 138) — 👤
 
@@ -31,19 +34,19 @@ The plan's **first goal** (SSOT 122, 138) is to run 5–30 paid inspections and 
 
 | Capability | Frontend (`frontend/figma`) | Backend (`backend/monolith`) | Connected? |
 |---|---|---|---|
-| Property submission (intake) | ✅ 6 steps, saved on device | ✅ `POST /v1/properties` | ❌ |
-| Inspection booking / purchase | ✅ booking form (`/account`, intake) | ✅ `POST /v1/properties/{id}/inspection-requests`, prices from Settings | ❌ |
-| Payment | ✅ Pay online (when configured) | ✅ manual records + optional Razorpay links and signed webhook | ❌ |
-| Report | ✅ digital report; ✅ authoring + approval checks in workforce | ✅ authored from the inspection, approved, published to the customer on delivery | ❌ |
-| Report print / PDF | ✅ workforce print view (browser PDF) | ❌ | — |
-| Evidence, findings | ✅ real photos per finding | ✅ local disk or S3-compatible storage, hash-checked | ❌ |
-| Basic cost intelligence | ✅ (sample ranges) | ❌ no estimation logic | ❌ |
-| Property Passport basics | ✅ view | ❌ no event writing | ❌ |
-| Inspector: jobs, checklist, evidence, findings, offline, submit | ✅ | ✅ drafts + submit with server-side rules | ❌ |
-| Inspector: full-size photo upload and sync | ✅ IndexedDB queue, background sync, conflict choice | ✅ | ❌ |
-| Ops: scheduling, QA, approval, payments/refunds (manual) | ✅ | ✅ | ❌ |
+| Property submission (intake) | ✅ 6 steps | ✅ `POST /v1/properties` | ✅ |
+| Inspection booking / purchase | ✅ booking form (`/account`, intake) | ✅ `POST /v1/properties/{id}/inspection-requests`, prices from Settings | ✅ |
+| Payment | ✅ Pay online (when configured) | ✅ manual records + optional Razorpay links and signed webhook | ✅ |
+| Report | ✅ digital report; ✅ authoring + approval checks in workforce | ✅ authored from the inspection, approved, published to the customer on delivery | ✅ |
+| Report print / PDF | ✅ workforce print view (browser PDF) | ❌ no server-generated PDF | — |
+| Evidence, findings | ✅ real photos per finding | ✅ local disk or S3-compatible storage, hash-checked | ✅ |
+| Basic cost intelligence | ✅ | 🟡 INR ranges entered per finding by the report author; no cost library | ✅ |
+| Property Passport basics | ✅ view | 🟡 events written when a report is published; no owner entries or later events | ✅ |
+| Inspector: jobs, checklist, evidence, findings, offline, submit | ✅ | ✅ drafts + submit with server-side rules | ✅ |
+| Inspector: full-size photo upload and sync | ✅ IndexedDB queue, background sync, conflict choice | ✅ | ✅ |
+| Ops: scheduling, QA, approval, payments/refunds (manual) | ✅ | ✅ | ✅ |
 | Ops: inspector management, customer support | ✅ inspectors, support & disputes, documents, properties, checklists | ✅ | — |
-| AI: evidence organisation, report drafting, document extraction, image understanding, summarisation | ❌ | 🟡 provider port, routing, grounding, request log; **no model connected** | — |
+| AI: evidence organisation, report drafting, document extraction, image understanding, summarisation | 🟡 assistant only | 🟡 provider-agnostic port, grounding, request log, usage and cost; only the **assistant** feature exists | — |
 
 ## 4. Design phases (SSOT 130 priority order)
 
@@ -91,7 +94,7 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 | Consent capture | 🟡 intake consent field |
 | Encryption, key and secrets management | ❌ |
 | Audit logging | ✅ every API write with before/after, append-only, exports audited |
-| Data retention and deletion, DPDP processes | ❌ |
+| Data retention and deletion, DPDP processes | ❌ (needed before real customer data) |
 | Security scanning in CI | ✅ CodeQL (TS/JS, Python, Java, C#), gitleaks secret scan, `pnpm audit`, dependency review on PRs, Dependabot (grouped) |
 
 ## 7. Quality, observability, delivery (SSOT 60–70, 103)
@@ -110,7 +113,7 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 | CI: typecheck, test, build, Docker images | ✅ |
 | CI: push images, staging deploy, smoke tests, approval, production | ❌ |
 | `pnpm-lock.yaml` committed | ✅ frozen installs in CI and Docker |
-| GitHub Actions on Node 20 (deprecated warnings) | 🟡 bump action versions |
+| GitHub Actions on Node 20 (deprecated warnings) | 🟡 Dependabot PR #12 waiting to be rebased and merged |
 | Docker Compose (frontends; microservices stack) | ✅ |
 | Kubernetes manifests | ✅ frontends, API, Keycloak; probes, PDBs, NetworkPolicies; production overlay with TLS ingress; secrets created in-cluster; validated with kubeconform in CI. Microservices not yet |
 
@@ -118,18 +121,16 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 
 National marketplace, lending, insurance, contractor workforce, digital twin / scanning hardware, autonomous structural diagnosis, title certification, property management, vendor / professional / enterprise portals, customer mobile app, AI Designer studio, custom-trained models.
 
-## 9. Recommended order for what remains
+## 9. Recommended order for what remains (11 Dec 2026)
 
-1. 👤 Phase 0 decisions (Section 2) — they unblock real pilots more than any code.
-2. ✅ Print/PDF Health Report and report authoring (workforce app, browser storage). Next: backend Reports module (SSOT 140.8).
-3. Connect `frontend/figma` to `backend/monolith` (intake, inspector drafts/submit, ops board, workspace).
-4. Sign-in (identity provider) and role-based access — before any real customer data.
-5. Object storage for evidence and documents; full-size photo upload with retry.
-6. Report authoring: turn an approved inspection into report findings (replaces the fixture).
-7. Booking and payment for the "Inspection + Report" product.
-8. ✅ `packages/domain` (frontends). Next: monolith imports it; lockfile, lint, contract tests, OpenTelemetry.
-9. Engineer-reviewed checklist and defect taxonomy loaded as data.
-10. Then: AI provider + evaluation dataset, customer dashboard, accessibility audit, staging deployment.
+1. 👤 Phase 0 decisions (Section 2).
+2. Privacy basics (SSOT 59): retention periods, account and data deletion, consent records and versioned terms, privacy notice; encryption at rest is configured per deployment.
+3. Deploy: publish images, staging environment, smoke tests, approval to production (SSOT 69).
+4. End-to-end tests of the paid-inspection loop, and an accessibility audit (SSOT 70, 130.16).
+5. AI MVP features with evaluation (SSOT 24–25, 84): document extraction and summarisation first, then report drafting and evidence organisation; human approval stays mandatory.
+6. Inspector mobile app (SSOT 141, M1), then customer mobile app (M2).
+7. Server-generated PDF report, cost library, Passport owner entries.
+8. Customer dashboard / search / compare in the Figma frontend (design phases 11–13).
 
 ## 10. Workforce W1 (SSOT 140.5)
 
