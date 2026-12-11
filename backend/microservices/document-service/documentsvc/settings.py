@@ -4,11 +4,12 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-not-secret")
+DEV_SECRET_KEY = "dev-only-not-secret"  # noqa: S105 — development default, refused below when REQUIRE_SECRET_KEY=true
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", DEV_SECRET_KEY)
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").lower() == "true"
 ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "*").split(",")
 
-if not DEBUG and SECRET_KEY == "dev-only-not-secret" and os.environ.get("REQUIRE_SECRET_KEY") == "true":
+if not DEBUG and SECRET_KEY == DEV_SECRET_KEY and os.environ.get("REQUIRE_SECRET_KEY") == "true":
     raise RuntimeError("Set DJANGO_SECRET_KEY in production")
 
 INSTALLED_APPS = [

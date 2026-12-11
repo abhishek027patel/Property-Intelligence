@@ -1,9 +1,8 @@
 import pytest
-from fastapi.testclient import TestClient
-
 from app import main
 from app.grounding import build_context, valid_citations
 from app.llm import Completion, route
+from fastapi.testclient import TestClient
 
 RECORDS = [
     {"id": "F-014", "title": "Possible moisture intrusion", "text": "North wall moisture reading 28.4%"},

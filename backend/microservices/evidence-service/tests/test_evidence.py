@@ -1,18 +1,17 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import main
 from app.db import make_sessionmaker
 from app.storage import UploadSlot
+from fastapi.testclient import TestClient
 
 BODY = {"jobId": "JOB-2042", "checklistItemId": "STR-01", "fileName": "wall.jpg", "contentType": "image/jpeg", "sizeBytes": 1000, "sha256": "a" * 64}
 
 
 class FakeStorage:
     def create_upload_slot(self, object_key, content_type, size_bytes):
-        return UploadSlot(upload_url=f"https://storage.test/{object_key}", expires_at=datetime.now(timezone.utc) + timedelta(minutes=15))
+        return UploadSlot(upload_url=f"https://storage.test/{object_key}", expires_at=datetime.now(UTC) + timedelta(minutes=15))
 
 
 @pytest.fixture()

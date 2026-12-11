@@ -1,13 +1,12 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-
 from app.storage import NotConfiguredStorage, S3Storage, storage_from_env
 
 EXAMPLE = dict(bucket="examplebucket", region="us-east-1", access_key_id="AKIAIOSFODNN7EXAMPLE",
                secret_access_key="wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", endpoint="https://s3.amazonaws.com",
-               now=lambda: datetime(2013, 5, 24, tzinfo=timezone.utc))
+               now=lambda: datetime(2013, 5, 24, tzinfo=UTC))
 
 
 def test_presign_matches_aws_published_example():

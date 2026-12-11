@@ -9,9 +9,10 @@ The monolith additionally offers plain local disk for a single server (backend/m
 import hashlib
 import hmac
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from typing import Callable, Protocol
+from datetime import UTC, datetime, timedelta
+from typing import Protocol
 from urllib.parse import quote, urlparse
 
 SLOT_SECONDS = 15 * 60
@@ -47,7 +48,7 @@ class S3Storage:
 
     def __init__(self, bucket: str, region: str, access_key_id: str, secret_access_key: str,
                  endpoint: str | None = None, force_path_style: bool = False,
-                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)):
+                 now: Callable[[], datetime] = lambda: datetime.now(UTC)):
         self.bucket, self.region = bucket, region
         self.access_key_id, self.secret_access_key = access_key_id, secret_access_key
         self.endpoint = urlparse(endpoint or f"https://s3.{region}.amazonaws.com")
