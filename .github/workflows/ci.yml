@@ -176,6 +176,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Both gateways are generated from routes.json
+        run: |
+          node backend/microservices/scripts/gen-gateways.mjs
+          git diff --exit-code -- backend/microservices/gateway/appsettings.json backend/microservices/gateway-kong/kong.yml
+      - name: Microservice parity (no route may point at a service that lacks the operation)
+        run: node backend/microservices/scripts/parity.mjs --markdown >> "$GITHUB_STEP_SUMMARY"
       - name: Parse the declarative config
         run: docker run --rm -e KONG_DATABASE=off -v "$PWD/backend/microservices/gateway-kong:/kong:ro" kong:3.9 kong config parse /kong/kong.yml
       - name: Request checks against a running Kong (no upstreams)
@@ -187,6 +193,7 @@ jobs:
           test "$(code -X POST -H 'x-actor-role: operations' http://localhost:8000/v1/ops/jobs/JOB-1/actions)" = 400   # no Idempotency-Key
           test "$(code -H 'x-actor-role: hacker' http://localhost:8000/v1/ops/jobs)" = 401                          # unknown role
           test "$(code -H 'x-actor-role: operations' http://localhost:8000/v1/ops/jobs)" -ge 500                   # routed (no upstream here)
+          test "$(code -X POST http://localhost:8000/v1/payments/webhooks/razorpay)" -ge 500                        # webhook passes without Idempotency-Key or role
           docker rm -f kong
 
   docker:

@@ -6,7 +6,7 @@ take over from monolith modules one at a time.
 
 | Service | Technology (SSOT) | Port | Owns | Status |
 |---|---|---|---|---|
-| `gateway` | ASP.NET Core 8 + YARP (SSOT 44) | 8080 | Routing, correlation ids, rate limiting, idempotency-key check, auth placeholder | Built (default) |
+| `gateway` | ASP.NET Core 8 + YARP (SSOT 44) | 8080 | Routing, correlation ids, rate limiting, idempotency-key check, Keycloak token verification | Built (default) |
 | `gateway-kong` | Kong 3.9 open source, DB-less (option) | 8000 | Same routes and checks as `gateway`, declarative `kong.yml` | Built — profile `kong`, see [gateway-kong/README.md](gateway-kong/README.md) |
 | `property-service` | Spring Boot 3.3, Java 21 (SSOT 43) | 8081 | Property ID, intake | Built |
 | `inspection-service` | Spring Boot 3.3, Java 21 (SSOT 43) | 8082 | Job workflow, scheduling, QA, audit | Built (ops API); inspector drafts are in the monolith only |
@@ -15,7 +15,16 @@ take over from monolith modules one at a time.
 | `ai-service` | FastAPI (SSOT 46) | 8085 | Property assistant, model routing, citation grounding, AI request log | Built |
 | `notification-service` | Node.js + kafkajs (SSOT 47) | 8086 | Consumes events, sends notifications | Built |
 
-Not yet split out (still monolith modules): workspace read model / Reports, Passport, Payments, Identity.
+## How requests are routed (strangler pattern)
+
+[`routes.json`](routes.json) lists the operations each service really implements. `scripts/gen-gateways.mjs` writes both gateways' routes from it (YARP `gateway/appsettings.json` and Kong `gateway-kong/kong.yml`); everything else falls through to `backend/monolith`, which implements the whole contract. CI regenerates both files and fails if they are stale, and `scripts/parity.mjs` fails if any route points at a service that does not implement the operation.
+
+```bash
+node backend/microservices/scripts/parity.mjs            # summary: operations per service, what is still on the monolith
+node backend/microservices/scripts/parity.mjs --markdown # the full table
+```
+
+The target owner of every operation, the data each service keeps and the events between them are in [docs/architecture/microservices-ownership.md](../../docs/architecture/microservices-ownership.md).
 
 ## Run everything
 
@@ -52,7 +61,7 @@ The job workflow (`inspection-service/.../Workflow.java`) is a direct port of
 | AI model | `ai-service/app/providers.py` (`LLMProvider`) | `LLM_PROVIDER` = openai · anthropic · gemini · openai-compatible (+ `LLM_BASE_URL`), `LLM_API_KEY`, `LLM_MODEL_SMALL/MID/ADVANCED` | Any provider; unset = **503** "AI model provider is not configured" (logged) |
 | Object storage | `evidence-service/app/storage.py` (`ObjectStorage`) | `OBJECT_STORAGE_PROVIDER=s3` + bucket, region, keys, optional endpoint | S3-compatible: cloud (AWS, R2, Spaces, B2, GCS interop) or MinIO on your own servers; unset = **503** |
 | Email / SMS / WhatsApp | `notification-service/src/notifications.ts` (`Sender`) | provider credentials | Logged, not sent |
-| Identity provider | `gateway/Program.cs` | `AUTH_MODE` | Dev headers (`X-Actor-Role`, `X-Actor-Id`); **not safe for real data** |
+| Identity provider | `gateway/Program.cs` | `AUTH_MODE=oidc`, `OIDC_STAFF_ISSUER`, `OIDC_CUSTOMER_ISSUER`, `OIDC_AUDIENCE`, optional `OIDC_INTERNAL_URL` | The gateway verifies Keycloak tokens and passes the caller as `X-Actor-*` (client-sent values are discarded). `dev-header` is for development only. Services must only be reachable through the gateway. |
 | Document/evidence → Kafka | outbox tables | — | Events stored, not published |
 
 ## Tests

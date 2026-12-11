@@ -63,9 +63,9 @@ services:
       ReverseProxy__Clusters__documents__Destinations__d1__Address: http://document-service:8083
       ReverseProxy__Clusters__evidence__Destinations__d1__Address: http://evidence-service:8084
       ReverseProxy__Clusters__ai__Destinations__d1__Address: http://ai-service:8085
-      # Workforce API (/v1/admin, /v1/me) is served by backend/monolith until a workforce service exists (SSOT 140.8).
+      # Strangler: every operation not yet in a service goes to backend/monolith, which implements the whole contract.
       # Run it beside this stack with PORT=8090 (the gateway already uses 8080).
-      ReverseProxy__Clusters__workforce__Destinations__d1__Address: http://host.docker.internal:8090
+      ReverseProxy__Clusters__monolith__Destinations__d1__Address: http://host.docker.internal:8090
     ports: ["8080:8080"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service]

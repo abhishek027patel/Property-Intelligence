@@ -1,0 +1,26 @@
+{
+  "$comment": "Single source for both gateways (YARP and Kong). Edit here, then run: node backend/microservices/scripts/gen-gateways.mjs. List only operations a service really implements; everything else falls back to the monolith (strangler pattern). CI runs scripts/parity.mjs, which fails if a route points at a service that does not implement it.",
+  "clusters": {
+    "property": { "host": "property-service", "port": 8081 },
+    "inspection": { "host": "inspection-service", "port": 8082 },
+    "documents": { "host": "document-service", "port": 8083 },
+    "evidence": { "host": "evidence-service", "port": 8084 },
+    "ai": { "host": "ai-service", "port": 8085 },
+    "notifications": { "host": "notification-service", "port": 8086 },
+    "monolith": { "host": "host.docker.internal", "port": 8090, "localPort": 8080 }
+  },
+  "routes": [
+    { "cluster": "property", "method": "POST", "path": "/v1/properties" },
+    { "cluster": "property", "method": "GET", "path": "/v1/properties/{id}" },
+    { "cluster": "inspection", "method": "GET", "path": "/v1/ops/jobs" },
+    { "cluster": "inspection", "method": "GET", "path": "/v1/ops/jobs/{id}" },
+    { "cluster": "inspection", "method": "POST", "path": "/v1/ops/jobs/{id}/actions" },
+    { "cluster": "documents", "method": "GET", "path": "/v1/properties/{id}/documents" },
+    { "cluster": "evidence", "method": "POST", "path": "/v1/evidence/uploads" },
+    { "cluster": "evidence", "method": "POST", "path": "/v1/evidence/{id}/complete" },
+    { "cluster": "evidence", "method": "GET", "path": "/v1/evidence/{id}" },
+    { "cluster": "ai", "method": "POST", "path": "/v1/properties/{id}/assistant" },
+    { "cluster": "ai", "prefix": "/v1/ai" }
+  ],
+  "fallback": "monolith"
+}

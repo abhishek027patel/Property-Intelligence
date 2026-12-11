@@ -1,61 +1,86 @@
 # Kong Gateway (open-source 3.9), DB-less — the alternative to the YARP gateway in ../gateway.
 # Same routes and the same request checks; pick one per environment (see README.md).
-# Hostnames match docker-compose.yml. The Workforce API (/v1/admin, /v1/me) is served by backend/monolith
-# (run it with PORT=8090) until a workforce service exists (SSOT 140.8).
+# Generated routes: edit ../routes.json and run scripts/gen-gateways.mjs. Operations not yet in a service go to backend/monolith
+# (run it with PORT=8090), which implements the whole contract (strangler pattern).
 _format_version: "3.0"
 _transform: true
 
 services:
-  - name: property-service
+  - name: property
     url: http://property-service:8081
     routes:
-      - name: properties
-        paths: ["/v1/properties"]
+      - name: property-post-v1-properties
+        paths: ["~/v1/properties$"]
+        methods: ["POST"]
+        regex_priority: 10
         strip_path: false
-  - name: inspection-service
+      - name: property-get-v1-properties-id
+        paths: ["~/v1/properties/[^/]+$"]
+        methods: ["GET"]
+        regex_priority: 10
+        strip_path: false
+  - name: inspection
     url: http://inspection-service:8082
     routes:
-      - name: ops
-        paths: ["/v1/ops"]
+      - name: inspection-get-v1-ops-jobs
+        paths: ["~/v1/ops/jobs$"]
+        methods: ["GET"]
+        regex_priority: 10
         strip_path: false
-      - name: inspector
-        paths: ["/v1/inspector"]
+      - name: inspection-get-v1-ops-jobs-id
+        paths: ["~/v1/ops/jobs/[^/]+$"]
+        methods: ["GET"]
+        regex_priority: 10
         strip_path: false
-  - name: document-service
+      - name: inspection-post-v1-ops-jobs-id-actions
+        paths: ["~/v1/ops/jobs/[^/]+/actions$"]
+        methods: ["POST"]
+        regex_priority: 10
+        strip_path: false
+  - name: documents
     url: http://document-service:8083
     routes:
-      - name: documents
-        paths: ["/v1/documents"]
-        strip_path: false
-      - name: property-documents
-        # Regex routes win over plain prefixes, like the Order values in the YARP config.
-        paths: ["~/v1/properties/[^/]+/documents(/.*)?$"]
+      - name: documents-get-v1-properties-id-documents
+        paths: ["~/v1/properties/[^/]+/documents$"]
+        methods: ["GET"]
         regex_priority: 10
         strip_path: false
-  - name: evidence-service
+  - name: evidence
     url: http://evidence-service:8084
     routes:
-      - name: evidence
-        paths: ["/v1/evidence"]
-        strip_path: false
-  - name: ai-service
-    url: http://ai-service:8085
-    routes:
-      - name: ai
-        paths: ["/v1/ai"]
-        strip_path: false
-      - name: assistant
-        paths: ["~/v1/properties/[^/]+/assistant$"]
+      - name: evidence-post-v1-evidence-uploads
+        paths: ["~/v1/evidence/uploads$"]
+        methods: ["POST"]
         regex_priority: 10
         strip_path: false
-  - name: workforce
+      - name: evidence-post-v1-evidence-id-complete
+        paths: ["~/v1/evidence/[^/]+/complete$"]
+        methods: ["POST"]
+        regex_priority: 10
+        strip_path: false
+      - name: evidence-get-v1-evidence-id
+        paths: ["~/v1/evidence/[^/]+$"]
+        methods: ["GET"]
+        regex_priority: 10
+        strip_path: false
+  - name: ai
+    url: http://ai-service:8085
+    routes:
+      - name: ai-post-v1-properties-id-assistant
+        paths: ["~/v1/properties/[^/]+/assistant$"]
+        methods: ["POST"]
+        regex_priority: 10
+        strip_path: false
+      - name: ai-prefix-v1-ai
+        paths: ["~/v1/ai(/.*)?$"]
+        regex_priority: 10
+        strip_path: false
+  - name: monolith
     url: http://host.docker.internal:8090
     routes:
-      - name: workforce-admin
-        paths: ["/v1/admin"]
-        strip_path: false
-      - name: workforce-me
-        paths: ["~/v1/me$"]
+      - name: monolith-fallback
+        paths: ["~/v1/.*$"]
+        regex_priority: 0
         strip_path: false
 
 plugins:
@@ -85,6 +110,13 @@ plugins:
         - |
           local path = kong.request.get_path()
           if path:sub(1, 4) ~= "/v1/" then return end
+          -- Authenticated by a webhook signature or a signed URL, not a user token (contract: security: []).
+          if path:match("^/v1/payments/webhooks/[a-z]+$") or path:match("^/v1/storage/objects/") then
+            kong.service.request.clear_header("X-Actor-Role")
+            kong.service.request.clear_header("X-Actor-Id")
+            kong.service.request.clear_header("X-Actor-Name")
+            return
+          end
           local problem = { ["Content-Type"] = "application/problem+json" }
           if kong.request.get_header("authorization") then
             -- With a token, identity comes only from the token: never forward caller-supplied actor headers.

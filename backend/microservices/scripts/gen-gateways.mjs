@@ -1,0 +1,49 @@
+// Writes the YARP routes (gateway/appsettings.json) and the Kong services (gateway-kong/kong.yml) from routes.json.
+// CI runs this and fails if either file changes, so the two gateways always route the same way.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const spec = JSON.parse(readFileSync(join(root, "routes.json"), "utf8"));
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const routeName = (r) => (r.prefix ? `${r.cluster}-prefix-${slug(r.prefix)}` : `${r.cluster}-${r.method.toLowerCase()}-${slug(r.path)}`);
+
+/* ---- YARP ---- */
+const appPath = join(root, "gateway", "appsettings.json");
+const app = JSON.parse(readFileSync(appPath, "utf8"));
+const routes = {};
+for (const r of spec.routes) {
+  routes[routeName(r)] = r.prefix
+    ? { ClusterId: r.cluster, Order: 10, Match: { Path: `${r.prefix}/{**rest}` } }
+    : { ClusterId: r.cluster, Order: 10, Match: { Path: r.path, Methods: [r.method] } };
+}
+routes[spec.fallback] = { ClusterId: spec.fallback, Order: 100, Match: { Path: "/v1/{**rest}" } };
+app.ReverseProxy.Routes = routes;
+app.ReverseProxy.Clusters = Object.fromEntries(
+  Object.entries(spec.clusters).map(([name, c]) => [name, { Destinations: { d1: { Address: `http://localhost:${c.localPort ?? c.port}` } } }]),
+);
+writeFileSync(appPath, `${JSON.stringify(app, null, 2)}\n`);
+
+/* ---- Kong ---- */
+const regex = (r) => (r.prefix ? `~${r.prefix}(/.*)?$` : `~${r.path.replace(/\{[^}]+\}/g, "[^/]+")}$`);
+const lines = ["services:"];
+for (const [name, c] of Object.entries(spec.clusters)) {
+  const mine = spec.routes.filter((r) => r.cluster === name);
+  if (name !== spec.fallback && mine.length === 0) continue;
+  lines.push(`  - name: ${name}`, `    url: http://${c.host}:${c.port}`, "    routes:");
+  for (const r of mine) {
+    lines.push(`      - name: ${routeName(r)}`, `        paths: ["${regex(r)}"]`);
+    if (!r.prefix) lines.push(`        methods: ["${r.method}"]`);
+    lines.push("        regex_priority: 10", "        strip_path: false");
+  }
+  if (name === spec.fallback) {
+    lines.push(`      - name: ${spec.fallback}-fallback`, `        paths: ["~/v1/.*$"]`, "        regex_priority: 0", "        strip_path: false");
+  }
+}
+const kongPath = join(root, "gateway-kong", "kong.yml");
+const kong = readFileSync(kongPath, "utf8");
+const start = kong.indexOf("services:");
+const end = kong.indexOf("\nplugins:");
+writeFileSync(kongPath, `${kong.slice(0, start)}${lines.join("\n")}\n${kong.slice(end)}`);
+console.log(`Wrote ${Object.keys(routes).length} YARP routes and the Kong services from routes.json`);
