@@ -17,7 +17,8 @@ import json, sys
 keys = [k for k in json.load(sys.stdin)["keys"] if k.get("use") == "sig"]
 assert keys, "no signing keys published"
 for k in keys:
-    assert k["kty"] in ("RSA", "EC"), f"symmetric or unknown signing key: {k.get(\"kty\")}"
+    kty = k.get("kty")
+    assert kty in ("RSA", "EC"), "symmetric or unknown signing key: %s" % kty
     if k["kty"] == "RSA":
         bits = len(k["n"].rstrip("=")) * 6
         assert bits >= 3000, f"RSA key too small: about {bits} bits"
@@ -39,7 +40,8 @@ print("default signature algorithm:", alg)
 import json, sys, base64
 token = json.load(sys.stdin)["access_token"]
 head = json.loads(base64.urlsafe_b64decode(token.split(".")[0] + "=="))
-assert head["alg"] == "RS256", f"token signed with {head[\"alg\"]}"
+alg = head["alg"]
+assert alg == "RS256", "token signed with %s" % alg
 print("issued token header:", head["alg"], head.get("kid", "")[:12] + "…")
 '
   curl -sf -X DELETE -H "Authorization: Bearer $admin_token" "$KC/admin/realms/$realm/clients/$uuid" >/dev/null
