@@ -8,12 +8,12 @@ COPY pnpm-lock.yaml* ./
 COPY backend/microservices/notification-service/package.json backend/microservices/notification-service/
 
 FROM base AS build
-RUN pnpm install --filter ./backend/microservices/notification-service
+RUN if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile --filter ./backend/microservices/notification-service; else pnpm install --filter ./backend/microservices/notification-service; fi
 COPY backend/microservices/notification-service backend/microservices/notification-service
 RUN pnpm --filter ./backend/microservices/notification-service build
 
 FROM base AS prod-deps
-RUN pnpm install --prod --filter ./backend/microservices/notification-service
+RUN if [ -f pnpm-lock.yaml ]; then pnpm install --prod --frozen-lockfile --filter ./backend/microservices/notification-service; else pnpm install --prod --filter ./backend/microservices/notification-service; fi
 
 FROM node:22-alpine
 ENV NODE_ENV=production PORT=8086

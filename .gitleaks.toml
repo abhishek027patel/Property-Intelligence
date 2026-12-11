@@ -1,0 +1,19 @@
+# gitleaks configuration: the default rules, plus allowances for clearly fake values used in tests and docs.
+title = "Property Intelligence secret scan"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test fixtures, published example credentials and read-only reference exports"
+paths = [
+  '''backend/monolith/test/''',
+  '''backend/microservices/[^/]+/tests?/''',
+  '''packages/[^/]+/test/''',
+  '''reference/''',
+  '''pnpm-lock\.yaml''',
+]
+regexes = [
+  '''AKIAIOSFODNN7EXAMPLE''',
+  '''wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY''',
+]
