@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import type { MissingDocument } from "@pi/domain/property";
+import { attentionItems, dashboardGroups, nextAction } from "@pi/domain/customer-views";
 import type { JobStatus, PaymentStatus } from "@pi/domain/operations";
 import { formatInr } from "@pi/domain/trust";
 import { formatDate, formatDateTime } from "@pi/domain/format";
@@ -23,11 +26,28 @@ const statusText: Record<JobStatus, string> = {
 };
 const paymentText: Record<PaymentStatus, string> = { PENDING: "Payment pending", PAID: "Paid", REFUND_PENDING: "Refund being processed", REFUNDED: "Refunded" };
 
+const accountLinks = [
+  { href: "/account", label: "Overview" },
+  { href: "/account/search", label: "Search" },
+  { href: "/account/compare", label: "Compare" },
+  { href: "/account/support", label: "Help" },
+  { href: "/account/privacy", label: "Privacy" },
+  { href: "/account/profile", label: "Profile" },
+];
+
 export function AccountHeader() {
   const { signedIn, name } = useCustomer();
+  const pathname = usePathname();
   return (
     <header className="acct-top">
       <Brand />
+      {signedIn && (
+        <nav className="acct-nav" aria-label="Account">
+          {accountLinks.map((l) => (
+            <Link key={l.href} href={l.href} aria-current={pathname === l.href ? "page" : undefined}>{l.label}</Link>
+          ))}
+        </nav>
+      )}
       {signedIn && (
         <div className="acct-user">
           <span>{name}</span>
@@ -62,9 +82,20 @@ export default function MyProperties() {
     }
   };
 
+  const [missing, setMissing] = useState<Record<string, MissingDocument[]>>({});
+
   useEffect(() => {
     if (!CUSTOMER_ACCOUNTS || !signedIn) return;
-    customerApi.myProperties().then(setRows).catch((e: unknown) => setError(errorText(e)));
+    customerApi
+      .myProperties()
+      .then((list) => {
+        setRows(list);
+        // Documents still usually needed, per property. A property whose list fails to load is left out, not guessed.
+        void Promise.allSettled(list.map((p) => customerApi.documents(p.id).then((d) => [p.id, d.missing] as const))).then((results) => {
+          setMissing(Object.fromEntries(results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []))));
+        });
+      })
+      .catch((e: unknown) => setError(errorText(e)));
   }, [signedIn]);
 
   if (!CUSTOMER_ACCOUNTS || !enabled) {
@@ -100,64 +131,106 @@ export default function MyProperties() {
       <main className="acct-page">
         <div className="acct-head">
           <div>
-            <p className="acct-kicker">MY PROPERTIES</p>
+            <p className="acct-kicker">OVERVIEW</p>
             <h1>Your properties</h1>
           </div>
           <div className="acct-actions">
-            <Link className="acct-button acct-button--ghost" href="/account/support">Help & requests</Link>
-            <Link className="acct-button acct-button--ghost" href="/account/privacy">Privacy & data</Link>
             <Link className="acct-button" href="/properties/new">Add a property →</Link>
           </div>
         </div>
         {returnedFrom && <p className="acct-ok" role="status">Thanks — if your payment went through, {returnedFrom} will show as paid within a few minutes.</p>}
         {error && <p className="acct-alert" role="alert">{error}</p>}
-        {!rows && !error && <p className="acct-muted">Loading…</p>}
+        {!rows && !error && (
+          <div className="acct-skeleton" aria-busy="true" aria-label="Loading your properties">
+            <span /><span /><span />
+          </div>
+        )}
         {rows && rows.length === 0 && (
-          <section className="acct-card">
-            <h2>No properties yet</h2>
-            <p className="acct-muted">Add the property you are considering to book an inspection.</p>
+          <section className="acct-empty">
+            <p className="acct-kicker">GET STARTED</p>
+            <h2>Add the home you are considering</h2>
+            <p className="acct-muted">Share a listing link or an address. We prepare what we can, then you can book an independent inspection and get a Property Health Report.</p>
+            <div className="acct-actions">
+              <Link className="acct-button" href="/properties/new">Add a property →</Link>
+              <Link className="acct-button acct-button--ghost" href="/properties/PI-IND-2026-000184/report">See a sample report</Link>
+            </div>
           </section>
         )}
-        <ul className="acct-list">
-          {rows?.map((p) => {
-            const job = p.jobs[0];
-            return (
-              <li key={p.id} className="acct-card">
-                <div className="acct-card-main">
-                  <span className="acct-id">{p.id}</span>
-                  <h2>{p.title}</h2>
-                  <p className="acct-muted">{p.location} · added {formatDate(p.createdAt)}</p>
-                </div>
-                <div className="acct-card-status">
-                  {job ? (
-                    <>
-                      <strong>{statusText[job.status]}</strong>
-                      <span className="acct-muted">
-                        {job.product} · {formatInr(job.priceInr)} · {paymentText[job.payment]}
-                        {job.scheduledAt ? ` · ${formatDateTime(job.scheduledAt)}` : ""}
-                      </span>
-                      {job.payOnline && (
-                        <button type="button" className="acct-button" disabled={paying === job.id} onClick={() => void pay(job.id)}>
-                          {paying === job.id ? "Opening payment…" : `Pay ${formatInr(job.priceInr)} online`}
-                        </button>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <strong>No inspection booked</strong>
-                      <Link href={`/properties/new?book=${encodeURIComponent(p.id)}`}>Book an inspection →</Link>
-                    </>
-                  )}
-                  <Link href={`/account/properties/${encodeURIComponent(p.id)}/documents`}>Documents →</Link>
-                  {p.reportAvailable && (
-                    <Link className="acct-button" href={`/properties/${encodeURIComponent(p.id)}/report`}>Open report →</Link>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        {rows && rows.length > 0 && (
+          <Dashboard rows={rows} missing={missing} paying={paying} onPay={(id) => void pay(id)} />
+        )}
       </main>
     </div>
+  );
+}
+
+function Dashboard({ rows, missing, paying, onPay }: { rows: MyProperty[]; missing: Record<string, MissingDocument[]>; paying: string | null; onPay: (jobId: string) => void }) {
+  const attention = attentionItems(rows, missing);
+  const groups = dashboardGroups(rows);
+  const sections: { key: string; title: string; items: MyProperty[] }[] = [
+    { key: "progress", title: "In progress", items: groups.inProgress },
+    { key: "ready", title: "Reports ready", items: groups.reportsReady },
+    { key: "book", title: "Not booked yet", items: groups.notBooked },
+  ];
+  return (
+    <>
+      {attention.length > 0 && (
+        <section className="acct-attention" aria-labelledby="attention-title">
+          <h2 id="attention-title">Needs your attention</h2>
+          <ul>
+            {attention.map((a) => (
+              <li key={`${a.propertyId}-${a.kind}`}>
+                <span className="acct-id">{a.propertyId}</span>
+                <span>{a.title}: {a.text}</span>
+                {a.kind === "DOCUMENTS" && <Link href={`/account/properties/${encodeURIComponent(a.propertyId)}/documents`}>Upload →</Link>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {sections.filter((sec) => sec.items.length > 0).map((sec) => (
+        <section key={sec.key} className="acct-group" aria-labelledby={`group-${sec.key}`}>
+          <h2 id={`group-${sec.key}`}>{sec.title} <span className="acct-count">{sec.items.length}</span></h2>
+          <ul className="acct-list">
+            {sec.items.map((p) => <PropertyCard key={p.id} p={p} paying={paying} onPay={onPay} />)}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+function PropertyCard({ p, paying, onPay }: { p: MyProperty; paying: string | null; onPay: (jobId: string) => void }) {
+  const job = [...p.jobs].sort((a, b) => b.requestedAt.localeCompare(a.requestedAt))[0];
+  const action = nextAction(p);
+  return (
+    <li className="acct-card">
+      <div className="acct-card-main">
+        <span className="acct-id">{p.id}</span>
+        <h3>{p.title}</h3>
+        <p className="acct-muted">{p.location} · added {formatDate(p.createdAt)}</p>
+      </div>
+      <div className="acct-card-status">
+        {job ? (
+          <>
+            <strong>{statusText[job.status]}</strong>
+            <span className="acct-muted">
+              {job.product} · {formatInr(job.priceInr)} · {paymentText[job.payment]}
+              {job.scheduledAt ? ` · ${formatDateTime(job.scheduledAt)}` : ""}
+            </span>
+          </>
+        ) : (
+          <strong>No inspection booked</strong>
+        )}
+        {action.kind === "PAY" && (
+          <button type="button" className="acct-button" disabled={paying === action.jobId} onClick={() => onPay(action.jobId)}>
+            {paying === action.jobId ? "Opening payment…" : `${action.label} online`}
+          </button>
+        )}
+        {action.kind === "BOOK" && <Link href={`/properties/new?book=${encodeURIComponent(p.id)}`}>{action.label} →</Link>}
+        <Link href={`/account/properties/${encodeURIComponent(p.id)}/documents`}>Documents →</Link>
+        {p.reportAvailable && <Link className="acct-button" href={`/properties/${encodeURIComponent(p.id)}/report`}>Open report →</Link>}
+      </div>
+    </li>
   );
 }
