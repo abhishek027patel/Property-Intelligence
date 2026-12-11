@@ -149,6 +149,12 @@ importers:
       '@base-ui/react':
         specifier: ^1.5.0
         version: 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@pi/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@pi/web-auth':
+        specifier: workspace:*
+        version: link:../../packages/web-auth
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -258,6 +264,10 @@ importers:
         version: 5.7.3
 
   packages/web-auth:
+    dependencies:
+      '@pi/domain':
+        specifier: workspace:*
+        version: link:../domain
     devDependencies:
       typescript:
         specifier: 5.7.3
