@@ -641,6 +641,10 @@ test("W3: settings change prices for new bookings; analytics, AI usage and integ
 });
 
 test("assistant: sample answers work, free questions report the model is not configured", async () => {
+  const own = (await call("GET", "/v1/me/properties", "customer", undefined, randomUUID(), { "x-actor-id": "cust-A" })).body.find((p: { reportAvailable: boolean }) => p.reportAvailable);
+  assert.ok(own, "cust-A has a delivered report from the journey test");
+  const other = await call("POST", `/v1/properties/${own.id}/assistant`, "customer", { question: "Is the roof waterproof?" }, randomUUID(), { "x-actor-id": "cust-B" });
+  assert.equal(other.status, 404, "customers cannot ask about other customers' properties");
   const sample = await call("POST", "/v1/properties/PI-IND-2026-000184/assistant", "customer", { question: "Which documents need review?" });
   assert.equal(sample.status, 200);
   assert.equal(sample.body.isSample, true);

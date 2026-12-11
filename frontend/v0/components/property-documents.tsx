@@ -1,14 +1,68 @@
 'use client'
 
-import Link from 'next/link'
-import { ChevronRight, Clock3, Download, FileText, ShieldCheck } from 'lucide-react'
-import type { PropertySummary } from '@/lib/properties'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import type { MissingDocument, PropertyDocument, PropertySummary } from '@pi/domain/property'
+import { DOCUMENT_TYPES, documentStatusLabel, type DocumentType } from '@pi/domain/documents'
+import { samplePropertyWorkspace } from '@pi/domain/sample'
+import { FileText, ShieldCheck, Upload } from 'lucide-react'
+import { CUSTOMER_ACCOUNTS } from '@/lib/config'
+import { customerAuth, useCustomer } from '@/lib/auth'
+import { customerApi, errorText } from '@/lib/api'
+import { SAMPLE_PROPERTY_ID, useMyProperties } from '@/lib/data'
+import { PropertySidebar, TopBar } from './property-shell'
+import { pad } from './property-labels'
 
-const docs = [
-  { title: 'Independent inspection report', meta: 'PDF · 18 pages', status: 'Source checked', date: '19 Jun 2026', detail: 'Inspection partner · 4.8 MB' },
-  { title: 'Kitchen waterproofing certificate', meta: 'PDF · 2 pages', status: 'Source checked', date: '20 Jun 2026', detail: 'Owner supplied · 820 KB' },
-  { title: 'Owner renovation invoice', meta: 'PDF · 1 page', status: 'Review Required', date: '20 Jun 2026', detail: 'Owner supplied · 214 KB' },
-  { title: 'Property tax receipt', meta: 'PDF · 1 page', status: 'Not Assessed', date: '12 Jun 2026', detail: 'Owner supplied · 108 KB' },
-]
-function Status({ value }: { value: string }) { return <span className={`evidence-status ${value.toLowerCase().replaceAll(' ', '-')}`}><i />{value}</span> }
-export default function PropertyDocuments({ property }: { property: PropertySummary }) { return <main className="pi-shell"><header className="pi-topbar"><Link className="pi-brand" href="/"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></Link><div className="pi-breadcrumb"><span>Properties</span><ChevronRight /><span>{property.id}</span><ChevronRight /><strong>Documents</strong></div><div className="pi-top-actions"><span className="pi-secure"><ShieldCheck /> Private workspace</span><span className="pi-avatar">AR</span></div></header><div className="evidence-layout"><aside className="evidence-sidebar"><span className="pi-overline">PROPERTY / {property.id}</span><h1>{property.name}</h1><p>{property.location}</p><span className="pi-status"><span /> Document workspace</span><nav><a href={`/property/${property.id}/intelligence`}>Intelligence <ChevronRight /></a><a href={`/property/${property.id}/evidence`}>Evidence <ChevronRight /></a><a className="active" href="#documents">Documents <ChevronRight /></a><a href={`/property/${property.id}/report`}>Health report <ChevronRight /></a></nav><div className="pi-sidebar-foot"><span>LAST UPDATED</span><strong>26 JUN 2026 / 14:32</strong></div></aside><section className="pi-content"><div className="pi-heading-row"><div><span className="pi-overline">DOCUMENTS / 04 FILES</span><h2>The paper trail, made clear.</h2><p>Keep the property record together, with status and context visible at a glance.</p></div><button className="pi-outline-button"><Download /> Download index</button></div><section className="document-health"><div><span className="pi-overline">CORE DOCUMENTS RECEIVED</span><strong>3 / 4</strong><p>Three of four core records are ready for review. Document review is not a title guarantee.</p></div><div className="document-meter"><span /></div><div className="document-health-note"><ShieldCheck /> <span>Source-checked documents can support report findings.</span></div></section><div className="pi-section-heading"><div><span className="pi-overline">DOCUMENT LIBRARY</span><h3>All property records</h3></div><span className="evidence-summary"><Clock3 /> Updated 26 Jun 2026</span></div><div id="documents" className="document-list">{docs.map((doc) => <article className="document-card" key={doc.title}><div className="document-icon"><FileText /></div><div className="document-copy"><h3>{doc.title}</h3><p>{doc.meta} <i /> {doc.detail}</p><Status value={doc.status} /></div><div className="document-date"><span>ADDED</span><b>{doc.date}</b></div><button className="document-open" aria-label={`Open ${doc.title}`}><ChevronRight /></button></article>)}</div><section className="document-timeline"><span className="pi-overline">DOCUMENT TIMELINE</span><div className="document-events"><span><b>12 JUN</b><strong>Property tax receipt</strong><small>Owner supplied</small></span><span><b>19 JUN</b><strong>Inspection report</strong><small>Inspection partner</small></span><span><b>20 JUN</b><strong>Renovation records</strong><small>2 documents added</small></span></div></section></section></div></main>}
+function Status({ value }: { value: PropertyDocument['status'] }) { return <span className={`evidence-status ${value === 'PROFESSIONALLY_REVIEWED' || value === 'SOURCE_CHECKED' || value === 'MATCHED' ? 'green' : value === 'ISSUE_IDENTIFIED' || value === 'INCOMPLETE' || value === 'EXPIRED' ? 'attention' : 'gray'}`}><i />{documentStatusLabel[value]}</span> }
+
+/** Property documents (SSOT 21): status per document, what is usually missing, and upload for the owner. */
+export default function PropertyDocuments({ id }: { id: string }) {
+  const sample = id === SAMPLE_PROPERTY_ID
+  const { signedIn } = useCustomer()
+  const { rows } = useMyProperties()
+  const [data, setData] = useState<{ documents: PropertyDocument[]; missing: MissingDocument[] } | null>(sample ? { documents: samplePropertyWorkspace.records.documents, missing: samplePropertyWorkspace.records.missingDocuments } : null)
+  const [error, setError] = useState<string | null>(null)
+  const load = useCallback(() => customerApi.documents(id).then(setData).catch((e: unknown) => setError(errorText(e))), [id])
+  useEffect(() => { if (!sample && CUSTOMER_ACCOUNTS && signedIn) void load() }, [sample, signedIn, load])
+
+  const own = rows?.find((p) => p.id === id)
+  const property: PropertySummary | null = sample ? samplePropertyWorkspace.property : own ? { id: own.id, title: own.title, location: own.location, type: own.type } : null
+
+  if (!sample && (!CUSTOMER_ACCOUNTS || !signedIn)) {
+    return <main className="pi-shell"><TopBar id={id} active="Documents" /><section className="v0-state"><span className="pi-overline">PRIVATE PROPERTY</span><h1>Sign in to see the documents.</h1>{CUSTOMER_ACCOUNTS && <button className="pi-light-button" onClick={() => void customerAuth.signIn()}>Sign in</button>}</section></main>
+  }
+  return <main className="pi-shell"><TopBar id={id} active="Documents" /><div className="evidence-layout">{property ? <PropertySidebar property={property} isSample={sample} lastUpdated={null} active="Documents" status="Document workspace" /> : <aside className="evidence-sidebar"><span className="pi-overline">PROPERTY / {id}</span></aside>}<section className="pi-content"><div className="pi-heading-row"><div><span className="pi-overline">DOCUMENTS / {pad(data?.documents.length ?? 0)} FILES</span><h2>The paper trail, made clear.</h2><p>Status and context for every record. Document review is not a legal title guarantee.</p></div></div>
+    {error && <p className="v0-alert" role="alert">{error}</p>}
+    {data && <section className="document-health"><div><span className="pi-overline">USUALLY NEEDED FOR A RESALE PURCHASE</span><strong>{data.missing.length === 0 ? 'All received' : `${data.missing.length} not received`}</strong><p>{data.missing.length ? data.missing.map((m) => m.type).join(', ') : 'Every document we usually expect has been received.'}</p></div><div className="document-health-note"><ShieldCheck /> <span>Source-checked documents can support report findings.</span></div></section>}
+    {!sample && own && <UploadForm propertyId={id} onDone={() => void load()} />}
+    <div className="pi-section-heading"><div><span className="pi-overline">DOCUMENT LIBRARY</span><h3>All property records</h3></div></div>
+    {data && data.documents.length === 0 && <div className="v0-empty"><strong>No documents yet</strong>Upload the sale deed, encumbrance certificate and other records you have.</div>}
+    <div id="documents" className="document-list">{data?.documents.map((d) => <article className="document-card" key={d.id}><div className="document-icon"><FileText /></div><div className="document-copy"><h3>{d.type}</h3><p>{d.source} <i /> Extraction: {d.extraction.toLowerCase()}{d.note ? ` · ${d.note}` : ''}</p><Status value={d.status} /></div><div className="document-date"><span>DATED</span><b>{d.documentDate ?? 'Not dated'}</b></div></article>)}</div>
+    {data && data.missing.length > 0 && <section className="document-timeline"><span className="pi-overline">STILL TO COLLECT</span><div className="document-events">{data.missing.map((m) => <span key={m.type}><strong>{m.type}</strong><small>{m.why}</small></span>)}</div></section>}
+  </section></div></main>
+}
+
+function UploadForm({ propertyId, onDone }: { propertyId: string; onDone: () => void }) {
+  const [type, setType] = useState<DocumentType>('Sale deed')
+  const [date, setDate] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  const file = useRef<HTMLInputElement>(null)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const f = file.current?.files?.[0]
+    if (!f) return setMessage({ ok: false, text: 'Choose a PDF, JPG or PNG file.' })
+    setBusy(true)
+    setMessage(null)
+    try {
+      await customerApi.uploadDocument(propertyId, type, f, date || null)
+      setMessage({ ok: true, text: `${type} uploaded. Our team reviews it next.` })
+      if (file.current) file.current.value = ''
+      onDone()
+    } catch (err) {
+      setMessage({ ok: false, text: errorText(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <form className="v0-upload" onSubmit={(e) => void submit(e)}><span className="pi-overline">ADD A DOCUMENT</span><label>Type<select value={type} onChange={(e) => setType(e.target.value as DocumentType)}>{DOCUMENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></label><label>Document date (optional)<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label><label>File (PDF, JPG or PNG, up to 25 MB)<input ref={file} type="file" accept="application/pdf,image/jpeg,image/png" required /></label><button className="pi-light-button" disabled={busy}><Upload /> {busy ? 'Uploading…' : 'Upload'}</button>{message && <p className={message.ok ? 'v0-ok' : 'v0-alert'} role="status">{message.text}</p>}</form>
+}

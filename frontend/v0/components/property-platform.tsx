@@ -2,6 +2,8 @@
 
 import { useState } from 'react'
 import Image from 'next/image'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { ArrowDownRight, ArrowUpRight, Check, ChevronRight, Circle, Crosshair, FileText, Menu, MoveHorizontal, Search, ShieldCheck, Sparkles, X } from 'lucide-react'
 
@@ -28,6 +30,7 @@ function SectionIntro({ eyebrow, title, children }: { eyebrow: string; title: Re
 
 export function PropertyPlatform() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const router = useRouter()
   const [address, setAddress] = useState('')
   const [slider, setSlider] = useState(52)
   // Reduced motion is applied by MotionProvider's MotionConfig. Branching on the hook here would render different markup on the server and client.
@@ -40,7 +43,7 @@ export function PropertyPlatform() {
         <nav className="desktop-nav" aria-label="Main navigation">
           {['Properties', 'Intelligence', 'How It Works', 'Services', 'For Sellers', 'Resources'].map((item) => <a key={item} href={`#${item.toLowerCase().replaceAll(' ', '-')}`}>{item}</a>)}
         </nav>
-        <div className="nav-actions"><a className="login" href="#login">Log in</a><a className="nav-cta" href="#analyze">Get property report <ArrowUpRight size={14} /></a><button className="menu-button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button></div>
+        <div className="nav-actions"><Link className="login" href="/login">Log in</Link><a className="nav-cta" href="#analyze">Get property report <ArrowUpRight size={14} /></a><button className="menu-button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button></div>
       </header>
       {menuOpen && <div className="mobile-menu">{['Properties', 'Intelligence', 'How It Works', 'Services', 'For Sellers', 'Resources'].map(item => <a key={item} href={`#${item.toLowerCase().replaceAll(' ', '-')}`} onClick={() => setMenuOpen(false)}>{item}<ChevronRight size={16} /></a>)}</div>}
 
@@ -56,7 +59,7 @@ export function PropertyPlatform() {
         </div>
       </section>
 
-      <section className="entry-section" id="analyze"><div><Label>START WITH A PROPERTY / 02</Label><h2>Bring any property<br /><span>into focus.</span></h2><p>Paste a listing, enter an address, or upload the documents you already have. We&apos;ll build the intelligence layer.</p></div><div className="property-entry"><div className="entry-tabs"><span className="active">Property URL</span><span>Address</span><span>Documents</span></div><div className="entry-input"><Search size={18} /><input value={address} onChange={e => setAddress(e.target.value)} placeholder="Paste property URL or enter address" aria-label="Property URL or address" /><button aria-label="Analyze property"><ArrowUpRight size={18} /></button></div><div className="entry-meta"><span><ShieldCheck size={14} /> Your data stays private</span><span>⌘ ↵ to analyze</span></div></div></section>
+      <section className="entry-section" id="analyze"><div><Label>START WITH A PROPERTY / 02</Label><h2>Bring any property<br /><span>into focus.</span></h2><p>Paste a listing, enter an address, or upload the documents you already have. We&apos;ll build the intelligence layer.</p></div><div className="property-entry"><div className="entry-tabs"><span className="active">Property URL</span><span>Address</span><span>Documents</span></div><div className="entry-input"><Search size={18} /><input value={address} onChange={e => setAddress(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && address.trim()) router.push(`/properties/new?source=${encodeURIComponent(address.trim())}`) }} placeholder="Paste property URL or enter address" aria-label="Property URL or address" /><button aria-label="Analyze property" onClick={() => router.push(address.trim() ? `/properties/new?source=${encodeURIComponent(address.trim())}` : '/properties/new')}><ArrowUpRight size={18} /></button></div><div className="entry-meta"><span><ShieldCheck size={14} /> Your data stays private</span><span>↵ to start</span></div></div></section>
 
       <div className="trust-strip"><span>BUILT AROUND WHAT MATTERS</span>{['Independent inspection', 'Evidence-linked findings', 'Human professional review', 'Transparent estimates', 'Secure property data'].map((item) => <span key={item}><Check size={13} />{item}</span>)}</div>
 

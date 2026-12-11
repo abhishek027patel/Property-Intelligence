@@ -5,6 +5,8 @@ const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Shared TypeScript packages from the monorepo (domain rules, sign-in, API client).
+  transpilePackages: ['@pi/domain', '@pi/web-auth'],
   // Type errors fail the build (ignoreBuildErrors from the v0 export was removed once typecheck passed).
   images: {
     unoptimized: true,

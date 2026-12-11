@@ -5,12 +5,16 @@
   "description": "Browser sign-in (OpenID Connect Authorization Code + PKCE, no library) and API client for the web apps.",
   "exports": {
     "./oidc": "./src/oidc.ts",
-    "./api": "./src/api.ts"
+    "./api": "./src/api.ts",
+    "./customer": "./src/customer.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "typescript": "5.7.3"
+  },
+  "dependencies": {
+    "@pi/domain": "workspace:*"
   }
 }

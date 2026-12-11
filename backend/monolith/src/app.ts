@@ -238,7 +238,7 @@ export function createApp(
   );
   app.use(adminRouter({ jobs: stores.opsJobs, inspectors: stores.inspectors, audit: stores.audit }));
   app.use(evidenceRouter({ evidence: stores.evidence, storage: integrations.storage, inspectors: stores.inspectors, opsJobs: stores.opsJobs }));
-  app.use(intelligenceRouter({ workspaces: stores.workspaces, llm: integrations.llm, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
+  app.use(intelligenceRouter({ workspaces: stores.workspaces, properties: stores.properties, llm: integrations.llm, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(notFoundHandler);
   app.use(errorHandler);
 

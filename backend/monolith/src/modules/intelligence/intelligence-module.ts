@@ -1,10 +1,12 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { AssistantAnswer, PropertyWorkspace } from "../../domain/property.ts";
-import { param, parse } from "../../http/middleware.ts";
+import { param, parse, type Actor } from "../../http/middleware.ts";
 import { ProblemError, notFound } from "../../http/problem.ts";
 import type { LlmProvider, LlmRequest } from "../../platform/integrations.ts";
 import type { AggregateStore } from "../../platform/store.ts";
+import { canSeeProperty } from "../customer/customer-module.ts";
+import type { PropertyRecord } from "../property/property-module.ts";
 
 /**
  * Intelligence context (SSOT 24–28, A.13): the contextual property assistant.
@@ -56,6 +58,8 @@ export const SYSTEM_PROMPT = [
 
 export function intelligenceRouter(deps: {
   workspaces: AggregateStore<PropertyWorkspace>;
+  /** Ownership check: customers ask only about their own properties (and the public sample). */
+  properties?: AggregateStore<PropertyRecord>;
   llm: LlmProvider;
   log: (entry: AiRequestLog) => Promise<void>;
 }) {
@@ -63,8 +67,10 @@ export function intelligenceRouter(deps: {
 
   router.post("/v1/properties/:propertyId/assistant", async (req, res) => {
     const { question } = parse(questionSchema, req.body);
-    const stored = await deps.workspaces.get(param(req, "propertyId"));
-    if (!stored) throw notFound(`Property ${param(req, "propertyId")}`);
+    const id = param(req, "propertyId");
+    const [stored, property] = await Promise.all([deps.workspaces.get(id), deps.properties ? deps.properties.get(id) : Promise.resolve(null)]);
+    // Same rule as the report itself: other customers' properties are not found (SSOT 57).
+    if (!stored || (deps.properties && !canSeeProperty(res.locals.actor as Actor, property?.data ?? null, stored.data))) throw notFound(`Property ${id}`);
     const workspace = stored.data;
 
     const prepared = workspace.records.assistant.find((a) => a.question.toLowerCase() === question.toLowerCase());
