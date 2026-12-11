@@ -13,10 +13,9 @@ if (endpoint && process.env.NODE_ENV !== "test") {
   // ESM modules (express, pg) can only be instrumented through this loader hook, registered before they load.
   register("@opentelemetry/instrumentation/hook.mjs", import.meta.url);
 
-  const { NodeSDK } = await import("@opentelemetry/sdk-node");
+  const { NodeSDK, metrics } = await import("@opentelemetry/sdk-node");
   const { OTLPTraceExporter } = await import("@opentelemetry/exporter-trace-otlp-http");
   const { OTLPMetricExporter } = await import("@opentelemetry/exporter-metrics-otlp-http");
-  const { PeriodicExportingMetricReader } = await import("@opentelemetry/sdk-metrics");
   const { HttpInstrumentation } = await import("@opentelemetry/instrumentation-http");
   const { ExpressInstrumentation } = await import("@opentelemetry/instrumentation-express");
   const { PgInstrumentation } = await import("@opentelemetry/instrumentation-pg");
@@ -24,7 +23,7 @@ if (endpoint && process.env.NODE_ENV !== "test") {
   process.env.OTEL_SERVICE_NAME ??= "pi-api";
   const sdk = new NodeSDK({
     traceExporter: new OTLPTraceExporter(),
-    metricReader: new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter(), exportIntervalMillis: 30_000 }),
+    metricReader: new metrics.PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter(), exportIntervalMillis: 30_000 }),
     instrumentations: [
       new HttpInstrumentation({ ignoreIncomingRequestHook: (req) => req.url === "/healthz" || req.url === "/readyz" }),
       new ExpressInstrumentation(),
