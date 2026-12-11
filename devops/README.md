@@ -1,32 +1,37 @@
 # DevOps
 
-| Folder | What | Status |
-|---|---|---|
-| `docker/` | `frontend.Dockerfile` (one file for both frontends, `--build-arg APP=figma` or `v0`) and `compose.yaml` for local runs | Ready |
-| `kubernetes/base/` | Namespace, Deployment and Service for each frontend (Kustomize) | Ready, not deployed anywhere |
-| `kubernetes/overlays/local/` | Uses locally built images, 1 replica | Ready |
-| `../.github/workflows/ci.yml` | Typecheck + build each frontend, build Docker images (not pushed), render Kubernetes manifests | Runs on every push and pull request |
+| Folder | What |
+|---|---|
+| [`docker/`](docker) | One Dockerfile for all three frontends (`--build-arg APP=figma·v0·workforce`) and `compose.yaml` with profiles |
+| [`kubernetes/`](kubernetes) | Kustomize: frontends, API and Keycloak with probes, disruption budgets and deny-by-default network policies; `local` and `production` (TLS ingress) overlays |
+| [`keycloak/`](keycloak) | Realm imports `pi-staff` and `pi-customers`, and a script to create staff users |
 
-## Run with Docker
+## Docker Compose
 
 ```bash
-docker compose -f devops/docker/compose.yaml up --build
-# Figma frontend: http://localhost:3000   v0 frontend: http://localhost:3001
+docker compose -f devops/docker/compose.yaml up --build                                          # frontends on sample data
+docker compose -f devops/docker/compose.yaml --profile backend up --build                        # + API :8080 and PostgreSQL
+docker compose -f devops/docker/compose.yaml --profile backend --profile identity up --build     # + Keycloak :8180
 ```
 
-## Run on a local Kubernetes cluster
+Frontend settings are compiled into the images, so pass them when building: `CUSTOMER_API_URL`, `CUSTOMER_OIDC_ISSUER`, `WORKFORCE_API_URL`, `WORKFORCE_OIDC_ISSUER` (see the root README's quick start). The microservices stack has its own compose file in `backend/microservices`.
+
+## Kubernetes
 
 ```bash
-docker compose -f devops/docker/compose.yaml build
-kind load docker-image pi-frontend-figma:local pi-frontend-v0:local   # only for kind
+cd devops/kubernetes/overlays/local && for f in postgres api keycloak; do cp $f.env.example $f.env; done   # then edit
 kubectl apply -k devops/kubernetes/overlays/local
-kubectl -n property-intelligence port-forward svc/frontend-figma 3000:80
 ```
 
-## Not set up yet
+Production needs the secrets created in the cluster first; [kubernetes/README.md](kubernetes/README.md) has the commands. Secrets are never committed.
 
-- Pushing images to a registry (GitHub Container Registry) and deploying from CI.
-- Staging/production overlays, ingress, TLS, secrets management.
-- Backend, database, Redis and object storage containers (added with the backend).
+## CI/CD
 
-The plan says to start with Docker Compose and add Kubernetes when operations need it (SSOT 68). The manifests are here so the path is ready, not because the MVP must run on Kubernetes.
+| Workflow | Runs |
+|---|---|
+| `ci.yml` | Typecheck, tests and builds for every app and service; Docker images; Kong config check; Kubernetes manifests validated with kubeconform |
+| `lint.yml` | ESLint and Ruff, zero warnings |
+| `security.yml` | CodeQL (4 languages), gitleaks, dependency audit, dependency review on pull requests; weekly |
+| `lockfile.yml` | On demand: regenerates `pnpm-lock.yaml` onto the `chore/lockfile` branch |
+
+Not set up yet: publishing images to a registry, a staging environment and deploys from CI.

@@ -33,6 +33,10 @@ services:
       dockerfile: devops/docker/frontend.Dockerfile
       args:
         APP: v0
+        # Same customer settings as the Figma app (Keycloak client pi-customer-web allows port 3001).
+        NEXT_PUBLIC_API_URL: ${CUSTOMER_API_URL:-}
+        NEXT_PUBLIC_OIDC_ISSUER: ${CUSTOMER_OIDC_ISSUER:-}
+        NEXT_PUBLIC_OIDC_CLIENT_ID: ${CUSTOMER_OIDC_CLIENT_ID:-pi-customer-web}
     image: pi-frontend-v0:local
     ports:
       - "3001:3000"
