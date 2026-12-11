@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Property Intelligence API
-  version: 0.4.0-draft
+  version: 0.5.0-draft
   description: |
     MVP public API used by the frontends (BFF role inside the modular monolith).
     Draft derived from the typed models in frontend/figma/lib/domain and the workflow in
@@ -28,6 +28,7 @@ tags:
   - name: Evidence
   - name: Workforce
   - name: Customer
+  - name: Platform
 
 paths:
   /v1/properties:
@@ -101,6 +102,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
 
   /v1/inspector/jobs/{jobId}/draft:
+    get: { tags: [Inspector], summary: "The server copy of the inspector's draft, if any", operationId: getInspectionDraft, parameters: [{ $ref: "#/components/parameters/JobId" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
     put:
       tags: [Inspector]
       summary: Save the on-device draft (last write wins on updatedAt)
@@ -333,13 +335,13 @@ paths:
   /v1/properties/{propertyId}/documents/uploads:
     post: { tags: [Customer], summary: "Signed upload link for a property document; then POST /v1/documents/{id}/complete", operationId: documentUpload, parameters: [{ $ref: "#/components/parameters/PropertyId" }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "201": { description: Created } } }
   /v1/admin/cases:
-    get: { tags: [Workforce], summary: "Support queue (support.handle); also /{id}, /{id}/messages, /{id}/status, /{id}/stage, /{id}/outcome (disputes.resolve)", operationId: listCases, responses: { "200": { description: OK } } }
+    get: { tags: [Workforce], summary: "Support queue (support.handle)", operationId: listCases, responses: { "200": { description: OK } } }
   /v1/admin/documents:
-    get: { tags: [Workforce], summary: "Documents queue (documents.review); PUT /v1/admin/documents/{id}/status", operationId: documentsQueue, responses: { "200": { description: OK } } }
+    get: { tags: [Workforce], summary: "Documents queue (documents.review)", operationId: documentsQueue, responses: { "200": { description: OK } } }
   /v1/admin/properties:
-    get: { tags: [Workforce], summary: "Property search (customers.view); /{id} record with duplicates; POST /{id}/merge (properties.merge)", operationId: searchProperties, responses: { "200": { description: OK } } }
+    get: { tags: [Workforce], summary: "Property search (customers.view)", operationId: searchProperties, responses: { "200": { description: OK } } }
   /v1/admin/checklists:
-    get: { tags: [Workforce], summary: "Checklist versions; /{id}, POST /{id}/new-version, PUT /{id}, POST /{id}/submit, /return, /approve (checklists.approve, not the author)", operationId: listChecklists, responses: { "200": { description: OK } } }
+    get: { tags: [Workforce], summary: "Checklist versions (checklists.manage, checklists.approve or jobs.view)", operationId: listChecklists, responses: { "200": { description: OK } } }
 
   /v1/me:
     get:
@@ -530,6 +532,68 @@ paths:
       parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
       responses:
         "200": { description: CSV, content: { text/csv: { schema: { type: string } } } }
+
+  # Operations added in the hardening round (kept compact; schemas to be filled in)
+  /healthz:
+    get: { tags: [Platform], summary: "Liveness probe", operationId: healthz, security: [], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /readyz:
+    get: { tags: [Platform], summary: "Readiness probe (database reachable when STORAGE=postgres)", operationId: readyz, security: [], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/products:
+    get: { tags: [Customer], summary: "Products available to book, with INR prices from platform settings", operationId: listProducts, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/me/cases/{caseId}:
+    get: { tags: [Customer], summary: "One of the customer's own cases (internal notes removed)", operationId: getMyCase, parameters: [{ name: caseId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/properties/{propertyId}/assistant:
+    post: { tags: [Properties], summary: "Ask the report assistant; answers cite evidence and never claim verification that is absent", operationId: askAssistant, parameters: [{ $ref: "#/components/parameters/PropertyId" }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/documents/{documentId}/complete:
+    post: { tags: [Customer], summary: "Mark a document upload as finished (size and checksum recorded)", operationId: completeDocument, parameters: [{ name: documentId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/documents/{documentId}/content:
+    get: { tags: [Customer], summary: "Signed download link for a document (owner or staff)", operationId: documentContent, parameters: [{ name: documentId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/evidence/{evidenceId}:
+    get: { tags: [Evidence], summary: "Evidence metadata", operationId: getEvidence, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/evidence/{evidenceId}/content:
+    get: { tags: [Evidence], summary: "Signed download link for an evidence object", operationId: evidenceContent, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/evidence/{evidenceId}/complete:
+    post: { tags: [Evidence], summary: "Mark an evidence upload as finished", operationId: completeEvidence, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/storage/objects/{key}:
+    put: { tags: [Platform], summary: "Local-disk storage upload target. Authenticated by the signed URL, not a token; only when OBJECT_STORAGE_PROVIDER=local", operationId: putLocalObject, parameters: [{ name: key, in: path, required: true, schema: { type: string } }], security: [], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/jobs/{jobId}/evidence:
+    get: { tags: [Workforce], summary: "Evidence captured for a job (jobs.view)", operationId: jobEvidence, parameters: [{ $ref: "#/components/parameters/JobId" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/cases/{caseId}:
+    get: { tags: [Workforce], summary: "One case with messages and internal notes (support.handle)", operationId: getCase, parameters: [{ name: caseId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/cases/{caseId}/messages:
+    post: { tags: [Workforce], summary: "Reply to the customer or add an internal note", operationId: addCaseMessage, parameters: [{ name: caseId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/cases/{caseId}/status:
+    put: { tags: [Workforce], summary: "Change case status", operationId: setCaseStatus, parameters: [{ name: caseId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/cases/{caseId}/stage:
+    put: { tags: [Workforce], summary: "Move a dispute to its next stage", operationId: setDisputeStage, parameters: [{ name: caseId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/cases/{caseId}/outcome:
+    post: { tags: [Workforce], summary: "Record a dispute outcome (disputes.resolve); a refund outcome starts the refund on the job", operationId: resolveDispute, parameters: [{ name: caseId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/documents/{documentId}/status:
+    put: { tags: [Workforce], summary: "Review a document (documents.review). Review is not a legal title guarantee", operationId: setDocumentStatus, parameters: [{ name: documentId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/properties/{propertyId}:
+    get: { tags: [Workforce], summary: "Property record with jobs, documents, cases and possible duplicates (customers.view)", operationId: getPropertyRecord, parameters: [{ $ref: "#/components/parameters/PropertyId" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/properties/{propertyId}/merge:
+    post: { tags: [Workforce], summary: "Merge a duplicate into this property (properties.merge)", operationId: mergeProperty, parameters: [{ $ref: "#/components/parameters/PropertyId" }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/checklists/{checklistId}:
+    get: { tags: [Workforce], summary: "One checklist version", operationId: getChecklist, parameters: [{ name: checklistId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+    put: { tags: [Workforce], summary: "Edit a draft checklist version (If-Match)", operationId: updateChecklist, parameters: [{ name: checklistId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/checklists/{checklistId}/new-version:
+    post: { tags: [Workforce], summary: "Start a new draft version from this one", operationId: newChecklistVersion, parameters: [{ name: checklistId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "201": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/checklists/{checklistId}/submit:
+    post: { tags: [Workforce], summary: "Submit a draft for approval", operationId: submitChecklist, parameters: [{ name: checklistId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/checklists/{checklistId}/return:
+    post: { tags: [Workforce], summary: "Return a submitted version to its author with a reason", operationId: returnChecklist, parameters: [{ name: checklistId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/checklists/{checklistId}/approve:
+    post: { tags: [Workforce], summary: "Approve and publish (checklists.approve; not the author)", operationId: approveChecklist, parameters: [{ name: checklistId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/settings:
+    get: { tags: [Workforce], summary: "Platform settings: products, prices, AI prices (settings.manage)", operationId: getSettings, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+    put: { tags: [Workforce], summary: "Update platform settings (If-Match)", operationId: updateSettings, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/analytics:
+    get: { tags: [Workforce], summary: "Funnel, money, turnaround, quality, disputes and cities for a date range (analytics.view)", operationId: getAnalytics, parameters: [{ name: from, in: query, schema: { type: string, format: date } }, { name: to, in: query, schema: { type: string, format: date } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/ai-usage:
+    get: { tags: [Workforce], summary: "AI calls grouped by feature, provider and model with estimated INR cost (analytics.view)", operationId: getAiUsage, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/integrations:
+    get: { tags: [Workforce], summary: "Which providers are configured; never returns secrets (integrations.view)", operationId: getIntegrations, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
 
 components:
   securitySchemes:
