@@ -58,6 +58,8 @@ jobs:
         run: pnpm --filter @pi/domain test
       - name: Typecheck web-auth
         run: pnpm --filter @pi/web-auth typecheck
+      - name: Sign-in (BFF) tests
+        run: pnpm --filter @pi/web-auth test
 
   backend-monolith:
     name: Backend · monolith
@@ -230,6 +232,25 @@ jobs:
           tags: pi-${{ matrix.app }}:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  identity:
+    name: Identity · Keycloak signs asymmetrically
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start Keycloak with both realms
+        run: |
+          docker run -d --name kc -p 8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=ci-only-admin -e KC_HEALTH_ENABLED=true \
+            -v "$PWD/devops/keycloak/pi-staff-realm.json:/opt/keycloak/data/import/pi-staff-realm.json:ro" \
+            -v "$PWD/devops/keycloak/pi-customers-realm.json:/opt/keycloak/data/import/pi-customers-realm.json:ro" \
+            quay.io/keycloak/keycloak:26.8 start-dev --import-realm
+          for i in $(seq 1 90); do curl -sf http://localhost:8180/realms/pi-staff/.well-known/openid-configuration >/dev/null && break; sleep 2; done
+      - name: Check signing keys, realm algorithm and an issued token
+        env:
+          KEYCLOAK_ADMIN_PASSWORD: ci-only-admin
+        run: devops/keycloak/check-keys.sh
+      - if: failure()
+        run: docker logs kc | tail -80
 
   kubernetes:
     name: Kubernetes manifests

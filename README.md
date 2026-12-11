@@ -114,6 +114,7 @@ NEXT_PUBLIC_API_URL=http://localhost:8080 pnpm dev:workforce    # staff app agai
 
 ```bash
 export KEYCLOAK_ADMIN_PASSWORD='choose-one'      # never commit it
+export BFF_SESSION_SECRET="$(openssl rand -hex 32)" # encrypts the web apps' sign-in cookie
 export AUTH_MODE=oidc \
   CUSTOMER_API_URL=http://localhost:8080 CUSTOMER_OIDC_ISSUER=http://localhost:8180/realms/pi-customers \
   WORKFORCE_API_URL=http://localhost:8080 WORKFORCE_OIDC_ISSUER=http://localhost:8180/realms/pi-staff
@@ -152,6 +153,8 @@ Full list: [backend/monolith/README.md](backend/monolith/README.md).
 ## Quality and security
 
 Every push runs **CI** (typecheck, tests, builds for every app and service, Docker images, Kubernetes manifests validated with kubeconform, API ⇄ OpenAPI contract test), **Lint** (ESLint and Ruff, zero warnings) and **Security** (CodeQL for TypeScript, Python, Java and C#; gitleaks; dependency audit; dependency review on pull requests). Dependabot proposes grouped weekly updates.
+
+Sign-in follows the backend-for-frontend pattern: each web app's server signs in with Keycloak and keeps the tokens in an encrypted HttpOnly cookie, so browser JavaScript never holds a token. Keycloak signs tokens with a 3072-bit RSA key (RS256), and the API and gateway accept only asymmetric signatures; CI proves both against a real Keycloak.
 
 Privacy is built in (SSOT 59, DPDP Act): consent per purpose with the policy version accepted, a customer data export, and an account-deletion workflow that says what is erased, anonymised and kept.
 

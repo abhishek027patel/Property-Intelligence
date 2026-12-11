@@ -18,7 +18,7 @@
     "typecheck:v0": "pnpm --filter @pi/frontend-v0 typecheck",
     "docker:build": "docker compose -f devops/docker/compose.yaml build",
     "docker:up": "docker compose -f devops/docker/compose.yaml up",
-    "test": "pnpm --filter @pi/domain --filter @pi/backend-monolith test",
+    "test": "pnpm --filter @pi/domain --filter @pi/web-auth --filter @pi/backend-monolith test",
     "lint": "eslint .",
     "lint:py": "ruff check backend/microservices"
   },

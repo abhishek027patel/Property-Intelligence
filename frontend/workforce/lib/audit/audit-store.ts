@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { OpsJob } from "@pi/domain/operations";
 import { api, usingApi } from "@/lib/api/client";
 import { API_URL, OIDC_ISSUER } from "@/lib/config";
-import { accessToken } from "@/lib/auth/oidc";
+import { CSRF_HEADERS } from "@pi/web-auth/session";
 import { devActor } from "@/lib/auth/roles";
 
 /** One audit row, whichever source it came from. */
@@ -46,12 +46,12 @@ export function useAuditLog(jobs: OpsJob[], query: { text: string }) {
 /** API export: the server builds the CSV and records the export in the audit log. */
 export async function exportAuditCsv(text: string): Promise<Blob> {
   const headers: Record<string, string> = { "content-type": "application/json", "idempotency-key": crypto.randomUUID() };
-  if (OIDC_ISSUER) headers.authorization = `Bearer ${(await accessToken()) ?? ""}`;
+  if (OIDC_ISSUER) Object.assign(headers, CSRF_HEADERS);
   else {
     const a = devActor();
     Object.assign(headers, { "x-actor-role": a.role, "x-actor-id": a.id, "x-actor-name": a.name });
   }
-  const res = await fetch(`${API_URL}/v1/admin/audit/export`, { method: "POST", headers, body: JSON.stringify(text.trim() ? { q: text.trim() } : {}) });
+  const res = await fetch(`${OIDC_ISSUER ? "/bff/api" : API_URL}/v1/admin/audit/export`, { method: "POST", headers, body: JSON.stringify(text.trim() ? { q: text.trim() } : {}) });
   if (!res.ok) throw new Error(res.status === 403 ? "Your role cannot export the audit log." : `Export failed (${res.status})`);
   return res.blob();
 }

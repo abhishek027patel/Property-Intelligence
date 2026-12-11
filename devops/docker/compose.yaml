@@ -25,6 +25,11 @@ services:
     image: pi-frontend-figma:local
     ports:
       - "3000:3000"
+    environment:
+      # Sign-in runs on this app's server (tokens in an HttpOnly cookie). Required with sign-in: 32+ random characters.
+      BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
+      API_URL: http://backend-monolith:8080
+      OIDC_INTERNAL_URL: http://keycloak:8080
     restart: unless-stopped
 
   frontend-v0:
@@ -40,6 +45,11 @@ services:
     image: pi-frontend-v0:local
     ports:
       - "3001:3000"
+    environment:
+      # Sign-in runs on this app's server (tokens in an HttpOnly cookie). Required with sign-in: 32+ random characters.
+      BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
+      API_URL: http://backend-monolith:8080
+      OIDC_INTERNAL_URL: http://keycloak:8080
     restart: unless-stopped
 
   frontend-workforce:
@@ -55,6 +65,11 @@ services:
     image: pi-frontend-workforce:local
     ports:
       - "3002:3000"
+    environment:
+      # Sign-in runs on this app's server (tokens in an HttpOnly cookie). Required with sign-in: 32+ random characters.
+      BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
+      API_URL: http://backend-monolith:8080
+      OIDC_INTERNAL_URL: http://keycloak:8080
     restart: unless-stopped
 
   # --- profile "backend": the MVP API (backend/monolith) on PostgreSQL ---

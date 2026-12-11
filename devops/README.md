@@ -19,7 +19,7 @@ Frontend settings are compiled into the images, so pass them when building: `CUS
 ## Kubernetes
 
 ```bash
-cd devops/kubernetes/overlays/local && for f in postgres api keycloak; do cp $f.env.example $f.env; done   # then edit
+cd devops/kubernetes/overlays/local && for f in postgres api keycloak web; do cp $f.env.example $f.env; done   # then edit
 kubectl apply -k devops/kubernetes/overlays/local
 ```
 

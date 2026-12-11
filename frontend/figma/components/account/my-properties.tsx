@@ -60,7 +60,7 @@ export function AccountHeader() {
 
 /** My properties (SSOT 33): each property, its inspection status and the report once delivered. */
 export default function MyProperties() {
-  const { enabled, signedIn } = useCustomer();
+  const { enabled, signedIn, loading } = useCustomer();
   const [rows, setRows] = useState<MyProperty[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState<string | null>(null);
@@ -107,6 +107,15 @@ export default function MyProperties() {
           <p className="acct-muted">You can explore a sample Property Health Report in the meantime.</p>
           <Link className="acct-button" href="/properties/PI-IND-2026-000184/report">See a sample report →</Link>
         </main>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="acct-shell">
+        <AccountHeader />
+        <main className="acct-page acct-narrow"><p className="acct-muted" role="status">Checking your sign-in…</p></main>
       </div>
     );
   }

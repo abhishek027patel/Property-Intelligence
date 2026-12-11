@@ -17,7 +17,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
   - Identity: Keycloak (ADR-004), realms in `devops/keycloak/`. The API verifies tokens with `AUTH_MODE=oidc`; `dev-header` is for development and tests only. Permissions per action live in `packages/domain/src/access.ts` — change them there, never per app.
   - The monolith compiles `packages/domain` in (its `src/domain/*.ts` files re-export it). Do not copy rules into the backend.
   - `packages/domain` (`@pi/domain`) — shared domain types and pure rules (trust, inspection, job workflow, report readiness, publishing a report to the customer, inspection → QA hand-off) with tests. Put rules here, not in an app.
-  - `packages/web-auth` (`@pi/web-auth`) — browser sign-in (OIDC + PKCE) and API client shared by the web apps.
+  - `packages/web-auth` (`@pi/web-auth`) — sign-in through a backend-for-frontend (each app's `/bff` route; tokens only in encrypted HttpOnly cookies, never in browser storage) and the API client shared by the web apps.
   - `devops/` — Docker, Kubernetes; CI in `.github/workflows/ci.yml`.
 - Both customer frontends are developed. Apply product rules in all frontends. Do not copy styles between them; share logic through `packages/`.
 - Original exports (read-only, do not edit or import): Figma Make in `reference/figma-make/`, v0 in `reference/v0/`.

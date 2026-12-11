@@ -1,7 +1,7 @@
 # Local cluster (kind, minikube, Docker Desktop) using images built by devops/docker/compose.yaml.
 #   docker compose -f devops/docker/compose.yaml --profile backend build
 #   kind load docker-image pi-frontend-figma:local pi-frontend-v0:local pi-frontend-workforce:local pi-backend-monolith:local   # kind only
-#   cd devops/kubernetes/overlays/local && for f in postgres api keycloak; do cp $f.env.example $f.env; done   # then edit
+#   cd devops/kubernetes/overlays/local && for f in postgres api keycloak web; do cp $f.env.example $f.env; done   # then edit
 #   kubectl apply -k devops/kubernetes/overlays/local
 #   kubectl -n property-intelligence port-forward svc/backend-api 8080:80   (and svc/keycloak 8180:8080)
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -27,6 +27,7 @@ secretGenerator:
   - { name: pi-postgres, envs: [postgres.env] }
   - { name: pi-api-secrets, envs: [api.env] }
   - { name: pi-keycloak-secrets, envs: [keycloak.env] }
+  - { name: pi-web-secrets, envs: [web.env] }
 patches:
   - target: { kind: Deployment }
     patch: |-

@@ -13,10 +13,11 @@ export type Load<T> = { state: 'loading' } | { state: 'signed-out' } | { state: 
 
 /** One property's workspace: the public sample, or the signed-in customer's own delivered report. */
 export function useWorkspace(id: string): Load<PropertyWorkspace> {
-  const { signedIn } = useCustomer()
+  const { signedIn, loading } = useCustomer()
   const [load, setLoad] = useState<Load<PropertyWorkspace>>(id === SAMPLE_PROPERTY_ID ? { state: 'ready', data: samplePropertyWorkspace } : { state: 'loading' })
   useEffect(() => {
     if (id === SAMPLE_PROPERTY_ID) return
+    if (loading) return
     if (!CUSTOMER_ACCOUNTS || !signedIn) {
       setLoad({ state: 'signed-out' })
       return
@@ -30,7 +31,7 @@ export function useWorkspace(id: string): Load<PropertyWorkspace> {
     return () => {
       live = false
     }
-  }, [id, signedIn])
+  }, [id, signedIn, loading])
   return load
 }
 

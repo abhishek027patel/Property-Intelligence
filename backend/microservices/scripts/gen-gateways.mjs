@@ -26,7 +26,10 @@ app.ReverseProxy.Clusters = Object.fromEntries(
 writeFileSync(appPath, `${JSON.stringify(app, null, 2)}\n`);
 
 /* ---- Kong ---- */
-const regex = (r) => (r.prefix ? `~${r.prefix}(/.*)?$` : `~${r.path.replace(/\{[^}]+\}/g, "[^/]+")}$`);
+/** Escapes regular-expression metacharacters, backslash included. */
+const escapeRegex = (text) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+const pattern = (path) => path.split(/(\{[^}]+\})/).map((part) => (part.startsWith("{") ? "[^/]+" : escapeRegex(part))).join("");
+const regex = (r) => (r.prefix ? `~${escapeRegex(r.prefix)}(/.*)?$` : `~${pattern(r.path)}$`);
 const lines = ["services:"];
 for (const [name, c] of Object.entries(spec.clusters)) {
   const mine = spec.routes.filter((r) => r.cluster === name);

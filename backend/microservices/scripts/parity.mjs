@@ -80,10 +80,16 @@ function gatewayRoutes() {
   const clusters = Object.fromEntries(Object.entries(cfg.Clusters).map(([k, v]) => [k, Object.values(v.Destinations)[0].Address]));
   return Object.entries(cfg.Routes)
     .map(([name, r]) => {
-      const rx = "^" + r.Match.Path.replace(/\{\*\*[^}]+\}/g, "§").replace(/\{[^}]+\}/g, "[^/]+").replace(/[.]/g, "\\.").replace("§", ".*") + "$";
+      // Split on placeholders, escape every literal piece, then join with the placeholder patterns.
+      const rx = "^" + r.Match.Path.split(/(\{\*\*[^}]+\}|\{[^}]+\})/).map((part) => (part.startsWith("{**") ? ".*" : part.startsWith("{") ? "[^/]+" : escapeRegex(part))).join("") + "$";
       return { name, cluster: r.ClusterId, address: clusters[r.ClusterId], order: r.Order ?? 0, rx: new RegExp(rx), methods: r.Match.Methods ?? null };
     })
     .sort((a, b) => a.order - b.order);
+}
+
+/** Escapes every regular-expression metacharacter, backslash included. */
+function escapeRegex(text) {
+  return text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
 }
 
 const SERVICE_BY_PORT = { 8081: "property-service", 8082: "inspection-service", 8083: "document-service", 8084: "evidence-service", 8085: "ai-service", 8086: "notification-service", 8080: "monolith" };

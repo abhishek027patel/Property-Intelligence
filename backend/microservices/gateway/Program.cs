@@ -51,6 +51,8 @@ if (authMode == "oidc")
                 ValidateAudience = true,
                 ValidateLifetime = true,
                 ClockSkew = TimeSpan.FromSeconds(30),
+                // Asymmetric signatures only (Keycloak RS256); HMAC and "none" are refused.
+                ValidAlgorithms = [SecurityAlgorithms.RsaSha256, SecurityAlgorithms.RsaSsaPssSha256, SecurityAlgorithms.EcdsaSha256],
             };
         });
     }

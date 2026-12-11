@@ -88,7 +88,7 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 
 | Item | Status |
 |---|---|
-| Authentication (OIDC/JWT) | ✅ Keycloak realms, API token verification, staff and customer web sign-in (PKCE) |
+| Authentication (OIDC/JWT) | ✅ Keycloak realms (RS256, 3072-bit RSA, checked in CI), API and gateway accept asymmetric signatures only, web sign-in through a backend-for-frontend: tokens only in encrypted HttpOnly cookies |
 | Role checks | ✅ per-action permissions shared by staff app and API; inspectors limited to their own jobs |
 | Scoped permissions, tenant isolation | ❌ |
 | Consent capture | ✅ per purpose (terms + privacy notice, optional AI training), append-only, with the policy versions accepted; asked at booking; withdrawable in the account |

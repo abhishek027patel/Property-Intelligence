@@ -2,14 +2,16 @@
   "name": "@pi/web-auth",
   "private": true,
   "type": "module",
-  "description": "Browser sign-in (OpenID Connect Authorization Code + PKCE, no library) and API client for the web apps.",
+  "description": "Browser sign-in through a backend-for-frontend (tokens in HttpOnly cookies) and the API client for the web apps.",
   "exports": {
-    "./oidc": "./src/oidc.ts",
+    "./session": "./src/session.ts",
+    "./bff": "./src/bff.ts",
     "./api": "./src/api.ts",
     "./customer": "./src/customer.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test \"test/**/*.test.ts\""
   },
   "devDependencies": {
     "typescript": "5.7.3"

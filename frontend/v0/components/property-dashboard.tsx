@@ -74,5 +74,7 @@ export function PropertyDashboard() {
 }
 
 function SignedOutDashboard() {
+  const { loading } = useCustomer()
+  if (loading) return <main className="dashboard-shell"><DashboardSidebar active="Overview" /><section className="dashboard-content"><p className="dashboard-loading" role="status">Checking your sign-in…</p></section></main>
   return <main className="dashboard-shell"><DashboardSidebar active="Overview" /><section className="dashboard-content"><section className="v0-state"><span className="dashboard-kicker">YOUR PROPERTIES</span><h1>Sign in to see your properties.</h1><p>Track inspections, documents and your Property Health Reports.</p>{CUSTOMER_ACCOUNTS ? <button className="dashboard-add" onClick={() => void customerAuth.signIn('/dashboard')}>Sign in or create an account</button> : <p>Accounts are not open yet.</p>}<Link className="quiet-action" href={`/property/${SAMPLE_PROPERTY_ID}/intelligence`}>See a sample report <ArrowUpRight size={14} /></Link></section></section></main>
 }
