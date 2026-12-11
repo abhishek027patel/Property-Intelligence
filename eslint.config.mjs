@@ -43,6 +43,8 @@ export default tseslint.config(
       ...jsxA11y.flatConfigs.recommended.rules,
       ...nextPlugin.configs.recommended.rules,
       ...nextPlugin.configs["core-web-vitals"].rules,
+      // Scrollable regions (wide comparison tables) must be focusable so keyboard users can scroll them.
+      "jsx-a11y/no-noninteractive-tabindex": ["error", { roles: ["tabpanel", "region"], tags: [] }],
     },
   },
 );

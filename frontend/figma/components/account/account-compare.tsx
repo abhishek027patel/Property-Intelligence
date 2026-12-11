@@ -53,7 +53,7 @@ export default function AccountCompare() {
             {workspaces.map((w) => (
               <label key={w.property.id}>
                 <input type="checkbox" checked={selected.includes(w.property.id)} disabled={!selected.includes(w.property.id) && selected.length >= 4} onChange={() => toggle(w.property.id)} />
-                <span><strong>{w.property.title}</strong><br /><span className="acct-muted">{w.property.id} · {w.property.location}</span></span>
+                {w.property.title} <span className="acct-muted">({w.property.id} · {w.property.location})</span>
               </label>
             ))}
           </fieldset>
