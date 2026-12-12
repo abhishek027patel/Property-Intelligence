@@ -1,0 +1,647 @@
+{
+  "$comment": "Shared rule cases for packages/domain/src/checklists.ts and inspection-service ChecklistRules. Generated once from the TypeScript rules, then reviewed.",
+  "itemsProblems": [
+    {
+      "name": "a valid item",
+      "items": [
+        {
+          "id": "STR-01",
+          "category": "Structure",
+          "label": "Walls and cracks",
+          "guidance": "Note crack width and direction.",
+          "taxonomy": null
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "no items",
+      "items": [],
+      "expected": [
+        "Add at least one item."
+      ]
+    },
+    {
+      "name": "bad id, short label and guidance",
+      "items": [
+        {
+          "id": "str-1",
+          "category": "Structure",
+          "label": "ab",
+          "guidance": "short",
+          "taxonomy": null
+        }
+      ],
+      "expected": [
+        "str-1: use an id like STR-01.",
+        "str-1: add a label.",
+        "str-1: add guidance for the inspector."
+      ]
+    },
+    {
+      "name": "empty id",
+      "items": [
+        {
+          "id": "",
+          "category": "Structure",
+          "label": "Walls and cracks",
+          "guidance": "Note crack width and direction.",
+          "taxonomy": null
+        }
+      ],
+      "expected": [
+        "(no id): use an id like STR-01."
+      ]
+    },
+    {
+      "name": "duplicate ids",
+      "items": [
+        {
+          "id": "STR-01",
+          "category": "Structure",
+          "label": "Walls and cracks",
+          "guidance": "Note crack width and direction.",
+          "taxonomy": null
+        },
+        {
+          "id": "STR-01",
+          "category": "Structure",
+          "label": "Walls and cracks",
+          "guidance": "Note crack width and direction.",
+          "taxonomy": null
+        }
+      ],
+      "expected": [
+        "STR-01: id used twice."
+      ]
+    },
+    {
+      "name": "taxonomy without evidence requirement or action",
+      "items": [
+        {
+          "id": "STR-01",
+          "category": "Structure",
+          "label": "Walls and cracks",
+          "guidance": "Note crack width and direction.",
+          "taxonomy": {
+            "defectCategory": "Cracks",
+            "typicalSeverity": "MEDIUM",
+            "evidenceRequirement": " ",
+            "recommendedAction": "",
+            "escalationCriteria": "Width over 3 mm",
+            "professionalReview": true,
+            "reinspection": false
+          }
+        }
+      ],
+      "expected": [
+        "STR-01: taxonomy needs an evidence requirement and a recommended action."
+      ]
+    },
+    {
+      "name": "complete taxonomy",
+      "items": [
+        {
+          "id": "STR-01",
+          "category": "Structure",
+          "label": "Walls and cracks",
+          "guidance": "Note crack width and direction.",
+          "taxonomy": {
+            "defectCategory": "Cracks",
+            "typicalSeverity": "MEDIUM",
+            "evidenceRequirement": "Photo with scale",
+            "recommendedAction": "Structural review",
+            "escalationCriteria": "Width over 3 mm",
+            "professionalReview": true,
+            "reinspection": false
+          }
+        }
+      ],
+      "expected": []
+    }
+  ],
+  "submitForReview": [
+    {
+      "name": "a complete draft goes to review",
+      "version": {
+        "id": "RES-V2",
+        "family": "RES",
+        "version": 2,
+        "title": "Residential",
+        "status": "DRAFT",
+        "items": [
+          {
+            "id": "STR-01",
+            "category": "Structure",
+            "label": "Walls and cracks",
+            "guidance": "Note crack width and direction.",
+            "taxonomy": null
+          }
+        ],
+        "author": "admin-1",
+        "submittedAt": null,
+        "approvedBy": null,
+        "publishedAt": null,
+        "changeNote": "Added crack guidance"
+      },
+      "at": "2026-02-01T10:00:00+05:30",
+      "expected": {
+        "ok": true,
+        "value": {
+          "id": "RES-V2",
+          "family": "RES",
+          "version": 2,
+          "title": "Residential",
+          "status": "IN_REVIEW",
+          "items": [
+            {
+              "id": "STR-01",
+              "category": "Structure",
+              "label": "Walls and cracks",
+              "guidance": "Note crack width and direction.",
+              "taxonomy": null
+            }
+          ],
+          "author": "admin-1",
+          "submittedAt": "2026-02-01T10:00:00+05:30",
+          "approvedBy": null,
+          "publishedAt": null,
+          "changeNote": "Added crack guidance"
+        }
+      }
+    },
+    {
+      "name": "only drafts",
+      "version": {
+        "id": "RES-V2",
+        "family": "RES",
+        "version": 2,
+        "title": "Residential",
+        "status": "IN_REVIEW",
+        "items": [
+          {
+            "id": "STR-01",
+            "category": "Structure",
+            "label": "Walls and cracks",
+            "guidance": "Note crack width and direction.",
+            "taxonomy": null
+          }
+        ],
+        "author": "admin-1",
+        "submittedAt": null,
+        "approvedBy": null,
+        "publishedAt": null,
+        "changeNote": "Added crack guidance"
+      },
+      "at": "2026-02-01T10:00:00+05:30",
+      "expected": {
+        "ok": false,
+        "reason": "Only drafts can be submitted."
+      }
+    },
+    {
+      "name": "item problems first",
+      "version": {
+        "id": "RES-V2",
+        "family": "RES",
+        "version": 2,
+        "title": "Residential",
+        "status": "DRAFT",
+        "items": [],
+        "author": "admin-1",
+        "submittedAt": null,
+        "approvedBy": null,
+        "publishedAt": null,
+        "changeNote": "Added crack guidance"
+      },
+      "at": "2026-02-01T10:00:00+05:30",
+      "expected": {
+        "ok": false,
+        "reason": "Add at least one item."
+      }
+    },
+    {
+      "name": "a change note is needed",
+      "version": {
+        "id": "RES-V2",
+        "family": "RES",
+        "version": 2,
+        "title": "Residential",
+        "status": "DRAFT",
+        "items": [
+          {
+            "id": "STR-01",
+            "category": "Structure",
+            "label": "Walls and cracks",
+            "guidance": "Note crack width and direction.",
+            "taxonomy": null
+          }
+        ],
+        "author": "admin-1",
+        "submittedAt": null,
+        "approvedBy": null,
+        "publishedAt": null,
+        "changeNote": "abc "
+      },
+      "at": "2026-02-01T10:00:00+05:30",
+      "expected": {
+        "ok": false,
+        "reason": "Describe what changed in this version."
+      }
+    }
+  ],
+  "returnToDraft": [
+    {
+      "name": "in review back to draft",
+      "version": {
+        "id": "RES-V2",
+        "family": "RES",
+        "version": 2,
+        "title": "Residential",
+        "status": "IN_REVIEW",
+        "items": [
+          {
+            "id": "STR-01",
+            "category": "Structure",
+            "label": "Walls and cracks",
+            "guidance": "Note crack width and direction.",
+            "taxonomy": null
+          }
+        ],
+        "author": "admin-1",
+        "submittedAt": "2026-02-01T10:00:00+05:30",
+        "approvedBy": null,
+        "publishedAt": null,
+        "changeNote": "Added crack guidance"
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "id": "RES-V2",
+          "family": "RES",
+          "version": 2,
+          "title": "Residential",
+          "status": "DRAFT",
+          "items": [
+            {
+              "id": "STR-01",
+              "category": "Structure",
+              "label": "Walls and cracks",
+              "guidance": "Note crack width and direction.",
+              "taxonomy": null
+            }
+          ],
+          "author": "admin-1",
+          "submittedAt": null,
+          "approvedBy": null,
+          "publishedAt": null,
+          "changeNote": "Added crack guidance"
+        }
+      }
+    },
+    {
+      "name": "only versions in review",
+      "version": {
+        "id": "RES-V2",
+        "family": "RES",
+        "version": 2,
+        "title": "Residential",
+        "status": "PUBLISHED",
+        "items": [
+          {
+            "id": "STR-01",
+            "category": "Structure",
+            "label": "Walls and cracks",
+            "guidance": "Note crack width and direction.",
+            "taxonomy": null
+          }
+        ],
+        "author": "admin-1",
+        "submittedAt": null,
+        "approvedBy": null,
+        "publishedAt": null,
+        "changeNote": "Added crack guidance"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "Only versions in review can be returned."
+      }
+    }
+  ],
+  "approveAndPublish": [
+    {
+      "name": "approval publishes and retires the family's published version",
+      "version": {
+        "id": "RES-V2",
+        "family": "RES",
+        "version": 2,
+        "title": "Residential",
+        "status": "IN_REVIEW",
+        "items": [
+          {
+            "id": "STR-01",
+            "category": "Structure",
+            "label": "Walls and cracks",
+            "guidance": "Note crack width and direction.",
+            "taxonomy": null
+          }
+        ],
+        "author": "admin-1",
+        "submittedAt": "2026-02-01T10:00:00+05:30",
+        "approvedBy": null,
+        "publishedAt": null,
+        "changeNote": "Added crack guidance"
+      },
+      "approver": "eng-1",
+      "all": [
+        {
+          "id": "RES-V1",
+          "family": "RES",
+          "version": 1,
+          "title": "Residential",
+          "status": "PUBLISHED",
+          "items": [
+            {
+              "id": "STR-01",
+              "category": "Structure",
+              "label": "Walls and cracks",
+              "guidance": "Note crack width and direction.",
+              "taxonomy": null
+            }
+          ],
+          "author": "admin-1",
+          "submittedAt": null,
+          "approvedBy": "eng-1",
+          "publishedAt": "2026-01-01T00:00:00+05:30",
+          "changeNote": "Added crack guidance"
+        },
+        {
+          "id": "COM-V1",
+          "family": "COM",
+          "version": 1,
+          "title": "Residential",
+          "status": "PUBLISHED",
+          "items": [
+            {
+              "id": "STR-01",
+              "category": "Structure",
+              "label": "Walls and cracks",
+              "guidance": "Note crack width and direction.",
+              "taxonomy": null
+            }
+          ],
+          "author": "admin-1",
+          "submittedAt": null,
+          "approvedBy": null,
+          "publishedAt": null,
+          "changeNote": "Added crack guidance"
+        }
+      ],
+      "at": "2026-02-01T10:00:00+05:30",
+      "expected": {
+        "ok": true,
+        "value": {
+          "id": "RES-V2",
+          "family": "RES",
+          "version": 2,
+          "title": "Residential",
+          "status": "PUBLISHED",
+          "items": [
+            {
+              "id": "STR-01",
+              "category": "Structure",
+              "label": "Walls and cracks",
+              "guidance": "Note crack width and direction.",
+              "taxonomy": null
+            }
+          ],
+          "author": "admin-1",
+          "submittedAt": "2026-02-01T10:00:00+05:30",
+          "approvedBy": "eng-1",
+          "publishedAt": "2026-02-01T10:00:00+05:30",
+          "changeNote": "Added crack guidance"
+        },
+        "retired": [
+          {
+            "id": "RES-V1",
+            "family": "RES",
+            "version": 1,
+            "title": "Residential",
+            "status": "RETIRED",
+            "items": [
+              {
+                "id": "STR-01",
+                "category": "Structure",
+                "label": "Walls and cracks",
+                "guidance": "Note crack width and direction.",
+                "taxonomy": null
+              }
+            ],
+            "author": "admin-1",
+            "submittedAt": null,
+            "approvedBy": "eng-1",
+            "publishedAt": "2026-01-01T00:00:00+05:30",
+            "changeNote": "Added crack guidance"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the author cannot approve",
+      "version": {
+        "id": "RES-V2",
+        "family": "RES",
+        "version": 2,
+        "title": "Residential",
+        "status": "IN_REVIEW",
+        "items": [
+          {
+            "id": "STR-01",
+            "category": "Structure",
+            "label": "Walls and cracks",
+            "guidance": "Note crack width and direction.",
+            "taxonomy": null
+          }
+        ],
+        "author": "admin-1",
+        "submittedAt": null,
+        "approvedBy": null,
+        "publishedAt": null,
+        "changeNote": "Added crack guidance"
+      },
+      "approver": "admin-1",
+      "all": [
+        {
+          "id": "RES-V1",
+          "family": "RES",
+          "version": 1,
+          "title": "Residential",
+          "status": "PUBLISHED",
+          "items": [
+            {
+              "id": "STR-01",
+              "category": "Structure",
+              "label": "Walls and cracks",
+              "guidance": "Note crack width and direction.",
+              "taxonomy": null
+            }
+          ],
+          "author": "admin-1",
+          "submittedAt": null,
+          "approvedBy": "eng-1",
+          "publishedAt": "2026-01-01T00:00:00+05:30",
+          "changeNote": "Added crack guidance"
+        }
+      ],
+      "at": "2026-02-01T10:00:00+05:30",
+      "expected": {
+        "ok": false,
+        "reason": "A second person must approve (the author cannot approve their own version)."
+      }
+    },
+    {
+      "name": "only versions in review",
+      "version": {
+        "id": "RES-V2",
+        "family": "RES",
+        "version": 2,
+        "title": "Residential",
+        "status": "DRAFT",
+        "items": [
+          {
+            "id": "STR-01",
+            "category": "Structure",
+            "label": "Walls and cracks",
+            "guidance": "Note crack width and direction.",
+            "taxonomy": null
+          }
+        ],
+        "author": "admin-1",
+        "submittedAt": null,
+        "approvedBy": null,
+        "publishedAt": null,
+        "changeNote": "Added crack guidance"
+      },
+      "approver": "eng-1",
+      "all": [],
+      "at": "2026-02-01T10:00:00+05:30",
+      "expected": {
+        "ok": false,
+        "reason": "Only versions in review can be approved."
+      }
+    }
+  ],
+  "newDraftFrom": [
+    {
+      "name": "next number in the family, fresh draft",
+      "base": {
+        "id": "RES-V1",
+        "family": "RES",
+        "version": 1,
+        "title": "Residential",
+        "status": "PUBLISHED",
+        "items": [
+          {
+            "id": "STR-01",
+            "category": "Structure",
+            "label": "Walls and cracks",
+            "guidance": "Note crack width and direction.",
+            "taxonomy": null
+          }
+        ],
+        "author": "admin-1",
+        "submittedAt": null,
+        "approvedBy": "eng-1",
+        "publishedAt": "2026-01-01T00:00:00+05:30",
+        "changeNote": "Added crack guidance"
+      },
+      "author": "admin-2",
+      "all": [
+        {
+          "id": "RES-V1",
+          "family": "RES",
+          "version": 1,
+          "title": "Residential",
+          "status": "PUBLISHED",
+          "items": [
+            {
+              "id": "STR-01",
+              "category": "Structure",
+              "label": "Walls and cracks",
+              "guidance": "Note crack width and direction.",
+              "taxonomy": null
+            }
+          ],
+          "author": "admin-1",
+          "submittedAt": null,
+          "approvedBy": "eng-1",
+          "publishedAt": "2026-01-01T00:00:00+05:30",
+          "changeNote": "Added crack guidance"
+        },
+        {
+          "id": "RES-V3",
+          "family": "RES",
+          "version": 3,
+          "title": "Residential",
+          "status": "RETIRED",
+          "items": [
+            {
+              "id": "STR-01",
+              "category": "Structure",
+              "label": "Walls and cracks",
+              "guidance": "Note crack width and direction.",
+              "taxonomy": null
+            }
+          ],
+          "author": "admin-1",
+          "submittedAt": null,
+          "approvedBy": null,
+          "publishedAt": null,
+          "changeNote": "Added crack guidance"
+        },
+        {
+          "id": "COM-V1",
+          "family": "COM",
+          "version": 1,
+          "title": "Residential",
+          "status": "PUBLISHED",
+          "items": [
+            {
+              "id": "STR-01",
+              "category": "Structure",
+              "label": "Walls and cracks",
+              "guidance": "Note crack width and direction.",
+              "taxonomy": null
+            }
+          ],
+          "author": "admin-1",
+          "submittedAt": null,
+          "approvedBy": null,
+          "publishedAt": null,
+          "changeNote": "Added crack guidance"
+        }
+      ],
+      "expected": {
+        "id": "RES-V4",
+        "family": "RES",
+        "version": 4,
+        "title": "Residential",
+        "status": "DRAFT",
+        "items": [
+          {
+            "id": "STR-01",
+            "category": "Structure",
+            "label": "Walls and cracks",
+            "guidance": "Note crack width and direction.",
+            "taxonomy": null
+          }
+        ],
+        "author": "admin-2",
+        "submittedAt": null,
+        "approvedBy": null,
+        "publishedAt": null,
+        "changeNote": ""
+      }
+    }
+  ]
+}

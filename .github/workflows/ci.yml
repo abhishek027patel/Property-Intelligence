@@ -185,6 +185,7 @@ jobs:
       - name: Java services use the same permission table and sample workspace as the monolith
         run: |
           cmp backend/monolith/src/fixtures/sample-workspace.json backend/microservices/property-service/src/main/resources/sample-workspace.json
+          cmp backend/monolith/src/fixtures/sample-inspection.json backend/microservices/inspection-service/src/main/resources/sample-inspection.json
           node backend/microservices/scripts/gen-access.mjs
           git diff --exit-code -- backend/microservices/property-service/src/main/java/com/pi/property/security backend/microservices/inspection-service/src/main/java/com/pi/inspection/security
       - name: Microservice parity (no route may 404 or split data between the monolith and a service)
