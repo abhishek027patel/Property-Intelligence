@@ -7,6 +7,7 @@ import { qaItemsFromInspection, reportFindingsFromInspection } from "../src/insp
 import { publishWorkspace } from "../src/publish.ts";
 import { duplicateCandidates, mergeProblem, searchProperties, similarity, type PropertyRecordView } from "../src/property-records.ts";
 import { dashboardMetrics } from "../src/metrics.ts";
+import { aiUsage, type AiCall, type AiPrice } from "../src/analytics.ts";
 import { missingDocuments, statusChangeProblem, type StoredDocument } from "../src/documents.ts";
 import type { DocumentStatus } from "../src/property.ts";
 import { forbiddenWording, reportProblems, type ReportDraft } from "../src/report.ts";
@@ -118,3 +119,6 @@ const documents = load("documents") as {
 };
 for (const c of documents.statusChangeProblem) test(`statusChangeProblem: ${c.name}`, () => assert.equal(statusChangeProblem(c.doc, c.to, c.note, c.reviewer), c.expected));
 for (const c of documents.missingDocuments) test(`missingDocuments: ${c.name}`, () => assert.deepEqual(missingDocuments(c.docs), c.expected));
+
+const ai = load("ai") as { aiUsage: { name: string; calls: AiCall[]; prices: AiPrice[]; from: string | null; to: string | null; expected: unknown }[] };
+for (const c of ai.aiUsage) test(`aiUsage: ${c.name}`, () => assert.deepEqual(aiUsage(c.calls, c.prices, c.from, c.to), c.expected));

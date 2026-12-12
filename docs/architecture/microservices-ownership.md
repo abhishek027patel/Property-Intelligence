@@ -11,7 +11,7 @@ Each service has its own database, and the monolith does not yet publish its eve
 | core | Properties, bookings, job workflow, inspector app, checklists, inspectors, reports | configuration, privacy, documents, evidence, payments, support |
 | evidence | Photos and files, upload slots, object storage | core, documents (they share the local-storage upload endpoint) |
 | documents | Customer documents and their review | core |
-| assistant | Property assistant, AI usage | core |
+| assistant | Property assistant, AI usage | core, configuration (AI prices) |
 | payments | Payment records, Razorpay links and webhook, reconciliation | core |
 | support | Cases and disputes | core, payments |
 | privacy | Consents, export, deletion saga | core, documents, evidence, payments, support, assistant |

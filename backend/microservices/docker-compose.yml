@@ -141,9 +141,12 @@ services:
     build: { context: ai-service }
     environment:
       DATABASE_URL: postgresql+psycopg://pi:pi@postgres:5432/ai
+      KAFKA_ENABLED: "true"
+      KAFKA_BROKERS: redpanda:9092
       # LLM_PROVIDER / LLM_API_KEY / LLM_MODEL_SMALL|MID|ADVANCED: not set — AI answers 503 until configured.
     depends_on:
       postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
 
   notification-service:
     build: { context: ../.., dockerfile: backend/microservices/notification-service/Dockerfile }

@@ -1,7 +1,11 @@
+import json
+from pathlib import Path
+
 import pytest
-from app import main
+from app import events, main
 from app.grounding import build_context, valid_citations
 from app.llm import Completion, route
+from app.usage import ai_usage
 from fastapi.testclient import TestClient
 
 RECORDS = [
@@ -21,19 +25,6 @@ class FakeProvider:
         return Completion(text=self.text, provider="fake", model="fake-mid", input_tokens=120, output_tokens=40, latency_ms=5)
 
 
-@pytest.fixture()
-def client(tmp_path):
-    sessions = main.make_sessionmaker(f"sqlite:///{tmp_path}/ai.db")
-
-    def session_override():
-        with sessions() as s:
-            yield s
-
-    main.app.dependency_overrides[main.get_session] = session_override
-    yield TestClient(main.app)
-    main.app.dependency_overrides.clear()
-
-
 def test_routing_uses_human_review_for_customer_facing_features():
     assert route("assistant")["human_review"] is True
     assert route("document-classification")["tier"] == "small"
@@ -51,33 +42,81 @@ def test_invented_citations_are_separated():
     assert invented == ["F-999"]
 
 
+SAMPLE_ID = "PI-IND-2026-000184"
+ALICE = {"X-Actor-Id": "alice", "X-Actor-Role": "customer"}
+BOB = {"X-Actor-Id": "bob", "X-Actor-Role": "customer"}
+ADMIN = {"X-Actor-Id": "admin-1", "X-Actor-Role": "platform_admin"}
+WORKSPACE = {
+    "property": {"id": "P1", "title": "2 BHK Apartment", "location": "Indore", "type": "Apartment"}, "isSample": False,
+    "report": {"confidence": {"band": "MEDIUM", "basis": "5 of 6 systems"}, "findings": [
+        {"id": "F-014", "title": "Possible moisture intrusion", "summary": "North wall moisture reading 28.4%", "severity": "MEDIUM",
+         "verification": "INSPECTOR_OBSERVED", "issue": "ISSUE_IDENTIFIED"}]},
+    "records": {"documents": [{"id": "DOC-014", "type": "Completion certificate", "status": "INCOMPLETE"}], "evidence": [],
+                "costs": {"lines": [{"findingId": "F-014", "range": {"min": 5000, "max": 12000}, "source": "PLATFORM_ESTIMATE"}]}, "assistant": []},
+}
+
+
+@pytest.fixture()
+def sessions(tmp_path):
+    made = main.make_sessionmaker(f"sqlite:///{tmp_path}/ai.db")
+
+    def session_override():
+        with made() as s:
+            yield s
+
+    main.app.dependency_overrides[main.get_session] = session_override
+    with made() as s:
+        events.apply(s, {"eventType": "PropertyCreated", "payload": {"propertyId": "P1", "createdBy": "alice"}})
+        events.apply(s, {"eventType": "ReportPublished", "payload": {"propertyId": "P1", "workspace": WORKSPACE}})
+    yield made
+    main.app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def client(sessions):
+    return TestClient(main.app)
+
+
+def ask(client, property_id, question, headers):
+    return client.post(f"/v1/properties/{property_id}/assistant", json={"question": question}, headers=headers)
+
+
+def test_customers_ask_only_about_their_own_properties(client):
+    assert ask(client, "P1", "Is there damp?", {}).status_code == 401
+    assert ask(client, "P1", "Is there damp?", BOB).status_code == 404
+    assert ask(client, "P404", "Is there damp?", ADMIN).status_code == 404
+
+
+def test_the_sample_answers_prepared_questions_and_is_public(client):
+    res = ask(client, SAMPLE_ID, "Is this property worth buying?", BOB)
+    assert res.status_code == 200 and res.json()["isSample"] is True
+
+
 def test_not_configured_provider_returns_503_and_is_logged(client):
-    res = client.post("/v1/properties/PI-IND-2026-000184/assistant", json={"question": "Is the roof waterproof?", "records": RECORDS})
-    assert res.status_code == 503
-    usage = client.get("/v1/ai/usage").json()
-    assert usage == [{"feature": "assistant", "status": "not-configured", "requests": 1, "inputTokens": 0, "outputTokens": 0}]
+    assert ask(client, "P1", "Is the roof waterproof?", ALICE).status_code == 503
+    assert ask(client, SAMPLE_ID, "Is this property worth buying?", ALICE).status_code == 200
+    assert client.get("/v1/admin/ai-usage", headers=ALICE).status_code == 403
+    usage = client.get("/v1/admin/ai-usage", headers=ADMIN).json()
+    assert {(r["provider"], r["calls"]) for r in usage["rows"]} == {("not-configured", 1), ("sample", 1)}
+    assert usage["unpricedCalls"] == 0 and usage["pricesSetFor"] == 0
 
 
-def test_answer_is_grounded_and_never_verified(client, monkeypatch):
-    monkeypatch.setenv("LLM_MODEL_MID", "fake-mid-model")  # tier models come from configuration
-    main.app.dependency_overrides[main.get_provider] = lambda: FakeProvider("Moisture needs a specialist (F-014). Also F-777.")
-    res = client.post("/v1/properties/PI-IND-2026-000184/assistant", json={"question": "What about moisture?", "records": RECORDS})
-    assert res.status_code == 200
-    body = res.json()
-    assert [c["id"] for c in body["citations"]] == ["F-014"]
-    assert body["unverifiedCitations"] == ["F-777"]
-    assert body["state"] == "REVIEW_REQUIRED"
-    assert body["confidence"]["band"] == "LOW"
-    assert body["needsProfessionalReview"] is True
+def test_answers_cite_only_this_propertys_records(client, monkeypatch):
+    monkeypatch.setenv("LLM_MODEL_MID", "fake-mid")
+    main.app.dependency_overrides[main.get_provider] = lambda: FakeProvider("Damp on the north wall (F-014); see DOC-014 and F-999.")
+    res = ask(client, "P1", "Is there moisture on the wall?", ALICE).json()
+    assert [c["id"] for c in res["citations"]] == ["F-014", "DOC-014"]
+    assert res["unverifiedCitations"] == ["F-999"]
+    assert res["state"] == "REVIEW_REQUIRED" and res["confidence"]["band"] == "LOW" and res["isSample"] is False
 
 
-def test_no_records_means_insufficient_data(client):
-    res = client.post("/v1/properties/PI-X/assistant", json={"question": "Anything?", "records": []})
-    assert res.json()["state"] == "INSUFFICIENT_DATA"
+def test_a_delivery_never_replaces_the_sample(sessions):
+    with sessions() as s:
+        events.apply(s, {"eventType": "ReportPublished", "payload": {"propertyId": SAMPLE_ID, "workspace": WORKSPACE}})
+        assert s.get(main.WorkspaceView, SAMPLE_ID).is_sample is True
 
 
-def test_configured_provider_without_tier_model_is_503(client, monkeypatch):
-    monkeypatch.delenv("LLM_MODEL_MID", raising=False)
-    main.app.dependency_overrides[main.get_provider] = lambda: FakeProvider("x")
-    res = client.post("/v1/properties/PI-IND-2026-000184/assistant", json={"question": "What about moisture?", "records": RECORDS})
-    assert res.status_code == 503
+def test_usage_matches_the_shared_rule_cases():
+    vectors = json.loads((Path(__file__).resolve().parents[4] / "packages" / "domain" / "test" / "vectors" / "ai.json").read_text())
+    for c in vectors["aiUsage"]:
+        assert ai_usage(c["calls"], c["prices"], c["from"], c["to"]) == c["expected"], c["name"]
