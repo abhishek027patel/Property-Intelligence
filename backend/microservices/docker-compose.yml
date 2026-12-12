@@ -96,12 +96,29 @@ services:
 
   document-service:
     build: { context: document-service }
-    environment:
+    environment: &document-env
       <<: *db
       POSTGRES_HOST: postgres
       POSTGRES_DB: documents
+      # Same local disk and signing key as evidence-service: upload links go to its PUT /v1/storage/objects (shared endpoint).
+      OBJECT_STORAGE_PROVIDER: local
+      OBJECT_STORAGE_LOCAL_DIR: /data/objects
+      PUBLIC_API_URL: http://localhost:8080
+      OBJECT_STORAGE_SIGNING_KEY: ${OBJECT_STORAGE_SIGNING_KEY:-dev-only-shared-signing-key-change-me}
+      KAFKA_ENABLED: "true"
+      KAFKA_BROKERS: redpanda:9092
+    volumes: ["evidence-objects:/data/objects"]
     depends_on:
       postgres: { condition: service_healthy }
+
+  # document-service's outbox relay and event consumer (python manage.py kafka), beside the web server.
+  document-events:
+    build: { context: document-service }
+    command: ["python", "manage.py", "kafka"]
+    environment: *document-env
+    depends_on:
+      document-service: { condition: service_started }
+      redpanda: { condition: service_healthy }
 
   evidence-service:
     build: { context: evidence-service }
@@ -113,8 +130,8 @@ services:
       OBJECT_STORAGE_PROVIDER: local
       OBJECT_STORAGE_LOCAL_DIR: /data/objects
       PUBLIC_API_URL: http://localhost:8080
-      # Unset: a random key per start (links from before a restart stop working). Set it from a secret to keep them.
-      OBJECT_STORAGE_SIGNING_KEY: ${OBJECT_STORAGE_SIGNING_KEY:-}
+      # Shared with document-service (both sign links for the same endpoint). Development default; set it from a secret elsewhere.
+      OBJECT_STORAGE_SIGNING_KEY: ${OBJECT_STORAGE_SIGNING_KEY:-dev-only-shared-signing-key-change-me}
     volumes: ["evidence-objects:/data/objects"]
     depends_on:
       postgres: { condition: service_healthy }

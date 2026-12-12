@@ -186,8 +186,9 @@ jobs:
         run: |
           cmp backend/monolith/src/fixtures/sample-workspace.json backend/microservices/property-service/src/main/resources/sample-workspace.json
           cmp backend/monolith/src/fixtures/sample-inspection.json backend/microservices/inspection-service/src/main/resources/sample-inspection.json
+          cmp backend/microservices/evidence-service/app/storage.py backend/microservices/document-service/documents/storage.py
           node backend/microservices/scripts/gen-access.mjs
-          git diff --exit-code -- backend/microservices/property-service/src/main/java/com/pi/property/security backend/microservices/inspection-service/src/main/java/com/pi/inspection/security backend/microservices/evidence-service/app/access.py
+          git diff --exit-code -- backend/microservices/property-service/src/main/java/com/pi/property/security backend/microservices/inspection-service/src/main/java/com/pi/inspection/security backend/microservices/evidence-service/app/access.py backend/microservices/document-service/documents/access.py backend/microservices/document-service/documents/domain_data.py backend/microservices/property-service/src/main/java/com/pi/property/domain/ExpectedDocuments.java
       - name: Microservice parity (no route may 404 or split data between the monolith and a service)
         run: node backend/microservices/scripts/parity.mjs --markdown >> "$GITHUB_STEP_SUMMARY"
       - name: Parse the declarative config

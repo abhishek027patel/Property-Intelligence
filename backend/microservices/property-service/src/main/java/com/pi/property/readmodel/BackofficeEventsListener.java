@@ -36,7 +36,8 @@ public class BackofficeEventsListener {
       case "DocumentChanged" -> {
         if (!p.path("stored").asBoolean(true)) documents.deleteById(p.path("documentId").asText());
         else documents.save(new DocumentView(p.path("documentId").asText(), p.path("propertyId").asText(), p.path("type").asText(),
-            p.path("status").asText(), p.hasNonNull("reviewer") ? p.get("reviewer").asText() : null, OffsetDateTime.now()));
+            p.path("status").asText(), p.hasNonNull("reviewer") ? p.get("reviewer").asText() : null,
+            p.path("customerView").isObject() ? p.get("customerView").toString() : null, OffsetDateTime.now()));
       }
       case "SupportCaseChanged" -> {
         if (p.path("propertyId").isNull() || p.path("propertyId").asText().isEmpty()) return;
