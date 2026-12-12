@@ -1,0 +1,446 @@
+{
+  "$comment": "Shared rule cases: packages/domain (test/vectors.test.ts) and the Java services (InspectorRulesTest) must both produce `expected`. Generated once from the TypeScript rules, then reviewed; edit by hand when a rule changes.",
+  "schedulingProblems": [
+    {
+      "name": "active, covers the city, free day",
+      "inspector": {
+        "id": "INS-01",
+        "name": "Inspector A",
+        "cities": [
+          "Indore",
+          "Dewas"
+        ],
+        "qualifications": [],
+        "active": true,
+        "userId": null,
+        "unavailable": [],
+        "dailyCapacity": 1
+      },
+      "job": {
+        "id": "J",
+        "city": "indore"
+      },
+      "scheduledAt": "2026-01-21T10:00:00+05:30",
+      "jobs": [],
+      "expected": []
+    },
+    {
+      "name": "another city",
+      "inspector": {
+        "id": "INS-01",
+        "name": "Inspector A",
+        "cities": [
+          "Indore",
+          "Dewas"
+        ],
+        "qualifications": [],
+        "active": true,
+        "userId": null,
+        "unavailable": [],
+        "dailyCapacity": 1
+      },
+      "job": {
+        "id": "J",
+        "city": "Pune"
+      },
+      "scheduledAt": "2026-01-21T10:00:00+05:30",
+      "jobs": [],
+      "expected": [
+        "Inspector A does not cover Pune."
+      ]
+    },
+    {
+      "name": "not active",
+      "inspector": {
+        "id": "INS-01",
+        "name": "Inspector A",
+        "cities": [
+          "Indore",
+          "Dewas"
+        ],
+        "qualifications": [],
+        "active": false,
+        "userId": null,
+        "unavailable": [],
+        "dailyCapacity": 1
+      },
+      "job": {
+        "id": "J",
+        "city": "Indore"
+      },
+      "scheduledAt": "2026-01-21T10:00:00+05:30",
+      "jobs": [],
+      "expected": [
+        "Inspector A is not active."
+      ]
+    },
+    {
+      "name": "on leave, with reason",
+      "inspector": {
+        "id": "INS-01",
+        "name": "Inspector A",
+        "cities": [
+          "Indore",
+          "Dewas"
+        ],
+        "qualifications": [],
+        "active": true,
+        "userId": null,
+        "unavailable": [
+          {
+            "from": "2026-01-20",
+            "to": "2026-01-22",
+            "reason": "Leave"
+          }
+        ],
+        "dailyCapacity": 1
+      },
+      "job": {
+        "id": "J",
+        "city": "Indore"
+      },
+      "scheduledAt": "2026-01-21T10:00:00+05:30",
+      "jobs": [],
+      "expected": [
+        "Inspector A is unavailable on 2026-01-21 (Leave)."
+      ]
+    },
+    {
+      "name": "unavailable, no reason, last day inclusive",
+      "inspector": {
+        "id": "INS-01",
+        "name": "Inspector A",
+        "cities": [
+          "Indore",
+          "Dewas"
+        ],
+        "qualifications": [],
+        "active": true,
+        "userId": null,
+        "unavailable": [
+          {
+            "from": "2026-01-19",
+            "to": "2026-01-21",
+            "reason": ""
+          }
+        ],
+        "dailyCapacity": 1
+      },
+      "job": {
+        "id": "J",
+        "city": "Indore"
+      },
+      "scheduledAt": "2026-01-21T18:00:00+05:30",
+      "jobs": [],
+      "expected": [
+        "Inspector A is unavailable on 2026-01-21."
+      ]
+    },
+    {
+      "name": "dates are compared in IST (20:00 UTC on the 20th is the 21st)",
+      "inspector": {
+        "id": "INS-01",
+        "name": "Inspector A",
+        "cities": [
+          "Indore",
+          "Dewas"
+        ],
+        "qualifications": [],
+        "active": true,
+        "userId": null,
+        "unavailable": [
+          {
+            "from": "2026-01-21",
+            "to": "2026-01-21",
+            "reason": ""
+          }
+        ],
+        "dailyCapacity": 1
+      },
+      "job": {
+        "id": "J",
+        "city": "Indore"
+      },
+      "scheduledAt": "2026-01-20T20:00:00Z",
+      "jobs": [],
+      "expected": [
+        "Inspector A is unavailable on 2026-01-21."
+      ]
+    },
+    {
+      "name": "capacity reached by a scheduled job the same IST day",
+      "inspector": {
+        "id": "INS-01",
+        "name": "Inspector A",
+        "cities": [
+          "Indore",
+          "Dewas"
+        ],
+        "qualifications": [],
+        "active": true,
+        "userId": null,
+        "unavailable": [],
+        "dailyCapacity": 1
+      },
+      "job": {
+        "id": "J",
+        "city": "Indore"
+      },
+      "scheduledAt": "2026-01-21T10:00:00+05:30",
+      "jobs": [
+        {
+          "id": "OTHER",
+          "city": "Indore",
+          "status": "SCHEDULED",
+          "inspectorId": "INS-01",
+          "scheduledAt": "2026-01-21T15:00:00+05:30",
+          "qa": []
+        }
+      ],
+      "expected": [
+        "Inspector A already has 1 inspection(s) on 2026-01-21 (capacity 1)."
+      ]
+    },
+    {
+      "name": "the job itself, other inspectors, other days and finished jobs do not count",
+      "inspector": {
+        "id": "INS-01",
+        "name": "Inspector A",
+        "cities": [
+          "Indore",
+          "Dewas"
+        ],
+        "qualifications": [],
+        "active": true,
+        "userId": null,
+        "unavailable": [],
+        "dailyCapacity": 1
+      },
+      "job": {
+        "id": "J",
+        "city": "Indore"
+      },
+      "scheduledAt": "2026-01-21T10:00:00+05:30",
+      "jobs": [
+        {
+          "id": "J",
+          "city": "Indore",
+          "status": "SCHEDULED",
+          "inspectorId": "INS-01",
+          "scheduledAt": "2026-01-21T09:00:00+05:30",
+          "qa": []
+        },
+        {
+          "id": "B",
+          "city": "Indore",
+          "status": "SCHEDULED",
+          "inspectorId": "INS-02",
+          "scheduledAt": "2026-01-21T09:00:00+05:30",
+          "qa": []
+        },
+        {
+          "id": "C",
+          "city": "Indore",
+          "status": "SCHEDULED",
+          "inspectorId": "INS-01",
+          "scheduledAt": "2026-01-22T09:00:00+05:30",
+          "qa": []
+        },
+        {
+          "id": "D",
+          "city": "Indore",
+          "status": "SUBMITTED",
+          "inspectorId": "INS-01",
+          "scheduledAt": "2026-01-21T09:00:00+05:30",
+          "qa": []
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "every problem at once",
+      "inspector": {
+        "id": "INS-01",
+        "name": "Inspector A",
+        "cities": [
+          "Indore",
+          "Dewas"
+        ],
+        "qualifications": [],
+        "active": false,
+        "userId": null,
+        "unavailable": [
+          {
+            "from": "2026-01-21",
+            "to": "2026-01-21",
+            "reason": "Training"
+          }
+        ],
+        "dailyCapacity": 2
+      },
+      "job": {
+        "id": "J",
+        "city": "Bhopal"
+      },
+      "scheduledAt": "2026-01-21T10:00:00+05:30",
+      "jobs": [
+        {
+          "id": "X",
+          "city": "Indore",
+          "status": "IN_PROGRESS",
+          "inspectorId": "INS-01",
+          "scheduledAt": "2026-01-21T08:00:00+05:30",
+          "qa": []
+        },
+        {
+          "id": "Y",
+          "city": "Indore",
+          "status": "SCHEDULED",
+          "inspectorId": "INS-01",
+          "scheduledAt": "2026-01-21T12:00:00+05:30",
+          "qa": []
+        }
+      ],
+      "expected": [
+        "Inspector A is not active.",
+        "Inspector A does not cover Bhopal.",
+        "Inspector A is unavailable on 2026-01-21 (Training).",
+        "Inspector A already has 2 inspection(s) on 2026-01-21 (capacity 2)."
+      ]
+    }
+  ],
+  "workload": [
+    {
+      "name": "no jobs",
+      "inspectorId": "INS-01",
+      "jobs": [],
+      "expected": {
+        "inspectorId": "INS-01",
+        "upcoming": 0,
+        "inProgress": 0,
+        "inQa": 0,
+        "completed": 0,
+        "findingsReviewed": 0,
+        "findingsTotal": 0,
+        "changesRequested": 0,
+        "evidencePerFinding": null
+      }
+    },
+    {
+      "name": "counts by status and QA signals; other inspectors ignored",
+      "inspectorId": "INS-01",
+      "jobs": [
+        {
+          "id": "A",
+          "city": "Indore",
+          "status": "SCHEDULED",
+          "inspectorId": "INS-01",
+          "scheduledAt": null,
+          "qa": []
+        },
+        {
+          "id": "B",
+          "city": "Indore",
+          "status": "IN_PROGRESS",
+          "inspectorId": "INS-01",
+          "scheduledAt": null,
+          "qa": []
+        },
+        {
+          "id": "C",
+          "city": "Indore",
+          "status": "SUBMITTED",
+          "inspectorId": "INS-01",
+          "scheduledAt": null,
+          "qa": [
+            {
+              "findingId": "F",
+              "title": "t",
+              "severity": "LOW",
+              "evidenceCount": 4,
+              "decision": "CHANGES_REQUESTED",
+              "note": ""
+            },
+            {
+              "findingId": "F",
+              "title": "t",
+              "severity": "LOW",
+              "evidenceCount": 1,
+              "decision": "PENDING",
+              "note": ""
+            }
+          ]
+        },
+        {
+          "id": "D",
+          "city": "Indore",
+          "status": "QA_REVIEW",
+          "inspectorId": "INS-01",
+          "scheduledAt": null,
+          "qa": [
+            {
+              "findingId": "F",
+              "title": "t",
+              "severity": "LOW",
+              "evidenceCount": 2,
+              "decision": "APPROVED",
+              "note": ""
+            }
+          ]
+        },
+        {
+          "id": "E",
+          "city": "Indore",
+          "status": "APPROVED",
+          "inspectorId": "INS-01",
+          "scheduledAt": null,
+          "qa": []
+        },
+        {
+          "id": "F",
+          "city": "Indore",
+          "status": "DELIVERED",
+          "inspectorId": "INS-01",
+          "scheduledAt": null,
+          "qa": []
+        },
+        {
+          "id": "G",
+          "city": "Indore",
+          "status": "CANCELLED",
+          "inspectorId": "INS-01",
+          "scheduledAt": null,
+          "qa": []
+        },
+        {
+          "id": "H",
+          "city": "Indore",
+          "status": "SCHEDULED",
+          "inspectorId": "INS-02",
+          "scheduledAt": null,
+          "qa": [
+            {
+              "findingId": "F",
+              "title": "t",
+              "severity": "LOW",
+              "evidenceCount": 9,
+              "decision": "APPROVED",
+              "note": ""
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "inspectorId": "INS-01",
+        "upcoming": 1,
+        "inProgress": 1,
+        "inQa": 2,
+        "completed": 2,
+        "findingsReviewed": 2,
+        "findingsTotal": 3,
+        "changesRequested": 1,
+        "evidencePerFinding": 2.3
+      }
+    }
+  ]
+}

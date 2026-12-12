@@ -1,0 +1,112 @@
+package com.pi.inspection.api;
+
+import com.pi.inspection.domain.InspectionJob;
+import com.pi.inspection.domain.InspectionJobRepository;
+import com.pi.inspection.domain.InspectorProfile;
+import com.pi.inspection.domain.InspectorProfileRepository;
+import com.pi.inspection.domain.InspectorRules;
+import com.pi.inspection.domain.JobState;
+import com.pi.inspection.security.Actor;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Inspectors (SSOT 140.4, 140.8): profiles, cities, leave, capacity, workload. Same API as the monolith's inspectors module. */
+@RestController
+public class InspectorController {
+  private static final Pattern IF_MATCH = Pattern.compile("^\"?(\\d+)\"?$");
+  private final InspectorProfileRepository inspectors;
+  private final InspectionJobRepository jobs;
+
+  public InspectorController(InspectorProfileRepository inspectors, InspectionJobRepository jobs) {
+    this.inspectors = inspectors;
+    this.jobs = jobs;
+  }
+
+  /** A profile as the API returns it: the fields, the version for If-Match, and the workload. */
+  public record InspectorView(String id, String name, List<String> cities, List<String> qualifications, boolean active, String userId,
+      List<InspectorProfile.Unavailability> unavailable, int dailyCapacity, long version, InspectorRules.Workload workload) {
+    static InspectorView of(InspectorProfile p, List<JobState> jobs) {
+      return new InspectorView(p.getId(), p.getName(), p.getCities(), p.getQualifications(), p.isActive(), p.getUserId(), p.getUnavailable(),
+          p.getDailyCapacity(), p.getVersion(), InspectorRules.workload(p.getId(), jobs));
+    }
+  }
+
+  @GetMapping("/v1/admin/inspectors")
+  public List<InspectorView> list(HttpServletRequest request) {
+    requireView(Actor.from(request));
+    List<JobState> all = states();
+    return inspectors.findAllByOrderByIdAsc().stream().map(p -> InspectorView.of(p, all)).toList();
+  }
+
+  @GetMapping("/v1/admin/inspectors/{id}")
+  public InspectorView get(@PathVariable String id, HttpServletRequest request) {
+    requireView(Actor.from(request));
+    return InspectorView.of(find(id), states());
+  }
+
+  @PostMapping("/v1/admin/inspectors")
+  @ResponseStatus(HttpStatus.CREATED)
+  @Transactional
+  public InspectorView create(@Valid @RequestBody InspectorRequest body, HttpServletRequest request) {
+    Actor.from(request).require("inspectors.manage");
+    if (body.id() == null) throw new ApiProblem(HttpStatus.BAD_REQUEST, "validation", "Invalid request", "id is required (INS-01 style).");
+    if (inspectors.existsById(body.id())) throw new ApiProblem(HttpStatus.CONFLICT, "conflict", "Conflict", "Inspector " + body.id() + " already exists.");
+    InspectorProfile saved = inspectors.saveAndFlush(new InspectorProfile(body.id(), body.name().trim(), body.trimmedCities(),
+        body.trimmedQualifications(), body.active(), blankToNull(body.userId()), body.leave(), body.dailyCapacity()));
+    return InspectorView.of(saved, states());
+  }
+
+  @PutMapping("/v1/admin/inspectors/{id}")
+  @Transactional
+  public InspectorView update(@PathVariable String id, @Valid @RequestBody InspectorRequest body,
+      @RequestHeader(value = "If-Match", required = false) String ifMatch, HttpServletRequest request) {
+    Actor.from(request).require("inspectors.manage");
+    InspectorProfile profile = find(id);
+    Matcher m = IF_MATCH.matcher(ifMatch == null ? "" : ifMatch.trim());
+    if (!m.matches()) throw new ApiProblem(HttpStatus.PRECONDITION_REQUIRED, "if-match-required", "If-Match header is required", null);
+    if (Long.parseLong(m.group(1)) != profile.getVersion()) throw staleVersion();
+    profile.update(body.name().trim(), body.trimmedCities(), body.trimmedQualifications(), body.active(), blankToNull(body.userId()),
+        body.leave(), body.dailyCapacity());
+    try {
+      return InspectorView.of(inspectors.saveAndFlush(profile), states());
+    } catch (ObjectOptimisticLockingFailureException e) {
+      throw staleVersion();
+    }
+  }
+
+  private static void requireView(Actor actor) {
+    if (!actor.can("inspectors.view") && !actor.can("jobs.schedule")) {
+      throw new ApiProblem(HttpStatus.FORBIDDEN, "forbidden", "Not allowed for this role", "Needs inspectors.view.");
+    }
+  }
+
+  private InspectorProfile find(String id) {
+    return inspectors.findById(id).orElseThrow(() -> ApiProblem.notFound("Inspector " + id));
+  }
+
+  private List<JobState> states() {
+    return jobs.findAll().stream().map(InspectionJob::state).toList();
+  }
+
+  private static ApiProblem staleVersion() {
+    return new ApiProblem(HttpStatus.CONFLICT, "conflict", "Conflict", "This record was changed by someone else. Reload and try again.");
+  }
+
+  private static String blankToNull(String s) {
+    return s == null || s.isBlank() ? null : s.trim();
+  }
+}
