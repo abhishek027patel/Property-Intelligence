@@ -17,7 +17,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 
 | Event | Payload | Consumers |
 |---|---|---|
-| `PropertyCreated` | `propertyId`, `title`, `location`, `type`, `intent`, `createdBy`, `address` (the address, or "city — listing: URL") | inspection-service (bookings are owner only; the inspector's address), notification-service |
+| `PropertyCreated` | `propertyId`, `title`, `location`, `type`, `intent`, `createdBy`, `address` (the address, or "city — listing: URL") | inspection-service (bookings are owner only; the inspector's address; the property shown in the delivered report), notification-service |
 
 ### `inspection.events` (inspection-service)
 
@@ -25,7 +25,14 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 |---|---|---|
 | `InspectionRequested`, `PaymentCaptured`, `InspectionScheduled`, `InspectionStarted`, `InspectionSubmitted`, `QaReviewStarted`, `FindingReviewed`, `InspectionReturned`, `ReportApproved`, `ReportDelivered`, `InspectionCancelled`, `RefundCompleted` | `jobId`, `propertyId`, `customerId`, `product`, `priceInr`, `status`, `payment`, `requestedAt`, `scheduledAt` | property-service (`job_view`: the customer's jobs), notification-service |
 | `InternalNotesChanged` | `jobId` (the notes stay in inspection-service) | audit log |
+| `ReportPublished` | `propertyId`, `jobId`, `reportVersion`, `workspace` (the customer workspace exactly as the API returns it, built by `publishWorkspace`) | property-service (stores it as the property's workspace; never replaces the public sample) |
 | `PoliciesAccepted` | `customerId`, `termsVersion`, `privacyNoticeVersion`, `source` ("account"), `at` | backoffice privacy (records the consent and publishes `ConsentRecorded`) |
+
+### `evidence.events` (evidence-service)
+
+| Event | Payload | Consumers |
+|---|---|---|
+| `EvidenceStored` | `evidenceId`, `jobId`, `checklistItemId`, `fileName`, `storedAt`, `createdBy` (after the SHA-256 check) | inspection-service (links photos to report findings when the report is delivered) |
 
 ### `backoffice.events` (document-service: configuration and privacy) — not published yet
 

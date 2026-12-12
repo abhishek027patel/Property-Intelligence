@@ -17,10 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class InspectionEventsListener {
   private static final Logger log = LoggerFactory.getLogger(InspectionEventsListener.class);
   private final JobViewRepository jobs;
+  private final WorkspaceRepository workspaces;
   private final ObjectMapper mapper;
 
-  public InspectionEventsListener(JobViewRepository jobs, ObjectMapper mapper) {
+  public InspectionEventsListener(JobViewRepository jobs, WorkspaceRepository workspaces, ObjectMapper mapper) {
     this.jobs = jobs;
+    this.workspaces = workspaces;
     this.mapper = mapper;
   }
 
@@ -34,6 +36,10 @@ public class InspectionEventsListener {
   @Transactional
   public void apply(JsonNode envelope) {
     JsonNode p = envelope.path("payload");
+    if ("ReportPublished".equals(envelope.path("eventType").asText())) {
+      publish(p);
+      return;
+    }
     if (!p.hasNonNull("jobId") || !p.hasNonNull("propertyId") || !p.hasNonNull("status") || !p.hasNonNull("requestedAt")) {
       log.debug("Ignoring {} without a job state", envelope.path("eventType").asText());
       return;
@@ -44,5 +50,20 @@ public class InspectionEventsListener {
         p.path("payment").asText("PENDING"), OffsetDateTime.parse(p.get("requestedAt").asText()),
         p.hasNonNull("scheduledAt") ? OffsetDateTime.parse(p.get("scheduledAt").asText()) : null, OffsetDateTime.now());
     jobs.save(view);
+  }
+
+  /** The delivered report becomes the property's workspace. The public sample is never replaced. */
+  private void publish(JsonNode p) {
+    String propertyId = p.path("propertyId").asText();
+    JsonNode workspace = p.path("workspace");
+    if (propertyId.isEmpty() || !workspace.isObject() || workspace.path("isSample").asBoolean(false)) return;
+    String body = workspace.toString();
+    Workspace existing = workspaces.findById(propertyId).orElse(null);
+    if (existing != null && existing.isSample()) return;
+    if (existing == null) workspaces.save(new Workspace(propertyId, body, false, OffsetDateTime.now()));
+    else {
+      existing.publish(body, OffsetDateTime.now());
+      workspaces.save(existing);
+    }
   }
 }

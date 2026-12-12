@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { approveAndPublish, itemsProblems, newDraftFrom, returnToDraft, submitForReview, type ChecklistVersion, type ChecklistVersionItem } from "../src/checklists.ts";
 import { checkSubmission } from "../src/inspection-rules.ts";
 import { qaItemsFromInspection, reportFindingsFromInspection } from "../src/inspection-handoff.ts";
+import { publishWorkspace } from "../src/publish.ts";
 import { forbiddenWording, reportProblems, type ReportDraft } from "../src/report.ts";
 import type { ChecklistItem, InspectionDraft } from "../src/inspection.ts";
 import { schedulingProblems, workload, type InspectorProfile } from "../src/inspectors.ts";
@@ -88,3 +89,6 @@ for (const c of report.reportFindingsFromInspection.cases) {
   test(`reportFindingsFromInspection: ${c.name}`, () =>
     assert.deepEqual(reportFindingsFromInspection(toRules(c.draft), report.reportFindingsFromInspection.checklist), c.expected));
 }
+
+const publish = load("publish") as { publishWorkspace: { name: string; input: Parameters<typeof publishWorkspace>[0]; expected: unknown }[] };
+for (const c of publish.publishWorkspace) test(`publishWorkspace: ${c.name}`, () => assert.deepEqual(publishWorkspace(c.input), c.expected));
