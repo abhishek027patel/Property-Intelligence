@@ -75,8 +75,9 @@ class InspectorRulesTest {
 
   @TestFactory
   Stream<DynamicTest> workload() {
-    return cases("workload").map(c -> DynamicTest.dynamicTest(c.path("name").asText(), () ->
-        assertThat(MAPPER.valueToTree(InspectorRules.workload(c.path("inspectorId").asText(), jobs(c.path("jobs")))))
-            .isEqualTo(c.path("expected"))));
+    return cases("workload").map(c -> DynamicTest.dynamicTest(c.path("name").asText(), () -> {
+      JsonNode actual = MAPPER.valueToTree(InspectorRules.workload(c.path("inspectorId").asText(), jobs(c.path("jobs"))));
+      assertThat(actual).isEqualTo(c.path("expected"));
+    }));
   }
 }
