@@ -17,8 +17,8 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 
 | Event | Payload | Consumers |
 |---|---|---|
-| `PropertiesMerged` | `from`, `into`, `intoTitle` (staff merged a duplicate of the same customer) | inspection-service (moves jobs), document-service (moves documents and cases) |
-| `PropertyCreated` | `propertyId`, `title`, `location`, `type`, `intent`, `createdBy`, `address` (the address, or "city — listing: URL") | inspection-service (bookings are owner only; the inspector's address; the property shown in the delivered report), notification-service |
+| `PropertiesMerged` | `from`, `into`, `intoTitle` (staff merged a duplicate of the same customer) | inspection-service (moves jobs), document-service (moves documents, and cases later) |
+| `PropertyCreated` | `propertyId`, `title`, `location`, `type`, `intent`, `createdBy`, `address` (the address, or "city — listing: URL") | inspection-service (bookings are owner only; the inspector's address; the property shown in the delivered report), document-service (documents are owner only), notification-service |
 
 ### `inspection.events` (inspection-service)
 
@@ -36,12 +36,12 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 |---|---|---|
 | `EvidenceStored` | `evidenceId`, `jobId`, `checklistItemId`, `fileName`, `storedAt`, `createdBy`, `sha256` (after the stored file's size and SHA-256 were checked) | inspection-service (links photos to report findings when the report is delivered) |
 
-### `backoffice.events` (document-service: configuration and privacy) — not published yet
+### `backoffice.events` (document-service: documents now; support, configuration and privacy later)
 
 | Event | Payload | Consumers |
 |---|---|---|
 | `SettingsChanged` | `products` (`name`, `priceInr`, `available`), `policies` (`termsVersion`, `privacyNoticeVersion`) | inspection-service (prices and availability for booking, the policy versions to accept) |
-| `DocumentChanged` | `documentId`, `propertyId`, `type`, `status`, `reviewer`, `stored` (false when deleted) | property-service (staff property page) |
+| `DocumentChanged` | `documentId`, `propertyId`, `type`, `status`, `reviewer`, `stored` (false when deleted), `customerView` (the document as the customer's workspace lists it) | property-service (staff property page; current documents in the customer's workspace) |
 | `SupportCaseChanged` | `caseId`, `propertyId` (or null), `subject`, `kind`, `status` (messages stay in support) | property-service (staff property page) |
 | `ConsentRecorded` | `customerId`, `purpose` ("service" or "ai-training"), `granted`, `termsVersion`, `privacyNoticeVersion`, `at` | inspection-service (who still has to accept the current terms) |
 

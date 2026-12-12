@@ -57,7 +57,7 @@ public class PropertyController {
     Actor actor = Actor.from(http);
     return service.workspace(id)
         .filter(w -> w.isSample() || service.find(id).filter(p -> canSee(actor, p)).isPresent())
-        .map(w -> w.getBody())
+        .map(service::workspaceBody)
         .orElseThrow(() -> notFound("Report for " + id));
   }
 

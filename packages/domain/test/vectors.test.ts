@@ -7,6 +7,8 @@ import { qaItemsFromInspection, reportFindingsFromInspection } from "../src/insp
 import { publishWorkspace } from "../src/publish.ts";
 import { duplicateCandidates, mergeProblem, searchProperties, similarity, type PropertyRecordView } from "../src/property-records.ts";
 import { dashboardMetrics } from "../src/metrics.ts";
+import { missingDocuments, statusChangeProblem, type StoredDocument } from "../src/documents.ts";
+import type { DocumentStatus } from "../src/property.ts";
 import { forbiddenWording, reportProblems, type ReportDraft } from "../src/report.ts";
 import type { ChecklistItem, InspectionDraft } from "../src/inspection.ts";
 import { schedulingProblems, workload, type InspectorProfile } from "../src/inspectors.ts";
@@ -109,3 +111,10 @@ for (const c of records.searchProperties.cases) {
   test(`searchProperties: "${c.q}"`, () => assert.deepEqual(searchProperties(records.searchProperties.all, c.q, records.searchProperties.customerNames).map((p) => p.id), c.expected));
 }
 for (const c of records.dashboardMetrics) test(`dashboardMetrics: ${c.name}`, () => assert.deepEqual(dashboardMetrics(c.jobs.map(full), c.inspectorIds), c.expected));
+
+const documents = load("documents") as {
+  statusChangeProblem: { name: string; doc: StoredDocument; to: DocumentStatus; note: string; reviewer: string | null; expected: string | null }[];
+  missingDocuments: { name: string; docs: StoredDocument[]; expected: unknown }[];
+};
+for (const c of documents.statusChangeProblem) test(`statusChangeProblem: ${c.name}`, () => assert.equal(statusChangeProblem(c.doc, c.to, c.note, c.reviewer), c.expected));
+for (const c of documents.missingDocuments) test(`missingDocuments: ${c.name}`, () => assert.deepEqual(missingDocuments(c.docs), c.expected));

@@ -7,6 +7,11 @@ import com.pi.property.domain.PropertyIds;
 import com.pi.property.domain.PropertyRepository;
 import com.pi.property.outbox.OutboxEvent;
 import com.pi.property.outbox.OutboxRepository;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.pi.property.domain.DocumentRules;
+import com.pi.property.readmodel.DocumentView;
+import com.pi.property.readmodel.DocumentViewRepository;
 import com.pi.property.readmodel.JobView;
 import com.pi.property.readmodel.JobViewRepository;
 import com.pi.property.readmodel.Workspace;
@@ -28,12 +33,14 @@ public class PropertyService {
   private final OutboxRepository outbox;
   private final WorkspaceRepository workspaces;
   private final JobViewRepository jobs;
+  private final DocumentViewRepository documents;
   private final ObjectMapper mapper;
   /** Online payment links exist (PAYMENT_PROVIDER=razorpay); otherwise operations record payments. */
   private final boolean onlinePayments;
 
   public PropertyService(PropertyRepository properties, OutboxRepository outbox, WorkspaceRepository workspaces, JobViewRepository jobs,
-      ObjectMapper mapper, @Value("${app.payments.provider:}") String paymentProvider) {
+      DocumentViewRepository documents, ObjectMapper mapper, @Value("${app.payments.provider:}") String paymentProvider) {
+    this.documents = documents;
     this.properties = properties;
     this.outbox = outbox;
     this.workspaces = workspaces;
@@ -81,6 +88,30 @@ public class PropertyService {
 
   public Optional<Property> find(String id) {
     return properties.findById(id);
+  }
+
+  /**
+   * The workspace as the customer sees it. Documents keep moving after delivery (uploads, professional review), so their
+   * current state replaces what was published, as in the monolith. The sample stays as it is.
+   */
+  public String workspaceBody(Workspace w) {
+    if (w.isSample()) return w.getBody();
+    try {
+      ObjectNode body = (ObjectNode) mapper.readTree(w.getBody());
+      List<DocumentView> docs = documents.findByPropertyIdOrderByUpdatedAtAsc(w.getPropertyId());
+      ArrayNode list = mapper.createArrayNode();
+      for (DocumentView d : docs) if (d.getCustomerView() != null) list.add(mapper.readTree(d.getCustomerView()));
+      ArrayNode missing = mapper.createArrayNode();
+      DocumentRules.missing(docs.stream().map(d -> new DocumentRules.Doc(d.getType(), d.getStatus(), true)).toList())
+          .forEach(e -> missing.addObject().put("type", e.type()).put("why", e.why()));
+      if (body.path("report").isObject()) ((ObjectNode) body.get("report")).put("documentCount", docs.size());
+      ObjectNode records = body.path("records").isObject() ? (ObjectNode) body.get("records") : body.putObject("records");
+      records.set("documents", list);
+      records.set("missingDocuments", missing);
+      return mapper.writeValueAsString(body);
+    } catch (JsonProcessingException e) {
+      throw new IllegalStateException("Stored workspace is not valid JSON", e);
+    }
   }
 
   public Optional<Workspace> workspace(String propertyId) {

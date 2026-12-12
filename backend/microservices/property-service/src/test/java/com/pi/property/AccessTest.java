@@ -78,6 +78,7 @@ class AccessTest {
     when(service.workspace("SAMPLE")).thenReturn(Optional.of(new Workspace("SAMPLE", "{\"isSample\":true}", true, T)));
     when(service.workspace("P1")).thenReturn(Optional.of(new Workspace("P1", "{}", false, T)));
     when(service.find("P1")).thenReturn(Optional.of(ownedBy("alice")));
+    when(service.workspaceBody(any())).thenAnswer(i -> ((Workspace) i.getArgument(0)).getBody());
     assertThat(controller.workspace("SAMPLE", as("bob", "customer"))).contains("isSample");
     assertThat(status(() -> controller.workspace("P1", as("bob", "customer")))).isEqualTo(404);
     assertThat(status(() -> controller.workspace("P1", as("alice", "customer")))).isEqualTo(200);
