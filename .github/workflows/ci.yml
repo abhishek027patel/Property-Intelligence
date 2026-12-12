@@ -21,11 +21,11 @@ jobs:
       matrix:
         app: [figma, v0, workforce]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           # Add `cache: pnpm` once pnpm-lock.yaml is committed (setup-node needs the lockfile for caching).
@@ -44,9 +44,9 @@ jobs:
     name: Packages · domain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Install
@@ -75,9 +75,9 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U pi" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Install
@@ -119,8 +119,8 @@ jobs:
       run:
         working-directory: backend/microservices/${{ matrix.service }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -142,8 +142,8 @@ jobs:
       run:
         working-directory: backend/microservices/${{ matrix.service }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install -r ${{ matrix.install }}
@@ -153,9 +153,9 @@ jobs:
     name: Microservice · notification-service
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
@@ -167,8 +167,8 @@ jobs:
     name: Microservice · gateway
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "8.0.x"
       - run: dotnet build backend/microservices/gateway/Gateway.csproj -c Release
@@ -177,7 +177,7 @@ jobs:
     name: Gateway · Kong option
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Both gateways are generated from routes.json
         run: |
           node backend/microservices/scripts/gen-gateways.mjs
@@ -223,12 +223,12 @@ jobs:
           - { app: ai-service, context: backend/microservices/ai-service, file: backend/microservices/ai-service/Dockerfile, args: "" }
           - { app: notification-service, file: backend/microservices/notification-service/Dockerfile, args: "" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: Build image (not pushed)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context || '.' }}
           file: ${{ matrix.file }}
@@ -242,7 +242,7 @@ jobs:
     name: Identity · Keycloak signs asymmetrically
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Start Keycloak with both realms
         run: |
           docker run -d --name kc -p 8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=ci-only-admin -e KC_HEALTH_ENABLED=true \
@@ -261,7 +261,7 @@ jobs:
     name: Kubernetes manifests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: OpenAPI contract parses (structure check)
         run: ruby -ryaml -e 'd = YAML.load_file("backend/contracts/openapi/property-intelligence.v1.yaml"); abort("no paths") unless d["paths"].is_a?(Hash) && d["openapi"]; puts "#{d["paths"].size} paths"'
       - name: Keycloak realm imports are valid JSON
