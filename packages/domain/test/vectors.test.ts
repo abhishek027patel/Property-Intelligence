@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { approveAndPublish, itemsProblems, newDraftFrom, returnToDraft, submitForReview, type ChecklistVersion, type ChecklistVersionItem } from "../src/checklists.ts";
 import { schedulingProblems, workload, type InspectorProfile } from "../src/inspectors.ts";
 import type { OpsJob } from "../src/operations.ts";
 
@@ -29,3 +30,19 @@ for (const c of inspectors.workload) {
     assert.deepEqual(workload(c.inspectorId, c.jobs.map(full)), c.expected);
   });
 }
+
+const checklists = load("checklists") as {
+  itemsProblems: { name: string; items: ChecklistVersionItem[]; expected: string[] }[];
+  submitForReview: { name: string; version: ChecklistVersion; at: string; expected: unknown }[];
+  returnToDraft: { name: string; version: ChecklistVersion; expected: unknown }[];
+  approveAndPublish: { name: string; version: ChecklistVersion; approver: string; at: string; all: ChecklistVersion[]; expected: unknown }[];
+  newDraftFrom: { name: string; base: ChecklistVersion; author: string; all: ChecklistVersion[]; expected: ChecklistVersion }[];
+};
+
+for (const c of checklists.itemsProblems) test(`itemsProblems: ${c.name}`, () => assert.deepEqual(itemsProblems(c.items), c.expected));
+for (const c of checklists.submitForReview) test(`submitForReview: ${c.name}`, () => assert.deepEqual(submitForReview(c.version, c.at), c.expected));
+for (const c of checklists.returnToDraft) test(`returnToDraft: ${c.name}`, () => assert.deepEqual(returnToDraft(c.version), c.expected));
+for (const c of checklists.approveAndPublish) {
+  test(`approveAndPublish: ${c.name}`, () => assert.deepEqual(approveAndPublish(c.version, c.approver, c.at, c.all), c.expected));
+}
+for (const c of checklists.newDraftFrom) test(`newDraftFrom: ${c.name}`, () => assert.deepEqual(newDraftFrom(c.base, c.author, c.all), c.expected));
