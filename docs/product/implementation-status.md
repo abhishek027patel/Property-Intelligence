@@ -74,7 +74,7 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 | Item | Status |
 |---|---|
 | Modular monolith with module-owned schemas, outbox, events | ✅ `backend/monolith` |
-| Microservices target (gateway, property, inspection, documents, evidence, AI, notifications) | 🟡 11 of 81 operations; the rest go to the monolith through the gateway (strangler). Progress in CI's parity table; plan in `docs/architecture/microservices-ownership.md` |
+| Microservices target (gateway, property, inspection, documents, evidence, AI, notifications) | 🟡 12 of 79 operations implemented; **none live yet** — the gateway sends everything to the monolith until whole data groups are done (see section 18). Progress per group in CI's parity table; plan in `docs/architecture/microservices-ownership.md` |
 | Monolith modules: Identity ✅, Reports ✅, Payments ✅, Inspectors ✅, Admin ✅, Customer ✅, Support ✅, Documents ✅, Checklists ✅, Management ✅; Passport writes, cost estimation library ❌ | 🟡 |
 | Workspace read model assembled from real data (not a fixture) | ✅ published from the approved report; documents live |
 | Bounded context design | 🟡 draft (`docs/architecture/bounded-contexts.md`) |
@@ -217,3 +217,11 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 - **Security fix:** the assistant answered about any property for any signed-in user; it now checks ownership like the report.
 - **READMEs** rewritten for every app and package.
 - **Microservices:** both gateways generated from `routes.json`; a parity check in CI found and fixed 12 routes that would have returned 404; gateway verifies Keycloak tokens; webhook and storage uploads pass without a user token. 11 of 81 operations are in services; the remaining 70 are planned per service in `docs/architecture/microservices-ownership.md`.
+
+## 18. Microservices: switch over by data group; access checks — 12 Dec 2026
+
+- **Data-loss risk fixed:** the gateway sent 11 operations to services that have their own databases, while the monolith neither publishes nor consumes events. A property created through property-service would not have existed for the monolith's booking or "My properties", and evidence uploads would have missed the monolith's drafts and QA. All requests now go to the monolith until a whole **data group** is implemented; `routes.json` plans every operation with its owner and group, and the parity check fails on any split.
+- **Access checks in the Spring services** (as well as at the gateway): the job list, job details and each workflow action need the same permissions as the monolith, and inspectors act only on their own jobs; a property is visible to its creator and to staff who can view jobs, others get 404; the sample report stays public. The Java permission table is generated from `packages/domain/src/access.ts` and CI fails on drift.
+- **property-service:** "My properties", property details with the customer's jobs, and the report workspace (sample seeded from the monolith's fixture; CI checks the copies match). Jobs come from inspection-service events into a local `job_view` copy; job events now carry the customer-visible state, and `PropertyCreated` carries the owner, title and location.
+- **Next in the core group:** booking in inspection-service (from a copy of properties), internal notes, inspector app, checklists, inspectors, reports and publishing the workspace, admin property pages.
+- 👤 **Decision for later:** go live group by group (needs a Kafka publisher and consumer in the monolith) or switch every group over in one release once all are done. The second is simpler and is the current plan.

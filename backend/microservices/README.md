@@ -17,12 +17,23 @@ take over from monolith modules one at a time.
 
 ## How requests are routed (strangler pattern)
 
-[`routes.json`](routes.json) lists the operations each service really implements. `scripts/gen-gateways.mjs` writes both gateways' routes from it (YARP `gateway/appsettings.json` and Kong `gateway-kong/kong.yml`); everything else falls through to `backend/monolith`, which implements the whole contract. CI regenerates both files and fails if they are stale, and `scripts/parity.mjs` fails if any route points at a service that does not implement the operation.
+[`routes.json`](routes.json) plans every contract operation: the service that will own it and its **data group** (core, evidence, documents, assistant, payments, support, privacy, configuration, analytics, platform). A group is switched over as a whole by setting `"live": true`; `scripts/gen-gateways.mjs` then writes both gateways' routes (YARP `gateway/appsettings.json` and Kong `gateway-kong/kong.yml`). Everything else falls through to `backend/monolith`, which implements the whole contract.
+
+Groups switch over whole because each service has its own database and the monolith does not publish or consume events yet: if only some operations moved, a property created in property-service would be invisible to the monolith's booking. CI's parity check fails when:
+
+- a live group has an operation its service does not implement (a guaranteed 404);
+- a live group reads data from a group still on the monolith, or a group still on the monolith reads a live group's data (split data);
+- the gateway files are stale.
+
+**No group is live yet: the gateway sends every request to the monolith.** Services are built and tested group by group, and a group goes live when the check passes.
 
 ```bash
-node backend/microservices/scripts/parity.mjs            # summary: operations per service, what is still on the monolith
+node backend/microservices/scripts/parity.mjs            # progress per group
 node backend/microservices/scripts/parity.mjs --markdown # the full table
+node backend/microservices/scripts/gen-access.mjs        # Access.java for the Spring services, from packages/domain/src/access.ts
 ```
+
+The Spring services check permissions themselves as well as at the gateway (`security/Actor.java`, from the gateway's `X-Actor-*` headers). Their permission table is generated from `packages/domain/src/access.ts`, and CI fails if it drifts.
 
 The target owner of every operation, the data each service keeps and the events between them are in [docs/architecture/microservices-ownership.md](../../docs/architecture/microservices-ownership.md).
 

@@ -182,7 +182,12 @@ jobs:
         run: |
           node backend/microservices/scripts/gen-gateways.mjs
           git diff --exit-code -- backend/microservices/gateway/appsettings.json backend/microservices/gateway-kong/kong.yml
-      - name: Microservice parity (no route may point at a service that lacks the operation)
+      - name: Java services use the same permission table and sample workspace as the monolith
+        run: |
+          cmp backend/monolith/src/fixtures/sample-workspace.json backend/microservices/property-service/src/main/resources/sample-workspace.json
+          node backend/microservices/scripts/gen-access.mjs
+          git diff --exit-code -- backend/microservices/property-service/src/main/java/com/pi/property/security backend/microservices/inspection-service/src/main/java/com/pi/inspection/security
+      - name: Microservice parity (no route may 404 or split data between the monolith and a service)
         run: node backend/microservices/scripts/parity.mjs --markdown >> "$GITHUB_STEP_SUMMARY"
       - name: Parse the declarative config
         run: docker run --rm -e KONG_DATABASE=off -v "$PWD/backend/microservices/gateway-kong:/kong:ro" kong:3.9 kong config parse /kong/kong.yml

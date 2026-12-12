@@ -32,4 +32,21 @@ public sealed interface JobAction {
   record Deliver() implements JobAction {}
   record Cancel(String reason) implements JobAction {}
   record MarkRefunded() implements JobAction {}
+
+  /** The contract name of the action ("SCHEDULE", ...), as used by the permission table. */
+  static String type(JobAction action) {
+    return switch (action) {
+      case Schedule s -> "SCHEDULE";
+      case MarkPaid m -> "MARK_PAID";
+      case Start s -> "START";
+      case Submit s -> "SUBMIT";
+      case BeginQa b -> "BEGIN_QA";
+      case SetQa s -> "SET_QA";
+      case Approve a -> "APPROVE";
+      case ReturnToInspector r -> "RETURN_TO_INSPECTOR";
+      case Deliver d -> "DELIVER";
+      case Cancel c -> "CANCEL";
+      case MarkRefunded m -> "MARK_REFUNDED";
+    };
+  }
 }

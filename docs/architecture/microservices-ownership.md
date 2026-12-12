@@ -1,6 +1,25 @@
 # Microservices: who owns what (SSOT 54)
 
-The monolith (`backend/monolith`) implements the whole API and runs the MVP. The microservices take operations over one at a time. The gateway sends an operation to a service **only** once that service implements it; everything else goes to the monolith (strangler pattern). This document is the target split; [`backend/microservices/routes.json`](../../backend/microservices/routes.json) is what is live, and CI's parity check (`scripts/parity.mjs`) reports progress on every run.
+The monolith (`backend/monolith`) implements the whole API and runs the MVP. The microservices take operations over one at a time. The gateway sends an operation to a service **only** once that service implements it; everything else goes to the monolith (strangler pattern). This document is the target split. [`backend/microservices/routes.json`](../../backend/microservices/routes.json) holds the same plan in machine form, with the switch for each data group, and CI's parity check (`scripts/parity.mjs`) reports progress on every run.
+
+## Switching over by data group
+
+Each service has its own database, and the monolith does not yet publish its events to Kafka or consume the services' events. So an operation cannot move on its own: if `POST /v1/properties` went to property-service while booking stayed on the monolith, the new property would not exist for booking. Operations therefore move in **data groups**, and a group goes live only when (a) its services implement every operation in it, (b) every group it reads is live, and (c) no group still on the monolith reads it. The parity check enforces all three.
+
+| Group | Owns | Reads |
+|---|---|---|
+| core | Properties, bookings, job workflow, inspector app, checklists, inspectors, reports | configuration, privacy, documents, evidence, payments |
+| evidence | Photos and files, upload slots, object storage | core |
+| documents | Customer documents and their review | core |
+| assistant | Property assistant, AI usage | core |
+| payments | Payment records, Razorpay links and webhook, reconciliation | core |
+| support | Cases and disputes | core, payments |
+| privacy | Consents, export, deletion saga | core, documents, evidence, payments, support, assistant |
+| configuration | Products, prices, policy versions, settings | — |
+| analytics | Business analytics | core, payments, support, documents |
+| platform | `/v1/me`, audit log | every group |
+
+Because these reads cross in both directions, the groups effectively go live together unless the monolith first gets a Kafka publisher (so services can keep copies of data still owned by the monolith) and a consumer (the reverse). That is the decision point for the cut-over order; until then the safe plan is to finish every group and switch over in one release, environment by environment, with the parity check green.
 
 ## Services
 
@@ -104,7 +123,7 @@ Rules from `packages/domain` are ported with the same test cases (the Java job w
 
 ## Order of work
 
-1. **Platform**: gateway sign-in (done), audit log and `/v1/me`, route generation and the parity check (done).
+1. **Platform**: gateway sign-in (done), route generation, cut-over groups and the parity check (done), audit log and `/v1/me`.
 2. **Customer journey**: property-service (my properties, workspace, Passport), inspection-service (booking, inspector app, reports), document-service (documents), evidence-service (content, storage).
 3. **Money**: notification-service payments and the Razorpay webhook.
 4. **Backoffice**: document-service support, privacy, configuration and analytics; ai-service usage.

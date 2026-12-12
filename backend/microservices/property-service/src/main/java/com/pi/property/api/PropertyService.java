@@ -7,10 +7,18 @@ import com.pi.property.domain.PropertyIds;
 import com.pi.property.domain.PropertyRepository;
 import com.pi.property.outbox.OutboxEvent;
 import com.pi.property.outbox.OutboxRepository;
+import com.pi.property.readmodel.JobView;
+import com.pi.property.readmodel.JobViewRepository;
+import com.pi.property.readmodel.Workspace;
+import com.pi.property.readmodel.WorkspaceRepository;
 import java.time.OffsetDateTime;
 import java.time.Year;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,12 +26,20 @@ import org.springframework.transaction.annotation.Transactional;
 public class PropertyService {
   private final PropertyRepository properties;
   private final OutboxRepository outbox;
+  private final WorkspaceRepository workspaces;
+  private final JobViewRepository jobs;
   private final ObjectMapper mapper;
+  /** Online payment links exist (PAYMENT_PROVIDER=razorpay); otherwise operations record payments. */
+  private final boolean onlinePayments;
 
-  public PropertyService(PropertyRepository properties, OutboxRepository outbox, ObjectMapper mapper) {
+  public PropertyService(PropertyRepository properties, OutboxRepository outbox, WorkspaceRepository workspaces, JobViewRepository jobs,
+      ObjectMapper mapper, @Value("${app.payments.provider:}") String paymentProvider) {
     this.properties = properties;
     this.outbox = outbox;
+    this.workspaces = workspaces;
+    this.jobs = jobs;
     this.mapper = mapper;
+    this.onlinePayments = !paymentProvider.isBlank();
   }
 
   /** Creates the property and its PropertyCreated event in one transaction. */
@@ -41,12 +57,50 @@ public class PropertyService {
     Property property = new Property(id, title, type, req.city() == null ? "Location to confirm" : req.city().trim(), req.source().trim(),
         req.sourceMode(), req.intent(), req.bedrooms(), req.area(), actor, OffsetDateTime.now(), req.consent().acceptedAt());
     properties.save(property);
-    outbox.save(new OutboxEvent("PropertyCreated", id, json(Map.of("propertyId", id, "type", type, "intent", req.intent()))));
+    outbox.save(new OutboxEvent("PropertyCreated", id, json(createdPayload(property))));
     return property;
+  }
+
+  /**
+   * PropertyCreated carries what other services keep a copy of: inspection-service needs the owner (bookings are owner
+   * only), title and location. Not the source, intake answers or consent time.
+   */
+  static Map<String, Object> createdPayload(Property p) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("propertyId", p.getId());
+    payload.put("title", p.getTitle());
+    payload.put("location", p.getLocation());
+    payload.put("type", p.getType());
+    payload.put("intent", p.getIntent());
+    payload.put("createdBy", p.getCreatedBy());
+    return payload;
   }
 
   public Optional<Property> find(String id) {
     return properties.findById(id);
+  }
+
+  public Optional<Workspace> workspace(String propertyId) {
+    return workspaces.findById(propertyId);
+  }
+
+  public CustomerViews.PropertyDetail detail(Property p) {
+    List<CustomerViews.CustomerJob> mine = jobs.findByPropertyIdOrderByRequestedAtDesc(p.getId()).stream()
+        .map(j -> CustomerViews.CustomerJob.from(j, onlinePayments)).toList();
+    return CustomerViews.PropertyDetail.from(p, workspaces.existsById(p.getId()), mine);
+  }
+
+  /** The customer's own properties, newest first, each with its jobs and whether a report has been delivered. */
+  public List<CustomerViews.MyProperty> mine(String customerId) {
+    List<Property> own = properties.findByCreatedByOrderByCreatedAtDesc(customerId);
+    List<String> ids = own.stream().map(Property::getId).toList();
+    Map<String, List<JobView>> byProperty = jobs.findByPropertyIdInOrderByRequestedAtDesc(ids).stream()
+        .collect(Collectors.groupingBy(JobView::getPropertyId));
+    var delivered = workspaces.findAllById(ids).stream().map(Workspace::getPropertyId).collect(Collectors.toSet());
+    return own.stream().map(p -> new CustomerViews.MyProperty(p.getId(), p.getTitle(), p.getLocation(), p.getType(), p.getCreatedAt(),
+        delivered.contains(p.getId()),
+        byProperty.getOrDefault(p.getId(), List.of()).stream().map(j -> CustomerViews.CustomerJob.from(j, onlinePayments)).toList()))
+        .toList();
   }
 
   private String json(Map<String, Object> payload) {

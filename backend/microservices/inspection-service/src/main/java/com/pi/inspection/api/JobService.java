@@ -10,6 +10,7 @@ import com.pi.inspection.domain.Workflow;
 import com.pi.inspection.outbox.OutboxEvent;
 import com.pi.inspection.outbox.OutboxRepository;
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -45,9 +46,25 @@ public class JobService {
     if (result instanceof Workflow.Fail fail) throw new WorkflowConflict(fail.reason());
     Workflow.Ok ok = (Workflow.Ok) result;
     job.apply(ok.job());
-    outbox.save(new OutboxEvent(ok.eventType(), id, json(Map.of(
-        "jobId", id, "propertyId", job.getPropertyId(), "status", job.getStatus().name(), "payment", job.getPayment().name()))));
+    outbox.save(new OutboxEvent(ok.eventType(), id, json(eventPayload(job))));
     return jobs.save(job);
+  }
+
+  /**
+   * Every job event carries what other services keep a copy of (property-service shows the customer their jobs):
+   * status and payment, never internal notes, QA or the audit trail.
+   */
+  static Map<String, Object> eventPayload(InspectionJob job) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("jobId", job.getId());
+    payload.put("propertyId", job.getPropertyId());
+    payload.put("product", job.getProduct());
+    payload.put("priceInr", job.getPriceInr());
+    payload.put("status", job.getStatus().name());
+    payload.put("payment", job.getPayment().name());
+    payload.put("requestedAt", job.getRequestedAt().toString());
+    payload.put("scheduledAt", job.getScheduledAt() == null ? null : job.getScheduledAt().toString());
+    return payload;
   }
 
   private String json(Map<String, Object> payload) {
