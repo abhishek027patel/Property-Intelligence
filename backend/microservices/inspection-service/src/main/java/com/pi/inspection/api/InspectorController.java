@@ -1,15 +1,21 @@
 package com.pi.inspection.api;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.InspectionJob;
 import com.pi.inspection.domain.InspectionJobRepository;
 import com.pi.inspection.domain.InspectorProfile;
 import com.pi.inspection.domain.InspectorProfileRepository;
 import com.pi.inspection.domain.InspectorRules;
 import com.pi.inspection.domain.JobState;
+import com.pi.inspection.outbox.OutboxEvent;
+import com.pi.inspection.outbox.OutboxRepository;
 import com.pi.inspection.security.Actor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
@@ -30,10 +36,27 @@ public class InspectorController {
   private static final Pattern IF_MATCH = Pattern.compile("^\"?(\\d+)\"?$");
   private final InspectorProfileRepository inspectors;
   private final InspectionJobRepository jobs;
+  private final OutboxRepository outbox;
+  private final ObjectMapper mapper;
 
-  public InspectorController(InspectorProfileRepository inspectors, InspectionJobRepository jobs) {
+  public InspectorController(InspectorProfileRepository inspectors, InspectionJobRepository jobs, OutboxRepository outbox, ObjectMapper mapper) {
     this.inspectors = inspectors;
     this.jobs = jobs;
+    this.outbox = outbox;
+    this.mapper = mapper;
+  }
+
+  /** evidence-service and others keep which Keycloak user is which inspector (backend/contracts/events/README.md). */
+  private void changed(InspectorProfile p) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("inspectorId", p.getId());
+    payload.put("userId", p.getUserId());
+    payload.put("active", p.isActive());
+    try {
+      outbox.save(new OutboxEvent("InspectorChanged", p.getId(), mapper.writeValueAsString(payload)));
+    } catch (JsonProcessingException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   /** A profile as the API returns it: the fields, the version for If-Match, and the workload. */
@@ -67,6 +90,7 @@ public class InspectorController {
     if (inspectors.existsById(body.id())) throw new ApiProblem(HttpStatus.CONFLICT, "conflict", "Conflict", "Inspector " + body.id() + " already exists.");
     InspectorProfile saved = inspectors.saveAndFlush(new InspectorProfile(body.id(), body.name().trim(), body.trimmedCities(),
         body.trimmedQualifications(), body.active(), blankToNull(body.userId()), body.leave(), body.dailyCapacity()));
+    changed(saved);
     return InspectorView.of(saved, states());
   }
 
@@ -82,7 +106,9 @@ public class InspectorController {
     profile.update(body.name().trim(), body.trimmedCities(), body.trimmedQualifications(), body.active(), blankToNull(body.userId()),
         body.leave(), body.dailyCapacity());
     try {
-      return InspectorView.of(inspectors.saveAndFlush(profile), states());
+      InspectorProfile saved = inspectors.saveAndFlush(profile);
+      changed(saved);
+      return InspectorView.of(saved, states());
     } catch (ObjectOptimisticLockingFailureException e) {
       throw staleVersion();
     }

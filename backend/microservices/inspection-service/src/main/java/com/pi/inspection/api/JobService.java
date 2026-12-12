@@ -160,6 +160,7 @@ public class JobService {
     payload.put("jobId", job.getId());
     payload.put("propertyId", job.getPropertyId());
     payload.put("customerId", job.getCustomerId());
+    payload.put("inspectorId", job.getInspectorId());
     payload.put("product", job.getProduct());
     payload.put("priceInr", job.getPriceInr());
     payload.put("status", job.getStatus().name());

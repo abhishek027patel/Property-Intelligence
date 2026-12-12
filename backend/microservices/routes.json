@@ -11,7 +11,7 @@
   },
   "groups": {
     "core": {"live":false,"about":"Properties, bookings, the job workflow, inspector app, checklists, inspectors and reports","reads":["configuration","privacy","documents","evidence","payments","support"]},
-    "evidence": {"live":false,"about":"Inspection photos and files, upload slots, integrity, object storage","reads":["core"]},
+    "evidence": {"live":false,"about":"Inspection photos and files, upload slots, integrity, object storage (the upload endpoint is shared with documents)","reads":["core","documents"]},
     "documents": {"live":false,"about":"Customer documents and their professional review","reads":["core"]},
     "assistant": {"live":false,"about":"Property assistant and AI usage","reads":["core"]},
     "payments": {"live":false,"about":"Payment records, Razorpay links and webhook, reconciliation","reads":["core"]},
