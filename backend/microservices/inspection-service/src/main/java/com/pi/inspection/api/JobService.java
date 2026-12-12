@@ -8,6 +8,7 @@ import com.pi.inspection.domain.ChecklistRecord;
 import com.pi.inspection.domain.ChecklistRecordRepository;
 import com.pi.inspection.domain.ChecklistRules;
 import com.pi.inspection.domain.InspectionJobRepository;
+import com.pi.inspection.domain.ReportRecordRepository;
 import com.pi.inspection.readmodel.PropertyView;
 import com.pi.inspection.readmodel.PropertyViewRepository;
 import com.pi.inspection.readmodel.SampleChecklist;
@@ -37,9 +38,11 @@ public class JobService {
   private final InspectorProfileRepository inspectors;
   private final PropertyViewRepository properties;
   private final ChecklistRecordRepository checklists;
+  private final ReportRecordRepository reports;
 
   public JobService(InspectionJobRepository jobs, InspectorProfileRepository inspectors, PropertyViewRepository properties,
-      ChecklistRecordRepository checklists, OutboxRepository outbox, ObjectMapper mapper) {
+      ChecklistRecordRepository checklists, ReportRecordRepository reports, OutboxRepository outbox, ObjectMapper mapper) {
+    this.reports = reports;
     this.jobs = jobs;
     this.inspectors = inspectors;
     this.properties = properties;
@@ -61,6 +64,14 @@ public class JobService {
   public InspectionJob apply(String id, JobAction action, String actor) {
     InspectionJob job = get(id);
     if (action instanceof JobAction.Schedule schedule) checkSchedule(job, schedule);
+    if (action instanceof JobAction.Approve) {
+      // SSOT 140.4: a report is approved only when its draft passes every readiness check.
+      List<String> problems = ReportController.readiness(reports, id);
+      if (!problems.isEmpty()) {
+        throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "report-not-ready", "Report is not ready to approve", problems.size() + " check(s) open.",
+            problems.stream().map(m -> new ApiProblem.FieldError("report", "not-ready", m)).toList());
+      }
+    }
     Workflow.Result result = Workflow.apply(job.state(), action, actor, OffsetDateTime.now());
     if (result instanceof Workflow.Fail fail) throw new WorkflowConflict(fail.reason());
     Workflow.Ok ok = (Workflow.Ok) result;

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { approveAndPublish, itemsProblems, newDraftFrom, returnToDraft, submitForReview, type ChecklistVersion, type ChecklistVersionItem } from "../src/checklists.ts";
 import { checkSubmission } from "../src/inspection-rules.ts";
-import { qaItemsFromInspection } from "../src/inspection-handoff.ts";
+import { qaItemsFromInspection, reportFindingsFromInspection } from "../src/inspection-handoff.ts";
+import { forbiddenWording, reportProblems, type ReportDraft } from "../src/report.ts";
 import type { ChecklistItem, InspectionDraft } from "../src/inspection.ts";
 import { schedulingProblems, workload, type InspectorProfile } from "../src/inspectors.ts";
 import type { OpsJob } from "../src/operations.ts";
@@ -73,4 +74,17 @@ for (const c of inspection.checkSubmission) {
 }
 for (const c of inspection.qaItemsFromInspection) {
   test(`qaItemsFromInspection: ${c.name}`, () => assert.deepEqual(qaItemsFromInspection(toRules(c.draft), inspection.checklist), c.expected));
+}
+
+const report = load("report") as {
+  reportProblems: { name: string; draft: ReportDraft; expected: string[] }[];
+  forbiddenWording: { text: string; expected: string | null }[];
+  reportFindingsFromInspection: { checklist: ChecklistItem[]; cases: { name: string; draft: ApiDraft; expected: unknown }[] };
+};
+
+for (const c of report.reportProblems) test(`reportProblems: ${c.name}`, () => assert.deepEqual(reportProblems(c.draft), c.expected));
+for (const c of report.forbiddenWording) test(`forbiddenWording: ${c.text}`, () => assert.equal(forbiddenWording(c.text), c.expected));
+for (const c of report.reportFindingsFromInspection.cases) {
+  test(`reportFindingsFromInspection: ${c.name}`, () =>
+    assert.deepEqual(reportFindingsFromInspection(toRules(c.draft), report.reportFindingsFromInspection.checklist), c.expected));
 }
