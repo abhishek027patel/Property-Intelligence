@@ -1,0 +1,478 @@
+{
+  "$comment": "Shared rule cases for inspection-rules.ts (checkSubmission) and inspection-handoff.ts (qaItemsFromInspection), and inspection-service. Drafts are in the API form (photoEvidenceIds). Generated once from the TypeScript rules, then reviewed.",
+  "checklist": [
+    {
+      "id": "STR-01",
+      "category": "Structure",
+      "label": "Walls and visible cracks",
+      "guidance": "g"
+    },
+    {
+      "id": "PLB-01",
+      "category": "Plumbing",
+      "label": "Leaks and seepage",
+      "guidance": "g"
+    },
+    {
+      "id": "ELE-01",
+      "category": "Electrical",
+      "label": "Distribution board",
+      "guidance": "g"
+    }
+  ],
+  "checkSubmission": [
+    {
+      "name": "everything assessed, no issues",
+      "draft": {
+        "jobId": "JOB-1",
+        "checkedInAt": "2026-01-18T10:05:00+05:30",
+        "results": {
+          "STR-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          },
+          "PLB-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          },
+          "ELE-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          }
+        },
+        "rooms": [],
+        "submittedAt": null,
+        "updatedAt": "2026-01-18T12:00:00+05:30"
+      },
+      "expected": {
+        "ready": true,
+        "completeCount": 3,
+        "totalCount": 3,
+        "findingCount": 0,
+        "notCheckedIn": false,
+        "incomplete": [],
+        "roomIssues": []
+      }
+    },
+    {
+      "name": "missing items and not checked in",
+      "draft": {
+        "jobId": "JOB-1",
+        "checkedInAt": null,
+        "results": {
+          "STR-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          }
+        },
+        "rooms": [],
+        "submittedAt": null,
+        "updatedAt": "2026-01-18T12:00:00+05:30"
+      },
+      "expected": {
+        "ready": false,
+        "completeCount": 1,
+        "totalCount": 3,
+        "findingCount": 0,
+        "notCheckedIn": true,
+        "incomplete": [
+          {
+            "itemId": "PLB-01",
+            "problems": [
+              "NO_COVERAGE"
+            ]
+          },
+          {
+            "itemId": "ELE-01",
+            "problems": [
+              "NO_COVERAGE"
+            ]
+          }
+        ],
+        "roomIssues": []
+      }
+    },
+    {
+      "name": "limited without a reason; not assessed with a reason",
+      "draft": {
+        "jobId": "JOB-1",
+        "checkedInAt": "2026-01-18T10:05:00+05:30",
+        "results": {
+          "STR-01": {
+            "coverageReason": "  ",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "LIMITED"
+          },
+          "PLB-01": {
+            "coverageReason": "No water supply",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "NOT_ASSESSED"
+          },
+          "ELE-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          }
+        },
+        "rooms": [],
+        "submittedAt": null,
+        "updatedAt": "2026-01-18T12:00:00+05:30"
+      },
+      "expected": {
+        "ready": false,
+        "completeCount": 2,
+        "totalCount": 3,
+        "findingCount": 0,
+        "notCheckedIn": false,
+        "incomplete": [
+          {
+            "itemId": "STR-01",
+            "problems": [
+              "COVERAGE_REASON_MISSING"
+            ]
+          }
+        ],
+        "roomIssues": []
+      }
+    },
+    {
+      "name": "a finding needs an observation and a photo or a reason",
+      "draft": {
+        "jobId": "JOB-1",
+        "checkedInAt": "2026-01-18T10:05:00+05:30",
+        "results": {
+          "STR-01": {
+            "coverageReason": "",
+            "severity": "HIGH",
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          },
+          "PLB-01": {
+            "coverageReason": "",
+            "severity": "MEDIUM",
+            "observation": "Damp patch below window sill on the north wall",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "Camera failed",
+            "coverage": "ASSESSED"
+          },
+          "ELE-01": {
+            "coverageReason": "",
+            "severity": "LOW",
+            "observation": "Labels missing",
+            "photoEvidenceIds": [
+              "EV-1",
+              "EV-2"
+            ],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          }
+        },
+        "rooms": [],
+        "submittedAt": null,
+        "updatedAt": "2026-01-18T12:00:00+05:30"
+      },
+      "expected": {
+        "ready": false,
+        "completeCount": 2,
+        "totalCount": 3,
+        "findingCount": 3,
+        "notCheckedIn": false,
+        "incomplete": [
+          {
+            "itemId": "STR-01",
+            "problems": [
+              "OBSERVATION_MISSING",
+              "EVIDENCE_MISSING"
+            ]
+          }
+        ],
+        "roomIssues": []
+      }
+    },
+    {
+      "name": "room dimensions",
+      "draft": {
+        "jobId": "JOB-1",
+        "checkedInAt": "2026-01-18T10:05:00+05:30",
+        "results": {
+          "STR-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          },
+          "PLB-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          },
+          "ELE-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          }
+        },
+        "rooms": [
+          {
+            "id": "r1",
+            "room": "Bedroom",
+            "lengthM": "3.5",
+            "widthM": "",
+            "heightM": "2.9"
+          },
+          {
+            "id": "r2",
+            "room": " ",
+            "lengthM": "0",
+            "widthM": "abc",
+            "heightM": "101"
+          }
+        ],
+        "submittedAt": null,
+        "updatedAt": "2026-01-18T12:00:00+05:30"
+      },
+      "expected": {
+        "ready": false,
+        "completeCount": 3,
+        "totalCount": 3,
+        "findingCount": 0,
+        "notCheckedIn": false,
+        "incomplete": [],
+        "roomIssues": [
+          {
+            "roomId": "r2",
+            "problems": [
+              "Room name is missing",
+              "Length must be a number of metres between 0 and 100",
+              "Width must be a number of metres between 0 and 100",
+              "Height must be a number of metres between 0 and 100"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "results for items not on the checklist are ignored",
+      "draft": {
+        "jobId": "JOB-1",
+        "checkedInAt": "2026-01-18T10:05:00+05:30",
+        "results": {
+          "STR-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          },
+          "PLB-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          },
+          "ELE-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          },
+          "XYZ-99": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": null
+          }
+        },
+        "rooms": [],
+        "submittedAt": null,
+        "updatedAt": "2026-01-18T12:00:00+05:30"
+      },
+      "expected": {
+        "ready": true,
+        "completeCount": 3,
+        "totalCount": 3,
+        "findingCount": 0,
+        "notCheckedIn": false,
+        "incomplete": [],
+        "roomIssues": []
+      }
+    }
+  ],
+  "qaItemsFromInspection": [
+    {
+      "name": "no issues: one item asking QA to confirm coverage",
+      "draft": {
+        "jobId": "JOB-1",
+        "checkedInAt": "2026-01-18T10:05:00+05:30",
+        "results": {
+          "STR-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [
+              "EV-1"
+            ],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          },
+          "PLB-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [
+              "EV-2",
+              "EV-3"
+            ],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          },
+          "ELE-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          }
+        },
+        "rooms": [],
+        "submittedAt": null,
+        "updatedAt": "2026-01-18T12:00:00+05:30"
+      },
+      "expected": [
+        {
+          "findingId": "COVERAGE",
+          "title": "No issues recorded — confirm coverage and evidence",
+          "severity": "NONE",
+          "evidenceCount": 3,
+          "decision": "PENDING",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "name": "one item per issue, in checklist order, observation cut at 80 characters",
+      "draft": {
+        "jobId": "JOB-1",
+        "checkedInAt": "2026-01-18T10:05:00+05:30",
+        "results": {
+          "ELE-01": {
+            "coverageReason": "",
+            "severity": "LOW",
+            "observation": "",
+            "photoEvidenceIds": [
+              "EV-9"
+            ],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          },
+          "STR-01": {
+            "coverageReason": "",
+            "severity": "HIGH",
+            "observation": "Hairline crack running diagonally from the window corner towards the ceiling, about 1 mm wide, no displacement visible",
+            "photoEvidenceIds": [
+              "EV-1",
+              "EV-2"
+            ],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          },
+          "PLB-01": {
+            "coverageReason": "",
+            "severity": null,
+            "observation": "",
+            "photoEvidenceIds": [],
+            "measurement": "",
+            "noEvidenceReason": "",
+            "coverage": "ASSESSED"
+          }
+        },
+        "rooms": [],
+        "submittedAt": null,
+        "updatedAt": "2026-01-18T12:00:00+05:30"
+      },
+      "expected": [
+        {
+          "findingId": "F-STR-01",
+          "title": "Walls and visible cracks — Hairline crack running diagonally from the window corner towards the ceiling, ab",
+          "severity": "HIGH",
+          "evidenceCount": 2,
+          "decision": "PENDING",
+          "note": ""
+        },
+        {
+          "findingId": "F-ELE-01",
+          "title": "Distribution board",
+          "severity": "LOW",
+          "evidenceCount": 1,
+          "decision": "PENDING",
+          "note": ""
+        }
+      ]
+    }
+  ]
+}

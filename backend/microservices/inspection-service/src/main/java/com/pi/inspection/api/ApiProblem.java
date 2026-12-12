@@ -1,6 +1,7 @@
 package com.pi.inspection.api;
 
 import java.net.URI;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -11,13 +12,24 @@ public class ApiProblem extends RuntimeException {
   private final HttpStatus status;
   private final String code;
   private final String title;
+  private final List<FieldError> errors;
+
+  /** One field problem (same shape as FieldError in the monolith). */
+  public record FieldError(String field, String code, String message) {}
 
   public ApiProblem(HttpStatus status, String code, String title, String detail) {
+    this(status, code, title, detail, List.of());
+  }
+
+  public ApiProblem(HttpStatus status, String code, String title, String detail, List<FieldError> errors) {
     super(detail == null ? title : detail);
     this.status = status;
     this.code = code;
     this.title = title;
+    this.errors = errors;
   }
+
+  public List<FieldError> errors() { return errors; }
 
   public static ApiProblem notFound(String what) {
     return new ApiProblem(HttpStatus.NOT_FOUND, "not-found", "Not found", what + " was not found.");
@@ -33,6 +45,7 @@ public class ApiProblem extends RuntimeException {
       ProblemDetail problem = ProblemDetail.forStatusAndDetail(e.status, e.getMessage());
       problem.setType(URI.create("https://docs.property-intelligence.local/problems/" + e.code));
       problem.setTitle(e.title);
+      if (!e.errors.isEmpty()) problem.setProperty("errors", e.errors);
       return problem;
     }
   }

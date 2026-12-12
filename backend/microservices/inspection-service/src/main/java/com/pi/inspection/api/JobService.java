@@ -3,7 +3,14 @@ package com.pi.inspection.api;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.InspectionJob;
+import com.pi.inspection.domain.Checklist;
+import com.pi.inspection.domain.ChecklistRecord;
+import com.pi.inspection.domain.ChecklistRecordRepository;
+import com.pi.inspection.domain.ChecklistRules;
 import com.pi.inspection.domain.InspectionJobRepository;
+import com.pi.inspection.readmodel.PropertyView;
+import com.pi.inspection.readmodel.PropertyViewRepository;
+import com.pi.inspection.readmodel.SampleChecklist;
 import com.pi.inspection.domain.InspectorProfile;
 import com.pi.inspection.domain.InspectorProfileRepository;
 import com.pi.inspection.domain.InspectorRules;
@@ -28,10 +35,15 @@ public class JobService {
   private final ObjectMapper mapper;
 
   private final InspectorProfileRepository inspectors;
+  private final PropertyViewRepository properties;
+  private final ChecklistRecordRepository checklists;
 
-  public JobService(InspectionJobRepository jobs, InspectorProfileRepository inspectors, OutboxRepository outbox, ObjectMapper mapper) {
+  public JobService(InspectionJobRepository jobs, InspectorProfileRepository inspectors, PropertyViewRepository properties,
+      ChecklistRecordRepository checklists, OutboxRepository outbox, ObjectMapper mapper) {
     this.jobs = jobs;
     this.inspectors = inspectors;
+    this.properties = properties;
+    this.checklists = checklists;
     this.outbox = outbox;
     this.mapper = mapper;
   }
@@ -53,6 +65,7 @@ public class JobService {
     if (result instanceof Workflow.Fail fail) throw new WorkflowConflict(fail.reason());
     Workflow.Ok ok = (Workflow.Ok) result;
     job.apply(ok.job());
+    if (action instanceof JobAction.Schedule) job.pinForInspection(addressFor(job), currentChecklistId());
     outbox.save(new OutboxEvent(ok.eventType(), id, json(eventPayload(job))));
     return jobs.save(job);
   }
@@ -67,6 +80,17 @@ public class JobService {
     List<String> problems = InspectorRules.schedulingProblems(inspector, job.getId(), job.getCity(), schedule.scheduledAt(),
         jobs.findAll().stream().map(InspectionJob::state).toList());
     if (!problems.isEmpty()) throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "cannot-schedule", "Inspector cannot take this slot", problems.get(0));
+  }
+
+  /** The property's address (from PropertyCreated), else the city. */
+  private String addressFor(InspectionJob job) {
+    return properties.findById(job.getPropertyId()).map(PropertyView::getAddress).orElse(job.getCity());
+  }
+
+  /** The published residential checklist, else the sample v0. */
+  private String currentChecklistId() {
+    return ChecklistRules.publishedVersion(checklists.findAll().stream().map(ChecklistRecord::getBody).toList(), "RES")
+        .map(Checklist::id).orElse(SampleChecklist.ID);
   }
 
   /** The signed-in user is the inspector assigned to this job (SSOT 140.3). */
