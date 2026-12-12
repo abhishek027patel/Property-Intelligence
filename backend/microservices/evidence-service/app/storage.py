@@ -1,21 +1,34 @@
-"""Object storage port (SSOT 52, 72). Media goes straight from the device to storage via a pre-signed URL.
+"""Object storage port (SSOT 52, 72). Media goes straight from the device to storage via a signed upload link.
 
-The deployer chooses the provider with OBJECT_STORAGE_PROVIDER:
+The deployer chooses the provider with OBJECT_STORAGE_PROVIDER (same settings as the monolith):
+- "local": this server's disk (product owner, 6 Dec 2026: storage is local for now). Upload links point at
+  PUT /v1/storage/objects/{key} on this service and are signed with OBJECT_STORAGE_SIGNING_KEY. One instance only.
 - "s3": any S3-compatible service — AWS S3, Cloudflare R2, DigitalOcean Spaces, Backblaze B2, Google Cloud
-  Storage (interoperability), or MinIO on our own servers (the "local" choice for this multi-service stack).
-- "none" (default): uploads return 503.
-The monolith additionally offers plain local disk for a single server (backend/monolith).
+  Storage (interoperability) or MinIO.
+- "none" (default): uploads return 503, never a fake link.
+
+Completing an upload reads the stored file back and checks its size and SHA-256 against what was declared.
 """
+import base64
 import hashlib
 import hmac
 import os
-from collections.abc import Callable
+import re
+import secrets
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
-from urllib.parse import quote, urlparse
+from pathlib import Path
+from typing import BinaryIO, Protocol
+from urllib.parse import quote, urlencode, urlparse
 
 SLOT_SECONDS = 15 * 60
+CHUNK = 64 * 1024
+# Same as the monolith (local-storage.ts): ASCII only.
+KEY_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9/_.-]{0,300}")
 
 
 @dataclass(frozen=True)
@@ -24,19 +37,157 @@ class UploadSlot:
     expires_at: datetime
 
 
-class ObjectStorage(Protocol):
-    def create_upload_slot(self, object_key: str, content_type: str, size_bytes: int) -> UploadSlot: ...
+@dataclass(frozen=True)
+class StoredObject:
+    size_bytes: int
+    sha256: str
 
 
 class StorageNotConfigured(Exception):
     pass
 
 
+class StorageError(Exception):
+    """The storage service failed or could not be reached."""
+
+
+class InvalidUpload(Exception):
+    def __init__(self, status: int, title: str):
+        super().__init__(title)
+        self.status, self.title = status, title
+
+
+class ObjectStorage(Protocol):
+    provider: str
+
+    def create_upload_slot(self, object_key: str, content_type: str, size_bytes: int) -> UploadSlot: ...
+
+    def stat(self, object_key: str) -> StoredObject | None: ...
+
+    def read(self, object_key: str) -> Iterator[bytes] | None: ...
+
+    def delete(self, object_key: str) -> None: ...
+
+
 class NotConfiguredStorage:
-    """Default until a provider and credentials are configured via environment variables."""
+    """Default until a provider is configured via environment variables."""
+
+    provider = "none"
 
     def create_upload_slot(self, object_key: str, content_type: str, size_bytes: int) -> UploadSlot:
         raise StorageNotConfigured("Object storage is not configured")
+
+    def stat(self, object_key: str) -> StoredObject | None:
+        raise StorageNotConfigured("Object storage is not configured")
+
+    def read(self, object_key: str) -> Iterator[bytes] | None:
+        raise StorageNotConfigured("Object storage is not configured")
+
+    def delete(self, object_key: str) -> None:
+        raise StorageNotConfigured("Object storage is not configured")
+
+
+def _valid_key(object_key: str) -> bool:
+    parts = object_key.split("/")
+    return bool(object_key) and len(object_key) <= 300 and not any(p in ("", ".", "..") for p in parts)
+
+
+def _hash_stream(chunks: Iterator[bytes]) -> StoredObject:
+    digest, size = hashlib.sha256(), 0
+    for chunk in chunks:
+        size += len(chunk)
+        digest.update(chunk)
+    return StoredObject(size_bytes=size, sha256=digest.hexdigest())
+
+
+class LocalDiskStorage:
+    """Files on this server's disk, uploaded through short-lived signed links (works like S3 pre-signed URLs)."""
+
+    provider = "local"
+
+    def __init__(self, root: str, public_base_url: str, signing_key: str | None, now: Callable[[], float] = time.time):
+        self.root = Path(root).resolve()
+        self.public_base_url = public_base_url.rstrip("/")
+        self.key = signing_key.encode() if signing_key else secrets.token_bytes(32)
+        self.now = now
+
+    def path_for(self, object_key: str) -> Path:
+        """Absolute path for a key, refusing anything that would escape the storage folder."""
+        if not _valid_key(object_key) or not KEY_PATTERN.fullmatch(object_key):
+            raise InvalidUpload(400, "Invalid object key")
+        full = (self.root / object_key).resolve()
+        if self.root not in full.parents:
+            raise InvalidUpload(400, "Invalid object key")
+        return full
+
+    def sign(self, parts: list[str]) -> str:
+        mac = hmac.new(self.key, "\n".join(parts).encode(), hashlib.sha256).digest()
+        return base64.urlsafe_b64encode(mac).rstrip(b"=").decode()
+
+    def verify(self, parts: list[str], signature: str) -> bool:
+        return hmac.compare_digest(self.sign(parts), signature)
+
+    def create_upload_slot(self, object_key: str, content_type: str, size_bytes: int) -> UploadSlot:
+        self.path_for(object_key)
+        expires = int(self.now()) + SLOT_SECONDS
+        sig = self.sign(["PUT", object_key, content_type, str(size_bytes), str(expires)])
+        encoded = base64.urlsafe_b64encode(object_key.encode()).rstrip(b"=").decode()
+        query = urlencode({"ct": content_type, "size": str(size_bytes), "expires": str(expires), "sig": sig})
+        return UploadSlot(upload_url=f"{self.public_base_url}/v1/storage/objects/{encoded}?{query}",
+                          expires_at=datetime.fromtimestamp(expires, UTC))
+
+    def accept_upload(self, encoded_key: str, params: dict[str, str], content_type: str, body: BinaryIO) -> tuple[str, int]:
+        """The "bucket" endpoint: checks the signature, expiry and content type, then stores at most `size` bytes."""
+        try:
+            padded = encoded_key + "=" * (-len(encoded_key) % 4)
+            object_key = base64.urlsafe_b64decode(padded.encode()).decode()
+        except ValueError as e:
+            raise InvalidUpload(403, "Upload link is not valid") from e
+        ct, size, expires, sig = (params.get(k, "") for k in ("ct", "size", "expires", "sig"))
+        if not (ct and size.isdigit() and expires.isdigit() and sig) or not self.verify(["PUT", object_key, ct, size, expires], sig):
+            raise InvalidUpload(403, "Upload link is not valid")
+        if int(expires) < int(self.now()):
+            raise InvalidUpload(403, "Upload link has expired")
+        if content_type.split(";")[0].strip() != ct:
+            raise InvalidUpload(400, f"Content-Type must be {ct}")
+        return object_key, self.write(object_key, body, int(size))
+
+    def write(self, object_key: str, body: BinaryIO, max_bytes: int) -> int:
+        """Writes to a temporary file, enforcing the size limit, then moves it into place."""
+        target = self.path_for(object_key)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp = target.with_name(f"{target.name}.{secrets.token_hex(6)}.part")
+        total = 0
+        try:
+            with temp.open("xb") as out:
+                while chunk := body.read(CHUNK):
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise InvalidUpload(413, "File is larger than the upload slot allows")
+                    out.write(chunk)
+            temp.replace(target)
+            return total
+        finally:
+            temp.unlink(missing_ok=True)
+
+    def stat(self, object_key: str) -> StoredObject | None:
+        chunks = self.read(object_key)
+        return None if chunks is None else _hash_stream(chunks)
+
+    def read(self, object_key: str) -> Iterator[bytes] | None:
+        path = self.path_for(object_key)
+        if not path.is_file():
+            return None
+
+        def chunks() -> Iterator[bytes]:
+            with path.open("rb") as f:
+                while chunk := f.read(CHUNK):
+                    yield chunk
+
+        return chunks()
+
+    def delete(self, object_key: str) -> None:
+        self.path_for(object_key).unlink(missing_ok=True)
 
 
 def _enc(value: str) -> str:
@@ -45,6 +196,8 @@ def _enc(value: str) -> str:
 
 class S3Storage:
     """S3 pre-signed URLs with AWS Signature V4 (standard library only, no SDK)."""
+
+    provider = "s3"
 
     def __init__(self, bucket: str, region: str, access_key_id: str, secret_access_key: str,
                  endpoint: str | None = None, force_path_style: bool = False,
@@ -55,10 +208,9 @@ class S3Storage:
         self.force_path_style, self.now = force_path_style, now
 
     def presign(self, method: str, object_key: str, expires: int, headers: dict[str, str] | None = None) -> str:
-        parts = object_key.split("/")
-        if not object_key or any(p in ("", ".", "..") for p in parts):
+        if not _valid_key(object_key):
             raise ValueError("Invalid object key")
-        key_path = "/".join(_enc(p) for p in parts)
+        key_path = "/".join(_enc(p) for p in object_key.split("/"))
         scheme, host = self.endpoint.scheme, self.endpoint.netloc
         if self.force_path_style:
             path = f"/{_enc(self.bucket)}/{key_path}"
@@ -90,9 +242,49 @@ class S3Storage:
         url = self.presign("PUT", object_key, SLOT_SECONDS, {"content-type": content_type})
         return UploadSlot(upload_url=url, expires_at=self.now() + timedelta(seconds=SLOT_SECONDS))
 
+    def _open(self, method: str, object_key: str):
+        # The URL is built here from the configured endpoint (http or https), never from user input.
+        request = urllib.request.Request(self.presign(method, object_key, 60), method=method)  # noqa: S310
+        try:
+            return urllib.request.urlopen(request, timeout=30)  # noqa: S310
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            raise StorageError(f"The storage service returned {e.code}.") from e
+        except OSError as e:
+            raise StorageError("File storage did not respond") from e
+
+    def read(self, object_key: str) -> Iterator[bytes] | None:
+        response = self._open("GET", object_key)
+        if response is None:
+            return None
+
+        def chunks() -> Iterator[bytes]:
+            with response:
+                while chunk := response.read(CHUNK):
+                    yield chunk
+
+        return chunks()
+
+    def stat(self, object_key: str) -> StoredObject | None:
+        """Streams the object once to measure it and compute its SHA-256 (files are at most 25 MB)."""
+        chunks = self.read(object_key)
+        return None if chunks is None else _hash_stream(chunks)
+
+    def delete(self, object_key: str) -> None:
+        response = self._open("DELETE", object_key)
+        if response is not None:
+            response.close()
+
 
 def storage_from_env() -> ObjectStorage:
     provider = os.environ.get("OBJECT_STORAGE_PROVIDER", "none")
+    if provider == "local":
+        return LocalDiskStorage(
+            os.environ.get("OBJECT_STORAGE_LOCAL_DIR", "./data/objects"),
+            os.environ.get("PUBLIC_API_URL", f"http://localhost:{os.environ.get('PORT', '8084')}"),
+            os.environ.get("OBJECT_STORAGE_SIGNING_KEY") or None,
+        )
     if provider == "s3":
         required = ["OBJECT_STORAGE_BUCKET", "OBJECT_STORAGE_REGION", "OBJECT_STORAGE_ACCESS_KEY_ID", "OBJECT_STORAGE_SECRET_ACCESS_KEY"]
         missing = [n for n in required if not os.environ.get(n)]
@@ -105,5 +297,5 @@ def storage_from_env() -> ObjectStorage:
             force_path_style=os.environ.get("OBJECT_STORAGE_FORCE_PATH_STYLE") == "true",
         )
     if provider != "none":
-        raise RuntimeError(f'OBJECT_STORAGE_PROVIDER must be "s3" or "none", got "{provider}"')
+        raise RuntimeError(f'OBJECT_STORAGE_PROVIDER must be "local", "s3" or "none", got "{provider}"')
     return NotConfiguredStorage()

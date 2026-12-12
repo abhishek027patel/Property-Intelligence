@@ -31,10 +31,29 @@ class Evidence(Base):
     verification: Mapped[str] = mapped_column(String(30), default="EVIDENCE_RECORDED")
     created_by: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    stored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class JobView(Base):
+    """Who may see a job's evidence, copied from inspection-service job events (no call to another service, SSOT 48)."""
+
+    __tablename__ = "job_view"
+    job_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    inspector_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    customer_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    status: Mapped[str] = mapped_column(String(20))
+
+
+class InspectorView(Base):
+    """An inspector profile's linked Keycloak user, copied from InspectorChanged."""
+
+    __tablename__ = "inspector_view"
+    inspector_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    user_id: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
 
 
 class OutboxEvent(Base):
-    """Transactional outbox (SSOT 50). Kafka publishing is not configured yet; events wait here."""
+    """Transactional outbox (SSOT 50). The relay in app/kafka.py publishes rows when KAFKA_ENABLED=true."""
 
     __tablename__ = "outbox"
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)

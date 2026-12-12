@@ -107,8 +107,18 @@ services:
     build: { context: evidence-service }
     environment:
       DATABASE_URL: postgresql+psycopg://pi:pi@postgres:5432/evidence
+      KAFKA_ENABLED: "true"
+      KAFKA_BROKERS: redpanda:9092
+      # Local disk (the platform's current choice). Upload links go through the gateway.
+      OBJECT_STORAGE_PROVIDER: local
+      OBJECT_STORAGE_LOCAL_DIR: /data/objects
+      PUBLIC_API_URL: http://localhost:8080
+      # Unset: a random key per start (links from before a restart stop working). Set it from a secret to keep them.
+      OBJECT_STORAGE_SIGNING_KEY: ${OBJECT_STORAGE_SIGNING_KEY:-}
+    volumes: ["evidence-objects:/data/objects"]
     depends_on:
       postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
 
   ai-service:
     build: { context: ai-service }
@@ -128,3 +138,4 @@ services:
 
 volumes:
   pgdata:
+  evidence-objects:
