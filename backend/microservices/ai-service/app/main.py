@@ -1,86 +1,83 @@
-"""AI service (FastAPI): property assistant with grounding, routing and an AI request log (SSOT 24–28)."""
+"""AI service (FastAPI): the property assistant with grounding and routing, and the AI request log (SSOT 24–28).
+
+Same rules as the monolith's intelligence module: a customer asks only about their own properties (others get 404),
+staff who can view jobs ask about any, the sample is public and answers its prepared questions. Answers come from the
+delivered report only (SSOT 27), cite record ids, and are never marked as verified (SSOT 10).
+"""
 import os
+import threading
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import DateTime, Integer, String, create_engine, func, select
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
 
+from . import kafka
+from .actor import Actor, current_actor
+from .db import AiPriceRow, AiRequest, PropertyOwner, WorkspaceView, make_sessionmaker
 from .grounding import PROMPT_VERSION, SYSTEM_PROMPT, build_context, valid_citations
 from .llm import TIER_MODEL_ENV, LLMProvider, Message, ProviderNotConfigured, get_provider, route
 from .providers import ProviderError
+from .usage import ai_usage
 
-app = FastAPI(title="ai-service", version="0.1.0")
-
-
-class Base(DeclarativeBase):
-    pass
-
-
-class AiRequest(Base):
-    """One row per AI call (SSOT 26): never stores prompts or answers, which may contain personal data."""
-
-    __tablename__ = "ai_requests"
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    feature: Mapped[str] = mapped_column(String(60))
-    provider: Mapped[str] = mapped_column(String(60))
-    model: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    prompt_version: Mapped[str] = mapped_column(String(40))
-    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    status: Mapped[str] = mapped_column(String(20))
-    property_id: Mapped[str] = mapped_column(String(40))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
-
-
+__all__ = ["app", "make_sessionmaker"]
 _sessions: sessionmaker[Session] | None = None
 
 
-def make_sessionmaker(url: str) -> sessionmaker[Session]:
-    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-    engine = create_engine(url, pool_pre_ping=True, connect_args=connect_args)
-    Base.metadata.create_all(engine)
-    return sessionmaker(engine, expire_on_commit=False)
-
-
-def get_session():
+def sessions() -> sessionmaker[Session]:
     global _sessions
     if _sessions is None:
         _sessions = make_sessionmaker(os.environ.get("DATABASE_URL", "sqlite:///./ai.db"))
-    with _sessions() as session:
+    return _sessions
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    stop = threading.Event()
+    if kafka.enabled():
+        kafka.start(sessions(), stop)
+    yield
+    stop.set()
+
+
+app = FastAPI(title="ai-service", version="0.2.0", lifespan=lifespan)
+
+
+def get_session():
+    with sessions()() as session:
         yield session
+
+
+def problem(status: int, code: str, title: str, detail: str | None = None) -> JSONResponse:
+    body = {"type": f"https://docs.property-intelligence.local/problems/{code}", "title": title, "status": status}
+    if detail:
+        body["detail"] = detail
+    return JSONResponse(body, status_code=status, media_type="application/problem+json")
+
+
+@app.exception_handler(HTTPException)
+async def on_http(_request: Request, exc: HTTPException):
+    code = {401: "unauthenticated", 403: "forbidden", 404: "not-found"}.get(exc.status_code, "error")
+    return problem(exc.status_code, code, str(exc.detail))
 
 
 @app.exception_handler(ProviderError)
 async def provider_failed(_request: Request, exc: ProviderError):
-    return JSONResponse(
-        {"type": "about:blank", "title": "AI provider error", "status": 502 if exc.status != 504 else 504, "detail": str(exc)},
-        status_code=502 if exc.status != 504 else 504,
-        media_type="application/problem+json",
-    )
+    status = 504 if exc.status == 504 else 502
+    return problem(status, "provider-error", "AI provider error", str(exc))
 
 
 @app.exception_handler(ProviderNotConfigured)
 async def not_configured(_request: Request, _exc: ProviderNotConfigured):
-    return JSONResponse(
-        {"type": "about:blank", "title": "AI model provider is not configured", "status": 503, "detail": "Set LLM_PROVIDER (openai, anthropic, gemini or openai-compatible), LLM_API_KEY and the LLM_MODEL_* tier models. See backend/microservices/README.md."},
-        status_code=503,
-        media_type="application/problem+json",
-    )
-
-
-class PropertyRecord(BaseModel):
-    id: str = Field(min_length=2, max_length=60)
-    title: str = Field(default="", max_length=300)
-    text: str = Field(default="", max_length=4000)
+    return problem(503, "not-configured", "AI model provider is not configured",
+                   "Set LLM_PROVIDER (openai, anthropic, gemini or openai-compatible), LLM_API_KEY and the LLM_MODEL_* tier models.")
 
 
 class AssistantRequest(BaseModel):
     question: str = Field(min_length=3, max_length=500)
-    records: list[PropertyRecord] = Field(max_length=500, description="Records of this property only, assembled by the caller")
 
 
 @app.get("/healthz")
@@ -88,34 +85,55 @@ def health():
     return {"status": "ok"}
 
 
-@app.get("/v1/ai/routing")
-def routing():
-    return {feature: route(feature) for feature in ["document-classification", "evidence-summary", "assistant", "report-draft"]}
+def can_see(session: Session, actor: Actor, workspace: WorkspaceView) -> bool:
+    """canSeeProperty in the monolith: the sample is public, staff with jobs.view see all, customers their own."""
+    if workspace.is_sample or actor.can("jobs.view"):
+        return True
+    owner = session.get(PropertyOwner, workspace.property_id)
+    return owner is not None and owner.created_by == actor.id
 
 
-@app.get("/v1/ai/usage")
-def usage(session: Session = Depends(get_session)):
-    rows = session.execute(
-        select(AiRequest.feature, AiRequest.status, func.count(), func.coalesce(func.sum(AiRequest.input_tokens), 0), func.coalesce(func.sum(AiRequest.output_tokens), 0))
-        .group_by(AiRequest.feature, AiRequest.status)
-    ).all()
-    return [{"feature": f, "status": s, "requests": n, "inputTokens": i, "outputTokens": o} for f, s, n, i, o in rows]
+def records_of(workspace: dict) -> list[dict]:
+    """This property's citable records only (SSOT 27): findings (with their cost lines), documents and evidence."""
+    report, records = workspace.get("report", {}), workspace.get("records", {})
+    costs = {line.get("findingId"): line for line in records.get("costs", {}).get("lines", [])}
+    out = []
+    for f in report.get("findings", []):
+        text = f"{f.get('summary', '')} [{f.get('severity')}, {f.get('verification')}, {f.get('issue')}]"
+        if f.get("id") in costs:
+            line = costs[f["id"]]
+            text += f" Estimate ₹{line['range']['min']}–₹{line['range']['max']} ({line.get('source')})."
+        out.append({"id": f["id"], "title": f.get("title", ""), "text": text})
+    out += [{"id": d["id"], "title": d.get("type", ""), "text": f"Document status: {d.get('status')}"} for d in records.get("documents", [])]
+    out += [{"id": e["id"], "title": e.get("caption", ""), "text": e.get("location", "")} for e in records.get("evidence", [])]
+    return out
 
 
 @app.post("/v1/properties/{property_id}/assistant")
-def assistant(property_id: str, body: AssistantRequest, session: Session = Depends(get_session), provider: LLMProvider = Depends(get_provider)):
+def assistant(property_id: str, body: AssistantRequest, actor: Actor = Depends(current_actor), session: Session = Depends(get_session),
+              provider: LLMProvider = Depends(get_provider)):
+    stored = session.get(WorkspaceView, property_id)
+    # Same rule as the report itself: other customers' properties are not found (SSOT 57).
+    if stored is None or not can_see(session, actor, stored):
+        return problem(404, "not-found", "Not found", f"Property {property_id} was not found.")
+    workspace = stored.body
     rule = route("assistant")
-    records = [r.model_dump() for r in body.records]
+    question = body.question.strip()
+
+    prepared = next((a for a in workspace.get("records", {}).get("assistant", []) if a["question"].lower() == question.lower()), None)
+    if prepared and stored.is_sample:
+        session.add(AiRequest(feature="assistant", provider="sample", model=None, prompt_version=PROMPT_VERSION, latency_ms=0, status="sample",
+                              property_id=property_id))
+        session.commit()
+        return {**prepared, "isSample": True}
+
+    records = records_of(workspace)
     log = AiRequest(feature="assistant", provider=provider.name, model=rule["model"], prompt_version=PROMPT_VERSION, status="error", property_id=property_id)
     try:
-        if not records:
-            log.status = "insufficient"
-            return {
-                "question": body.question, "state": "INSUFFICIENT_DATA", "headline": "There are no records for this property yet.",
-                "body": "Add documents or an inspection first.", "citations": [], "confidence": {"band": "LOW", "basis": "No records"},
-                "needsProfessionalReview": False,
-            }
-        messages = [Message("system", SYSTEM_PROMPT), Message("user", f"Records:\n{build_context(records, body.question)}\n\nQuestion: {body.question}")]
+        prop, confidence = workspace.get("property", {}), workspace.get("report", {}).get("confidence", {})
+        header = f"Property {prop.get('id')}: {prop.get('title')}, {prop.get('location')}.\nReport confidence: {confidence.get('band')} ({confidence.get('basis')})."
+        messages = [Message("system", SYSTEM_PROMPT),
+                    Message("user", f"Records:\n{header}\n{build_context(records, question)}\n\nQuestion: {question}")]
         try:
             if provider.name != "not-configured" and not rule["model"]:
                 raise ProviderNotConfigured(f"Set {TIER_MODEL_ENV[rule['tier']]} for the {rule['tier']} tier")
@@ -128,16 +146,44 @@ def assistant(property_id: str, body: AssistantRequest, session: Session = Depen
         cited, invented = valid_citations(completion.text, records)
         titles = {r["id"]: r["title"] for r in records}
         return {
-            "question": body.question,
+            "question": question,
             "state": "PARTIAL_EVIDENCE" if cited and not invented else "REVIEW_REQUIRED",
             "headline": completion.text.split("\n")[0][:160],
             "body": completion.text,
-            "citations": [{"id": c, "label": titles.get(c, "")} for c in cited],
+            "citations": [{"id": c, "label": titles.get(c, ""), **({"findingId": c} if c.startswith("F-") else {})} for c in cited],
             "unverifiedCitations": invented,
             # AI output is never marked as verified (SSOT 10): low confidence until a human reviews it.
-            "confidence": {"band": "LOW", "basis": "AI-generated; awaiting human review"},
-            "needsProfessionalReview": rule["human_review"],
+            "confidence": {"band": "LOW", "basis": "AI-generated answer; citations not yet verified"},
+            "needsProfessionalReview": True,
+            "isSample": False,
         }
     finally:
         session.add(log)
         session.commit()
+
+
+def _iso(value: str | None) -> str | None:
+    """`from`/`to` as the monolith reads them: a parseable date or nothing, as UTC ISO with milliseconds (toISOString)."""
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    utc = parsed.astimezone(UTC)
+    return utc.strftime("%Y-%m-%dT%H:%M:%S.") + f"{utc.microsecond // 1000:03d}Z"
+
+
+@app.get("/v1/admin/ai-usage")
+def admin_ai_usage(start: str | None = Query(default=None, alias="from"), end: str | None = Query(default=None, alias="to"),
+                   actor: Actor = Depends(current_actor), session: Session = Depends(get_session)):
+    if not (actor.can("settings.manage") or actor.can("integrations.view")):
+        return problem(403, "forbidden", "Not allowed for this role", "Needs settings.manage.")
+    calls = [{"feature": r.feature, "provider": r.provider, "model": r.model, "inputTokens": r.input_tokens, "outputTokens": r.output_tokens,
+              "latencyMs": r.latency_ms, "status": r.status, "at": _iso(r.created_at.isoformat())} for r in session.scalars(select(AiRequest))]
+    prices = [{"provider": p.provider, "model": p.model, "inputPerMillionInr": p.input_per_million_inr, "outputPerMillionInr": p.output_per_million_inr}
+              for p in session.scalars(select(AiPriceRow))]
+    frm, to = _iso(start), _iso(end)
+    return {"from": frm, "to": to, **ai_usage(calls, prices, frm, to), "pricesSetFor": len(prices)}

@@ -18,7 +18,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 | Event | Payload | Consumers |
 |---|---|---|
 | `PropertiesMerged` | `from`, `into`, `intoTitle` (staff merged a duplicate of the same customer) | inspection-service (moves jobs), document-service (moves documents, and cases later) |
-| `PropertyCreated` | `propertyId`, `title`, `location`, `type`, `intent`, `createdBy`, `address` (the address, or "city — listing: URL") | inspection-service (bookings are owner only; the inspector's address; the property shown in the delivered report), document-service (documents are owner only), notification-service |
+| `PropertyCreated` | `propertyId`, `title`, `location`, `type`, `intent`, `createdBy`, `address` (the address, or "city — listing: URL") | inspection-service (bookings are owner only; the inspector's address; the property shown in the delivered report), document-service (documents are owner only), ai-service (customers ask only about their own properties), notification-service |
 
 ### `inspection.events` (inspection-service)
 
@@ -27,7 +27,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 | `InspectionRequested`, `PaymentCaptured`, `InspectionScheduled`, `InspectionStarted`, `InspectionSubmitted`, `QaReviewStarted`, `FindingReviewed`, `InspectionReturned`, `ReportApproved`, `ReportDelivered`, `InspectionCancelled`, `RefundCompleted` | `jobId`, `propertyId`, `customerId`, `inspectorId`, `product`, `priceInr`, `status`, `payment`, `requestedAt`, `scheduledAt` | property-service (`job_view`: the customer's jobs), evidence-service (who may see a job's files), notification-service |
 | `InspectorChanged` | `inspectorId`, `userId` (linked Keycloak user, or null), `active` | evidence-service (an inspector sees only their jobs' files) |
 | `InternalNotesChanged` | `jobId` (the notes stay in inspection-service) | audit log |
-| `ReportPublished` | `propertyId`, `jobId`, `reportVersion`, `workspace` (the customer workspace exactly as the API returns it, built by `publishWorkspace`) | property-service (stores it as the property's workspace; never replaces the public sample) |
+| `ReportPublished` | `propertyId`, `jobId`, `reportVersion`, `workspace` (the customer workspace exactly as the API returns it, built by `publishWorkspace`) | property-service (stores it as the property's workspace; never replaces the public sample), ai-service (the assistant answers from it) |
 | `PoliciesAccepted` | `customerId`, `termsVersion`, `privacyNoticeVersion`, `source` ("account"), `at` | backoffice privacy (records the consent and publishes `ConsentRecorded`) |
 
 ### `evidence.events` (evidence-service)
@@ -40,7 +40,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 
 | Event | Payload | Consumers |
 |---|---|---|
-| `SettingsChanged` | `products` (`name`, `priceInr`, `available`), `policies` (`termsVersion`, `privacyNoticeVersion`) | inspection-service (prices and availability for booking, the policy versions to accept) |
+| `SettingsChanged` | `products` (`name`, `priceInr`, `available`), `policies` (`termsVersion`, `privacyNoticeVersion`), `aiPrices` (`provider`, `model`, `inputPerMillionInr`, `outputPerMillionInr`) | inspection-service (prices and availability for booking, the policy versions to accept), ai-service (usage estimate) |
 | `DocumentChanged` | `documentId`, `propertyId`, `type`, `status`, `reviewer`, `stored` (false when deleted), `customerView` (the document as the customer's workspace lists it) | property-service (staff property page; current documents in the customer's workspace) |
 | `SupportCaseChanged` | `caseId`, `propertyId` (or null), `subject`, `kind`, `status` (messages stay in support) | property-service (staff property page) |
 | `ConsentRecorded` | `customerId`, `purpose` ("service" or "ai-training"), `granted`, `termsVersion`, `privacyNoticeVersion`, `at` | inspection-service (who still has to accept the current terms) |
