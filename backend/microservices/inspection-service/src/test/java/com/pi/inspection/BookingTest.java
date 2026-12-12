@@ -51,7 +51,7 @@ class BookingTest {
 
   @BeforeEach
   void setUp() {
-    when(properties.findById("P1")).thenReturn(Optional.of(new PropertyView("P1", "2 BHK Apartment", "Indore", "Flat 1", "alice")));
+    when(properties.findById("P1")).thenReturn(Optional.of(new PropertyView("P1", "2 BHK Apartment", "Indore", "Flat 1", "Apartment", "alice")));
     when(policies.findById(PolicyView.ID)).thenReturn(Optional.of(v1));
     when(consents.findById("alice")).thenReturn(Optional.of(new ConsentView("alice", true, "v1", "v1", OffsetDateTime.now())));
     when(products.findById("Inspection + Report")).thenReturn(Optional.of(new ProductView("Inspection + Report", 14900, true)));
@@ -122,7 +122,7 @@ class BookingTest {
 
   @Test
   void copiesFollowUpstreamEventsAndIgnoreLateOlderConsent() throws Exception {
-    var listener = new UpstreamEventsListener(properties, policies, products, consents, mapper);
+    var listener = new UpstreamEventsListener(properties, policies, products, consents, mock(com.pi.inspection.readmodel.EvidenceViewRepository.class), mapper);
     listener.apply(mapper.readTree("""
         {"eventType":"PropertyCreated","payload":{"propertyId":"P2","title":"Villa","location":"Pune","address":"Plot 4","createdBy":"carol"}}"""));
     ArgumentCaptor<PropertyView> property = ArgumentCaptor.forClass(PropertyView.class);

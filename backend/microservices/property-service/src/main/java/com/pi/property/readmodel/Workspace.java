@@ -26,6 +26,12 @@ public class Workspace {
     this.updatedAt = updatedAt;
   }
 
+  /** A delivered report replaces the previous one. */
+  public void publish(String nextBody, OffsetDateTime at) {
+    this.body = nextBody;
+    this.updatedAt = at;
+  }
+
   public String getPropertyId() { return propertyId; }
   public String getBody() { return body; }
   public boolean isSample() { return sample; }

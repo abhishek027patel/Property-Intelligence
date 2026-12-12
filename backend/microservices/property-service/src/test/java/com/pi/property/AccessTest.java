@@ -99,7 +99,8 @@ class AccessTest {
     JobViewRepository jobs = mock(JobViewRepository.class);
     when(jobs.findById("JOB-1")).thenReturn(Optional.empty());
     when(jobs.save(any())).thenAnswer(i -> i.getArgument(0));
-    var listener = new InspectionEventsListener(jobs, new ObjectMapper());
+    var workspaces = mock(com.pi.property.readmodel.WorkspaceRepository.class);
+    var listener = new InspectionEventsListener(jobs, workspaces, new ObjectMapper());
     var mapper = new ObjectMapper();
     listener.apply(mapper.readTree("""
         {"eventType":"InspectionScheduled","payload":{"jobId":"JOB-1","propertyId":"P1","product":"Inspection + Report","priceInr":14900,
@@ -112,5 +113,13 @@ class AccessTest {
     // Events about other aggregates (no job state) change nothing.
     listener.apply(mapper.readTree("{\"eventType\":\"ChecklistApproved\",\"payload\":{\"checklistId\":\"RES-V1\"}}"));
     verify(jobs).save(any());
+
+    // A delivered report becomes the workspace, but never replaces the public sample.
+    when(workspaces.findById("SAMPLE")).thenReturn(Optional.of(new Workspace("SAMPLE", "{}", true, T)));
+    listener.apply(mapper.readTree("{\"eventType\":\"ReportPublished\",\"payload\":{\"propertyId\":\"SAMPLE\",\"workspace\":{\"isSample\":false}}}"));
+    verify(workspaces, never()).save(any());
+    when(workspaces.findById("P1")).thenReturn(Optional.empty());
+    listener.apply(mapper.readTree("{\"eventType\":\"ReportPublished\",\"payload\":{\"propertyId\":\"P1\",\"workspace\":{\"isSample\":false,\"report\":{}}}}"));
+    verify(workspaces).save(any());
   }
 }

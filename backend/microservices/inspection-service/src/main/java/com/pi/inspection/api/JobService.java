@@ -8,7 +8,10 @@ import com.pi.inspection.domain.ChecklistRecord;
 import com.pi.inspection.domain.ChecklistRecordRepository;
 import com.pi.inspection.domain.ChecklistRules;
 import com.pi.inspection.domain.InspectionJobRepository;
+import com.pi.inspection.domain.PublishRules;
+import com.pi.inspection.domain.ReportRecord;
 import com.pi.inspection.domain.ReportRecordRepository;
+import com.pi.inspection.readmodel.EvidenceViewRepository;
 import com.pi.inspection.readmodel.PropertyView;
 import com.pi.inspection.readmodel.PropertyViewRepository;
 import com.pi.inspection.readmodel.SampleChecklist;
@@ -39,10 +42,13 @@ public class JobService {
   private final PropertyViewRepository properties;
   private final ChecklistRecordRepository checklists;
   private final ReportRecordRepository reports;
+  private final EvidenceViewRepository evidence;
 
   public JobService(InspectionJobRepository jobs, InspectorProfileRepository inspectors, PropertyViewRepository properties,
-      ChecklistRecordRepository checklists, ReportRecordRepository reports, OutboxRepository outbox, ObjectMapper mapper) {
+      ChecklistRecordRepository checklists, ReportRecordRepository reports, EvidenceViewRepository evidence, OutboxRepository outbox,
+      ObjectMapper mapper) {
     this.reports = reports;
+    this.evidence = evidence;
     this.jobs = jobs;
     this.inspectors = inspectors;
     this.properties = properties;
@@ -75,10 +81,36 @@ public class JobService {
     Workflow.Result result = Workflow.apply(job.state(), action, actor, OffsetDateTime.now());
     if (result instanceof Workflow.Fail fail) throw new WorkflowConflict(fail.reason());
     Workflow.Ok ok = (Workflow.Ok) result;
+    // Before DELIVER changes anything: build what the customer will see (fails if there is no report or property).
+    Map<String, Object> published = action instanceof JobAction.Deliver && !SampleChecklist.SAMPLE_PROPERTY_ID.equals(job.getPropertyId())
+        ? publication(job) : null;
     job.apply(ok.job());
     if (action instanceof JobAction.Schedule) job.pinForInspection(addressFor(job), currentChecklistId());
     outbox.save(new OutboxEvent(ok.eventType(), id, json(eventPayload(job))));
+    if (published != null) outbox.save(new OutboxEvent("ReportPublished", id, json(published)));
     return jobs.save(job);
+  }
+
+  /**
+   * The customer's workspace for this job's property, published as ReportPublished for property-service to store
+   * (it keeps the public sample as it is). Same inputs as prepareDelivery in the monolith.
+   */
+  private Map<String, Object> publication(InspectionJob job) {
+    ReportRecord report = reports.findById(job.getId()).orElseThrow(() -> new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "no-report",
+        "No approved report to deliver", "Write and approve the report first."));
+    PropertyView property = properties.findById(job.getPropertyId()).orElseThrow(() -> new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY,
+        "no-property", "The property record is missing", null));
+    List<PublishRules.StoredEvidence> stored = evidence.findByJobIdOrderByStoredAtAscIdAsc(job.getId()).stream()
+        .map(e -> new PublishRules.StoredEvidence(e.getId(), e.getChecklistItemId(), e.getFileName(), e.getStoredAt(), e.getCreatedBy())).toList();
+    var workspace = PublishRules.publishWorkspace(report.getCurrent(),
+        new PublishRules.PropertySummary(property.getId(), property.getTitle(), property.getLocation(), property.getType()), stored,
+        OffsetDateTime.now().toString(), job.getInspectorId() == null ? "Inspector" : job.getInspectorId());
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("propertyId", job.getPropertyId());
+    payload.put("jobId", job.getId());
+    payload.put("reportVersion", report.getCurrent().version());
+    payload.put("workspace", workspace);
+    return payload;
   }
 
   /** SSOT 140.4: a known, active inspector who covers the city, is not on leave and has capacity that day (IST). */

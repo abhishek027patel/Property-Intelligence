@@ -17,10 +17,12 @@ public class UpstreamEventsListener {
   private final PolicyViewRepository policies;
   private final ProductViewRepository products;
   private final ConsentViewRepository consents;
+  private final EvidenceViewRepository evidence;
   private final ObjectMapper mapper;
 
   public UpstreamEventsListener(PropertyViewRepository properties, PolicyViewRepository policies, ProductViewRepository products,
-      ConsentViewRepository consents, ObjectMapper mapper) {
+      ConsentViewRepository consents, EvidenceViewRepository evidence, ObjectMapper mapper) {
+    this.evidence = evidence;
     this.properties = properties;
     this.policies = policies;
     this.products = products;
@@ -28,7 +30,8 @@ public class UpstreamEventsListener {
     this.mapper = mapper;
   }
 
-  @KafkaListener(topics = {"${app.kafka.property-topic:property.events}", "${app.kafka.backoffice-topic:backoffice.events}"},
+  @KafkaListener(topics = {"${app.kafka.property-topic:property.events}", "${app.kafka.backoffice-topic:backoffice.events}",
+      "${app.kafka.evidence-topic:evidence.events}"},
       groupId = "inspection-service", autoStartup = "${app.kafka.enabled:false}")
   public void onMessage(String message) throws Exception {
     apply(mapper.readTree(message));
@@ -39,7 +42,7 @@ public class UpstreamEventsListener {
     JsonNode p = envelope.path("payload");
     switch (envelope.path("eventType").asText()) {
       case "PropertyCreated" -> properties.save(new PropertyView(p.path("propertyId").asText(), p.path("title").asText(),
-          p.path("location").asText(), p.path("address").asText(p.path("location").asText()), p.path("createdBy").asText()));
+          p.path("location").asText(), p.path("address").asText(p.path("location").asText()), p.path("type").asText(), p.path("createdBy").asText()));
       case "ConsentRecorded" -> {
         if (!"service".equals(p.path("purpose").asText())) return;
         OffsetDateTime at = OffsetDateTime.parse(p.path("at").asText());
@@ -57,6 +60,8 @@ public class UpstreamEventsListener {
           products.save(new ProductView(product.path("name").asText(), product.path("priceInr").asInt(), product.path("available").asBoolean()));
         }
       }
+      case "EvidenceStored" -> evidence.save(new EvidenceView(p.path("evidenceId").asText(), p.path("jobId").asText(),
+          p.path("checklistItemId").asText(), p.path("fileName").asText(), p.path("storedAt").asText(), p.path("createdBy").asText()));
       default -> { }
     }
   }

@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, sessionmaker
 
-from .db import Evidence, OutboxEvent, make_sessionmaker
+from .db import Evidence, OutboxEvent, make_sessionmaker, utcnow
 from .storage import ObjectStorage, StorageNotConfigured, storage_from_env
 
 app = FastAPI(title="evidence-service", version="0.1.0")
@@ -82,7 +82,11 @@ def complete_upload(evidence_id: str, body: CompleteRequest, session: Session = 
         return problem(409, "Integrity check failed", "The uploaded file does not match the declared SHA-256.")
     if item.status != "STORED":
         item.status = "STORED"
-        session.add(OutboxEvent(event_type="EvidenceUploaded", aggregate_id=evidence_id, payload={"jobId": item.job_id, "checklistItemId": item.checklist_item_id}))
+        # Contract: backend/contracts/events/README.md. inspection-service links stored photos to report findings.
+        session.add(OutboxEvent(event_type="EvidenceStored", aggregate_id=evidence_id, payload={
+            "evidenceId": evidence_id, "jobId": item.job_id, "checklistItemId": item.checklist_item_id, "fileName": item.file_name,
+            "storedAt": utcnow().isoformat(), "createdBy": item.created_by,
+        }))
         session.commit()
     return evidence_json(item)
 

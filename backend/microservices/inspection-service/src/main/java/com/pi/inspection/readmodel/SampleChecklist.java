@@ -20,6 +20,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class SampleChecklist implements ApplicationRunner {
   public static final String ID = "RES-V0";
+  /** The public sample property (its workspace is the sample report, never replaced by a delivery). Checked by a test against the fixture. */
+  public static final String SAMPLE_PROPERTY_ID = "PI-IND-2026-000184";
   private final ChecklistRecordRepository checklists;
   private final ObjectMapper mapper;
 
