@@ -40,6 +40,9 @@ public class InspectionJob {
   @Column(name = "customer_phone") private String customerPhone;
   @Column(name = "whatsapp_opt_in", nullable = false) private boolean whatsappOptIn;
   @Column(name = "access_contact", nullable = false) private String accessContact = "";
+  /** Set at scheduling: where the inspector goes, and the checklist version pinned for this job. */
+  private String address;
+  @Column(name = "checklist_id") private String checklistId;
   @JdbcTypeCode(SqlTypes.JSON) @Column(nullable = false, columnDefinition = "jsonb") private List<QaFindingReview> qa = new ArrayList<>();
   @JdbcTypeCode(SqlTypes.JSON) @Column(nullable = false, columnDefinition = "jsonb") private List<AuditEntry> audit = new ArrayList<>();
   @Version private long version;
@@ -71,6 +74,16 @@ public class InspectionJob {
     return job;
   }
 
+  /** At scheduling the job enters the inspector's app with the address and the current checklist version (kept after that). */
+  public void pinForInspection(String address, String checklistId) {
+    if (this.address == null) this.address = address;
+    if (this.checklistId == null) this.checklistId = checklistId;
+  }
+
+  public void setQa(List<QaFindingReview> qa) {
+    this.qa = new ArrayList<>(qa);
+  }
+
   /** Staff-only notes; never shown to customers. */
   public void setInternalNotes(String internalNotes) {
     this.internalNotes = internalNotes;
@@ -99,6 +112,8 @@ public class InspectionJob {
   public String getCustomerPhone() { return customerPhone; }
   public boolean isWhatsappOptIn() { return whatsappOptIn; }
   public String getAccessContact() { return accessContact; }
+  public String getAddress() { return address; }
+  public String getChecklistId() { return checklistId; }
   public String getProduct() { return product; }
   public int getPriceInr() { return priceInr; }
   public PaymentStatus getPayment() { return payment; }

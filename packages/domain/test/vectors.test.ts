@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { approveAndPublish, itemsProblems, newDraftFrom, returnToDraft, submitForReview, type ChecklistVersion, type ChecklistVersionItem } from "../src/checklists.ts";
+import { checkSubmission } from "../src/inspection-rules.ts";
+import { qaItemsFromInspection } from "../src/inspection-handoff.ts";
+import type { ChecklistItem, InspectionDraft } from "../src/inspection.ts";
 import { schedulingProblems, workload, type InspectorProfile } from "../src/inspectors.ts";
 import type { OpsJob } from "../src/operations.ts";
 
@@ -46,3 +49,28 @@ for (const c of checklists.approveAndPublish) {
   test(`approveAndPublish: ${c.name}`, () => assert.deepEqual(approveAndPublish(c.version, c.approver, c.at, c.all), c.expected));
 }
 for (const c of checklists.newDraftFrom) test(`newDraftFrom: ${c.name}`, () => assert.deepEqual(newDraftFrom(c.base, c.author, c.all), c.expected));
+
+type ApiDraft = Omit<InspectionDraft, "results"> & { results: Record<string, Record<string, unknown> & { photoEvidenceIds: string[] }> };
+/** API drafts reference uploaded evidence ids; the rules only need the photos (same as toRulesDraft in the monolith). */
+const toRules = (d: ApiDraft): InspectionDraft =>
+  ({ ...d, results: Object.fromEntries(Object.entries(d.results).map(([k, v]) => [k, { ...v, photos: v.photoEvidenceIds.map((id) => ({ id, name: id, thumbnail: "", capturedAt: "" })) }])) }) as unknown as InspectionDraft;
+
+const inspection = load("inspection") as {
+  checklist: ChecklistItem[];
+  checkSubmission: { name: string; draft: ApiDraft; expected: unknown }[];
+  qaItemsFromInspection: { name: string; draft: ApiDraft; expected: unknown }[];
+};
+
+for (const c of inspection.checkSubmission) {
+  test(`checkSubmission: ${c.name}`, () => {
+    const s = checkSubmission(toRules(c.draft), inspection.checklist);
+    assert.deepEqual(
+      { ready: s.ready, completeCount: s.completeCount, totalCount: s.totalCount, findingCount: s.findingCount, notCheckedIn: s.notCheckedIn,
+        incomplete: s.incomplete.map((x) => ({ itemId: x.item.id, problems: x.problems })), roomIssues: s.roomIssues.map((x) => ({ roomId: x.room.id, problems: x.problems })) },
+      c.expected,
+    );
+  });
+}
+for (const c of inspection.qaItemsFromInspection) {
+  test(`qaItemsFromInspection: ${c.name}`, () => assert.deepEqual(qaItemsFromInspection(toRules(c.draft), inspection.checklist), c.expected));
+}
