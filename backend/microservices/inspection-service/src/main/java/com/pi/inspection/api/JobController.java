@@ -50,9 +50,8 @@ public class JobController {
   public InspectionJob act(@PathVariable String id, @RequestBody JobAction action, HttpServletRequest request) {
     Actor actor = Actor.from(request);
     actor.require(Access.JOB_ACTION_PERMISSION.get(JobAction.type(action)));
-    // Inspectors act only on jobs assigned to them (SSOT 140.3). Inspector profiles (and their sign-in user id) move here
-    // with the inspectors slice; until then the assignment must name the signed-in user.
-    if (!actor.can("jobs.view") && !actor.id().equals(service.get(id).getInspectorId())) {
+    // Inspectors act only on jobs assigned to them (SSOT 140.3): profile id, or the profile's linked Keycloak user.
+    if (!actor.can("jobs.view") && !service.isAssignedTo(id, actor.id())) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your job");
     }
     return service.apply(id, action, actor.name().isEmpty() ? actor.id() : actor.name());

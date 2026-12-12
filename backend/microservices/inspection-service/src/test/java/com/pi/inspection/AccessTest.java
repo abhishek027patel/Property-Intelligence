@@ -67,9 +67,7 @@ class AccessTest {
 
   @Test
   void inspectorsActOnlyOnTheirOwnJobs() {
-    InspectionJob job = mock(InspectionJob.class);
-    when(job.getInspectorId()).thenReturn("ins-7");
-    when(service.get("JOB-1")).thenReturn(job);
+    when(service.isAssignedTo("JOB-1", "ins-7")).thenReturn(true);
     assertThat(status(() -> controller.act("JOB-1", new JobAction.Start(), as("ins-8", "inspector")))).isEqualTo(403);
     assertThat(status(() -> controller.act("JOB-1", new JobAction.Start(), as("ins-7", "inspector")))).isEqualTo(200);
     verify(service).apply(eq("JOB-1"), any(), eq("ins-7"));

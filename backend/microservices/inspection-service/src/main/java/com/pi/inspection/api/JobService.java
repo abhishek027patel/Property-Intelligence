@@ -4,6 +4,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.InspectionJob;
 import com.pi.inspection.domain.InspectionJobRepository;
+import com.pi.inspection.domain.InspectorProfile;
+import com.pi.inspection.domain.InspectorProfileRepository;
+import com.pi.inspection.domain.InspectorRules;
 import com.pi.inspection.domain.JobAction;
 import com.pi.inspection.domain.JobState.JobStatus;
 import com.pi.inspection.domain.Workflow;
@@ -24,8 +27,11 @@ public class JobService {
   private final OutboxRepository outbox;
   private final ObjectMapper mapper;
 
-  public JobService(InspectionJobRepository jobs, OutboxRepository outbox, ObjectMapper mapper) {
+  private final InspectorProfileRepository inspectors;
+
+  public JobService(InspectionJobRepository jobs, InspectorProfileRepository inspectors, OutboxRepository outbox, ObjectMapper mapper) {
     this.jobs = jobs;
+    this.inspectors = inspectors;
     this.outbox = outbox;
     this.mapper = mapper;
   }
@@ -42,12 +48,31 @@ public class JobService {
   @Transactional
   public InspectionJob apply(String id, JobAction action, String actor) {
     InspectionJob job = get(id);
+    if (action instanceof JobAction.Schedule schedule) checkSchedule(job, schedule);
     Workflow.Result result = Workflow.apply(job.state(), action, actor, OffsetDateTime.now());
     if (result instanceof Workflow.Fail fail) throw new WorkflowConflict(fail.reason());
     Workflow.Ok ok = (Workflow.Ok) result;
     job.apply(ok.job());
     outbox.save(new OutboxEvent(ok.eventType(), id, json(eventPayload(job))));
     return jobs.save(job);
+  }
+
+  /** SSOT 140.4: a known, active inspector who covers the city, is not on leave and has capacity that day (IST). */
+  private void checkSchedule(InspectionJob job, JobAction.Schedule schedule) {
+    if (schedule.inspectorId() == null || schedule.scheduledAt() == null) {
+      throw new ApiProblem(HttpStatus.BAD_REQUEST, "validation", "Invalid request", "inspectorId and scheduledAt are required.");
+    }
+    InspectorProfile inspector = inspectors.findById(schedule.inspectorId()).orElseThrow(() -> new ApiProblem(
+        HttpStatus.UNPROCESSABLE_ENTITY, "unknown-inspector", "Unknown inspector", "No inspector " + schedule.inspectorId() + "."));
+    List<String> problems = InspectorRules.schedulingProblems(inspector, job.getId(), job.getCity(), schedule.scheduledAt(),
+        jobs.findAll().stream().map(InspectionJob::state).toList());
+    if (!problems.isEmpty()) throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "cannot-schedule", "Inspector cannot take this slot", problems.get(0));
+  }
+
+  /** The signed-in user is the inspector assigned to this job (SSOT 140.3). */
+  public boolean isAssignedTo(String jobId, String actorId) {
+    String inspectorId = get(jobId).getInspectorId();
+    return inspectorId != null && inspectors.findById(inspectorId).map(p -> p.isUser(actorId)).orElse(false);
   }
 
   /** Staff-only notes; last write wins. The event names the job only — notes never leave this service. */
