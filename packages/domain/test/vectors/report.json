@@ -1,0 +1,895 @@
+{
+  "$comment": "Shared rule cases for report.ts (reportProblems, forbiddenWording) and inspection-handoff.ts (reportFindingsFromInspection; checklist and drafts as in inspection.json), and inspection-service. Generated once from the TypeScript rules, then reviewed.",
+  "reportProblems": [
+    {
+      "name": "a complete report has no problems",
+      "draft": {
+        "jobId": "JOB-1",
+        "propertyId": "P",
+        "propertyTitle": "Flat",
+        "location": "Indore",
+        "inspectedOn": "2026-01-18",
+        "decisionSignal": "Proceed with two repairs priced in",
+        "summary": "Sound structure with minor seepage.",
+        "nextSteps": "Get a plumber's quote.",
+        "basis": "Visual inspection.",
+        "systems": [
+          {
+            "system": "Structure",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Electrical",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Plumbing",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Interior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Exterior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Documents",
+            "coverage": "ASSESSED",
+            "note": ""
+          }
+        ],
+        "findings": [
+          {
+            "id": "F-STR-01",
+            "title": "Wall crack",
+            "system": "Structure",
+            "location": "Bedroom 2, north wall",
+            "summary": "Hairline crack 1 mm wide",
+            "severity": "MEDIUM",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "Observed on site with 2 photos",
+            "verification": "INSPECTOR_OBSERVED",
+            "needsQuote": false,
+            "estimateMin": 5000,
+            "estimateMax": 12000,
+            "recommendation": "Fill and monitor through one monsoon",
+            "professionalReview": "NOT_REQUIRED"
+          }
+        ],
+        "version": 3,
+        "updatedAt": "2026-01-19T10:00:00+05:30",
+        "updatedBy": "QA"
+      },
+      "expected": []
+    },
+    {
+      "name": "empty headline fields and no inspection date",
+      "draft": {
+        "jobId": "JOB-1",
+        "propertyId": "P",
+        "propertyTitle": "Flat",
+        "location": "Indore",
+        "inspectedOn": null,
+        "decisionSignal": " ",
+        "summary": "",
+        "nextSteps": "",
+        "basis": "",
+        "systems": [
+          {
+            "system": "Structure",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Electrical",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Plumbing",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Interior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Exterior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Documents",
+            "coverage": "ASSESSED",
+            "note": ""
+          }
+        ],
+        "findings": [
+          {
+            "id": "F-STR-01",
+            "title": "Wall crack",
+            "system": "Structure",
+            "location": "Bedroom 2, north wall",
+            "summary": "Hairline crack 1 mm wide",
+            "severity": "MEDIUM",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "Observed on site with 2 photos",
+            "verification": "INSPECTOR_OBSERVED",
+            "needsQuote": false,
+            "estimateMin": 5000,
+            "estimateMax": 12000,
+            "recommendation": "Fill and monitor through one monsoon",
+            "professionalReview": "NOT_REQUIRED"
+          }
+        ],
+        "version": 3,
+        "updatedAt": "2026-01-19T10:00:00+05:30",
+        "updatedBy": "QA"
+      },
+      "expected": [
+        "Add the decision signal (one line).",
+        "Add the executive summary.",
+        "Add what the buyer should do next.",
+        "Add the report basis and limitations.",
+        "Add the inspection date."
+      ]
+    },
+    {
+      "name": "coverage missing, and not fully assessed without a note",
+      "draft": {
+        "jobId": "JOB-1",
+        "propertyId": "P",
+        "propertyTitle": "Flat",
+        "location": "Indore",
+        "inspectedOn": "2026-01-18",
+        "decisionSignal": "Proceed with two repairs priced in",
+        "summary": "Sound structure with minor seepage.",
+        "nextSteps": "Get a plumber's quote.",
+        "basis": "Visual inspection.",
+        "systems": [
+          {
+            "system": "Structure",
+            "coverage": null,
+            "note": ""
+          },
+          {
+            "system": "Electrical",
+            "coverage": "LIMITED",
+            "note": " "
+          },
+          {
+            "system": "Plumbing",
+            "coverage": "NOT_ACCESSIBLE",
+            "note": "Shaft locked"
+          },
+          {
+            "system": "Interior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Exterior",
+            "coverage": "ASSESSED",
+            "note": ""
+          }
+        ],
+        "findings": [
+          {
+            "id": "F-STR-01",
+            "title": "Wall crack",
+            "system": "Structure",
+            "location": "Bedroom 2, north wall",
+            "summary": "Hairline crack 1 mm wide",
+            "severity": "MEDIUM",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "Observed on site with 2 photos",
+            "verification": "INSPECTOR_OBSERVED",
+            "needsQuote": false,
+            "estimateMin": 5000,
+            "estimateMax": 12000,
+            "recommendation": "Fill and monitor through one monsoon",
+            "professionalReview": "NOT_REQUIRED"
+          }
+        ],
+        "version": 3,
+        "updatedAt": "2026-01-19T10:00:00+05:30",
+        "updatedBy": "QA"
+      },
+      "expected": [
+        "Structure: choose the assessment coverage.",
+        "Electrical: say why it was not fully assessed.",
+        "Documents: choose the assessment coverage."
+      ]
+    },
+    {
+      "name": "an incomplete finding",
+      "draft": {
+        "jobId": "JOB-1",
+        "propertyId": "P",
+        "propertyTitle": "Flat",
+        "location": "Indore",
+        "inspectedOn": "2026-01-18",
+        "decisionSignal": "Proceed with two repairs priced in",
+        "summary": "Sound structure with minor seepage.",
+        "nextSteps": "Get a plumber's quote.",
+        "basis": "Visual inspection.",
+        "systems": [
+          {
+            "system": "Structure",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Electrical",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Plumbing",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Interior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Exterior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Documents",
+            "coverage": "ASSESSED",
+            "note": ""
+          }
+        ],
+        "findings": [
+          {
+            "id": "F-STR-01",
+            "title": "",
+            "system": "Structure",
+            "location": "",
+            "summary": "",
+            "severity": "MEDIUM",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "",
+            "verification": "INSPECTOR_OBSERVED",
+            "needsQuote": false,
+            "estimateMin": null,
+            "estimateMax": 12000,
+            "recommendation": "",
+            "professionalReview": "NOT_REQUIRED"
+          }
+        ],
+        "version": 3,
+        "updatedAt": "2026-01-19T10:00:00+05:30",
+        "updatedBy": "QA"
+      },
+      "expected": [
+        "F-STR-01 (untitled): add a title.",
+        "F-STR-01 (untitled): describe what was observed.",
+        "F-STR-01 (untitled): add the location.",
+        "F-STR-01 (untitled): explain the confidence.",
+        "F-STR-01 (untitled): add a recommendation.",
+        "F-STR-01 (untitled): add an estimate range or mark it as needing a quote."
+      ]
+    },
+    {
+      "name": "estimate ranges: invalid, or needing a quote instead",
+      "draft": {
+        "jobId": "JOB-1",
+        "propertyId": "P",
+        "propertyTitle": "Flat",
+        "location": "Indore",
+        "inspectedOn": "2026-01-18",
+        "decisionSignal": "Proceed with two repairs priced in",
+        "summary": "Sound structure with minor seepage.",
+        "nextSteps": "Get a plumber's quote.",
+        "basis": "Visual inspection.",
+        "systems": [
+          {
+            "system": "Structure",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Electrical",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Plumbing",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Interior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Exterior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Documents",
+            "coverage": "ASSESSED",
+            "note": ""
+          }
+        ],
+        "findings": [
+          {
+            "id": "F-A",
+            "title": "Wall crack",
+            "system": "Structure",
+            "location": "Bedroom 2, north wall",
+            "summary": "Hairline crack 1 mm wide",
+            "severity": "MEDIUM",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "Observed on site with 2 photos",
+            "verification": "INSPECTOR_OBSERVED",
+            "needsQuote": false,
+            "estimateMin": 9000,
+            "estimateMax": 5000,
+            "recommendation": "Fill and monitor through one monsoon",
+            "professionalReview": "NOT_REQUIRED"
+          },
+          {
+            "id": "F-B",
+            "title": "Wall crack",
+            "system": "Structure",
+            "location": "Bedroom 2, north wall",
+            "summary": "Hairline crack 1 mm wide",
+            "severity": "MEDIUM",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "Observed on site with 2 photos",
+            "verification": "INSPECTOR_OBSERVED",
+            "needsQuote": false,
+            "estimateMin": -1,
+            "estimateMax": 10,
+            "recommendation": "Fill and monitor through one monsoon",
+            "professionalReview": "NOT_REQUIRED"
+          },
+          {
+            "id": "F-C",
+            "title": "Wall crack",
+            "system": "Structure",
+            "location": "Bedroom 2, north wall",
+            "summary": "Hairline crack 1 mm wide",
+            "severity": "MEDIUM",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "Observed on site with 2 photos",
+            "verification": "INSPECTOR_OBSERVED",
+            "needsQuote": true,
+            "estimateMin": null,
+            "estimateMax": null,
+            "recommendation": "Fill and monitor through one monsoon",
+            "professionalReview": "NOT_REQUIRED"
+          }
+        ],
+        "version": 3,
+        "updatedAt": "2026-01-19T10:00:00+05:30",
+        "updatedBy": "QA"
+      },
+      "expected": [
+        "F-A Wall crack: the estimate range is invalid.",
+        "F-B Wall crack: the estimate range is invalid."
+      ]
+    },
+    {
+      "name": "AI-detected needs on-site confirmation or professional review",
+      "draft": {
+        "jobId": "JOB-1",
+        "propertyId": "P",
+        "propertyTitle": "Flat",
+        "location": "Indore",
+        "inspectedOn": "2026-01-18",
+        "decisionSignal": "Proceed with two repairs priced in",
+        "summary": "Sound structure with minor seepage.",
+        "nextSteps": "Get a plumber's quote.",
+        "basis": "Visual inspection.",
+        "systems": [
+          {
+            "system": "Structure",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Electrical",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Plumbing",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Interior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Exterior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Documents",
+            "coverage": "ASSESSED",
+            "note": ""
+          }
+        ],
+        "findings": [
+          {
+            "id": "F-A",
+            "title": "Wall crack",
+            "system": "Structure",
+            "location": "Bedroom 2, north wall",
+            "summary": "Hairline crack 1 mm wide",
+            "severity": "MEDIUM",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "Observed on site with 2 photos",
+            "verification": "AI_DETECTED",
+            "needsQuote": false,
+            "estimateMin": 5000,
+            "estimateMax": 12000,
+            "recommendation": "Fill and monitor through one monsoon",
+            "professionalReview": "NOT_REQUIRED"
+          },
+          {
+            "id": "F-B",
+            "title": "Wall crack",
+            "system": "Structure",
+            "location": "Bedroom 2, north wall",
+            "summary": "Hairline crack 1 mm wide",
+            "severity": "MEDIUM",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "Observed on site with 2 photos",
+            "verification": "AI_DETECTED",
+            "needsQuote": false,
+            "estimateMin": 5000,
+            "estimateMax": 12000,
+            "recommendation": "Fill and monitor through one monsoon",
+            "professionalReview": "REQUIRED"
+          }
+        ],
+        "version": 3,
+        "updatedAt": "2026-01-19T10:00:00+05:30",
+        "updatedBy": "QA"
+      },
+      "expected": [
+        "F-A Wall crack: AI-detected — confirm it on site or mark professional review as required."
+      ]
+    },
+    {
+      "name": "wording that implies certification or a guarantee",
+      "draft": {
+        "jobId": "JOB-1",
+        "propertyId": "P",
+        "propertyTitle": "Flat",
+        "location": "Indore",
+        "inspectedOn": "2026-01-18",
+        "decisionSignal": "Structurally safe home",
+        "summary": "Electrical PASSED.",
+        "nextSteps": "Title is clear, no risk.",
+        "basis": "Visual inspection.",
+        "systems": [
+          {
+            "system": "Structure",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Electrical",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Plumbing",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Interior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Exterior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Documents",
+            "coverage": "ASSESSED",
+            "note": ""
+          }
+        ],
+        "findings": [
+          {
+            "id": "F-STR-01",
+            "title": "Wall crack",
+            "system": "Structure",
+            "location": "Bedroom 2, north wall",
+            "summary": "We guarantee the waterproofing",
+            "severity": "MEDIUM",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "Observed on site with 2 photos",
+            "verification": "INSPECTOR_OBSERVED",
+            "needsQuote": false,
+            "estimateMin": 5000,
+            "estimateMax": 12000,
+            "recommendation": "Get it certified",
+            "professionalReview": "NOT_REQUIRED"
+          }
+        ],
+        "version": 3,
+        "updatedAt": "2026-01-19T10:00:00+05:30",
+        "updatedBy": "QA"
+      },
+      "expected": [
+        "Decision signal: avoid \"Structurally safe\" — it implies certification or a guarantee.",
+        "Summary: avoid \"PASSED\" — it implies certification or a guarantee.",
+        "Next steps: avoid \"Title is clear\" — it implies certification or a guarantee.",
+        "F-STR-01 summary: avoid \"guarantee\" — it implies certification or a guarantee.",
+        "F-STR-01 recommendation: avoid \"certified\" — it implies certification or a guarantee."
+      ]
+    },
+    {
+      "name": "a forbidden word inside another word is fine (bypassed, uncertified); the word itself is caught",
+      "draft": {
+        "jobId": "JOB-1",
+        "propertyId": "P",
+        "propertyTitle": "Flat",
+        "location": "Indore",
+        "inspectedOn": "2026-01-18",
+        "decisionSignal": "Proceed with two repairs priced in",
+        "summary": "Bypassed valve; uncertified wiring is not mentioned; guaranteed? no.",
+        "nextSteps": "Compassed",
+        "basis": "Visual inspection.",
+        "systems": [
+          {
+            "system": "Structure",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Electrical",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Plumbing",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Interior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Exterior",
+            "coverage": "ASSESSED",
+            "note": ""
+          },
+          {
+            "system": "Documents",
+            "coverage": "ASSESSED",
+            "note": ""
+          }
+        ],
+        "findings": [
+          {
+            "id": "F-STR-01",
+            "title": "Wall crack",
+            "system": "Structure",
+            "location": "Bedroom 2, north wall",
+            "summary": "Hairline crack 1 mm wide",
+            "severity": "MEDIUM",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "Observed on site with 2 photos",
+            "verification": "INSPECTOR_OBSERVED",
+            "needsQuote": false,
+            "estimateMin": 5000,
+            "estimateMax": 12000,
+            "recommendation": "Fill and monitor through one monsoon",
+            "professionalReview": "NOT_REQUIRED"
+          }
+        ],
+        "version": 3,
+        "updatedAt": "2026-01-19T10:00:00+05:30",
+        "updatedBy": "QA"
+      },
+      "expected": [
+        "Summary: avoid \"guaranteed\" — it implies certification or a guarantee."
+      ]
+    }
+  ],
+  "forbiddenWording": [
+    {
+      "text": "passed",
+      "expected": "passed"
+    },
+    {
+      "text": "Certifies",
+      "expected": "Certifies"
+    },
+    {
+      "text": "guaranteed",
+      "expected": "guaranteed"
+    },
+    {
+      "text": "100% SAFE",
+      "expected": "100% SAFE"
+    },
+    {
+      "text": "title clear",
+      "expected": "title clear"
+    },
+    {
+      "text": "bypassed",
+      "expected": null
+    },
+    {
+      "text": "Passed!",
+      "expected": "Passed"
+    },
+    {
+      "text": "no risks",
+      "expected": null
+    }
+  ],
+  "reportFindingsFromInspection": {
+    "checklist": [
+      {
+        "id": "STR-01",
+        "category": "Structure",
+        "label": "Walls and visible cracks",
+        "guidance": "g"
+      },
+      {
+        "id": "PLB-01",
+        "category": "Plumbing",
+        "label": "Leaks and seepage",
+        "guidance": "g"
+      },
+      {
+        "id": "ELE-01",
+        "category": "Electrical",
+        "label": "Distribution board",
+        "guidance": "g"
+      }
+    ],
+    "cases": [
+      {
+        "name": "no issues: one item asking QA to confirm coverage",
+        "draft": {
+          "jobId": "JOB-1",
+          "checkedInAt": "2026-01-18T10:05:00+05:30",
+          "results": {
+            "STR-01": {
+              "coverageReason": "",
+              "severity": null,
+              "observation": "",
+              "photoEvidenceIds": [
+                "EV-1"
+              ],
+              "measurement": "",
+              "noEvidenceReason": "",
+              "coverage": "ASSESSED"
+            },
+            "PLB-01": {
+              "coverageReason": "",
+              "severity": null,
+              "observation": "",
+              "photoEvidenceIds": [
+                "EV-2",
+                "EV-3"
+              ],
+              "measurement": "",
+              "noEvidenceReason": "",
+              "coverage": "ASSESSED"
+            },
+            "ELE-01": {
+              "coverageReason": "",
+              "severity": null,
+              "observation": "",
+              "photoEvidenceIds": [],
+              "measurement": "",
+              "noEvidenceReason": "",
+              "coverage": "ASSESSED"
+            }
+          },
+          "rooms": [],
+          "submittedAt": null,
+          "updatedAt": "2026-01-18T12:00:00+05:30"
+        },
+        "expected": []
+      },
+      {
+        "name": "one item per issue, in checklist order, observation cut at 80 characters",
+        "draft": {
+          "jobId": "JOB-1",
+          "checkedInAt": "2026-01-18T10:05:00+05:30",
+          "results": {
+            "ELE-01": {
+              "coverageReason": "",
+              "severity": "LOW",
+              "observation": "",
+              "photoEvidenceIds": [
+                "EV-9"
+              ],
+              "measurement": "",
+              "noEvidenceReason": "",
+              "coverage": "ASSESSED"
+            },
+            "STR-01": {
+              "coverageReason": "",
+              "severity": "HIGH",
+              "observation": "Hairline crack running diagonally from the window corner towards the ceiling, about 1 mm wide, no displacement visible",
+              "photoEvidenceIds": [
+                "EV-1",
+                "EV-2"
+              ],
+              "measurement": "",
+              "noEvidenceReason": "",
+              "coverage": "ASSESSED"
+            },
+            "PLB-01": {
+              "coverageReason": "",
+              "severity": null,
+              "observation": "",
+              "photoEvidenceIds": [],
+              "measurement": "",
+              "noEvidenceReason": "",
+              "coverage": "ASSESSED"
+            }
+          },
+          "rooms": [],
+          "submittedAt": null,
+          "updatedAt": "2026-01-18T12:00:00+05:30"
+        },
+        "expected": [
+          {
+            "id": "F-STR-01",
+            "title": "Walls and visible cracks",
+            "system": "Structure",
+            "location": "",
+            "summary": "Hairline crack running diagonally from the window corner towards the ceiling, about 1 mm wide, no displacement visible",
+            "severity": "HIGH",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "Inspector observation with 2 photo(s)",
+            "verification": "INSPECTOR_OBSERVED",
+            "needsQuote": false,
+            "estimateMin": null,
+            "estimateMax": null,
+            "recommendation": "",
+            "professionalReview": "NOT_REQUIRED"
+          },
+          {
+            "id": "F-ELE-01",
+            "title": "Distribution board",
+            "system": "Electrical",
+            "location": "",
+            "summary": "",
+            "severity": "LOW",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "Inspector observation with 1 photo(s)",
+            "verification": "INSPECTOR_OBSERVED",
+            "needsQuote": false,
+            "estimateMin": null,
+            "estimateMax": null,
+            "recommendation": "",
+            "professionalReview": "NOT_REQUIRED"
+          }
+        ]
+      },
+      {
+        "name": "a finding needs an observation and a photo or a reason",
+        "draft": {
+          "jobId": "JOB-1",
+          "checkedInAt": "2026-01-18T10:05:00+05:30",
+          "results": {
+            "STR-01": {
+              "coverageReason": "",
+              "severity": "HIGH",
+              "observation": "",
+              "photoEvidenceIds": [],
+              "measurement": "",
+              "noEvidenceReason": "",
+              "coverage": "ASSESSED"
+            },
+            "PLB-01": {
+              "coverageReason": "",
+              "severity": "MEDIUM",
+              "observation": "Damp patch below window sill on the north wall",
+              "photoEvidenceIds": [],
+              "measurement": "",
+              "noEvidenceReason": "Camera failed",
+              "coverage": "ASSESSED"
+            },
+            "ELE-01": {
+              "coverageReason": "",
+              "severity": "LOW",
+              "observation": "Labels missing",
+              "photoEvidenceIds": [
+                "EV-1",
+                "EV-2"
+              ],
+              "measurement": "",
+              "noEvidenceReason": "",
+              "coverage": "ASSESSED"
+            }
+          },
+          "rooms": [],
+          "submittedAt": null,
+          "updatedAt": "2026-01-18T12:00:00+05:30"
+        },
+        "expected": [
+          {
+            "id": "F-STR-01",
+            "title": "Walls and visible cracks",
+            "system": "Structure",
+            "location": "",
+            "summary": "",
+            "severity": "HIGH",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "",
+            "verification": "INSPECTOR_OBSERVED",
+            "needsQuote": false,
+            "estimateMin": null,
+            "estimateMax": null,
+            "recommendation": "",
+            "professionalReview": "NOT_REQUIRED"
+          },
+          {
+            "id": "F-PLB-01",
+            "title": "Leaks and seepage",
+            "system": "Plumbing",
+            "location": "",
+            "summary": "Damp patch below window sill on the north wall",
+            "severity": "MEDIUM",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "Inspector observation; no photo: Camera failed",
+            "verification": "INSPECTOR_OBSERVED",
+            "needsQuote": false,
+            "estimateMin": null,
+            "estimateMax": null,
+            "recommendation": "",
+            "professionalReview": "NOT_REQUIRED"
+          },
+          {
+            "id": "F-ELE-01",
+            "title": "Distribution board",
+            "system": "Electrical",
+            "location": "",
+            "summary": "Labels missing",
+            "severity": "LOW",
+            "confidenceBand": "MEDIUM",
+            "confidenceBasis": "Inspector observation with 2 photo(s)",
+            "verification": "INSPECTOR_OBSERVED",
+            "needsQuote": false,
+            "estimateMin": null,
+            "estimateMax": null,
+            "recommendation": "",
+            "professionalReview": "NOT_REQUIRED"
+          }
+        ]
+      }
+    ]
+  }
+}
