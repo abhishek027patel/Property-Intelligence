@@ -38,6 +38,7 @@ public class JobView {
     this.updatedAt = updatedAt;
   }
 
+  public void moveTo(String keptId) { this.propertyId = keptId; }
   public String getJobId() { return jobId; }
   public String getPropertyId() { return propertyId; }
   public String getProduct() { return product; }

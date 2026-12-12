@@ -5,7 +5,9 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PropertyRepository extends JpaRepository<Property, String> {
-  Optional<Property> findFirstBySourceIgnoreCase(String source);
+  Optional<Property> findFirstBySourceIgnoreCaseAndMergedIntoIsNull(String source);
 
-  List<Property> findByCreatedByOrderByCreatedAtDesc(String createdBy);
+  List<Property> findByCreatedByAndMergedIntoIsNullOrderByCreatedAtDesc(String createdBy);
+
+  List<Property> findAllByOrderByCreatedAtDesc();
 }

@@ -5,6 +5,8 @@ import { approveAndPublish, itemsProblems, newDraftFrom, returnToDraft, submitFo
 import { checkSubmission } from "../src/inspection-rules.ts";
 import { qaItemsFromInspection, reportFindingsFromInspection } from "../src/inspection-handoff.ts";
 import { publishWorkspace } from "../src/publish.ts";
+import { duplicateCandidates, mergeProblem, searchProperties, similarity, type PropertyRecordView } from "../src/property-records.ts";
+import { dashboardMetrics } from "../src/metrics.ts";
 import { forbiddenWording, reportProblems, type ReportDraft } from "../src/report.ts";
 import type { ChecklistItem, InspectionDraft } from "../src/inspection.ts";
 import { schedulingProblems, workload, type InspectorProfile } from "../src/inspectors.ts";
@@ -92,3 +94,18 @@ for (const c of report.reportFindingsFromInspection.cases) {
 
 const publish = load("publish") as { publishWorkspace: { name: string; input: Parameters<typeof publishWorkspace>[0]; expected: unknown }[] };
 for (const c of publish.publishWorkspace) test(`publishWorkspace: ${c.name}`, () => assert.deepEqual(publishWorkspace(c.input), c.expected));
+
+const records = load("records") as {
+  similarity: { a: string; b: string; expected: number }[];
+  duplicateCandidates: { name: string; target: PropertyRecordView; all: PropertyRecordView[]; expected: unknown }[];
+  mergeProblem: { name: string; from: PropertyRecordView; into: PropertyRecordView; expected: string | null }[];
+  searchProperties: { all: PropertyRecordView[]; customerNames: Record<string, string>; cases: { q: string; expected: string[] }[] };
+  dashboardMetrics: { name: string; jobs: Record<string, unknown>[]; inspectorIds: string[]; expected: unknown }[];
+};
+for (const c of records.similarity) test(`similarity: "${c.a}" / "${c.b}"`, () => assert.equal(similarity(c.a, c.b), c.expected));
+for (const c of records.duplicateCandidates) test(`duplicateCandidates: ${c.name}`, () => assert.deepEqual(duplicateCandidates(c.target, c.all), c.expected));
+for (const c of records.mergeProblem) test(`mergeProblem: ${c.name}`, () => assert.equal(mergeProblem(c.from, c.into), c.expected));
+for (const c of records.searchProperties.cases) {
+  test(`searchProperties: "${c.q}"`, () => assert.deepEqual(searchProperties(records.searchProperties.all, c.q, records.searchProperties.customerNames).map((p) => p.id), c.expected));
+}
+for (const c of records.dashboardMetrics) test(`dashboardMetrics: ${c.name}`, () => assert.deepEqual(dashboardMetrics(c.jobs.map(full), c.inspectorIds), c.expected));

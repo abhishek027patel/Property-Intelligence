@@ -122,7 +122,7 @@ class BookingTest {
 
   @Test
   void copiesFollowUpstreamEventsAndIgnoreLateOlderConsent() throws Exception {
-    var listener = new UpstreamEventsListener(properties, policies, products, consents, mock(com.pi.inspection.readmodel.EvidenceViewRepository.class), mapper);
+    var listener = new UpstreamEventsListener(properties, policies, products, consents, mock(com.pi.inspection.readmodel.EvidenceViewRepository.class), jobs, mapper);
     listener.apply(mapper.readTree("""
         {"eventType":"PropertyCreated","payload":{"propertyId":"P2","title":"Villa","location":"Pune","address":"Plot 4","createdBy":"carol"}}"""));
     ArgumentCaptor<PropertyView> property = ArgumentCaptor.forClass(PropertyView.class);

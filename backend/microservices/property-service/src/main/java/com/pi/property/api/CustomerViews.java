@@ -1,5 +1,6 @@
 package com.pi.property.api;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.pi.property.domain.Property;
 import com.pi.property.readmodel.JobView;
 import java.time.OffsetDateTime;
@@ -24,10 +25,11 @@ public final class CustomerViews {
 
   /** GET /v1/properties/{id}: the record without who created it or when consent was given. */
   public record PropertyDetail(String id, String title, String location, String type, String source, String sourceMode, String intent,
-      String bedrooms, String area, OffsetDateTime createdAt, boolean reportAvailable, List<CustomerJob> jobs) {
+      String bedrooms, String area, OffsetDateTime createdAt, @JsonInclude(JsonInclude.Include.NON_NULL) String mergedInto,
+      boolean reportAvailable, List<CustomerJob> jobs) {
     static PropertyDetail from(Property p, boolean reportAvailable, List<CustomerJob> jobs) {
       return new PropertyDetail(p.getId(), p.getTitle(), p.getLocation(), p.getType(), p.getSource(), p.getSourceMode(), p.getIntent(),
-          p.getBedrooms(), p.getArea(), p.getCreatedAt(), reportAvailable, jobs);
+          p.getBedrooms(), p.getArea(), p.getCreatedAt(), p.getMergedInto(), reportAvailable, jobs);
     }
   }
 }

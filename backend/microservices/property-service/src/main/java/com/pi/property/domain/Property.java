@@ -23,6 +23,9 @@ public class Property {
   @Column(name = "created_by", nullable = false) private String createdBy;
   @Column(name = "created_at", nullable = false) private OffsetDateTime createdAt;
   @Column(name = "consent_accepted_at", nullable = false) private OffsetDateTime consentAcceptedAt;
+  @Column(name = "merged_into") private String mergedInto;
+  /** The customer's name when they added the property (shown to staff). */
+  @Column(name = "created_by_name") private String createdByName;
   @Version private long version;
 
   protected Property() {}
@@ -43,6 +46,17 @@ public class Property {
     this.consentAcceptedAt = consentAcceptedAt;
   }
 
+  public void setCreatedByName(String name) {
+    this.createdByName = name;
+  }
+
+  /** Staff merged this duplicate into the record that is kept. */
+  public void mergeInto(String keptId) {
+    this.mergedInto = keptId;
+  }
+
+  public String getMergedInto() { return mergedInto; }
+  public String getCreatedByName() { return createdByName; }
   public String getId() { return id; }
   public String getTitle() { return title; }
   public String getType() { return type; }

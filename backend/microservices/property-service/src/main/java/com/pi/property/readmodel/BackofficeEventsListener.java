@@ -1,0 +1,49 @@
+package com.pi.property.readmodel;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.OffsetDateTime;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Keeps the documents and support cases shown on the staff property page, from document-service events
+ * (backend/contracts/events/README.md). Each event carries the current state, so replays are harmless.
+ */
+@Component
+public class BackofficeEventsListener {
+  private final DocumentViewRepository documents;
+  private final CaseViewRepository cases;
+  private final ObjectMapper mapper;
+
+  public BackofficeEventsListener(DocumentViewRepository documents, CaseViewRepository cases, ObjectMapper mapper) {
+    this.documents = documents;
+    this.cases = cases;
+    this.mapper = mapper;
+  }
+
+  @KafkaListener(topics = "${app.kafka.backoffice-topic:backoffice.events}", groupId = "property-service-backoffice",
+      autoStartup = "${app.kafka.enabled:false}")
+  public void onMessage(String message) throws Exception {
+    apply(mapper.readTree(message));
+  }
+
+  @Transactional
+  public void apply(JsonNode envelope) {
+    JsonNode p = envelope.path("payload");
+    switch (envelope.path("eventType").asText()) {
+      case "DocumentChanged" -> {
+        if (!p.path("stored").asBoolean(true)) documents.deleteById(p.path("documentId").asText());
+        else documents.save(new DocumentView(p.path("documentId").asText(), p.path("propertyId").asText(), p.path("type").asText(),
+            p.path("status").asText(), p.hasNonNull("reviewer") ? p.get("reviewer").asText() : null, OffsetDateTime.now()));
+      }
+      case "SupportCaseChanged" -> {
+        if (p.path("propertyId").isNull() || p.path("propertyId").asText().isEmpty()) return;
+        cases.save(new CaseView(p.path("caseId").asText(), p.path("propertyId").asText(), p.path("subject").asText(), p.path("kind").asText(),
+            p.path("status").asText(), OffsetDateTime.now()));
+      }
+      default -> { }
+    }
+  }
+}

@@ -35,7 +35,7 @@ public class PropertyController {
     if (!actor.is("customer") && !actor.is("operations") && !actor.is("platform_admin")) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this role");
     }
-    Property property = service.create(request, actor.id());
+    Property property = service.create(request, actor.id(), actor.name());
     return ResponseEntity.created(URI.create("/v1/properties/" + property.getId() + "/workspace")).body(PropertyResponse.from(property));
   }
 

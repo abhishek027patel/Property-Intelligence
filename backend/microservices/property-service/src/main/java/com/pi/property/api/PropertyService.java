@@ -44,8 +44,8 @@ public class PropertyService {
 
   /** Creates the property and its PropertyCreated event in one transaction. */
   @Transactional
-  public Property create(IntakeRequest req, String actor) {
-    properties.findFirstBySourceIgnoreCase(req.source().trim()).ifPresent(existing -> {
+  public Property create(IntakeRequest req, String actor, String actorName) {
+    properties.findFirstBySourceIgnoreCaseAndMergedIntoIsNull(req.source().trim()).ifPresent(existing -> {
       throw new DuplicatePropertyException(existing.getId());
     });
     String id;
@@ -56,6 +56,7 @@ public class PropertyService {
     String title = req.bedrooms() == null || req.bedrooms().isBlank() ? type : req.bedrooms().trim() + " BHK " + type;
     Property property = new Property(id, title, type, req.city() == null ? "Location to confirm" : req.city().trim(), req.source().trim(),
         req.sourceMode(), req.intent(), req.bedrooms(), req.area(), actor, OffsetDateTime.now(), req.consent().acceptedAt());
+    if (actorName != null && !actorName.isBlank()) property.setCreatedByName(actorName.trim());
     properties.save(property);
     outbox.save(new OutboxEvent("PropertyCreated", id, json(createdPayload(property))));
     return property;
@@ -94,7 +95,7 @@ public class PropertyService {
 
   /** The customer's own properties, newest first, each with its jobs and whether a report has been delivered. */
   public List<CustomerViews.MyProperty> mine(String customerId) {
-    List<Property> own = properties.findByCreatedByOrderByCreatedAtDesc(customerId);
+    List<Property> own = properties.findByCreatedByAndMergedIntoIsNullOrderByCreatedAtDesc(customerId);
     List<String> ids = own.stream().map(Property::getId).toList();
     Map<String, List<JobView>> byProperty = jobs.findByPropertyIdInOrderByRequestedAtDesc(ids).stream()
         .collect(Collectors.groupingBy(JobView::getPropertyId));

@@ -64,7 +64,7 @@ class AccessTest {
     when(service.detail(any())).thenAnswer(i -> {
       Property p = i.getArgument(0);
       return new CustomerViews.PropertyDetail(p.getId(), p.getTitle(), p.getLocation(), p.getType(), p.getSource(), p.getSourceMode(),
-          p.getIntent(), p.getBedrooms(), p.getArea(), p.getCreatedAt(), false, java.util.List.of());
+          p.getIntent(), p.getBedrooms(), p.getArea(), p.getCreatedAt(), null, false, java.util.List.of());
     });
     assertThat(status(() -> controller.get("P1", as("alice", "customer")))).isEqualTo(200);
     assertThat(status(() -> controller.get("P1", as("bob", "customer")))).isEqualTo(404);
