@@ -1,0 +1,37 @@
+# Event contract
+
+Services never call each other in a chain (SSOT 48). Each keeps a local copy of what it needs from the others' events. This page is the contract for those events: change a payload here first, and keep it backwards compatible (add fields; never rename or remove one without a new `eventVersion`).
+
+Every message is an envelope (SSOT 101), written by the producer's outbox in the same transaction as the change:
+
+```json
+{ "eventId": "uuid", "eventType": "PropertyCreated", "eventVersion": 1, "occurredAt": "2026-12-12T09:00:00Z",
+  "producer": "property-service", "aggregateId": "PI-IND-2026-000123", "correlationId": null, "payload": { } }
+```
+
+The Kafka message key is `aggregateId`, so the events of one property or job arrive in order. Payloads carry the **current state** of what others copy, so a consumer can apply them again without harm. Personal data is kept to what a consumer needs: user ids (opaque Keycloak subjects), never notes, QA, audit trails or document contents.
+
+## Topics and payloads
+
+### `property.events` (property-service)
+
+| Event | Payload | Consumers |
+|---|---|---|
+| `PropertyCreated` | `propertyId`, `title`, `location`, `type`, `intent`, `createdBy`, `address` (the address, or "city — listing: URL") | inspection-service (bookings are owner only; the inspector's address), notification-service |
+
+### `inspection.events` (inspection-service)
+
+| Event | Payload | Consumers |
+|---|---|---|
+| `InspectionRequested`, `PaymentCaptured`, `InspectionScheduled`, `InspectionStarted`, `InspectionSubmitted`, `QaReviewStarted`, `FindingReviewed`, `InspectionReturned`, `ReportApproved`, `ReportDelivered`, `InspectionCancelled`, `RefundCompleted` | `jobId`, `propertyId`, `customerId`, `product`, `priceInr`, `status`, `payment`, `requestedAt`, `scheduledAt` | property-service (`job_view`: the customer's jobs), notification-service |
+| `InternalNotesChanged` | `jobId` (the notes stay in inspection-service) | audit log |
+| `PoliciesAccepted` | `customerId`, `termsVersion`, `privacyNoticeVersion`, `source` ("account"), `at` | backoffice privacy (records the consent and publishes `ConsentRecorded`) |
+
+### `backoffice.events` (document-service: configuration and privacy) — not published yet
+
+| Event | Payload | Consumers |
+|---|---|---|
+| `SettingsChanged` | `products` (`name`, `priceInr`, `available`), `policies` (`termsVersion`, `privacyNoticeVersion`) | inspection-service (prices and availability for booking, the policy versions to accept) |
+| `ConsentRecorded` | `customerId`, `purpose` ("service" or "ai-training"), `granted`, `termsVersion`, `privacyNoticeVersion`, `at` | inspection-service (who still has to accept the current terms) |
+
+Until `SettingsChanged` arrives, inspection-service starts from the defaults in `packages/domain` (generated into `Defaults.java` by `scripts/gen-access.mjs`).

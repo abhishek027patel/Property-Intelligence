@@ -35,11 +35,46 @@ public class InspectionJob {
   @Column(name = "inspector_id") private String inspectorId;
   @Column(name = "customer_notes", nullable = false) private String customerNotes = "";
   @Column(name = "internal_notes", nullable = false) private String internalNotes = "";
+  @Column(name = "customer_id") private String customerId;
+  @Column(name = "customer_email") private String customerEmail;
+  @Column(name = "customer_phone") private String customerPhone;
+  @Column(name = "whatsapp_opt_in", nullable = false) private boolean whatsappOptIn;
+  @Column(name = "access_contact", nullable = false) private String accessContact = "";
   @JdbcTypeCode(SqlTypes.JSON) @Column(nullable = false, columnDefinition = "jsonb") private List<QaFindingReview> qa = new ArrayList<>();
   @JdbcTypeCode(SqlTypes.JSON) @Column(nullable = false, columnDefinition = "jsonb") private List<AuditEntry> audit = new ArrayList<>();
   @Version private long version;
 
   protected InspectionJob() {}
+
+  /** A new booking: REQUESTED and unpaid (operations record payment, or the customer pays online). */
+  public static InspectionJob requested(String id, String propertyId, String propertyTitle, String city, String customerId, String customerName,
+      String customerEmail, String customerPhone, boolean whatsappOptIn, String accessContact, String product, int priceInr,
+      String customerNotes, OffsetDateTime at) {
+    InspectionJob job = new InspectionJob();
+    job.id = id;
+    job.propertyId = propertyId;
+    job.propertyTitle = propertyTitle;
+    job.city = city;
+    job.customerId = customerId;
+    job.customerName = customerName;
+    job.customerEmail = customerEmail;
+    job.customerPhone = customerPhone;
+    job.whatsappOptIn = whatsappOptIn;
+    job.accessContact = accessContact;
+    job.product = product;
+    job.priceInr = priceInr;
+    job.payment = PaymentStatus.PENDING;
+    job.status = JobStatus.REQUESTED;
+    job.requestedAt = at;
+    job.customerNotes = customerNotes;
+    job.audit = new ArrayList<>(List.of(new AuditEntry(at, "Customer", product + " requested")));
+    return job;
+  }
+
+  /** Staff-only notes; never shown to customers. */
+  public void setInternalNotes(String internalNotes) {
+    this.internalNotes = internalNotes;
+  }
 
   public JobState state() {
     return new JobState(id, propertyId, status, payment, scheduledAt, inspectorId, List.copyOf(qa), List.copyOf(audit));
@@ -59,6 +94,11 @@ public class InspectionJob {
   public String getPropertyTitle() { return propertyTitle; }
   public String getCity() { return city; }
   public String getCustomerName() { return customerName; }
+  public String getCustomerId() { return customerId; }
+  public String getCustomerEmail() { return customerEmail; }
+  public String getCustomerPhone() { return customerPhone; }
+  public boolean isWhatsappOptIn() { return whatsappOptIn; }
+  public String getAccessContact() { return accessContact; }
   public String getProduct() { return product; }
   public int getPriceInr() { return priceInr; }
   public PaymentStatus getPayment() { return payment; }
