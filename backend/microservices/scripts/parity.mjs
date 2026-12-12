@@ -1,5 +1,5 @@
 // Parity check: which OpenAPI operations each microservice implements, and where the gateway sends them.
-// Fails (exit 1) if the gateway routes an operation to a service that does not implement it (a guaranteed 404).
+// Fails (exit 1) on any routing that would 404 or split data: see the rules in routes.json ($comment).
 // Operations no service implements yet are reported as "monolith" (the gateway's strangler route) — not a failure.
 // Usage: node backend/microservices/scripts/parity.mjs [--markdown]
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -97,27 +97,61 @@ const SERVICE_BY_PORT = { 8081: "property-service", 8082: "inspection-service", 
 const ops = contractOps();
 const services = serviceRoutes();
 const routes = gatewayRoutes();
+const spec = JSON.parse(readFileSync(join(root, "routes.json"), "utf8"));
+const CLUSTER_SERVICE = { property: "property-service", inspection: "inspection-service", documents: "document-service", evidence: "evidence-service", ai: "ai-service", notifications: "notification-service", gateway: "gateway" };
+const plan = new Map(spec.operations.map((o) => [o.op, o]));
+const errors = [];
+const isLive = (group) => spec.groups[group]?.live === true;
+
+for (const o of spec.operations) {
+  if (!ops.includes(o.op)) errors.push(`routes.json plans ${o.op}, which is not in the contract`);
+  if (!spec.groups[o.group]) errors.push(`${o.op}: unknown group ${o.group}`);
+  if (!CLUSTER_SERVICE[o.cluster]) errors.push(`${o.op}: unknown cluster ${o.cluster}`);
+}
+for (const [name, g] of Object.entries(spec.groups)) {
+  for (const r of g.reads) if (!spec.groups[r]) errors.push(`group ${name} reads unknown group ${r}`);
+  if (!g.live) continue;
+  // Neither side publishes to the other yet, so live data must only be read by live groups, and the other way round.
+  for (const r of g.reads.filter((r) => !isLive(r))) errors.push(`group ${name} is live but reads ${r}, which is still on the monolith`);
+  for (const [other, og] of Object.entries(spec.groups)) {
+    if (!og.live && og.reads.includes(name)) errors.push(`group ${name} is live but ${other} (still on the monolith) reads its data`);
+  }
+}
+
 const rows = [];
-let problems = 0;
 for (const op of ops) {
   const [method, path] = op.split(" ");
   const sample = path.replace(/\{[^}]+\}/g, "x1");
+  const planned = plan.get(op) ?? null;
+  const owner = planned ? CLUSTER_SERVICE[planned.cluster] : null;
   const implementedBy = Object.entries(services).filter(([, set]) => set.has(`${method} ${norm(path)}`)).map(([s]) => s);
   const local = implementedBy.includes("gateway");
   const route = local ? null : routes.find((r) => r.rx.test(sample) && (!r.methods || r.methods.includes(method)));
   const target = local ? "gateway" : route ? SERVICE_BY_PORT[new URL(route.address).port] ?? route.cluster : "none";
-  const ok = target === "monolith" || target === "none" ? implementedBy.length === 0 : implementedBy.includes(target);
-  if (!ok) problems++;
-  rows.push({ op, target, implementedBy: implementedBy.join(", ") || "—", ok });
+  const done = owner !== null && implementedBy.includes(owner);
+  const live = planned !== null && isLive(planned.group);
+  // Health probes are answered by each process itself and never routed.
+  if (/^GET \/(healthz|readyz)$/.test(op)) continue;
+  if (!planned) errors.push(`${op} is not planned in routes.json`);
+  if (live && !done) errors.push(`${op}: group ${planned.group} is live but ${owner} does not implement it`);
+  if (live && target !== owner) errors.push(`${op}: group ${planned.group} is live but the gateway sends it to ${target} (run gen-gateways.mjs)`);
+  if (!live && target !== "monolith" && target !== "none") errors.push(`${op}: the gateway sends it to ${target}, but group ${planned?.group ?? "?"} is not live`);
+  rows.push({ op, group: planned?.group ?? "—", owner: owner ?? "—", done, target });
 }
-const byService = rows.reduce((acc, r) => ((acc[r.target] = (acc[r.target] ?? 0) + 1), acc), {});
-const inServices = rows.filter((r) => r.target !== "monolith" && r.target !== "none" && r.ok).length;
 
+const groups = Object.entries(spec.groups).map(([name, g]) => {
+  const mine = rows.filter((r) => r.group === name);
+  return { name, live: g.live, done: mine.filter((r) => r.done).length, total: mine.length };
+});
 if (process.argv.includes("--markdown")) {
-  console.log(`| Operation | Gateway sends it to | Implemented by |\n|---|---|---|`);
-  for (const r of rows) console.log(`| \`${r.op}\` | ${r.ok ? "" : "❌ "}${r.target} | ${r.implementedBy} |`);
+  console.log(`| Group | Live | Implemented |\n|---|---|---|`);
+  for (const g of groups) console.log(`| ${g.name} | ${g.live ? "yes" : "no"} | ${g.done} / ${g.total} |`);
+  console.log(`\n| Operation | Group | Owner | Implemented | Gateway sends it to |\n|---|---|---|---|---|`);
+  for (const r of rows) console.log(`| \`${r.op}\` | ${r.group} | ${r.owner} | ${r.done ? "yes" : "no"} | ${r.target} |`);
 }
-console.log(`\n${inServices} of ${ops.length} operations served by microservices; ${byService.monolith ?? 0} still by the monolith (strangler route); ${byService.none ?? 0} unrouted.`);
-console.log(Object.entries(byService).sort().map(([k, v]) => `  ${k}: ${v}`).join("\n"));
-for (const r of rows.filter((x) => !x.ok)) console.log(`ROUTING ERROR: ${r.op} → ${r.target}, implemented by ${r.implementedBy}`);
-process.exit(problems ? 1 : 0);
+const implemented = rows.filter((r) => r.done).length;
+const served = rows.filter((r) => r.target !== "monolith" && r.target !== "none").length;
+console.log(`\n${implemented} of ${rows.length} operations implemented by their target service; ${served} served by services, the rest by the monolith (health probes excluded).`);
+console.log(groups.map((g) => `  ${g.name}${g.live ? " (live)" : ""}: ${g.done}/${g.total}`).join("\n"));
+for (const e of errors) console.log(`ERROR: ${e}`);
+process.exit(errors.length ? 1 : 0);

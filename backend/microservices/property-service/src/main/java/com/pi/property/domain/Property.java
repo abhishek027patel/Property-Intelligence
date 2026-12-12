@@ -53,4 +53,6 @@ public class Property {
   public String getBedrooms() { return bedrooms; }
   public String getArea() { return area; }
   public OffsetDateTime getCreatedAt() { return createdAt; }
+  public String getCreatedBy() { return createdBy; }
+  public OffsetDateTime getConsentAcceptedAt() { return consentAcceptedAt; }
 }

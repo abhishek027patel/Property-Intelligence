@@ -22,10 +22,18 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       acks: all
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: earliest
+      enable-auto-commit: false
 app:
   kafka:
     enabled: ${KAFKA_ENABLED:false}
     topic: property.events
+    inspection-topic: inspection.events
+  payments:
+    provider: ${PAYMENT_PROVIDER:}
 management:
   endpoints:
     web:

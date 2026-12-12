@@ -6,17 +6,22 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const spec = JSON.parse(readFileSync(join(root, "routes.json"), "utf8"));
+// Only operations of live groups leave the monolith; the gateway serves "gateway" operations itself.
+const live = spec.operations
+  .filter((o) => spec.groups[o.group]?.live === true && o.cluster !== "gateway")
+  .map((o) => {
+    const [method, path] = o.op.split(" ");
+    return { cluster: o.cluster, method, path };
+  });
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-const routeName = (r) => (r.prefix ? `${r.cluster}-prefix-${slug(r.prefix)}` : `${r.cluster}-${r.method.toLowerCase()}-${slug(r.path)}`);
+const routeName = (r) => `${r.cluster}-${r.method.toLowerCase()}-${slug(r.path)}`;
 
 /* ---- YARP ---- */
 const appPath = join(root, "gateway", "appsettings.json");
 const app = JSON.parse(readFileSync(appPath, "utf8"));
 const routes = {};
-for (const r of spec.routes) {
-  routes[routeName(r)] = r.prefix
-    ? { ClusterId: r.cluster, Order: 10, Match: { Path: `${r.prefix}/{**rest}` } }
-    : { ClusterId: r.cluster, Order: 10, Match: { Path: r.path, Methods: [r.method] } };
+for (const r of live) {
+  routes[routeName(r)] = { ClusterId: r.cluster, Order: 10, Match: { Path: r.path, Methods: [r.method] } };
 }
 routes[spec.fallback] = { ClusterId: spec.fallback, Order: 100, Match: { Path: "/v1/{**rest}" } };
 app.ReverseProxy.Routes = routes;
@@ -29,15 +34,15 @@ writeFileSync(appPath, `${JSON.stringify(app, null, 2)}\n`);
 /** Escapes regular-expression metacharacters, backslash included. */
 const escapeRegex = (text) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 const pattern = (path) => path.split(/(\{[^}]+\})/).map((part) => (part.startsWith("{") ? "[^/]+" : escapeRegex(part))).join("");
-const regex = (r) => (r.prefix ? `~${escapeRegex(r.prefix)}(/.*)?$` : `~${pattern(r.path)}$`);
+const regex = (r) => `~${pattern(r.path)}$`;
 const lines = ["services:"];
 for (const [name, c] of Object.entries(spec.clusters)) {
-  const mine = spec.routes.filter((r) => r.cluster === name);
+  const mine = live.filter((r) => r.cluster === name);
   if (name !== spec.fallback && mine.length === 0) continue;
   lines.push(`  - name: ${name}`, `    url: http://${c.host}:${c.port}`, "    routes:");
   for (const r of mine) {
     lines.push(`      - name: ${routeName(r)}`, `        paths: ["${regex(r)}"]`);
-    if (!r.prefix) lines.push(`        methods: ["${r.method}"]`);
+    lines.push(`        methods: ["${r.method}"]`);
     lines.push("        regex_priority: 10", "        strip_path: false");
   }
   if (name === spec.fallback) {
@@ -49,4 +54,4 @@ const kong = readFileSync(kongPath, "utf8");
 const start = kong.indexOf("services:");
 const end = kong.indexOf("\nplugins:");
 writeFileSync(kongPath, `${kong.slice(0, start)}${lines.join("\n")}\n${kong.slice(end)}`);
-console.log(`Wrote ${Object.keys(routes).length} YARP routes and the Kong services from routes.json`);
+console.log(`Wrote ${Object.keys(routes).length} YARP routes and the Kong services from routes.json (live groups: ${Object.entries(spec.groups).filter(([, g]) => g.live).map(([n]) => n).join(", ") || "none"})`);

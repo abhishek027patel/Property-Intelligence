@@ -1,18 +1,26 @@
 package com.pi.property.api;
 
 import com.pi.property.domain.Property;
+import com.pi.property.security.Actor;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.http.HttpStatus;
 
+/**
+ * Property context API. The caller comes from the gateway (X-Actor-*). Customers see only properties they created, staff
+ * who can view jobs see all, and the sample workspace is public — the same rule as the monolith (canSeeProperty).
+ * Anything a caller may not see is a 404, so property ids cannot be probed.
+ */
 @RestController
 public class PropertyController {
   private final PropertyService service;
@@ -21,17 +29,43 @@ public class PropertyController {
     this.service = service;
   }
 
-  /** Actor comes from the gateway (X-Actor-Id) until real authentication exists. */
   @PostMapping("/v1/properties")
-  public ResponseEntity<PropertyResponse> create(@Valid @RequestBody IntakeRequest request,
-      @RequestHeader(value = "X-Actor-Id", defaultValue = "anonymous") String actor) {
-    Property property = service.create(request, actor);
-    return ResponseEntity.created(URI.create("/v1/properties/" + property.getId())).body(PropertyResponse.from(property));
+  public ResponseEntity<PropertyResponse> create(@Valid @RequestBody IntakeRequest request, HttpServletRequest http) {
+    Actor actor = Actor.from(http);
+    if (!actor.is("customer") && !actor.is("operations") && !actor.is("platform_admin")) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this role");
+    }
+    Property property = service.create(request, actor.id());
+    return ResponseEntity.created(URI.create("/v1/properties/" + property.getId() + "/workspace")).body(PropertyResponse.from(property));
+  }
+
+  @GetMapping("/v1/me/properties")
+  public List<CustomerViews.MyProperty> mine(HttpServletRequest http) {
+    return service.mine(Actor.from(http).requireRole("customer").id());
   }
 
   @GetMapping("/v1/properties/{id}")
-  public PropertyResponse get(@PathVariable String id) {
-    return service.find(id).map(PropertyResponse::from)
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Property " + id + " was not found."));
+  public CustomerViews.PropertyDetail get(@PathVariable String id, HttpServletRequest http) {
+    Actor actor = Actor.from(http);
+    return service.find(id).filter(p -> canSee(actor, p))
+        .map(service::detail)
+        .orElseThrow(() -> notFound("Property " + id));
+  }
+
+  @GetMapping(value = "/v1/properties/{id}/workspace", produces = MediaType.APPLICATION_JSON_VALUE)
+  public String workspace(@PathVariable String id, HttpServletRequest http) {
+    Actor actor = Actor.from(http);
+    return service.workspace(id)
+        .filter(w -> w.isSample() || service.find(id).filter(p -> canSee(actor, p)).isPresent())
+        .map(w -> w.getBody())
+        .orElseThrow(() -> notFound("Report for " + id));
+  }
+
+  static boolean canSee(Actor actor, Property property) {
+    return actor.can("jobs.view") || property.getCreatedBy().equals(actor.id());
+  }
+
+  private static ResponseStatusException notFound(String what) {
+    return new ResponseStatusException(HttpStatus.NOT_FOUND, what + " was not found.");
   }
 }
