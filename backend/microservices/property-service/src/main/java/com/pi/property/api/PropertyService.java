@@ -63,7 +63,7 @@ public class PropertyService {
 
   /**
    * PropertyCreated carries what other services keep a copy of: inspection-service needs the owner (bookings are owner
-   * only), title and location. Not the source, intake answers or consent time.
+   * only), title, location and the address the inspector visits. Not the intake answers or consent time.
    */
   static Map<String, Object> createdPayload(Property p) {
     Map<String, Object> payload = new LinkedHashMap<>();
@@ -73,6 +73,8 @@ public class PropertyService {
     payload.put("type", p.getType());
     payload.put("intent", p.getIntent());
     payload.put("createdBy", p.getCreatedBy());
+    // Same wording as the monolith's inspector job (upsertInspectionJob): an address, or the city and the listing.
+    payload.put("address", "address".equals(p.getSourceMode()) ? p.getSource() : p.getLocation() + " — listing: " + p.getSource());
     return payload;
   }
 

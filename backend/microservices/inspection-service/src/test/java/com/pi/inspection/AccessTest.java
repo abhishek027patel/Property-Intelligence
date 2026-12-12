@@ -75,6 +75,14 @@ class AccessTest {
     verify(service).apply(eq("JOB-1"), any(), eq("ins-7"));
   }
 
+  @Test
+  void internalNotesAreForStaffOnly() {
+    var body = new JobController.NotesRequest("Seller prefers mornings");
+    assertThat(status(() -> controller.notes("JOB-1", body, as("c1", "customer")))).isEqualTo(403);
+    assertThat(status(() -> controller.notes("JOB-1", body, as("i1", "inspector")))).isEqualTo(403);
+    assertThat(status(() -> controller.notes("JOB-1", body, as("o1", "operations")))).isEqualTo(200);
+  }
+
   private static JobAction sampleOf(Class<?> type) {
     try {
       var ctor = type.getDeclaredConstructors()[0];

@@ -1,0 +1,63 @@
+package com.pi.inspection.readmodel;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.OffsetDateTime;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Keeps the local copies current from other services' events (backend/contracts/events/README.md). Each event carries
+ * the full current state of what is copied, so replays are harmless.
+ */
+@Component
+public class UpstreamEventsListener {
+  private final PropertyViewRepository properties;
+  private final PolicyViewRepository policies;
+  private final ProductViewRepository products;
+  private final ConsentViewRepository consents;
+  private final ObjectMapper mapper;
+
+  public UpstreamEventsListener(PropertyViewRepository properties, PolicyViewRepository policies, ProductViewRepository products,
+      ConsentViewRepository consents, ObjectMapper mapper) {
+    this.properties = properties;
+    this.policies = policies;
+    this.products = products;
+    this.consents = consents;
+    this.mapper = mapper;
+  }
+
+  @KafkaListener(topics = {"${app.kafka.property-topic:property.events}", "${app.kafka.backoffice-topic:backoffice.events}"},
+      groupId = "inspection-service", autoStartup = "${app.kafka.enabled:false}")
+  public void onMessage(String message) throws Exception {
+    apply(mapper.readTree(message));
+  }
+
+  @Transactional
+  public void apply(JsonNode envelope) {
+    JsonNode p = envelope.path("payload");
+    switch (envelope.path("eventType").asText()) {
+      case "PropertyCreated" -> properties.save(new PropertyView(p.path("propertyId").asText(), p.path("title").asText(),
+          p.path("location").asText(), p.path("address").asText(p.path("location").asText()), p.path("createdBy").asText()));
+      case "ConsentRecorded" -> {
+        if (!"service".equals(p.path("purpose").asText())) return;
+        OffsetDateTime at = OffsetDateTime.parse(p.path("at").asText());
+        ConsentView current = consents.findById(p.path("customerId").asText()).orElse(null);
+        if (current != null && current.getUpdatedAt().isAfter(at)) return; // an older decision arriving late
+        consents.save(new ConsentView(p.path("customerId").asText(), p.path("granted").asBoolean(), p.path("termsVersion").asText(),
+            p.path("privacyNoticeVersion").asText(), at));
+      }
+      case "SettingsChanged" -> {
+        JsonNode pol = p.path("policies");
+        if (pol.hasNonNull("termsVersion")) {
+          policies.save(new PolicyView(pol.get("termsVersion").asText(), pol.path("privacyNoticeVersion").asText()));
+        }
+        for (JsonNode product : p.path("products")) {
+          products.save(new ProductView(product.path("name").asText(), product.path("priceInr").asInt(), product.path("available").asBoolean()));
+        }
+      }
+      default -> { }
+    }
+  }
+}

@@ -33,7 +33,7 @@ Because these reads cross in both directions, the groups effectively go live tog
 | ai-service | FastAPI (46) | Property assistant, model routing (any provider), AI request log and usage | `AiRequestLogged` | `ReportPublished` (assistant context) |
 | notification-service | Node.js (47) | Integrations: email and WhatsApp, payments (manual records, Razorpay links and signed webhook, reconciliation) | `PaymentRecorded`, `RefundCompleted` | job and payment events (messages) |
 
-Rules from `packages/domain` are ported with the same test cases (the Java job workflow already is). No service calls another in a chain (SSOT 48): each keeps a local copy of what it needs from the others' events, and cross-cutting work (account deletion) runs as a saga: `DeletionApproved` → every service erases or anonymises its own data → `CustomerDataDeleted` per service → the privacy request completes.
+Event payloads are specified in [`backend/contracts/events`](../../backend/contracts/events/README.md). Rules from `packages/domain` are ported with the same test cases (the Java job workflow already is). No service calls another in a chain (SSOT 48): each keeps a local copy of what it needs from the others' events, and cross-cutting work (account deletion) runs as a saga: `DeletionApproved` → every service erases or anonymises its own data → `CustomerDataDeleted` per service → the privacy request completes.
 
 ## Every operation
 

@@ -7,4 +7,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface InspectionJobRepository extends JpaRepository<InspectionJob, String> {
   List<InspectionJob> findAllByOrderByRequestedAtDesc();
   List<InspectionJob> findByStatusOrderByRequestedAtDesc(JobStatus status);
+  List<InspectionJob> findByPropertyIdAndStatusIn(String propertyId, java.util.Collection<JobStatus> statuses);
 }

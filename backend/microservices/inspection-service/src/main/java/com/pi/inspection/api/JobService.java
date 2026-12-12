@@ -50,6 +50,15 @@ public class JobService {
     return jobs.save(job);
   }
 
+  /** Staff-only notes; last write wins. The event names the job only — notes never leave this service. */
+  @Transactional
+  public InspectionJob saveNotes(String id, String internalNotes) {
+    InspectionJob job = get(id);
+    job.setInternalNotes(internalNotes);
+    outbox.save(new OutboxEvent("InternalNotesChanged", id, json(Map.of("jobId", id))));
+    return jobs.save(job);
+  }
+
   /**
    * Every job event carries what other services keep a copy of (property-service shows the customer their jobs):
    * status and payment, never internal notes, QA or the audit trail.
@@ -58,6 +67,7 @@ public class JobService {
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("jobId", job.getId());
     payload.put("propertyId", job.getPropertyId());
+    payload.put("customerId", job.getCustomerId());
     payload.put("product", job.getProduct());
     payload.put("priceInr", job.getPriceInr());
     payload.put("status", job.getStatus().name());
