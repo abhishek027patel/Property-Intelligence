@@ -10,7 +10,7 @@
     "monolith": {"host":"host.docker.internal","port":8090,"localPort":8080}
   },
   "groups": {
-    "core": {"live":false,"about":"Properties, bookings, the job workflow, inspector app, checklists, inspectors and reports","reads":["configuration","privacy","documents","evidence","payments"]},
+    "core": {"live":false,"about":"Properties, bookings, the job workflow, inspector app, checklists, inspectors and reports","reads":["configuration","privacy","documents","evidence","payments","support"]},
     "evidence": {"live":false,"about":"Inspection photos and files, upload slots, integrity, object storage","reads":["core"]},
     "documents": {"live":false,"about":"Customer documents and their professional review","reads":["core"]},
     "assistant": {"live":false,"about":"Property assistant and AI usage","reads":["core"]},

@@ -80,6 +80,12 @@ public class InspectionJob {
     if (this.checklistId == null) this.checklistId = checklistId;
   }
 
+  /** Staff merged this job's property into another record of the same customer. */
+  public void moveToProperty(String propertyId, String propertyTitle) {
+    this.propertyId = propertyId;
+    this.propertyTitle = propertyTitle;
+  }
+
   public void setQa(List<QaFindingReview> qa) {
     this.qa = new ArrayList<>(qa);
   }

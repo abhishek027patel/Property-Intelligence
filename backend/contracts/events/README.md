@@ -17,6 +17,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 
 | Event | Payload | Consumers |
 |---|---|---|
+| `PropertiesMerged` | `from`, `into`, `intoTitle` (staff merged a duplicate of the same customer) | inspection-service (moves jobs), document-service (moves documents and cases) |
 | `PropertyCreated` | `propertyId`, `title`, `location`, `type`, `intent`, `createdBy`, `address` (the address, or "city — listing: URL") | inspection-service (bookings are owner only; the inspector's address; the property shown in the delivered report), notification-service |
 
 ### `inspection.events` (inspection-service)
@@ -39,6 +40,8 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 | Event | Payload | Consumers |
 |---|---|---|
 | `SettingsChanged` | `products` (`name`, `priceInr`, `available`), `policies` (`termsVersion`, `privacyNoticeVersion`) | inspection-service (prices and availability for booking, the policy versions to accept) |
+| `DocumentChanged` | `documentId`, `propertyId`, `type`, `status`, `reviewer`, `stored` (false when deleted) | property-service (staff property page) |
+| `SupportCaseChanged` | `caseId`, `propertyId` (or null), `subject`, `kind`, `status` (messages stay in support) | property-service (staff property page) |
 | `ConsentRecorded` | `customerId`, `purpose` ("service" or "ai-training"), `granted`, `termsVersion`, `privacyNoticeVersion`, `at` | inspection-service (who still has to accept the current terms) |
 
 Until `SettingsChanged` arrives, inspection-service starts from the defaults in `packages/domain` (generated into `Defaults.java` by `scripts/gen-access.mjs`).

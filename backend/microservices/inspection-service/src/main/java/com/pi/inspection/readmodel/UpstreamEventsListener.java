@@ -2,6 +2,8 @@ package com.pi.inspection.readmodel;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pi.inspection.domain.InspectionJob;
+import com.pi.inspection.domain.InspectionJobRepository;
 import java.time.OffsetDateTime;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -18,11 +20,13 @@ public class UpstreamEventsListener {
   private final ProductViewRepository products;
   private final ConsentViewRepository consents;
   private final EvidenceViewRepository evidence;
+  private final InspectionJobRepository jobs;
   private final ObjectMapper mapper;
 
   public UpstreamEventsListener(PropertyViewRepository properties, PolicyViewRepository policies, ProductViewRepository products,
-      ConsentViewRepository consents, EvidenceViewRepository evidence, ObjectMapper mapper) {
+      ConsentViewRepository consents, EvidenceViewRepository evidence, InspectionJobRepository jobs, ObjectMapper mapper) {
     this.evidence = evidence;
+    this.jobs = jobs;
     this.properties = properties;
     this.policies = policies;
     this.products = products;
@@ -62,6 +66,13 @@ public class UpstreamEventsListener {
       }
       case "EvidenceStored" -> evidence.save(new EvidenceView(p.path("evidenceId").asText(), p.path("jobId").asText(),
           p.path("checklistItemId").asText(), p.path("fileName").asText(), p.path("storedAt").asText(), p.path("createdBy").asText()));
+      case "PropertiesMerged" -> {
+        // Jobs follow the record that is kept (same customer only; property-service checked that).
+        for (InspectionJob job : jobs.findByPropertyId(p.path("from").asText())) {
+          job.moveToProperty(p.path("into").asText(), p.path("intoTitle").asText(job.getPropertyTitle()));
+          jobs.save(job);
+        }
+      }
       default -> { }
     }
   }
