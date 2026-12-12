@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pi.property.api.CustomerViews;
 import com.pi.property.api.PropertyController;
 import com.pi.property.api.PropertyService;
 import com.pi.property.domain.Property;
@@ -60,6 +61,11 @@ class AccessTest {
   @Test
   void customersSeeOnlyTheirOwnProperty() {
     when(service.find("P1")).thenReturn(Optional.of(ownedBy("alice")));
+    when(service.detail(any())).thenAnswer(i -> {
+      Property p = i.getArgument(0);
+      return new CustomerViews.PropertyDetail(p.getId(), p.getTitle(), p.getLocation(), p.getType(), p.getSource(), p.getSourceMode(),
+          p.getIntent(), p.getBedrooms(), p.getArea(), p.getCreatedAt(), false, java.util.List.of());
+    });
     assertThat(status(() -> controller.get("P1", as("alice", "customer")))).isEqualTo(200);
     assertThat(status(() -> controller.get("P1", as("bob", "customer")))).isEqualTo(404);
     assertThat(status(() -> controller.get("P1", as("ops-1", "operations")))).isEqualTo(200);
