@@ -5,6 +5,9 @@
  *   - our own rule: no visible text below 12px (AGENTS.md)
  *   - no console errors or uncaught exceptions
  *   - a full-page screenshot for review (CI artifact)
+ *   - performance budgets at phone width (budgets.json): JavaScript and total bytes transferred (compressed),
+ *     largest contentful paint and cumulative layout shift. The figures are measured against a local
+ *     production server, so they catch growth in what we ship, not real network speed.
  * Also checks the home page with reduced motion: no content left hidden by an animation.
  *
  *   node check.mjs <figma|v0|workforce> [baseUrl]
@@ -13,6 +16,7 @@ import { mkdirSync, readFileSync, appendFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { TARGETS, VIEWPORTS } from "./pages.mjs";
+import budgets from "./budgets.json" with { type: "json" };
 
 const require = createRequire(import.meta.url);
 const app = process.argv[2];
@@ -42,6 +46,9 @@ const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath
 const failures = [];
 const warnings = [];
 const fail = (where, what) => failures.push(`${where}: ${what}`);
+const budget = budgets[app];
+const perfRows = [];
+const kb = (bytes) => Math.round(bytes / 1024);
 
 for (const path of target.pages) {
   for (const vp of VIEWPORTS) {
@@ -50,11 +57,35 @@ for (const path of target.pages) {
     const consoleErrors = [];
     page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
     page.on("pageerror", (e) => consoleErrors.push(e.message));
+    // Layout shift and largest paint, recorded from the first byte (buffered observers).
+    await page.addInitScript(() => {
+      window.__perf = { cls: 0, lcp: 0 };
+      new PerformanceObserver((list) => { for (const e of list.getEntries()) if (!e.hadRecentInput) window.__perf.cls += e.value; }).observe({ type: "layout-shift", buffered: true });
+      new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__perf.lcp = e.startTime; }).observe({ type: "largest-contentful-paint", buffered: true });
+    });
     const response = await page.goto(base + path, { waitUntil: "networkidle", timeout: 60_000 }).catch((e) => { fail(where, `did not load: ${e.message}`); return null; });
     if (!response) { await page.close(); continue; }
     if (response.status() >= 400) fail(where, `HTTP ${response.status()}`);
     // Let entrance animations finish before measuring.
     await page.waitForTimeout(1200);
+
+    if (vp.name === "phone") {
+      const perf = await page.evaluate(() => {
+        const resources = performance.getEntriesByType("resource");
+        const nav = performance.getEntriesByType("navigation")[0];
+        const size = (e) => e.encodedBodySize || e.transferSize || 0;
+        const js = resources.filter((e) => e.initiatorType === "script" || /\.js(\?|$)/.test(e.name)).reduce((t, e) => t + size(e), 0);
+        const total = resources.reduce((t, e) => t + size(e), nav ? size(nav) : 0);
+        return { js, total, lcp: Math.round(window.__perf.lcp), cls: Math.round(window.__perf.cls * 1000) / 1000 };
+      });
+      perfRows.push({ path, ...perf });
+      if (budget) {
+        if (kb(perf.js) > budget.jsKb) fail(where, `JavaScript ${kb(perf.js)} KB is over the ${budget.jsKb} KB budget`);
+        if (kb(perf.total) > budget.totalKb) fail(where, `page weight ${kb(perf.total)} KB is over the ${budget.totalKb} KB budget`);
+        if (perf.lcp > budget.lcpMs) fail(where, `largest contentful paint ${perf.lcp} ms is over the ${budget.lcpMs} ms budget`);
+        if (perf.cls > budget.cls) fail(where, `layout shift ${perf.cls} is over the ${budget.cls} budget`);
+      }
+    }
 
     const layout = await page.evaluate(() => {
       const overflow = document.documentElement.scrollWidth - window.innerWidth;
@@ -150,6 +181,12 @@ await browser.close();
 const summary = [
   `### Browser checks · ${app}`,
   `${target.pages.length} pages × ${VIEWPORTS.length} widths. ${failures.length} failure(s), ${warnings.length} warning(s).`,
+  "",
+  `**Performance at phone width** (budget: JS ${budget?.jsKb ?? "–"} KB, weight ${budget?.totalKb ?? "–"} KB, LCP ${budget?.lcpMs ?? "–"} ms, CLS ${budget?.cls ?? "–"})`,
+  "",
+  "| Page | JS (KB) | Weight (KB) | LCP (ms) | CLS |",
+  "| --- | ---: | ---: | ---: | ---: |",
+  ...perfRows.map((r) => `| ${r.path} | ${kb(r.js)} | ${kb(r.total)} | ${r.lcp} | ${r.cls} |`),
   ...(failures.length ? ["", "**Failures**", ...failures.map((f) => `- ${f}`)] : []),
   ...(warnings.length ? ["", "<details><summary>Warnings (moderate or minor accessibility findings)</summary>", "", ...warnings.map((w) => `- ${w}`), "</details>"] : []),
 ].join("\n");

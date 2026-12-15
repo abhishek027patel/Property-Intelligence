@@ -326,3 +326,18 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 - ✅ v0: every text size below 12px (263 declarations, sizes 7–11px) raised to 12px, the minimum in AGENTS.md. Layout may need a visual pass on dense labels.
 - ✅ v0 homepage: every illustrative panel (hero figures, intelligence, evidence, report, cost, negotiation, Passport timeline, transformation, assistant) carries the SAMPLE DATA tag.
 - ⚠️ Changed an approved v0 label: the hero's "PROPERTY HEALTH 5/6" read as a single health score, which the trust rules forbid; it is the count of systems assessed, so it now says "SYSTEMS ASSESSED".
+
+## 27. Quality, part 2: browser checks, contrast and performance budgets (SSOT 70; design phases 14, 16, 17) — 15 Dec 2026
+
+- ✅ Browser checks in CI (`e2e/`, the "Browser checks" step of each frontend job): every sample page at phone (390px), tablet (768px) and desktop (1440px) width. Fails on serious or critical axe findings (WCAG 2.1 A/AA), sideways scrolling, visible text below 12px, console errors, and content left hidden with reduced motion. Full-page screenshots are uploaded as a CI artifact.
+- ✅ All three apps pass with no failures and no warnings.
+- ✅ Decision (owner, 15 Dec 2026): muted grey `#71717A` became `#82828B` in the Figma frontend and the staff app (WCAG AA on every dark surface). Print stays `#71717A` on white. AGENTS.md updated.
+- ⚠️ Design deviations made for contrast, reported for review:
+  - Filled blue buttons with white text use `#2563EB` (Figma assistant send, Passport entry submit). `#3B82F6` with white text is 3.7:1.
+  - v0 light pages: sage-grey and green text darkened to at least 4.6:1 on the darkest light surface, hue kept (about 195 declarations). v0 dark-page greys `#555`/`#666`/`#71717A` raised to `#8A8A8A`.
+  - Figma documents grid stacks below 1000px; staff tables wrap cell text on narrow screens instead of scrolling sideways.
+  - Not checked by axe, by design: the word-by-word statements and the pinned "How it works" steps, which are dimmed until they scroll into reading position.
+- ✅ Performance budgets (`e2e/budgets.json`), measured at phone width against a local production server: JavaScript transferred, page weight, largest contentful paint (2.5 s) and layout shift (0.1). Byte budgets have about 15% headroom over the 15 Dec baseline (Figma JS ≤ 163 KB, v0 ≤ 253 KB, staff ≤ 166 KB). A local server measures what we ship, not real network speed.
+- ✅ v0 hero image: 1.9 MB PNG replaced by a 137 KB WebP (v0 homepage weight 2.1 MB → 383 KB).
+- ⏳ Largest paint is not recorded on some Figma workspace pages (their content fades in). Layout shift and bytes still apply there.
+- ⏳ Load test of the API (k6), and a manual design QA pass on the screenshots.
