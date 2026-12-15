@@ -44,7 +44,7 @@ function formatLongDate(iso: string): string {
 }
 
 /** Property Health Report — digital report view (SSOT Phase 5), from the approved Figma workspace. */
-export default function ReportView({ report }: { report: HealthReport }) {
+export default function ReportView({ report, isSample }: { report: HealthReport; isSample: boolean }) {
   return (
     <>
       <section className="report-cover">
@@ -62,7 +62,7 @@ export default function ReportView({ report }: { report: HealthReport }) {
           <div className="report-stamp">
             <i />
             <span>
-              <b>SAMPLE · PROFESSIONAL REVIEW</b>
+              <b>{isSample ? "SAMPLE · PROFESSIONAL REVIEW" : "PROFESSIONAL REVIEW"}</b>
               {report.reviewerLabel}
             </span>
           </div>

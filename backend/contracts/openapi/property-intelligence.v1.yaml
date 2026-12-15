@@ -71,6 +71,8 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         default: { $ref: "#/components/responses/Error" }
 
+  /v1/properties/{propertyId}/report.pdf:
+    get: { tags: [Properties], summary: "The published Property Health Report as a PDF (same access as the workspace; the sample is public). Coverage, verification and issue status shown separately; estimates as INR ranges, never quotes", operationId: downloadReportPdf, parameters: [{ name: propertyId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: "PDF file", content: { application/pdf: { schema: { type: string, format: binary } } } }, default: { $ref: "#/components/responses/Error" } } }
   /v1/inspector/jobs:
     get:
       tags: [Inspector]

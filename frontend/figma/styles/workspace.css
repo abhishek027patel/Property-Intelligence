@@ -295,3 +295,8 @@ to { opacity:1; transform:none }
 }
 .pi-condition-grid article.is-limited footer span { color:var(--orange) }
 .report-finding-cards article>button span,.report-finding-cards article>button i,.pi-action-list article>button { white-space:nowrap }
+.pi-download-report { display:inline-flex; align-items:center; gap:8px; margin-top:4px; padding:8px 12px; border:1px solid var(--line2); background:transparent; color:#fff; font-size:13px; cursor:pointer }
+.pi-download-report:hover:not(:disabled) { border-color:#fff }
+.pi-download-report:disabled { color:var(--muted); cursor:progress }
+.pi-download-report i { font-style:normal }
+.pi-download-report__error { max-width:240px; color:#fca5a5; font-size:12px; text-align:right }

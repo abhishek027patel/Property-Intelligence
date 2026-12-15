@@ -9,6 +9,8 @@ import { toPropertyDocument } from "../documents/documents-module.ts";
 import { ProblemError, notFound } from "../../http/problem.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { AggregateStore } from "../../platform/store.ts";
+import { reportDocument } from "../../domain/report-document.ts";
+import { renderReportPdf } from "../../platform/pdf.ts";
 
 /** Property context (SSOT A.8): canonical Property ID and intake. Workspace is a read model (A.36). */
 
@@ -95,6 +97,19 @@ export function propertyRouter(deps: {
       report: { ...workspace.data.report, documentCount: docs.length },
       records: { ...workspace.data.records, documents: docs.map(toPropertyDocument), missingDocuments: missingDocuments(docs) },
     });
+  });
+
+  /** The published report as a PDF (same access as the workspace). Built on request from the current report. */
+  router.get("/v1/properties/:propertyId/report.pdf", async (req, res) => {
+    const id = param(req, "propertyId");
+    const [workspace, property] = await Promise.all([deps.workspaces.get(id), deps.properties.get(id)]);
+    if (!workspace || !canSeeProperty(res.locals.actor as Actor, property?.data ?? null, workspace.data)) throw notFound(`Report for ${id}`);
+    const doc = reportDocument(workspace.data, new Date().toISOString());
+    const pdf = renderReportPdf(doc);
+    res.setHeader("content-type", "application/pdf");
+    res.setHeader("content-disposition", `attachment; filename="${doc.fileName}"`);
+    res.setHeader("cache-control", "private, no-store");
+    res.send(pdf);
   });
 
   return router;

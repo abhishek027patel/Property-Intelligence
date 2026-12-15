@@ -296,3 +296,11 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 - 👤 **Not released yet:** run each evaluation with the chosen model (repository secrets `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`; Actions → AI evaluation → document-review, report-draft, photo-check) and merge the results.
 - ⏳ The photo dataset measures safety behaviours and rough judgement on drawn images. Add 30 to 50 real, consented, anonymised pilot photos before relying on photo notes.
 - ⏳ Dataset to grow: title chain, khata, RERA, scanned images, regional languages. Microservices: the two new operations are served by the monolith until document-service implements them.
+
+## 23. Report PDF (SSOT 84, 130.8) — 15 Dec 2026
+
+- ✅ `GET /v1/properties/{id}/report.pdf`: the published report as a PDF, with the same access as the workspace (the sample is public). Built on request from the current report, so it always matches the screen.
+- ✅ Content rules in `@pi/domain` (`report-document.ts`, tested): sample notice first and in every footer; coverage per system, and verification, issue status and confidence (band and basis) per finding, kept separate; estimates as INR ranges marked "not a quote", or "needs a vendor quote"; an AI synthesis labelled "not professionally verified"; the limits (not assessed is not passed, estimate is not quote, document review is not a title guarantee, not a certification) always printed.
+- ✅ Dependency-free PDF writer in the monolith (`platform/pdf.ts`): A4, built-in Helvetica, wrapping, page breaks that keep headings with what follows, numbered footers. The built-in fonts have no rupee sign, so amounts read "INR 18k–INR 34k"; non-Latin text prints as "?" (embedding a Unicode font is the upgrade path if regional-language content is needed).
+- ✅ "Download PDF" on customers' own reports in both customer sites. The Figma report cover no longer says "SAMPLE" on real reports.
+- ⏳ Staff print view stays as it was; the microservices serve this from the monolith until property-service has it.
