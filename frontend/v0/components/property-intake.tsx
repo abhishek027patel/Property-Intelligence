@@ -4,12 +4,13 @@ import Link from 'next/link'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { DOCUMENT_TYPES, type DocumentType } from '@pi/domain/documents'
 import type { ProductSetting } from '@pi/domain/settings'
-import { PRODUCTS, type OpsJob } from '@pi/domain/operations'
+import { PRODUCTS } from '@pi/domain/operations'
 import { formatInr } from '@pi/domain/trust'
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, FileText, Link2, MapPin, X } from 'lucide-react'
 import { CUSTOMER_ACCOUNTS } from '@/lib/config'
 import { customerAuth, useCustomer } from '@/lib/auth'
 import { customerApi, errorText } from '@/lib/api'
+import { quoteAll, type BookingQuote } from '@pi/web-auth/customer'
 
 const steps = ['Property', 'Details', 'Documents', 'Review', 'Book'] as const
 const TYPES = ['Apartment', 'Independent home', 'Villa', 'Plot / land'] as const
@@ -115,7 +116,11 @@ const fallback: ProductSetting[] = Object.entries(PRODUCTS).map(([name, p]) => (
 
 function BookStep({ propertyId, uploadNote }: { propertyId: string; uploadNote: string | null }) {
   const [products, setProducts] = useState<ProductSetting[]>(fallback)
-  const [product, setProduct] = useState<OpsJob['product']>('Inspection + Report')
+  const [product, setProduct] = useState<string>(fallback[0]!.name)
+  const [quotes, setQuotes] = useState<Record<string, BookingQuote>>({})
+  const [couponInput, setCouponInput] = useState('')
+  const [coupon, setCoupon] = useState<string | null>(null)
+  const [couponNote, setCouponNote] = useState<string | null>(null)
   const [date, setDate] = useState('')
   const [access, setAccess] = useState('')
   const [notes, setNotes] = useState('')
@@ -125,18 +130,47 @@ function BookStep({ propertyId, uploadNote }: { propertyId: string; uploadNote: 
   const [accept, setAccept] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [done, setDone] = useState(false)
+  const [done, setDone] = useState<number | null>(null)
   useEffect(() => {
-    customerApi.products().then((list) => { if (list.length) { setProducts(list); setProduct((p) => (list.some((x) => x.name === p) ? p : list[0]!.name)) } }).catch(() => undefined)
+    customerApi.products().then(async (list) => {
+      if (!list.length) return
+      setProducts(list)
+      setProduct((p) => (list.some((x) => x.name === p) ? p : list[0]!.name))
+      setQuotes(await quoteAll(customerApi, propertyId, list.map((x) => x.name)))
+    }).catch(() => undefined)
     customerApi.privacy().then((p) => setPolicies({ needed: p.needsAcceptance, version: p.policies.termsVersion, draft: !p.policies.reviewedByCounsel })).catch(() => setPolicies(null))
-  }, [])
+  }, [propertyId])
+  const selected = products.find((p) => p.name === product) ?? products[0]!
+  const q = quotes[product]
+  const anyQuote = Object.values(quotes)[0]
+  const blocked = anyQuote && !anyQuote.bookingsOpen ? 'New bookings are paused for now. Please try again later.'
+    : anyQuote && !anyQuote.cityServed ? `We do not inspect in ${anyQuote.city} yet. We will let you know when we do.` : null
+  // The coupon is sent only once the API has accepted it, so the price shown is the price booked.
+  const applyCoupon = async (code: string, forProduct: string) => {
+    setCouponNote(null)
+    try {
+      const result = await customerApi.quote(propertyId, forProduct, code)
+      if (result.couponProblem) {
+        setCoupon(null)
+        setCouponNote(result.couponProblem)
+        setQuotes((all) => ({ ...all, [forProduct]: { ...result, couponProblem: null } }))
+        return
+      }
+      setCoupon(code)
+      setQuotes((all) => ({ ...all, [forProduct]: result }))
+      setCouponNote(`${result.offer?.label ?? 'Code'} applied.`)
+    } catch (err) {
+      setCouponNote(errorText(err))
+    }
+  }
+  const choose = (name: string) => { setProduct(name); if (coupon) void applyCoupon(coupon, name) }
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
     setError(null)
     try {
-      await customerApi.bookInspection(propertyId, { product, notes, accessContact: access, preferredDates: date ? [date] : [], ...(phone.trim() ? { phone: phone.trim() } : {}), whatsappOptIn: whatsapp && phone.trim() !== '', ...(policies?.needed ? { acceptPolicies: accept } : {}) })
-      setDone(true)
+      const job = await customerApi.bookInspection(propertyId, { product, ...(coupon ? { coupon } : {}), notes, accessContact: selected.siteVisit ? access : '', preferredDates: selected.siteVisit && date ? [date] : [], ...(phone.trim() ? { phone: phone.trim() } : {}), whatsappOptIn: whatsapp && phone.trim() !== '', ...(policies?.needed ? { acceptPolicies: accept } : {}) })
+      setDone(job.priceInr)
     } catch (err) {
       setError(errorText(err))
     } finally {
@@ -144,6 +178,45 @@ function BookStep({ propertyId, uploadNote }: { propertyId: string; uploadNote: 
     }
   }
   const today = new Date().toISOString().slice(0, 10)
-  if (done) return <div className="intake-step success-step"><div className="success-orbit"><CheckCircle2 size={28} /></div><StepLabel>INSPECTION REQUESTED</StepLabel><h2>Your property is<br /><em>coming into focus.</em></h2><p className="intake-lead">We confirm payment and an inspection time with you. You can pay online from your dashboard when online payment is available.</p><div className="success-grid"><div><StepLabel>PROPERTY ID</StepLabel><b>{propertyId}</b></div><div><StepLabel>PRODUCT</StepLabel><b>{product}</b></div></div><Link className="intake-report" href="/dashboard">Go to your properties <ArrowRight size={16} /></Link></div>
-  return <form className="intake-step" onSubmit={(e) => void submit(e)}><StepLabel>STEP 05 / BOOK</StepLabel><h2>Book an<br /><em>independent inspection.</em></h2>{uploadNote && <p className="v0-ok" role="status">{uploadNote}</p>}<p className="intake-lead">Property {propertyId} is saved.</p><div className="intake-products" role="radiogroup" aria-label="Product">{products.map((p) => <button type="button" role="radio" aria-checked={product === p.name} key={p.name} className={product === p.name ? 'active' : ''} onClick={() => setProduct(p.name)}><b>{p.name}</b><span>{p.description}</span><strong>{formatInr(p.priceInr)}</strong></button>)}</div><div className="intake-fields two-col">{product === 'Inspection + Report' && <><label><span>Preferred date <small>Optional</small></span><div className="intake-input"><input type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} /></div></label><label><span>Who gives the inspector access? <small>Optional</small></span><div className="intake-input"><input value={access} maxLength={200} onChange={(e) => setAccess(e.target.value)} placeholder="Seller's agent, society office" /></div></label></>}<label><span>Mobile number <small>Optional</small></span><div className="intake-input"><input type="tel" inputMode="tel" autoComplete="tel" value={phone} maxLength={16} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit Indian mobile" /></div></label><label><span>Anything to look at closely? <small>Optional</small></span><div className="intake-input"><input value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} /></div></label></div><label className="review-check"><input type="checkbox" checked={whatsapp} disabled={phone.trim() === ''} onChange={(e) => setWhatsapp(e.target.checked)} /><span>Send me updates about this inspection on WhatsApp. You can ask us to stop at any time.</span></label>{policies?.needed && <label className="review-check"><input type="checkbox" required checked={accept} onChange={(e) => setAccept(e.target.checked)} /><span>I accept the terms and privacy notice (version {policies.version}{policies.draft ? ', draft pending legal review' : ''}).</span></label>}{error && <p className="v0-alert" role="alert">{error}</p>}<div className="intake-actions"><button className="intake-next" disabled={busy}>{busy ? 'Sending…' : 'Request inspection'} <ArrowRight size={16} /></button></div></form>
+  if (done !== null) return <div className="intake-step success-step"><div className="success-orbit"><CheckCircle2 size={28} /></div><StepLabel>INSPECTION REQUESTED</StepLabel><h2>Your property is<br /><em>coming into focus.</em></h2><p className="intake-lead">We confirm payment and an inspection time with you. You can pay online from your dashboard when online payment is available.</p><div className="success-grid"><div><StepLabel>PROPERTY ID</StepLabel><b>{propertyId}</b></div><div><StepLabel>PRODUCT</StepLabel><b>{product} · {formatInr(done)}</b></div></div><Link className="intake-report" href="/dashboard">Go to your properties <ArrowRight size={16} /></Link></div>
+  return (
+    <form className="intake-step" onSubmit={(e) => void submit(e)}>
+      <StepLabel>STEP 05 / BOOK</StepLabel>
+      <h2>Book an<br /><em>independent inspection.</em></h2>
+      {uploadNote && <p className="v0-ok" role="status">{uploadNote}</p>}
+      <p className="intake-lead">Property {propertyId} is saved.</p>
+      {blocked && <p className="v0-alert" role="alert">{blocked}</p>}
+      <div className="intake-products" role="radiogroup" aria-label="Product">
+        {products.map((p) => {
+          const pq = quotes[p.name]
+          return (
+            <button type="button" role="radio" aria-checked={product === p.name} key={p.name} className={product === p.name ? 'active' : ''} onClick={() => choose(p.name)}>
+              <b>{p.name}</b><span>{p.description}</span>
+              {pq && pq.discountInr > 0
+                ? <strong><s aria-label={`was ${formatInr(pq.listPriceInr)}`}>{formatInr(pq.listPriceInr)}</s> {formatInr(pq.priceInr)} · {pq.offer?.label}</strong>
+                : <strong>{formatInr(pq ? pq.priceInr : p.priceInr)}</strong>}
+            </button>
+          )
+        })}
+      </div>
+      <div className="intake-fields two-col">
+        <label><span>Coupon code <small>Optional</small></span><div className="intake-input"><input value={couponInput} maxLength={20} autoCapitalize="characters" onChange={(e) => setCouponInput(e.target.value.toUpperCase())} /></div></label>
+        <div className="intake-coupon-actions">
+          <button type="button" className="intake-secondary" disabled={!couponInput.trim()} onClick={() => void applyCoupon(couponInput.trim(), product)}>Apply code</button>
+          {coupon && <button type="button" className="intake-secondary" onClick={() => { setCoupon(null); setCouponInput(''); setCouponNote(null); void quoteAll(customerApi, propertyId, [product]).then((r) => setQuotes((all) => ({ ...all, ...r }))) }}>Remove code</button>}
+        </div>
+      </div>
+      {couponNote && <p className="intake-lead" role="status">{couponNote}</p>}
+      <div className="intake-fields two-col">
+        {selected.siteVisit && <><label><span>Preferred date <small>Optional</small></span><div className="intake-input"><input type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} /></div></label><label><span>Who gives the inspector access? <small>Optional</small></span><div className="intake-input"><input value={access} maxLength={200} onChange={(e) => setAccess(e.target.value)} placeholder="Seller's agent, society office" /></div></label></>}
+        <label><span>Mobile number <small>Optional</small></span><div className="intake-input"><input type="tel" inputMode="tel" autoComplete="tel" value={phone} maxLength={16} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit Indian mobile" /></div></label>
+        <label><span>Anything to look at closely? <small>Optional</small></span><div className="intake-input"><input value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} /></div></label>
+      </div>
+      <label className="review-check"><input type="checkbox" checked={whatsapp} disabled={phone.trim() === ''} onChange={(e) => setWhatsapp(e.target.checked)} /><span>Send me updates about this inspection on WhatsApp. You can ask us to stop at any time.</span></label>
+      {policies?.needed && <label className="review-check"><input type="checkbox" required checked={accept} onChange={(e) => setAccept(e.target.checked)} /><span>I accept the terms and privacy notice (version {policies.version}{policies.draft ? ', draft pending legal review' : ''}).</span></label>}
+      {error && <p className="v0-alert" role="alert">{error}</p>}
+      {q && <p className="intake-lead" role="status">You pay <b>{formatInr(q.priceInr)}</b>{q.discountInr > 0 && <> ({formatInr(q.listPriceInr)} − {formatInr(q.discountInr)}, {q.offer?.label})</>}, including taxes.</p>}
+      <div className="intake-actions"><button className="intake-next" disabled={busy || blocked !== null}>{busy ? 'Sending…' : 'Request inspection'} <ArrowRight size={16} /></button></div>
+    </form>
+  )
 }

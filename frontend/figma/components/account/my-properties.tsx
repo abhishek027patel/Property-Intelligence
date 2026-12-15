@@ -224,7 +224,7 @@ function PropertyCard({ p, paying, onPay }: { p: MyProperty; paying: string | nu
           <>
             <strong>{statusText[job.status]}</strong>
             <span className="acct-muted">
-              {job.product} · {formatInr(job.priceInr)} · {paymentText[job.payment]}
+              {job.product} · {formatInr(job.priceInr)}{job.discountInr > 0 ? ` (${job.offer ?? "offer"}, ${formatInr(job.discountInr)} off)` : ""} · {paymentText[job.payment]}
               {job.scheduledAt ? ` · ${formatDateTime(job.scheduledAt)}` : ""}
             </span>
           </>

@@ -7,10 +7,18 @@ import type { JobStatus, OpsJob, PaymentStatus } from "@pi/domain/operations";
 import type { CaseKind, SupportCase } from "@pi/domain/support";
 import type { DocumentType } from "@pi/domain/documents";
 import type { ProductSetting } from "@pi/domain/settings";
+import type { Quote } from "@pi/domain/pricing";
 import type { ConsentPurpose, ConsentRecord, DeletionRequest, PolicyVersions } from "@pi/domain/privacy";
 import { ApiError, type ApiCall } from "./api.ts";
 
-export type CustomerJob = { id: string; product: OpsJob["product"]; priceInr: number; status: JobStatus; payment: PaymentStatus; requestedAt: string; scheduledAt: string | null; payOnline: boolean };
+export type CustomerJob = {
+  id: string; product: OpsJob["product"]; priceInr: number;
+  /** Price before discount, the discount and the offer's label (older bookings: list = price, no discount). */
+  listPriceInr: number; discountInr: number; offer: string | null;
+  status: JobStatus; payment: PaymentStatus; requestedAt: string; scheduledAt: string | null; payOnline: boolean;
+};
+/** The price at the customer's property (city price, offer, coupon), and whether it can be booked now. */
+export type BookingQuote = Quote & { cityServed: boolean; bookingsOpen: boolean };
 export type MyPrivacy = {
   policies: PolicyVersions;
   purposes: Record<ConsentPurpose, { label: string; description: string; required: boolean }>;
@@ -36,11 +44,16 @@ export function createCustomerApi(api: ApiCall) {
   return {
     myProperties: async () => (await api<MyProperty[]>("/v1/me/properties")).data,
     createProperty: async (input: IntakeInput) => (await api<PropertySummary>("/v1/properties", { method: "POST", body: input })).data,
-    bookInspection: async (propertyId: string, body: { product: OpsJob["product"]; notes: string; accessContact: string; preferredDates: string[]; phone?: string; whatsappOptIn: boolean; acceptPolicies?: boolean }) =>
+    bookInspection: async (propertyId: string, body: { product: OpsJob["product"]; coupon?: string; notes: string; accessContact: string; preferredDates: string[]; phone?: string; whatsappOptIn: boolean; acceptPolicies?: boolean }) =>
       (await api<CustomerJob>(`/v1/properties/${encodeURIComponent(propertyId)}/inspection-requests`, { method: "POST", body })).data,
     workspace: async (propertyId: string) => (await api<PropertyWorkspace>(`/v1/properties/${encodeURIComponent(propertyId)}/workspace`)).data,
     /** Online payment page for the customer's unpaid job (Razorpay). */
     paymentLink: async (jobId: string) => (await api<{ url: string }>(`/v1/me/jobs/${encodeURIComponent(jobId)}/payment-link`, { method: "POST" })).data.url,
+    /** The price for a product at this property, with any offer and an optional coupon. */
+    quote: async (propertyId: string, product: string, coupon?: string) => {
+      const query = new URLSearchParams({ product, ...(coupon ? { coupon } : {}) });
+      return (await api<BookingQuote>(`/v1/properties/${encodeURIComponent(propertyId)}/quote?${query.toString()}`)).data;
+    },
     /** Products and current prices (set by the platform admin in Settings). */
     products: async () => (await api<ProductSetting[]>("/v1/products")).data,
     myCases: async () => (await api<SupportCase[]>("/v1/me/cases")).data,
@@ -76,6 +89,21 @@ export function createCustomerApi(api: ApiCall) {
 }
 
 export type CustomerApi = ReturnType<typeof createCustomerApi>;
+
+/**
+ * Quotes for every product at a property (a coupon, if given, only for `couponFor`). A product that cannot be
+ * quoted is left out; the booking form then shows its base price.
+ */
+export async function quoteAll(customer: CustomerApi, propertyId: string, products: string[], coupon?: { code: string; couponFor: string }): Promise<Record<string, BookingQuote>> {
+  const entries = await Promise.all(products.map(async (name) => {
+    try {
+      return [name, await customer.quote(propertyId, name, coupon && coupon.couponFor === name ? coupon.code : undefined)] as const;
+    } catch {
+      return null;
+    }
+  }));
+  return Object.fromEntries(entries.filter((e): e is readonly [string, BookingQuote] => e !== null));
+}
 
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) return [e.message, ...e.problems.slice(0, 3)].join(" ");

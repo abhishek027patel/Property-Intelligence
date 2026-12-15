@@ -11,6 +11,7 @@ import { customerApi, errorText } from '@/lib/api'
 import { SAMPLE_PROPERTY_ID, useMyProperties } from '@/lib/data'
 import { PropertySidebar, TopBar } from './property-shell'
 import { pad } from './property-labels'
+import { useSite } from '@/lib/site'
 
 function Status({ value }: { value: PropertyDocument['status'] }) { return <span className={`evidence-status ${value === 'PROFESSIONALLY_REVIEWED' || value === 'SOURCE_CHECKED' || value === 'MATCHED' ? 'green' : value === 'ISSUE_IDENTIFIED' || value === 'INCOMPLETE' || value === 'EXPIRED' ? 'attention' : 'gray'}`}><i />{documentStatusLabel[value]}</span> }
 
@@ -47,6 +48,7 @@ function UploadForm({ propertyId, onDone }: { propertyId: string; onDone: () => 
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const file = useRef<HTMLInputElement>(null)
+  const uploadsOn = useSite()?.features.documentUploads ?? true
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const f = file.current?.files?.[0]
@@ -64,5 +66,6 @@ function UploadForm({ propertyId, onDone }: { propertyId: string; onDone: () => 
       setBusy(false)
     }
   }
+  if (!uploadsOn) return <p className="v0-ok" role="status">Document uploads are paused for now. Please try again later.</p>
   return <form className="v0-upload" onSubmit={(e) => void submit(e)}><span className="pi-overline">ADD A DOCUMENT</span><label>Type<select value={type} onChange={(e) => setType(e.target.value as DocumentType)}>{DOCUMENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></label><label>Document date (optional)<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label><label>File (PDF, JPG or PNG, up to 25 MB)<input ref={file} type="file" accept="application/pdf,image/jpeg,image/png" required /></label><button className="pi-light-button" disabled={busy}><Upload /> {busy ? 'Uploading…' : 'Upload'}</button>{message && <p className={message.ok ? 'v0-ok' : 'v0-alert'} role="status">{message.text}</p>}</form>
 }

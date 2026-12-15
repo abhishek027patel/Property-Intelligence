@@ -8,11 +8,13 @@ import { CUSTOMER_ACCOUNTS } from "@/lib/config";
 import { customerAuth, useCustomer } from "@/lib/customer/auth";
 import { customerApi, errorText } from "@/lib/customer/api";
 import { AccountHeader } from "./my-properties";
+import { useSite } from "@/lib/site";
 
 const ACCEPT = "application/pdf,image/jpeg,image/png";
 
 /** Upload property documents and see their review status (SSOT 21). Review is not a title guarantee. */
 export default function PropertyDocuments({ propertyId }: { propertyId: string }) {
+  const uploadsOn = useSite()?.features.documentUploads ?? true;
   const { signedIn } = useCustomer();
   const [data, setData] = useState<{ documents: PropertyDocument[]; missing: MissingDocument[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +67,8 @@ export default function PropertyDocuments({ propertyId }: { propertyId: string }
         <Link href="/account" className="acct-muted">← My properties</Link>
         <div className="acct-head"><div><p className="acct-kicker">{propertyId}</p><h1>Property documents</h1></div></div>
         <p className="acct-muted">We check documents for consistency and gaps and can arrange professional review. This is evidence support, not a legal title guarantee.</p>
-        <section className="acct-form">
+        {!uploadsOn && <p className="acct-muted" role="status">Document uploads are paused for now. Please try again later.</p>}
+        {uploadsOn && <section className="acct-form">
           <h2>Upload a document</h2>
           <label>Document<select value={type} onChange={(e) => setType(e.target.value as DocumentType)}>{DOCUMENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
           <label>Date on the document (optional)<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
@@ -73,7 +76,7 @@ export default function PropertyDocuments({ propertyId }: { propertyId: string }
           {error && <p className="acct-alert" role="alert">{error}</p>}
           {done && <p className="acct-ok" role="status">{done}</p>}
           <button type="button" className="acct-button" disabled={busy} onClick={() => void upload()}>{busy ? "Uploading…" : "Upload"}</button>
-        </section>
+        </section>}
         {data && data.missing.length > 0 && (
           <section className="acct-card acct-card--stack">
             <h2>Usually needed and not received yet</h2>
