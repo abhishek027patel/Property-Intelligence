@@ -1,0 +1,804 @@
+{
+  "$comment": "Shared rule cases for staff.ts and the gateway (Staff.cs). Generated once from the TypeScript rules, then reviewed.",
+  "isEmail": [
+    {
+      "value": "a@b.co",
+      "expected": true
+    },
+    {
+      "value": "asha.k+ops@example.co.in",
+      "expected": true
+    },
+    {
+      "value": "",
+      "expected": false
+    },
+    {
+      "value": "a@b",
+      "expected": false
+    },
+    {
+      "value": "@b.co",
+      "expected": false
+    },
+    {
+      "value": "a@@b.co",
+      "expected": false
+    },
+    {
+      "value": "a@b.co@c.in",
+      "expected": false
+    },
+    {
+      "value": "a@.co",
+      "expected": false
+    },
+    {
+      "value": "a@b.",
+      "expected": false
+    },
+    {
+      "value": "a b@c.in",
+      "expected": false
+    },
+    {
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@b.co",
+      "expected": false
+    }
+  ],
+  "inviteProblems": [
+    {
+      "invite": {
+        "email": "new@example.test",
+        "firstName": "Asha",
+        "lastName": "",
+        "roles": [
+          "qa"
+        ]
+      },
+      "existing": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": false,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "expected": []
+    },
+    {
+      "invite": {
+        "email": "OPS1@example.test",
+        "firstName": " ",
+        "lastName": "",
+        "roles": [
+          "root"
+        ]
+      },
+      "existing": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": false,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "expected": [
+        "This email already has a staff account.",
+        "Enter a first name (up to 60 characters).",
+        "Choose at least one role.",
+        "Unknown role."
+      ]
+    },
+    {
+      "invite": {
+        "email": "not-an-email",
+        "firstName": "A",
+        "lastName": "",
+        "roles": [
+          "customer"
+        ]
+      },
+      "existing": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": false,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "expected": [
+        "Enter a valid email address.",
+        "Choose at least one role.",
+        "Unknown role."
+      ]
+    },
+    {
+      "invite": {
+        "email": "a@b.co",
+        "firstName": "A",
+        "lastName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "roles": [
+          "qa",
+          "operations"
+        ]
+      },
+      "existing": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": false,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "expected": [
+        "The last name can have up to 60 characters."
+      ]
+    }
+  ],
+  "roleChangeProblem": [
+    {
+      "accounts": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": false,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "actorId": "admin1",
+      "targetId": "ops1",
+      "roles": [
+        "operations",
+        "qa"
+      ],
+      "expected": null
+    },
+    {
+      "accounts": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": false,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "actorId": "admin1",
+      "targetId": "admin1",
+      "roles": [
+        "operations"
+      ],
+      "expected": "You cannot remove your own platform admin role. Ask another platform admin."
+    },
+    {
+      "accounts": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": false,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "actorId": "other",
+      "targetId": "admin1",
+      "roles": [
+        "operations"
+      ],
+      "expected": "Keep at least one active platform admin."
+    },
+    {
+      "accounts": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": false,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "actorId": "admin1",
+      "targetId": "ops1",
+      "roles": [],
+      "expected": "Keep at least one role, or disable the account instead."
+    },
+    {
+      "accounts": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": false,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "actorId": "admin1",
+      "targetId": "ops1",
+      "roles": [
+        "superuser"
+      ],
+      "expected": "Unknown role."
+    },
+    {
+      "accounts": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": false,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "actorId": "admin1",
+      "targetId": "nobody",
+      "roles": [
+        "qa"
+      ],
+      "expected": "There is no such staff account."
+    },
+    {
+      "accounts": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "actorId": "admin2",
+      "targetId": "admin1",
+      "roles": [
+        "qa"
+      ],
+      "expected": null
+    }
+  ],
+  "enabledChangeProblem": [
+    {
+      "accounts": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": false,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "actorId": "admin1",
+      "targetId": "admin1",
+      "enabled": false,
+      "expected": "You cannot disable your own account."
+    },
+    {
+      "accounts": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": false,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "actorId": "other",
+      "targetId": "admin1",
+      "enabled": false,
+      "expected": "Keep at least one active platform admin."
+    },
+    {
+      "accounts": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": false,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "actorId": "admin1",
+      "targetId": "admin2",
+      "enabled": true,
+      "expected": null
+    },
+    {
+      "accounts": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "actorId": "admin2",
+      "targetId": "admin1",
+      "enabled": false,
+      "expected": null
+    },
+    {
+      "accounts": [
+        {
+          "id": "admin1",
+          "email": "admin1@example.test",
+          "firstName": "admin1",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "ops1",
+          "email": "ops1@example.test",
+          "firstName": "ops1",
+          "lastName": "",
+          "roles": [
+            "operations"
+          ],
+          "enabled": true,
+          "invitePending": false,
+          "createdAt": null
+        },
+        {
+          "id": "admin2",
+          "email": "admin2@example.test",
+          "firstName": "admin2",
+          "lastName": "",
+          "roles": [
+            "platform_admin"
+          ],
+          "enabled": false,
+          "invitePending": false,
+          "createdAt": null
+        }
+      ],
+      "actorId": "admin1",
+      "targetId": "ops1",
+      "enabled": false,
+      "expected": null
+    }
+  ]
+}

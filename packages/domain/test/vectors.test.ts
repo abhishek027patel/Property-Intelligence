@@ -19,6 +19,7 @@ import type { OpsJob } from "../src/operations.ts";
 import { defaultSettings, settingsProblems, withDefaults, type PlatformSettings } from "../src/settings.ts";
 import { quote, type Offer, type Product } from "../src/pricing.ts";
 import { cityServed, visibleAnnouncement, type Announcement } from "../src/site.ts";
+import { enabledChangeProblem, inviteProblems, isEmail, roleChangeProblem, type Invite, type StaffAccount } from "../src/staff.ts";
 
 /**
  * Shared rule cases (test/vectors/*.json). The Java services run the same files, so a rule cannot change in one place only.
@@ -184,3 +185,15 @@ const pr = load("pricing") as {
 for (const c of pr.quote) test(`quote: ${c.name}`, () => assert.deepEqual(quote({ products: pr.products, offers: pr.offers, uses: c.uses, product: c.product, city: c.city, coupon: c.coupon, at: pr.at }), c.expected));
 for (const c of pr.cityServed) test(`cityServed: ${c.city}`, () => assert.equal(cityServed(c.cities, c.city), c.expected));
 for (const c of pr.visibleAnnouncement) test(`visibleAnnouncement: ${c.a?.text ?? "none"}`, () => assert.deepEqual(visibleAnnouncement(c.a, c.at), c.expected));
+
+// ---------- staff accounts (gateway) ----------
+const sf = load("staff") as {
+  isEmail: { value: string; expected: boolean }[];
+  inviteProblems: { invite: Invite; existing: StaffAccount[]; expected: string[] }[];
+  roleChangeProblem: { accounts: StaffAccount[]; actorId: string; targetId: string; roles: string[]; expected: string | null }[];
+  enabledChangeProblem: { accounts: StaffAccount[]; actorId: string; targetId: string; enabled: boolean; expected: string | null }[];
+};
+for (const c of sf.isEmail) test(`isEmail: ${c.value.slice(0, 30)}`, () => assert.equal(isEmail(c.value), c.expected));
+for (const c of sf.inviteProblems) test(`inviteProblems: ${c.invite.email}`, () => assert.deepEqual(inviteProblems(c.invite, c.existing), c.expected));
+for (const c of sf.roleChangeProblem) test(`roleChangeProblem: ${c.actorId} → ${c.targetId}`, () => assert.equal(roleChangeProblem(c.accounts, c.actorId, c.targetId, c.roles), c.expected));
+for (const c of sf.enabledChangeProblem) test(`enabledChangeProblem: ${c.actorId} → ${c.targetId}`, () => assert.equal(enabledChangeProblem(c.accounts, c.actorId, c.targetId, c.enabled), c.expected));
