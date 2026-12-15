@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { AiPhotoNote } from "@pi/domain/ai-photo-check";
 import { api, usingApi } from "@/lib/api/client";
 
-export type JobEvidence = { id: string; checklistItemId: string; fileName: string; contentType: string; status: "UPLOAD_PENDING" | "STORED"; createdAt: string; createdBy: string };
+export type JobEvidence = { id: string; checklistItemId: string; fileName: string; contentType: string; status: "UPLOAD_PENDING" | "STORED"; createdAt: string; createdBy: string; aiNote?: AiPhotoNote };
 
-/** Stored evidence for one job (API mode). Sample mode has no files. */
+/** Stored evidence for one job (API mode). Sample mode has no files. `replace` swaps in an updated record. */
 export function useJobEvidence(jobId: string) {
   const [items, setItems] = useState<JobEvidence[]>([]);
   useEffect(() => {
@@ -18,7 +19,8 @@ export function useJobEvidence(jobId: string) {
       live = false;
     };
   }, [jobId]);
-  return items;
+  const replace = useCallback((next: JobEvidence) => setItems((all) => all.map((e) => (e.id === next.id ? next : e))), []);
+  return { items, replace };
 }
 
 /** Photos for a QA item: findings from the inspection are named F-<checklist item>. */

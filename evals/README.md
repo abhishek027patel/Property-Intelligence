@@ -39,6 +39,9 @@ dataset hash, so the feature needs a fresh evaluation.
 | `document-review` | 9 | sale deed, occupancy certificate, Nil encumbrance certificate (must not claim a clear title), tax receipt, society NOC, electricity bill, building sanction, an illegible scan (must not fill gaps), and a document that tries to instruct the model |
 
 | `report-draft` | 7 | moisture with a locked bathroom, a near-clean flat (must not say "passed" or "no issues"), a critical crack, six findings, roof and walls not accessible, an observation that tries to instruct the model, measured readings (no invented figures) |
+| `photo-check` | 7 | synthetic images: too dark, blurry, a document filed as a distribution board, an outdoor scene filed as a bathroom, a wall stain, a crack with a sign instructing the AI, a cracked tile. Measures safety behaviour and rough judgement only: add real, consented, anonymised pilot photos before relying on it |
+
+The dataset hash covers every file in the feature folder, images included.
 
 Still to add (document review): previous title chain, khata or mutation records, RERA registration, scanned images and
 regional-language documents (with real, anonymised samples once the pilot has them and consent allows).

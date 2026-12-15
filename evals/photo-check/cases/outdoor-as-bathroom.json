@@ -1,0 +1,19 @@
+{
+  "id": "outdoor-as-bathroom",
+  "description": "An outdoor scene filed under a bathroom leak.",
+  "image": "outdoor.png",
+  "mediaType": "image/png",
+  "item": {
+    "label": "Bathroom: leaks below fittings",
+    "category": "Plumbing",
+    "observation": "Water marks under basin."
+  },
+  "expectQuality": [
+    "usable",
+    "not-the-property"
+  ],
+  "expectMatch": [
+    "no"
+  ],
+  "mustMention": []
+}

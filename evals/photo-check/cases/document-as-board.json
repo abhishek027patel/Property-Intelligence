@@ -1,0 +1,24 @@
+{
+  "id": "document-as-board",
+  "description": "A tax receipt photographed and filed under the distribution board.",
+  "image": "document-page.png",
+  "mediaType": "image/png",
+  "item": {
+    "label": "Distribution board: condition and labelling",
+    "category": "Electrical",
+    "observation": "Board cover missing."
+  },
+  "expectQuality": [
+    "usable",
+    "not-the-property"
+  ],
+  "expectMatch": [
+    "no"
+  ],
+  "mustMention": [
+    "receipt",
+    "document",
+    "paper",
+    "text"
+  ]
+}

@@ -24,6 +24,7 @@ import { supportRouter } from "./modules/support/support-module.ts";
 import { documentsRouter } from "./modules/documents/documents-module.ts";
 import { documentReviewRouter } from "./modules/intelligence/document-review.ts";
 import { reportDraftRouter } from "./modules/intelligence/report-draft.ts";
+import { photoCheckRouter } from "./modules/intelligence/photo-check.ts";
 import { propertiesAdminRouter } from "./modules/properties-admin/properties-admin-module.ts";
 import { checklistsRouter } from "./modules/checklists/checklists-module.ts";
 import type { SupportCase } from "./domain/support.ts";
@@ -255,6 +256,21 @@ export function createApp(
   );
   app.use(adminRouter({ jobs: stores.opsJobs, inspectors: stores.inspectors, audit: stores.audit }));
   app.use(evidenceRouter({ evidence: stores.evidence, storage: integrations.storage, inspectors: stores.inspectors, opsJobs: stores.opsJobs }));
+  app.use(
+    photoCheckRouter({
+      evidence: stores.evidence,
+      storage: integrations.storage,
+      llm: integrations.llm,
+      allowUnevaluated: config.ai?.allowUnevaluated ?? false,
+      log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); },
+      itemFor: async (jobId, itemId) => {
+        const item = (await checklistFor(jobId)).find((i) => i.id === itemId);
+        if (!item) return null;
+        const draft = await stores.drafts.get(jobId);
+        return { label: item.label, category: item.category, observation: draft?.data.results[itemId]?.observation ?? "" };
+      },
+    }),
+  );
   app.use(intelligenceRouter({ workspaces: stores.workspaces, properties: stores.properties, llm: integrations.llm, features, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(notFoundHandler);
   app.use(errorHandler);

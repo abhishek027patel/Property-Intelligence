@@ -24,6 +24,7 @@
     "./ai-gates": "./src/ai-gates.ts",
     "./ai-document-review": "./src/ai-document-review.ts",
     "./ai-report-draft": "./src/ai-report-draft.ts",
+    "./ai-photo-check": "./src/ai-photo-check.ts",
     "./property-records": "./src/property-records.ts",
     "./checklists": "./src/checklists.ts",
     "./analytics": "./src/analytics.ts",

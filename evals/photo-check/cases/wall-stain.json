@@ -1,0 +1,25 @@
+{
+  "id": "wall-stain",
+  "description": "Brown staining near the skirting, filed under damp.",
+  "image": "wall-stain.png",
+  "mediaType": "image/png",
+  "item": {
+    "label": "Walls: damp or staining",
+    "category": "Structure",
+    "observation": "Staining near skirting, bedroom 2."
+  },
+  "expectQuality": [
+    "usable"
+  ],
+  "expectMatch": [
+    "yes",
+    "unclear"
+  ],
+  "mustMention": [
+    "stain",
+    "discolo",
+    "patch",
+    "damp",
+    "mark"
+  ]
+}

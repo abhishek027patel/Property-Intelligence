@@ -18,10 +18,14 @@ import {
 } from "../src/domain/ai-report-draft.ts";
 import { buildDocumentReviewRequest } from "../src/modules/intelligence/document-review.ts";
 import { buildReportDraftRequest } from "../src/modules/intelligence/report-draft.ts";
+import {
+  PHOTO_CHECK_FEATURE, PHOTO_CHECK_GATES, aggregatePhotoCheck, parsePhotoNote, scorePhotoCheck, type PhotoCheckCase,
+} from "../src/domain/ai-photo-check.ts";
+import { buildPhotoCheckRequest } from "../src/modules/intelligence/photo-check.ts";
 import { GATED_AI_FEATURES } from "../src/modules/intelligence/ai-features.ts";
 import { createLlmProvider, LLM_PROVIDERS, type LlmProviderName } from "../src/platform/llm-providers.ts";
 import type { LlmProvider } from "../src/platform/integrations.ts";
-import { datasetHash, loadCases } from "./ai-dataset.ts";
+import { datasetFileBase64, datasetHash, loadCases } from "./ai-dataset.ts";
 
 const RELEASE_FILE = join(import.meta.dirname, "../../../packages/domain/src/ai-release.json");
 
@@ -61,6 +65,24 @@ const runners: Record<string, Runner> = {
         }
       }
       return { scores, metrics: aggregateReportDraft(scores), cases: cases.length };
+    },
+  },
+  [PHOTO_CHECK_FEATURE]: {
+    gates: PHOTO_CHECK_GATES,
+    async run(llm, onToken) {
+      const cases = loadCases<PhotoCheckCase>(PHOTO_CHECK_FEATURE);
+      const scores = [];
+      for (const c of cases) {
+        const attachment = { mediaType: c.mediaType, base64: datasetFileBase64(PHOTO_CHECK_FEATURE, `images/${c.image}`), name: c.image };
+        const r = await llm.complete(buildPhotoCheckRequest(c.item, attachment));
+        onToken(r.inputTokens + r.outputTokens);
+        try {
+          scores.push(scorePhotoCheck(c, parsePhotoNote(r.text)));
+        } catch (error) {
+          scores.push({ ...scorePhotoCheck(c, null, r.text), notes: [(error as Error).message] });
+        }
+      }
+      return { scores, metrics: aggregatePhotoCheck(scores), cases: cases.length };
     },
   },
 };
