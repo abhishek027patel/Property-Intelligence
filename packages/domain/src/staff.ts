@@ -19,7 +19,18 @@ export type StaffAccount = {
 
 export type Invite = { email: string; firstName: string; lastName: string; roles: string[] };
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/**
+ * A plausible email address: one "@", something before it, and a domain with a dot that is neither first nor last.
+ * Checked without a regular expression, in one pass, so a long crafted input cannot make it slow.
+ */
+export function isEmail(value: string): boolean {
+  if (value.length === 0 || value.length > 254 || /\s/.test(value)) return false;
+  const at = value.indexOf("@");
+  if (at <= 0 || at !== value.lastIndexOf("@")) return false;
+  const domain = value.slice(at + 1);
+  const dot = domain.lastIndexOf(".");
+  return dot > 0 && dot < domain.length - 1;
+}
 
 export function staffRoles(values: readonly string[]): StaffRole[] {
   return STAFF_ROLES.filter((r) => values.includes(r));
@@ -28,7 +39,7 @@ export function staffRoles(values: readonly string[]): StaffRole[] {
 export function inviteProblems(invite: Invite, existing: StaffAccount[]): string[] {
   const problems: string[] = [];
   const email = invite.email.trim().toLowerCase();
-  if (!EMAIL.test(email) || email.length > 254) problems.push("Enter a valid email address.");
+  if (!isEmail(email)) problems.push("Enter a valid email address.");
   else if (existing.some((a) => a.email.toLowerCase() === email)) problems.push("This email already has a staff account.");
   if (!invite.firstName.trim() || invite.firstName.trim().length > 60) problems.push("Enter a first name (up to 60 characters).");
   if (invite.lastName.trim().length > 60) problems.push("The last name can have up to 60 characters.");

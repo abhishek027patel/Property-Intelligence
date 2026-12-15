@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { enabledChangeProblem, inviteProblems, roleChangeProblem, type StaffAccount } from "../src/staff.ts";
+import { enabledChangeProblem, inviteProblems, isEmail, roleChangeProblem, type StaffAccount } from "../src/staff.ts";
 
 const account = (id: string, roles: StaffAccount["roles"], enabled = true): StaffAccount =>
   ({ id, email: `${id}@example.test`, firstName: id, lastName: "", roles, enabled, invitePending: false, createdAt: null });
@@ -27,4 +27,14 @@ test("nobody can lock the platform out of its admin console", () => {
   const two = [...team.slice(0, 2), account("admin2", ["platform_admin"])];
   assert.equal(enabledChangeProblem(two, "admin2", "admin1", false), null);
   assert.equal(roleChangeProblem(two, "admin2", "admin1", ["qa"]), null);
+});
+
+test("email check: plausible addresses only, and fast on crafted input", () => {
+  for (const ok of ["a@b.co", "asha.k+ops@example.co.in"]) assert.equal(isEmail(ok), true, ok);
+  for (const bad of ["", "a@b", "@b.co", "a@@b.co", "a@b.co@c.in", "a@.co", "a@b.", "a b@c.in", `${"a".repeat(250)}@b.co`]) assert.equal(isEmail(bad), false, bad);
+  // The input CodeQL flagged for the old regular expression: "!@!." then many "!.".
+  const crafted = `!@!.${"!.".repeat(50_000)}`;
+  const started = performance.now();
+  isEmail(crafted);
+  assert.ok(performance.now() - started < 50, "linear time");
 });
