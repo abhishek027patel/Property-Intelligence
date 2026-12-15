@@ -18,6 +18,7 @@ import java.time.OffsetDateTime;
   @JsonSubTypes.Type(value = JobAction.ReturnToInspector.class, name = "RETURN_TO_INSPECTOR"),
   @JsonSubTypes.Type(value = JobAction.Deliver.class, name = "DELIVER"),
   @JsonSubTypes.Type(value = JobAction.Cancel.class, name = "CANCEL"),
+  @JsonSubTypes.Type(value = JobAction.StartRefund.class, name = "START_REFUND"),
   @JsonSubTypes.Type(value = JobAction.MarkRefunded.class, name = "MARK_REFUNDED"),
 })
 public sealed interface JobAction {
@@ -31,6 +32,7 @@ public sealed interface JobAction {
   record ReturnToInspector(String reason) implements JobAction {}
   record Deliver() implements JobAction {}
   record Cancel(String reason) implements JobAction {}
+  record StartRefund(String reason) implements JobAction {}
   record MarkRefunded() implements JobAction {}
 
   /** The contract name of the action ("SCHEDULE", ...), as used by the permission table. */
@@ -46,6 +48,7 @@ public sealed interface JobAction {
       case ReturnToInspector r -> "RETURN_TO_INSPECTOR";
       case Deliver d -> "DELIVER";
       case Cancel c -> "CANCEL";
+      case StartRefund s -> "START_REFUND";
       case MarkRefunded m -> "MARK_REFUNDED";
     };
   }

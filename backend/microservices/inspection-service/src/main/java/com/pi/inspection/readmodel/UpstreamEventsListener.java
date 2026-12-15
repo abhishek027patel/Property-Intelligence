@@ -2,7 +2,10 @@ package com.pi.inspection.readmodel;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pi.inspection.api.ApiProblem;
+import com.pi.inspection.api.JobService;
 import com.pi.inspection.domain.InspectionJob;
+import com.pi.inspection.domain.JobAction;
 import com.pi.inspection.domain.InspectionJobRepository;
 import java.time.OffsetDateTime;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -22,6 +25,14 @@ public class UpstreamEventsListener {
   private final EvidenceViewRepository evidence;
   private final InspectionJobRepository jobs;
   private final ObjectMapper mapper;
+  private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(UpstreamEventsListener.class);
+  /** Set by Spring after construction (JobService also reads the copies this listener keeps). */
+  private JobService jobService;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setJobService(@org.springframework.context.annotation.Lazy JobService jobService) {
+    this.jobService = jobService;
+  }
 
   public UpstreamEventsListener(PropertyViewRepository properties, PolicyViewRepository policies, ProductViewRepository products,
       ConsentViewRepository consents, EvidenceViewRepository evidence, InspectionJobRepository jobs, ObjectMapper mapper) {
@@ -71,6 +82,16 @@ public class UpstreamEventsListener {
         for (InspectionJob job : jobs.findByPropertyId(p.path("from").asText())) {
           job.moveToProperty(p.path("into").asText(), p.path("intoTitle").asText(job.getPropertyTitle()));
           jobs.save(job);
+        }
+      }
+      case "DisputeRefundDecided" -> {
+        // Support decided a dispute with a refund: the job's payment moves to "refund pending" for operations to pay out.
+        String jobId = p.path("jobId").asText();
+        if (jobId.isEmpty() || jobService == null) return;
+        try {
+          jobService.apply(jobId, new JobAction.StartRefund(p.path("reason").asText()), p.path("decidedBy").asText("Support"));
+        } catch (JobService.WorkflowConflict | ApiProblem e) {
+          log.warn("Dispute refund for {} not applied: {}", jobId, e.getMessage());
         }
       }
       default -> { }

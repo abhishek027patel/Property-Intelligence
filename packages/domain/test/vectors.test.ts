@@ -8,6 +8,7 @@ import { publishWorkspace } from "../src/publish.ts";
 import { duplicateCandidates, mergeProblem, searchProperties, similarity, type PropertyRecordView } from "../src/property-records.ts";
 import { dashboardMetrics } from "../src/metrics.ts";
 import { aiUsage, type AiCall, type AiPrice } from "../src/analytics.ts";
+import * as support from "../src/support.ts";
 import { missingDocuments, statusChangeProblem, type StoredDocument } from "../src/documents.ts";
 import type { DocumentStatus } from "../src/property.ts";
 import { forbiddenWording, reportProblems, type ReportDraft } from "../src/report.ts";
@@ -122,3 +123,14 @@ for (const c of documents.missingDocuments) test(`missingDocuments: ${c.name}`, 
 
 const ai = load("ai") as { aiUsage: { name: string; calls: AiCall[]; prices: AiPrice[]; from: string | null; to: string | null; expected: unknown }[] };
 for (const c of ai.aiUsage) test(`aiUsage: ${c.name}`, () => assert.deepEqual(aiUsage(c.calls, c.prices, c.from, c.to), c.expected));
+
+const sup = load("support") as Record<string, { name: string; [k: string]: unknown }[]>;
+type C = support.SupportCase;
+for (const c of sup.newCase!) test(`newCase: ${c.name}`, () => assert.deepEqual(support.newCase(c.input as Parameters<typeof support.newCase>[0]), c.expected));
+for (const c of sup.addMessage!) test(`addMessage: ${c.name}`, () => assert.deepEqual(support.addMessage(c.case as C, c.message as support.CaseMessage), c.expected));
+for (const c of sup.setStatus!) test(`setStatus: ${c.name}`, () => assert.deepEqual(support.setStatus(c.case as C, c.status as support.CaseStatus, c.at as string), c.expected));
+for (const c of sup.advanceStage!) test(`advanceStage: ${c.name}`, () => assert.deepEqual(support.advanceStage(c.case as C, c.to as support.DisputeStage, c.at as string), c.expected));
+for (const c of sup.recordOutcome!) {
+  test(`recordOutcome: ${c.name}`, () => assert.deepEqual(support.recordOutcome(c.case as C, c.outcome as { kind: support.DisputeOutcome; note: string; decidedBy: string }, c.at as string), c.expected));
+}
+for (const c of sup.customerView!) test(`customerView: ${c.name}`, () => assert.deepEqual(support.customerView(c.case as C), c.expected));

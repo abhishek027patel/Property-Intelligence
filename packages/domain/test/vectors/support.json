@@ -1,0 +1,1137 @@
+{
+  "$comment": "Shared rule cases for support.ts and document-service. Generated once from the TypeScript rules, then reviewed.",
+  "newCase": [
+    {
+      "name": "a question",
+      "input": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": " Report timing ",
+        "text": "  When will my report be ready?  ",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "at": "2026-02-01T10:00:00.000Z"
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "id": "CASE-1",
+          "kind": "QUESTION",
+          "subject": "Report timing",
+          "customerId": "alice",
+          "customerName": "Alice",
+          "propertyId": null,
+          "jobId": null,
+          "status": "OPEN",
+          "stage": null,
+          "outcome": null,
+          "messages": [
+            {
+              "at": "2026-02-01T10:00:00.000Z",
+              "from": "customer",
+              "author": "Alice",
+              "text": "When will my report be ready?",
+              "internal": false
+            }
+          ],
+          "createdAt": "2026-02-01T10:00:00.000Z",
+          "updatedAt": "2026-02-01T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "a short subject",
+      "input": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "Hi",
+        "text": "When will my report be ready?",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "at": "2026-02-01T10:00:00.000Z"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "Add a short subject."
+      }
+    },
+    {
+      "name": "a short description",
+      "input": {
+        "id": "CASE-1",
+        "kind": "COMPLAINT",
+        "subject": "Late report",
+        "text": "Too slow",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "at": "2026-02-01T10:00:00.000Z"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "Describe the issue in a sentence or two."
+      }
+    },
+    {
+      "name": "a dispute needs a job",
+      "input": {
+        "id": "CASE-1",
+        "kind": "DISPUTE",
+        "subject": "Missed damp",
+        "text": "The report missed damp in the kitchen.",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "at": "2026-02-01T10:00:00.000Z"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "A dispute must be about a specific inspection."
+      }
+    },
+    {
+      "name": "a dispute starts at the complaint stage",
+      "input": {
+        "id": "CASE-1",
+        "kind": "DISPUTE",
+        "subject": "Missed damp",
+        "text": "The report missed damp in the kitchen.",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": "P1",
+        "jobId": "JOB-1",
+        "at": "2026-02-01T10:00:00.000Z"
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "id": "CASE-1",
+          "kind": "DISPUTE",
+          "subject": "Missed damp",
+          "customerId": "alice",
+          "customerName": "Alice",
+          "propertyId": "P1",
+          "jobId": "JOB-1",
+          "status": "OPEN",
+          "stage": "COMPLAINT",
+          "outcome": null,
+          "messages": [
+            {
+              "at": "2026-02-01T10:00:00.000Z",
+              "from": "customer",
+              "author": "Alice",
+              "text": "The report missed damp in the kitchen.",
+              "internal": false
+            }
+          ],
+          "createdAt": "2026-02-01T10:00:00.000Z",
+          "updatedAt": "2026-02-01T10:00:00.000Z"
+        }
+      }
+    }
+  ],
+  "addMessage": [
+    {
+      "name": "staff reply moves an open case to in progress",
+      "case": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "When is my report?",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "status": "OPEN",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "message": {
+        "at": "2026-02-01T10:00:00.000Z",
+        "from": "staff",
+        "author": "Ops",
+        "text": " Thanks, checking now ",
+        "internal": false
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "id": "CASE-1",
+          "kind": "QUESTION",
+          "subject": "When is my report?",
+          "customerId": "alice",
+          "customerName": "Alice",
+          "propertyId": null,
+          "jobId": null,
+          "status": "IN_PROGRESS",
+          "stage": null,
+          "outcome": null,
+          "messages": [
+            {
+              "at": "2026-01-30T10:00:00.000Z",
+              "from": "customer",
+              "author": "Alice",
+              "text": "When will my report be ready?",
+              "internal": false
+            },
+            {
+              "at": "2026-02-01T10:00:00.000Z",
+              "from": "staff",
+              "author": "Ops",
+              "text": "Thanks, checking now",
+              "internal": false
+            }
+          ],
+          "createdAt": "2026-01-30T10:00:00.000Z",
+          "updatedAt": "2026-02-01T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "an internal note keeps the status",
+      "case": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "When is my report?",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "status": "OPEN",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "message": {
+        "at": "2026-02-01T10:00:00.000Z",
+        "from": "staff",
+        "author": "Ops",
+        "text": " Thanks, checking now ",
+        "internal": true
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "id": "CASE-1",
+          "kind": "QUESTION",
+          "subject": "When is my report?",
+          "customerId": "alice",
+          "customerName": "Alice",
+          "propertyId": null,
+          "jobId": null,
+          "status": "OPEN",
+          "stage": null,
+          "outcome": null,
+          "messages": [
+            {
+              "at": "2026-01-30T10:00:00.000Z",
+              "from": "customer",
+              "author": "Alice",
+              "text": "When will my report be ready?",
+              "internal": false
+            },
+            {
+              "at": "2026-02-01T10:00:00.000Z",
+              "from": "staff",
+              "author": "Ops",
+              "text": "Thanks, checking now",
+              "internal": true
+            }
+          ],
+          "createdAt": "2026-01-30T10:00:00.000Z",
+          "updatedAt": "2026-02-01T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "a customer reply reopens a case waiting on them",
+      "case": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "When is my report?",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "status": "WAITING_ON_CUSTOMER",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "message": {
+        "at": "2026-02-01T10:00:00.000Z",
+        "from": "customer",
+        "author": "Alice",
+        "text": " Thanks, checking now ",
+        "internal": false
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "id": "CASE-1",
+          "kind": "QUESTION",
+          "subject": "When is my report?",
+          "customerId": "alice",
+          "customerName": "Alice",
+          "propertyId": null,
+          "jobId": null,
+          "status": "OPEN",
+          "stage": null,
+          "outcome": null,
+          "messages": [
+            {
+              "at": "2026-01-30T10:00:00.000Z",
+              "from": "customer",
+              "author": "Alice",
+              "text": "When will my report be ready?",
+              "internal": false
+            },
+            {
+              "at": "2026-02-01T10:00:00.000Z",
+              "from": "customer",
+              "author": "Alice",
+              "text": "Thanks, checking now",
+              "internal": false
+            }
+          ],
+          "createdAt": "2026-01-30T10:00:00.000Z",
+          "updatedAt": "2026-02-01T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "a customer reply reopens a resolved case",
+      "case": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "When is my report?",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "status": "RESOLVED",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "message": {
+        "at": "2026-02-01T10:00:00.000Z",
+        "from": "customer",
+        "author": "Alice",
+        "text": " Thanks, checking now ",
+        "internal": false
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "id": "CASE-1",
+          "kind": "QUESTION",
+          "subject": "When is my report?",
+          "customerId": "alice",
+          "customerName": "Alice",
+          "propertyId": null,
+          "jobId": null,
+          "status": "OPEN",
+          "stage": null,
+          "outcome": null,
+          "messages": [
+            {
+              "at": "2026-01-30T10:00:00.000Z",
+              "from": "customer",
+              "author": "Alice",
+              "text": "When will my report be ready?",
+              "internal": false
+            },
+            {
+              "at": "2026-02-01T10:00:00.000Z",
+              "from": "customer",
+              "author": "Alice",
+              "text": "Thanks, checking now",
+              "internal": false
+            }
+          ],
+          "createdAt": "2026-01-30T10:00:00.000Z",
+          "updatedAt": "2026-02-01T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "customers cannot add internal notes",
+      "case": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "When is my report?",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "status": "OPEN",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "message": {
+        "at": "2026-02-01T10:00:00.000Z",
+        "from": "customer",
+        "author": "Alice",
+        "text": " Thanks, checking now ",
+        "internal": true
+      },
+      "expected": {
+        "ok": false,
+        "reason": "Customers cannot add internal notes."
+      }
+    },
+    {
+      "name": "closed cases take no messages",
+      "case": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "When is my report?",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "status": "CLOSED",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "message": {
+        "at": "2026-02-01T10:00:00.000Z",
+        "from": "staff",
+        "author": "Ops",
+        "text": " Thanks, checking now ",
+        "internal": false
+      },
+      "expected": {
+        "ok": false,
+        "reason": "This case is closed. Open a new request."
+      }
+    },
+    {
+      "name": "empty messages",
+      "case": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "When is my report?",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "status": "OPEN",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "message": {
+        "at": "2026-02-01T10:00:00.000Z",
+        "from": "staff",
+        "author": "Ops",
+        "text": "   ",
+        "internal": false
+      },
+      "expected": {
+        "ok": false,
+        "reason": "Write a message."
+      }
+    }
+  ],
+  "setStatus": [
+    {
+      "name": "any status for a question",
+      "case": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "When is my report?",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "status": "OPEN",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "status": "RESOLVED",
+      "at": "2026-02-01T10:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "value": {
+          "id": "CASE-1",
+          "kind": "QUESTION",
+          "subject": "When is my report?",
+          "customerId": "alice",
+          "customerName": "Alice",
+          "propertyId": null,
+          "jobId": null,
+          "status": "RESOLVED",
+          "stage": null,
+          "outcome": null,
+          "messages": [
+            {
+              "at": "2026-01-30T10:00:00.000Z",
+              "from": "customer",
+              "author": "Alice",
+              "text": "When will my report be ready?",
+              "internal": false
+            }
+          ],
+          "createdAt": "2026-01-30T10:00:00.000Z",
+          "updatedAt": "2026-02-01T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "a dispute needs an outcome before resolving",
+      "case": {
+        "id": "CASE-1",
+        "kind": "DISPUTE",
+        "subject": "Missed damp",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": "P1",
+        "jobId": "JOB-1",
+        "status": "OPEN",
+        "stage": "COMPLAINT",
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "status": "RESOLVED",
+      "at": "2026-02-01T10:00:00.000Z",
+      "expected": {
+        "ok": false,
+        "reason": "Record the dispute outcome before resolving it."
+      }
+    },
+    {
+      "name": "closed is final",
+      "case": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "When is my report?",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "status": "CLOSED",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "status": "OPEN",
+      "at": "2026-02-01T10:00:00.000Z",
+      "expected": {
+        "ok": false,
+        "reason": "This case is closed."
+      }
+    }
+  ],
+  "advanceStage": [
+    {
+      "name": "one stage at a time",
+      "case": {
+        "id": "CASE-1",
+        "kind": "DISPUTE",
+        "subject": "Missed damp",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": "P1",
+        "jobId": "JOB-1",
+        "status": "OPEN",
+        "stage": "COMPLAINT",
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "to": "EVIDENCE_COLLECTION",
+      "at": "2026-02-01T10:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "value": {
+          "id": "CASE-1",
+          "kind": "DISPUTE",
+          "subject": "Missed damp",
+          "customerId": "alice",
+          "customerName": "Alice",
+          "propertyId": "P1",
+          "jobId": "JOB-1",
+          "status": "IN_PROGRESS",
+          "stage": "EVIDENCE_COLLECTION",
+          "outcome": null,
+          "messages": [
+            {
+              "at": "2026-01-30T10:00:00.000Z",
+              "from": "customer",
+              "author": "Alice",
+              "text": "When will my report be ready?",
+              "internal": false
+            }
+          ],
+          "createdAt": "2026-01-30T10:00:00.000Z",
+          "updatedAt": "2026-02-01T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "no skipping",
+      "case": {
+        "id": "CASE-1",
+        "kind": "DISPUTE",
+        "subject": "Missed damp",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": "P1",
+        "jobId": "JOB-1",
+        "status": "OPEN",
+        "stage": "COMPLAINT",
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "to": "PLATFORM_REVIEW",
+      "at": "2026-02-01T10:00:00.000Z",
+      "expected": {
+        "ok": false,
+        "reason": "Next stage after \"Complaint received\" is \"Collecting evidence\"."
+      }
+    },
+    {
+      "name": "re-inspection may be skipped",
+      "case": {
+        "id": "CASE-1",
+        "kind": "DISPUTE",
+        "subject": "Missed damp",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": "P1",
+        "jobId": "JOB-1",
+        "status": "OPEN",
+        "stage": "PLATFORM_REVIEW",
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "to": "RESOLUTION",
+      "at": "2026-02-01T10:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "value": {
+          "id": "CASE-1",
+          "kind": "DISPUTE",
+          "subject": "Missed damp",
+          "customerId": "alice",
+          "customerName": "Alice",
+          "propertyId": "P1",
+          "jobId": "JOB-1",
+          "status": "IN_PROGRESS",
+          "stage": "RESOLUTION",
+          "outcome": null,
+          "messages": [
+            {
+              "at": "2026-01-30T10:00:00.000Z",
+              "from": "customer",
+              "author": "Alice",
+              "text": "When will my report be ready?",
+              "internal": false
+            }
+          ],
+          "createdAt": "2026-01-30T10:00:00.000Z",
+          "updatedAt": "2026-02-01T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "closing needs an outcome",
+      "case": {
+        "id": "CASE-1",
+        "kind": "DISPUTE",
+        "subject": "Missed damp",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": "P1",
+        "jobId": "JOB-1",
+        "status": "OPEN",
+        "stage": "RESOLUTION",
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "to": "CLOSED",
+      "at": "2026-02-01T10:00:00.000Z",
+      "expected": {
+        "ok": false,
+        "reason": "Record the outcome before closing the dispute."
+      }
+    },
+    {
+      "name": "closing with an outcome closes the case",
+      "case": {
+        "id": "CASE-1",
+        "kind": "DISPUTE",
+        "subject": "Missed damp",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": "P1",
+        "jobId": "JOB-1",
+        "status": "OPEN",
+        "stage": "RESOLUTION",
+        "outcome": {
+          "kind": "REFUND",
+          "note": "Damp was visible on the day; refunding in full.",
+          "decidedBy": "Ops",
+          "at": "2026-02-01T10:00:00.000Z"
+        },
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "to": "CLOSED",
+      "at": "2026-02-01T10:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "value": {
+          "id": "CASE-1",
+          "kind": "DISPUTE",
+          "subject": "Missed damp",
+          "customerId": "alice",
+          "customerName": "Alice",
+          "propertyId": "P1",
+          "jobId": "JOB-1",
+          "status": "CLOSED",
+          "stage": "CLOSED",
+          "outcome": {
+            "kind": "REFUND",
+            "note": "Damp was visible on the day; refunding in full.",
+            "decidedBy": "Ops",
+            "at": "2026-02-01T10:00:00.000Z"
+          },
+          "messages": [
+            {
+              "at": "2026-01-30T10:00:00.000Z",
+              "from": "customer",
+              "author": "Alice",
+              "text": "When will my report be ready?",
+              "internal": false
+            }
+          ],
+          "createdAt": "2026-01-30T10:00:00.000Z",
+          "updatedAt": "2026-02-01T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "questions have no stages",
+      "case": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "When is my report?",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "status": "OPEN",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "to": "EVIDENCE_COLLECTION",
+      "at": "2026-02-01T10:00:00.000Z",
+      "expected": {
+        "ok": false,
+        "reason": "Only disputes have stages."
+      }
+    }
+  ],
+  "recordOutcome": [
+    {
+      "name": "an outcome at resolution resolves the dispute",
+      "case": {
+        "id": "CASE-1",
+        "kind": "DISPUTE",
+        "subject": "Missed damp",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": "P1",
+        "jobId": "JOB-1",
+        "status": "OPEN",
+        "stage": "RESOLUTION",
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "outcome": {
+        "kind": "REFUND",
+        "note": "Damp was visible on the day; refunding in full.",
+        "decidedBy": "Ops"
+      },
+      "at": "2026-02-01T10:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "value": {
+          "id": "CASE-1",
+          "kind": "DISPUTE",
+          "subject": "Missed damp",
+          "customerId": "alice",
+          "customerName": "Alice",
+          "propertyId": "P1",
+          "jobId": "JOB-1",
+          "status": "RESOLVED",
+          "stage": "RESOLUTION",
+          "outcome": {
+            "kind": "REFUND",
+            "note": "Damp was visible on the day; refunding in full.",
+            "decidedBy": "Ops",
+            "at": "2026-02-01T10:00:00.000Z"
+          },
+          "messages": [
+            {
+              "at": "2026-01-30T10:00:00.000Z",
+              "from": "customer",
+              "author": "Alice",
+              "text": "When will my report be ready?",
+              "internal": false
+            }
+          ],
+          "createdAt": "2026-01-30T10:00:00.000Z",
+          "updatedAt": "2026-02-01T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "only at the resolution stage",
+      "case": {
+        "id": "CASE-1",
+        "kind": "DISPUTE",
+        "subject": "Missed damp",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": "P1",
+        "jobId": "JOB-1",
+        "status": "OPEN",
+        "stage": "PLATFORM_REVIEW",
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "outcome": {
+        "kind": "REFUND",
+        "note": "Damp was visible on the day; refunding in full.",
+        "decidedBy": "Ops"
+      },
+      "at": "2026-02-01T10:00:00.000Z",
+      "expected": {
+        "ok": false,
+        "reason": "Move the dispute to the resolution stage first."
+      }
+    },
+    {
+      "name": "the decision needs an explanation",
+      "case": {
+        "id": "CASE-1",
+        "kind": "DISPUTE",
+        "subject": "Missed damp",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": "P1",
+        "jobId": "JOB-1",
+        "status": "OPEN",
+        "stage": "RESOLUTION",
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "outcome": {
+        "kind": "REFUND",
+        "note": "ok",
+        "decidedBy": "Ops"
+      },
+      "at": "2026-02-01T10:00:00.000Z",
+      "expected": {
+        "ok": false,
+        "reason": "Explain the decision for the customer and the record."
+      }
+    },
+    {
+      "name": "only disputes",
+      "case": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "When is my report?",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "status": "OPEN",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "outcome": {
+        "kind": "REFUND",
+        "note": "Damp was visible on the day; refunding in full.",
+        "decidedBy": "Ops"
+      },
+      "at": "2026-02-01T10:00:00.000Z",
+      "expected": {
+        "ok": false,
+        "reason": "Only disputes have an outcome."
+      }
+    }
+  ],
+  "customerView": [
+    {
+      "name": "internal notes are hidden from the customer",
+      "case": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "When is my report?",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "status": "OPEN",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          },
+          {
+            "at": "2026-02-01T10:00:00.000Z",
+            "from": "staff",
+            "author": "Ops",
+            "text": "Customer seems upset",
+            "internal": true
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      },
+      "expected": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "When is my report?",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "status": "OPEN",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-01-30T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When will my report be ready?",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-01-30T10:00:00.000Z",
+        "updatedAt": "2026-01-30T10:00:00.000Z"
+      }
+    }
+  ]
+}

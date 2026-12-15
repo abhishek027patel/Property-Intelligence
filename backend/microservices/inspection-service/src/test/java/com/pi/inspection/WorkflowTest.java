@@ -74,6 +74,18 @@ class WorkflowTest {
   }
 
   @Test
+  void aDisputeRefundNeedsAPaidJobAndAReason() {
+    assertThat(Workflow.apply(job(JobStatus.DELIVERED, PaymentStatus.PENDING), new JobAction.StartRefund("Dispute CASE-1"), "QA", NOW))
+        .isEqualTo(new Workflow.Fail("Only paid jobs can be refunded."));
+    assertThat(Workflow.apply(job(JobStatus.DELIVERED, PaymentStatus.PAID), new JobAction.StartRefund(" "), "QA", NOW))
+        .isEqualTo(new Workflow.Fail("Add the reason for the refund."));
+    Workflow.Ok done = (Workflow.Ok) Workflow.apply(job(JobStatus.DELIVERED, PaymentStatus.PAID), new JobAction.StartRefund("Dispute CASE-1"), "QA", NOW);
+    assertThat(done.job().payment()).isEqualTo(PaymentStatus.REFUND_PENDING);
+    assertThat(done.job().status()).isEqualTo(JobStatus.DELIVERED);
+    assertThat(done.eventType()).isEqualTo("RefundStarted");
+  }
+
+  @Test
   void cancellingAPaidJobCreatesAPendingRefund() {
     JobState paid = ok(Workflow.apply(job(JobStatus.REQUESTED, PaymentStatus.PENDING), new JobAction.MarkPaid(), "ops", NOW));
     assertThat(Workflow.apply(paid, new JobAction.Cancel(""), "ops", NOW)).isInstanceOf(Workflow.Fail.class);

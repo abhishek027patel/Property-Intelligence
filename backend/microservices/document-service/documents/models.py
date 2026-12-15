@@ -53,3 +53,24 @@ class OutboxEvent(models.Model):
     payload = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True)
     published_at = models.DateTimeField(null=True, blank=True)
+
+
+class SupportCase(models.Model):
+    """A support case or dispute (SupportCase in packages/domain/src/support.ts), stored as the API returns it to staff."""
+
+    id = models.CharField(max_length=20, primary_key=True)
+    customer_id = models.CharField(max_length=120, db_index=True)
+    kind = models.CharField(max_length=20)
+    status = models.CharField(max_length=30)
+    updated_at = models.CharField(max_length=40)
+    body = models.JSONField()
+
+
+class JobView(models.Model):
+    """A job's owner, property and payment state, copied from inspection-service job events (cases link to jobs)."""
+
+    job_id = models.CharField(max_length=40, primary_key=True)
+    customer_id = models.CharField(max_length=120, null=True, blank=True)
+    property_id = models.CharField(max_length=40)
+    payment = models.CharField(max_length=20)
+    status = models.CharField(max_length=20)
