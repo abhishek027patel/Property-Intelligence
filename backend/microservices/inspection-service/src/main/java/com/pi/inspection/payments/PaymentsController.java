@@ -95,7 +95,7 @@ public class PaymentsController {
         body.reference().trim(), body.note() == null ? "" : body.note(), OffsetDateTime.now(), who));
     events.recorded(record);
     AuditDetail.describe(payment ? "Payment recorded" : "Refund recorded", "job", body.jobId(), AuditDetail.fields("payment", paymentBefore),
-        AuditDetail.fields("payment", updated.getPayment().name(), "amountInr", body.amountInr(), "method", body.method(), "reference", body.reference()));
+        AuditDetail.fields("payment", updated == null ? null : updated.getPayment().name(), "amountInr", body.amountInr(), "method", body.method(), "reference", body.reference()));
     return new Recorded(record, updated);
   }
 

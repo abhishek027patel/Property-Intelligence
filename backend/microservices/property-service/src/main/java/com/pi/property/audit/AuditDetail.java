@@ -23,6 +23,11 @@ public final class AuditDetail {
 
   private AuditDetail() {}
 
+  /** Whether this runs in a web request (else there is nothing to describe, so callers skip working out before/after). */
+  public static boolean active() {
+    return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes;
+  }
+
   /** Sets the header on the current response; does nothing outside a web request (unit tests, event listeners). */
   public static void describe(String action, String entityType, String entityId, Object before, Object after) {
     RequestAttributes attributes = RequestContextHolder.getRequestAttributes();

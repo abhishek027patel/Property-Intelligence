@@ -56,16 +56,18 @@ public class JobController {
     if (!actor.can("jobs.view") && !service.isAssignedTo(id, actor.id())) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your job");
     }
-    InspectionJob before = service.get(id);
-    Map<String, Object> was = state(before);
+    Map<String, Object> was = AuditDetail.active() ? state(service.get(id)) : null;
     InspectionJob after = service.apply(id, action, actor.name().isEmpty() ? actor.id() : actor.name());
-    Map<String, Object> now = state(after);
-    now.put("action", action);
-    AuditDetail.describe("Job action " + JobAction.type(action), "job", id, was, now);
+    if (AuditDetail.active()) {
+      Map<String, Object> now = state(after);
+      if (now != null) now.put("action", action);
+      AuditDetail.describe("Job action " + JobAction.type(action), "job", id, was, now);
+    }
     return after;
   }
 
   private static Map<String, Object> state(InspectionJob j) {
+    if (j == null) return null;
     return AuditDetail.fields("status", j.getStatus().name(), "payment", j.getPayment().name(), "inspectorId", j.getInspectorId(),
         "scheduledAt", j.getScheduledAt());
   }
@@ -74,7 +76,8 @@ public class JobController {
   @PutMapping("/v1/ops/jobs/{id}/notes")
   public InspectionJob notes(@PathVariable String id, @Valid @RequestBody NotesRequest body, HttpServletRequest request) {
     Actor.from(request).require("jobs.view");
-    String was = service.get(id).getInternalNotes();
+    InspectionJob current = AuditDetail.active() ? service.get(id) : null;
+    String was = current == null ? null : current.getInternalNotes();
     InspectionJob saved = service.saveNotes(id, body.internalNotes());
     AuditDetail.describe("Internal notes changed", "job", id, AuditDetail.fields("internalNotes", was), AuditDetail.fields("internalNotes", body.internalNotes()));
     return saved;
