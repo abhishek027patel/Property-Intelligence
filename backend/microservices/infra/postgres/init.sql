@@ -4,3 +4,4 @@ create database inspection;
 create database documents;
 create database evidence;
 create database ai;
+create database audit;

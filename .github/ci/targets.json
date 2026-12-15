@@ -18,7 +18,7 @@
     "python:evidence-service": ["@domain", "backend/microservices/evidence-service/**"],
     "python:ai-service": ["@domain", "@fixtures", "backend/microservices/ai-service/**", "backend/microservices/evidence-service/app/actor.py"],
     "node:notification-service": ["@js", "backend/microservices/notification-service/**"],
-    "dotnet:gateway": ["backend/microservices/gateway/**"],
+    "dotnet:gateway": ["backend/microservices/gateway/**", "backend/microservices/gateway-tests/**"],
     "kong": ["@domain", "@fixtures", "backend/microservices/**", "backend/contracts/**"],
     "identity": ["devops/keycloak/**"],
     "kubernetes": ["devops/kubernetes/**", "devops/keycloak/**", "backend/contracts/**"],

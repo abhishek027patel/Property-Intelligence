@@ -94,6 +94,9 @@ function escapeRegex(text) {
 
 const SERVICE_BY_PORT = { 8081: "property-service", 8082: "inspection-service", 8083: "document-service", 8084: "evidence-service", 8085: "ai-service", 8086: "notification-service", 8080: "monolith" };
 
+// The gateway maps the platform endpoints only once that group is live (gen-gateways writes Platform.Live).
+const platformLive = JSON.parse(readFileSync(join(root, "gateway", "appsettings.json"), "utf8")).Platform?.Live === true;
+
 const ops = contractOps();
 const services = serviceRoutes();
 const routes = gatewayRoutes();
@@ -125,7 +128,7 @@ for (const op of ops) {
   const planned = plan.get(op) ?? null;
   const owner = planned ? CLUSTER_SERVICE[planned.cluster] : null;
   const implementedBy = Object.entries(services).filter(([, set]) => set.has(`${method} ${norm(path)}`)).map(([s]) => s);
-  const local = implementedBy.includes("gateway");
+  const local = implementedBy.includes("gateway") && platformLive;
   const route = local ? null : routes.find((r) => r.rx.test(sample) && (!r.methods || r.methods.includes(method)));
   const target = local ? "gateway" : route ? SERVICE_BY_PORT[new URL(route.address).port] ?? route.cluster : "none";
   const done = owner !== null && implementedBy.includes(owner);

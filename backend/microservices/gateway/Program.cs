@@ -6,7 +6,9 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
+using Gateway;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -15,6 +17,12 @@ string[] staffRoles = ["operations", "qa", "inspector_lead", "inspector", "platf
 string[] devRoles = [.. staffRoles, "customer", "system"];
 
 builder.Services.AddReverseProxy().LoadFromConfig(config.GetSection("ReverseProxy"));
+
+// Platform group (/v1/me, the audit log): served here once routes.json makes it live (gen-gateways writes Platform:Live).
+// Until then the monolith serves them and records the writes itself, so the gateway does neither.
+var platformLive = config.GetValue<bool>("Platform:Live");
+var auditDb = config["AUDIT_DATABASE_URL"];
+IAuditLog auditLog = string.IsNullOrWhiteSpace(auditDb) ? new MemoryAuditLog() : new PgAuditLog(NpgsqlDataSource.Create(auditDb));
 builder.Services.AddProblemDetails();
 builder.Services.AddRateLimiter(options =>
 {
@@ -60,6 +68,11 @@ if (authMode == "oidc")
 
 var app = builder.Build();
 app.UseRateLimiter();
+if (platformLive)
+{
+    if (auditLog is PgAuditLog pg) await pg.Migrate();
+    else app.Logger.LogWarning("AUDIT_DATABASE_URL is not set: the audit log is kept in memory and lost on restart");
+}
 
 // Correlation id on every request (SSOT 41).
 app.Use(async (HttpContext ctx, RequestDelegate next) =>
@@ -143,8 +156,69 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
     await next(ctx);
 });
 
+if (platformLive)
+{
+    app.UseAuditLog(auditLog, app.Logger);
+
+    // Who am I (SSOT 140.8): the caller and their permissions, from the same table as every app.
+    app.MapGet("/v1/me", (HttpContext ctx) =>
+    {
+        var roles = ActorRoles(ctx);
+        return Results.Json(new { id = ctx.Request.Headers["X-Actor-Id"].ToString(), name = ctx.Request.Headers["X-Actor-Name"].ToString(), roles, permissions = Access.PermissionsFor(roles) });
+    });
+
+    app.MapGet("/v1/admin/audit", async (HttpContext ctx) =>
+    {
+        if (!Access.Can(ActorRoles(ctx), "audit.view")) return Forbidden("audit.view");
+        return Results.Json(await auditLog.Query(AuditQuery.Parse(k => ctx.Request.Query[k].FirstOrDefault())));
+    });
+
+    // CSV export. Exports are themselves audited (SSOT 140.6): POST, so the recorder above writes it down.
+    app.MapPost("/v1/admin/audit/export", async (HttpContext ctx) =>
+    {
+        if (!Access.Can(ActorRoles(ctx), "audit.export")) return Forbidden("audit.export");
+        var body = new Dictionary<string, string>();
+        using (var reader = new StreamReader(ctx.Request.Body))
+        {
+            var text = await reader.ReadToEndAsync();
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(text);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (var p in doc.RootElement.EnumerateObject())
+                        {
+                            if (p.Value.ValueKind == JsonValueKind.String) body[p.Name] = p.Value.GetString() ?? "";
+                            else if (p.Value.ValueKind == JsonValueKind.Number) body[p.Name] = p.Value.GetRawText();
+                        }
+                    }
+                }
+                catch (JsonException)
+                {
+                    return Results.Problem(statusCode: 400, title: "The body must be JSON");
+                }
+            }
+        }
+        var query = AuditQuery.Parse(k => body.TryGetValue(k, out var v) ? v : null);
+        var rows = await auditLog.Query(query);
+        var lines = new List<string[]> { new[] { "Time", "Actor", "Action", "Entity", "Entity id", "Correlation id" } };
+        lines.AddRange(rows.Select(r => new[] { r.At, r.ActorName, r.Action, r.EntityType, r.EntityId, r.CorrelationId ?? "" }));
+        Audit.Describe(ctx, new AuditDetail($"Audit log exported ({rows.Count} rows)", "audit", "export", null, JsonSerializer.SerializeToElement(query, WebJson)));
+        ctx.Response.Headers.ContentDisposition = "attachment; filename=\"audit-log.csv\"";
+        return Results.Text(string.Join("\r\n", lines.Select(l => string.Join(",", l.Select(Audit.CsvCell)))) + "\r\n", "text/csv; charset=utf-8");
+    });
+}
+
 app.MapReverseProxy();
 app.Run();
+
+static string[] ActorRoles(HttpContext ctx) =>
+    ctx.Request.Headers["X-Actor-Role"].ToString().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+static IResult Forbidden(string permission) => Results.Problem(statusCode: 403, title: "Not allowed for this role", detail: $"Needs {permission}.",
+    type: "https://docs.property-intelligence.local/problems/forbidden");
 
 static IEnumerable<string> RealmRoles(ClaimsPrincipal p)
 {
@@ -161,4 +235,9 @@ static IEnumerable<string> RealmRoles(ClaimsPrincipal p)
     {
         return [];
     }
+}
+
+public partial class Program
+{
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 }

@@ -25,6 +25,8 @@ for (const r of live) {
 }
 routes[spec.fallback] = { ClusterId: spec.fallback, Order: 100, Match: { Path: "/v1/{**rest}" } };
 app.ReverseProxy.Routes = routes;
+// The gateway serves the platform group itself (/v1/me, the audit log) and records writes only once it is live.
+app.Platform = { Live: spec.groups.platform?.live === true };
 app.ReverseProxy.Clusters = Object.fromEntries(
   Object.entries(spec.clusters).map(([name, c]) => [name, { Destinations: { d1: { Address: `http://localhost:${c.localPort ?? c.port}` } } }]),
 );
