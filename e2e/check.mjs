@@ -105,8 +105,9 @@ for (const path of target.pages) {
         { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } },
       );
       return r.violations.map((v) => {
-        const data = v.nodes[0]?.any?.[0]?.data;
-        const colours = data && data.fgColor ? ` [${data.fgColor} on ${data.bgColor}, ${data.contrastRatio}:1]` : "";
+        // Every distinct colour pair (contrast findings), so one run shows all that is left to fix.
+        const pairs = [...new Set(v.nodes.map((n) => n.any?.[0]?.data).filter((d) => d && d.fgColor).map((d) => `${d.fgColor} on ${d.bgColor}, ${d.contrastRatio}:1`))];
+        const colours = pairs.length ? ` [${pairs.slice(0, 10).join("; ")}]` : "";
         return { id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.length, sample: `${v.nodes[0]?.target?.join(" ") ?? ""}${colours}` };
       });
     });
