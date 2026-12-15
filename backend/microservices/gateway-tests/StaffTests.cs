@@ -119,3 +119,43 @@ public sealed class StaffEndpointTests(LiveGateway gateway) : IClassFixture<Live
         Assert.Contains("STAFF_ADMIN_CLIENT_SECRET", await Detail(res));
     }
 }
+
+public sealed class RequestLimitTests(LiveGateway gateway) : IClassFixture<LiveGateway>
+{
+    [Fact]
+    public async Task CouponChecksAreLimitedPerAccountWithRetryAfter()
+    {
+        var client = gateway.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Actor-Role", "customer");
+        client.DefaultRequestHeaders.Add("X-Actor-Id", "cust-limit-gw");
+        // The quote itself goes to the monolith (not reachable in tests): only the limit's answer matters here.
+        for (var i = 0; i < 10; i++)
+        {
+            var res = await client.GetAsync($"/v1/properties/P1/quote?product=x&coupon=TRY{i}");
+            Assert.NotEqual((HttpStatusCode)429, res.StatusCode);
+        }
+        var refused = await client.GetAsync("/v1/properties/P1/quote?product=x&coupon=TRY10");
+        Assert.Equal((HttpStatusCode)429, refused.StatusCode);
+        Assert.True(int.Parse(refused.Headers.GetValues("Retry-After").Single(), System.Globalization.CultureInfo.InvariantCulture) > 0);
+        var detail = (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString();
+        Assert.StartsWith("Trying coupon codes: too many in a short time.", detail);
+
+        var other = gateway.CreateClient();
+        other.DefaultRequestHeaders.Add("X-Actor-Role", "customer");
+        other.DefaultRequestHeaders.Add("X-Actor-Id", "cust-other-gw");
+        Assert.NotEqual((HttpStatusCode)429, (await other.GetAsync("/v1/properties/P1/quote?product=x&coupon=A1B2")).StatusCode);
+    }
+
+    [Fact]
+    public void ForwardedAddressesAreBelievedOnlyFromTrustedNetworks()
+    {
+        var options = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions();
+        RequestLimits.TrustProxies(options, null);
+        Assert.Contains(options.KnownNetworks, n => n.Prefix.ToString() == "10.0.0.0" && n.PrefixLength == 8);
+        RequestLimits.TrustProxies(options, "none");
+        Assert.Empty(options.KnownNetworks);
+        Assert.Empty(options.KnownProxies);
+        RequestLimits.TrustProxies(options, "203.0.113.7");
+        Assert.Equal(32, Assert.Single(options.KnownNetworks).PrefixLength);
+    }
+}

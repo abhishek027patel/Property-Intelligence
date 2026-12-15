@@ -255,3 +255,10 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 - ✅ **Launch prices** (defaults, changeable in Admin): Inspection + Report ₹8,999, Digital Review ₹2,499; homepage Owner Passport ₹1,999 a year (not bookable yet).
 - ✅ **Microservices** (parity 86/86): `GET /v1/site` and the upload switch (document-service); quotes and bookings with city prices, offers, cities served and the bookings and online payment switches (inspection-service; the quote ported to Java with shared cases in `pricing.json`); the price breakdown on customers' jobs and the online payment switch (property-service); the assistant switch (ai-service); staff accounts (gateway, platform group; shared cases in `staff.json`).
 - 👤 **Owner**: real prices and offers after the pilot; an SMTP server in Keycloak for invitation emails.
+
+## 20. Request limits (SSOT 57) — 15 Dec 2026
+
+- ✅ One table (`packages/domain/src/rate-limits.json`) for the monolith and the gateway (generated `RateLimits.cs`): 600 requests a minute per client address before sign-in, 300 a minute per account after it, and stricter per-account limits for coupon checks (10 per 10 minutes, so codes cannot be guessed), quotes, bookings, new properties, the AI assistant (10 a minute, 100 a day), document uploads, payment links, data export, deletion requests, support, staff invitations and audit exports. Over a limit: 429 with `Retry-After` and a plain message.
+- ✅ The real client address: the web apps' servers pass the ingress's `X-Forwarded-For` on, and the API and gateway believe it only from trusted networks (`TRUSTED_PROXIES`). Payment webhooks and health checks are not limited. Keycloak's brute-force protection still guards sign-in.
+- ⏳ Counters are per running copy (in memory): with several copies the effective limit is that many times higher. A shared store (Redis) if that matters later. The Kong alternative has only the general per-address limit.
+

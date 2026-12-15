@@ -14,6 +14,9 @@ data:
   OIDC_CUSTOMER_ISSUER: https://auth.example.com/realms/pi-customers
   OIDC_INTERNAL_URL: http://keycloak:8080
   CORS_ORIGINS: https://app.example.com,https://staff.example.com
+  # Request limits use the client address from the ingress's X-Forwarded-For, believed only from the cluster's private
+  # networks (the ingress and the web apps' servers). Narrow it to the pod and ingress ranges where you can.
+  TRUSTED_PROXIES: loopback, linklocal, uniquelocal
   CUSTOMER_APP_URL: https://app.example.com
   PUBLIC_API_URL: https://api.example.com
   SEED_SAMPLE_DATA: "false"
