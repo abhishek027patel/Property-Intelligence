@@ -78,7 +78,8 @@ async function call(r: Running, method: string, path: string, role: string, body
 
 /** A customer uploads a document to one of their properties; returns its id and property. */
 async function uploadDocument(r: Running, content: string): Promise<{ id: string; propertyId: string }> {
-  const created = await call(r, "POST", "/v1/properties", "customer", { sourceMode: "address", source: "Flat 402, Sahyadri Heights, Baner Road", propertyType: "Apartment", intent: "Considering purchase", city: "Pune", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } }, "cust-review");
+  const created = await call(r, "POST", "/v1/properties", "customer", { sourceMode: "address", source: `Flat ${randomUUID().slice(0, 8)}, Sahyadri Heights, Baner Road`, propertyType: "Apartment", intent: "Considering purchase", city: "Pune", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } }, "cust-review");
+  assert.equal(created.status, 201);
   const propertyId = created.body.id as string;
   const bytes = Buffer.from(content);
   const slot = await call(r, "POST", `/v1/properties/${propertyId}/documents/uploads`, "customer", { type: "Sale deed", fileName: "deed.pdf", contentType: "application/pdf", sizeBytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") }, "cust-review");
