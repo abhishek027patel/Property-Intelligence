@@ -50,6 +50,12 @@ public class Property {
     this.createdByName = name;
   }
 
+  /** Account deletion: the property stays (it describes the building) without a link to the customer. */
+  public void unlinkCustomer(String pseudonym) {
+    this.createdBy = pseudonym;
+    this.createdByName = null;
+  }
+
   /** Staff merged this duplicate into the record that is kept. */
   public void mergeInto(String keptId) {
     this.mergedInto = keptId;

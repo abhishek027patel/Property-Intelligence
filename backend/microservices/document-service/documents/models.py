@@ -74,3 +74,22 @@ class JobView(models.Model):
     property_id = models.CharField(max_length=40)
     payment = models.CharField(max_length=20)
     status = models.CharField(max_length=20)
+
+
+class ConsentRecord(models.Model):
+    """Append-only consent per purpose with the policy versions accepted (ConsentRecord in privacy.ts): a change of
+    mind is a new record, never an edit. After account deletion the record stays as proof, under a pseudonym."""
+
+    id = models.CharField(max_length=60, primary_key=True)
+    customer_id = models.CharField(max_length=120, db_index=True)
+    recorded = models.DateTimeField(auto_now_add=True)  # microseconds: keeps two quick changes in order
+    body = models.JSONField()
+
+
+class DeletionRequest(models.Model):
+    """A customer's account deletion request (DeletionRequest in privacy.ts)."""
+
+    id = models.CharField(max_length=20, primary_key=True)
+    customer_id = models.CharField(max_length=120, db_index=True)
+    status = models.CharField(max_length=20)
+    body = models.JSONField()

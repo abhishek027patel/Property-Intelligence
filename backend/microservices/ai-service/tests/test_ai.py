@@ -120,3 +120,14 @@ def test_usage_matches_the_shared_rule_cases():
     vectors = json.loads((Path(__file__).resolve().parents[4] / "packages" / "domain" / "test" / "vectors" / "ai.json").read_text())
     for c in vectors["aiUsage"]:
         assert ai_usage(c["calls"], c["prices"], c["from"], c["to"]) == c["expected"], c["name"]
+
+
+def test_internal_privacy_erase_unlinks_the_owner(client, monkeypatch):
+    url = "/internal/privacy/customers/alice/erase"
+    monkeypatch.delenv("INTERNAL_TOKEN", raising=False)
+    assert client.post(url, json={"requestId": "DEL-ABCDEF12"}).status_code == 503
+    monkeypatch.setenv("INTERNAL_TOKEN", "secret")
+    assert client.post(url, json={"requestId": "DEL-ABCDEF12"}, headers={"X-Internal-Token": "nope"}).status_code == 403
+    ok = {"X-Internal-Token": "secret"}
+    assert client.post(url, json={"requestId": "DEL-ABCDEF12"}, headers=ok).json() == {"unlinked": 1}
+    assert client.post(url, json={"requestId": "DEL-ABCDEF12"}, headers=ok).json() == {"unlinked": 0}

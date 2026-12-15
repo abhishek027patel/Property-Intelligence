@@ -38,6 +38,12 @@ def apply(envelope: dict[str, Any]) -> None:
                 row.save(update_fields=["body"])
                 case_changed(row.body)
         JobView.objects.filter(property_id=payload["from"]).update(property_id=payload["into"])
+    elif event_type == "PoliciesAccepted" and payload.get("customerId"):
+        # Accepted while booking (inspection-service): recorded here as the consent of record.
+        from .privacy_views import record_consent
+        from .support_views import now
+
+        record_consent(payload["customerId"], "service", True, payload.get("source", "account"), payload.get("at") or now())
     elif payload.get("jobId") and payload.get("status") and payload.get("propertyId") and "payment" in payload:
         # Every inspection-service job event carries the job's current state.
         JobView.objects.update_or_create(job_id=payload["jobId"], defaults={

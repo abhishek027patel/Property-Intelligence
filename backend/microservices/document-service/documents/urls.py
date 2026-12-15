@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import support_views, views
+from . import privacy_views, support_views, views
 
 urlpatterns = [
     path("v1/properties/<str:property_id>/documents", views.property_documents),
@@ -21,4 +21,15 @@ urlpatterns += [
     path("v1/admin/cases/<str:case_id>/status", support_views.case_status),
     path("v1/admin/cases/<str:case_id>/stage", support_views.case_stage),
     path("v1/admin/cases/<str:case_id>/outcome", support_views.case_outcome),
+]
+
+urlpatterns += [
+    path("v1/me/privacy", privacy_views.my_privacy),
+    path("v1/me/consents", privacy_views.my_consents),
+    path("v1/me/data-export", privacy_views.my_data_export),
+    path("v1/me/deletion-request", privacy_views.my_deletion_request),
+    path("v1/me/deletion-request/cancel", privacy_views.my_deletion_cancel),
+    path("v1/admin/privacy/requests", privacy_views.requests_list),
+    path("v1/admin/privacy/requests/<str:request_id>", privacy_views.request_detail),
+    path("v1/admin/privacy/requests/<str:request_id>/complete", privacy_views.request_complete),
 ]

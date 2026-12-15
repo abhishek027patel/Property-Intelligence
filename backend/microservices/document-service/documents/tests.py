@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 
 from . import events, views
 from .management.commands.kafka import relay_once
-from .models import Document, OutboxEvent
+from .models import ConsentRecord, Document, OutboxEvent, PropertyView
 from .rules import missing_documents, status_change_problem
 from .storage import LocalDiskStorage
 
@@ -203,3 +203,121 @@ class SupportRuleCases(TestCase):
             for c in v[rule]:
                 with self.subTest(f"{rule}: {c['name']}"):
                     self.assertEqual(run(c), c["expected"])
+
+
+PRIVACY_VECTORS = Path(__file__).resolve().parents[4] / "packages" / "domain" / "test" / "vectors" / "privacy.json"
+PRIVACY_ADMIN = {"HTTP_X_ACTOR_ID": "sec-1", "HTTP_X_ACTOR_ROLE": "security_admin", "HTTP_X_ACTOR_NAME": "Sec One"}
+
+
+class PrivacyApiTests(TestCase):
+    """Consents, export and deletion (SSOT 57, 59). The other services' parts are mocked: peers.gather is their API."""
+
+    def setUp(self):
+        from . import privacy_views
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.storage = LocalDiskStorage(self.tmp.name, "http://api.test", "k" * 32)
+        for p in (mock.patch.object(views, "get_storage", lambda: self.storage),):
+            p.start()
+            self.addCleanup(p.stop)
+        self.calls: list[tuple[str, str]] = []
+        self.jobs = [{"id": "JOB-1", "customerId": "alice", "status": "DELIVERED", "payment": "PAID"}]
+
+        def gather(method, customer_id, suffix="", body=None):
+            self.calls.append((method, suffix))
+            if method == "POST":
+                return {"property": {"propertiesUnlinked": 1}, "inspection": {"jobsAnonymised": 1}, "evidence": {"unlinked": 0}, "ai": {"unlinked": 1}}
+            return {"property": {"properties": [{"id": "P1"}], "propertyIds": ["P1"]},
+                    "inspection": {"bookings": [{"id": "JOB-1"}], "payments": [], "jobs": self.jobs}, "evidence": {}, "ai": {}}
+
+        p = mock.patch.object(privacy_views.peers, "gather", gather)
+        p.start()
+        self.addCleanup(p.stop)
+        self.client = APIClient()
+        events.apply({"eventType": "PropertyCreated", "payload": {"propertyId": "P1", "title": "2 BHK", "location": "Indore", "createdBy": "alice"}})
+
+    def test_consents_are_append_only_and_the_service_one_cannot_be_withdrawn(self):
+        mine = self.client.get("/v1/me/privacy", **ALICE).json()
+        self.assertTrue(mine["needsAcceptance"])
+        self.assertIsNone(mine["deletionRequest"])
+        self.assertEqual(self.client.post("/v1/me/consents", {"purpose": "service", "granted": False}, format="json", **ALICE).status_code, 422)
+        self.assertEqual(self.client.post("/v1/me/consents", {"purpose": "nope", "granted": True}, format="json", **ALICE).status_code, 422)
+        self.assertEqual(self.client.post("/v1/me/consents", {"purpose": "service", "granted": True}, format="json", **ALICE).status_code, 201)
+        self.client.post("/v1/me/consents", {"purpose": "ai-training", "granted": True}, format="json", **ALICE)
+        self.client.post("/v1/me/consents", {"purpose": "ai-training", "granted": False}, format="json", **ALICE)
+        mine = self.client.get("/v1/me/privacy", **ALICE).json()
+        self.assertFalse(mine["needsAcceptance"])
+        self.assertFalse(mine["consents"]["ai-training"]["granted"])
+        self.assertEqual(OutboxEvent.objects.filter(event_type="ConsentRecorded").count(), 3)
+        self.assertEqual(self.client.get("/v1/me/privacy", **OPS).status_code, 403)
+
+    def test_booking_acceptance_from_inspection_service_is_recorded(self):
+        events.apply({"eventType": "PoliciesAccepted", "payload": {"customerId": "alice", "source": "intake", "at": "2026-12-01T10:00:00Z"}})
+        self.assertFalse(self.client.get("/v1/me/privacy", **ALICE).json()["needsAcceptance"])
+
+    def test_export_includes_the_other_services_parts(self):
+        res = self.client.post("/v1/me/data-export", **ALICE)
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("attachment", res["Content-Disposition"])
+        body = json.loads(res.content)
+        self.assertEqual(body["properties"], [{"id": "P1"}])
+        self.assertEqual(body["bookings"], [{"id": "JOB-1"}])
+        self.assertEqual(body["account"]["id"], "alice")
+
+    def test_export_without_peers_is_503(self):
+        from . import peers, privacy_views
+
+        with mock.patch.object(privacy_views.peers, "gather", side_effect=peers.NotConfigured("PRIVACY_PEERS is not set")):
+            self.assertEqual(self.client.post("/v1/me/data-export", **ALICE).status_code, 503)
+
+    def test_deletion_waits_for_open_work_then_erases_everywhere(self):
+        res = self.client.post("/v1/me/deletion-request", {"reason": "Bought elsewhere"}, format="json", **ALICE)
+        self.assertEqual(res.status_code, 201, res.content)
+        request_id = res.json()["id"]
+        self.assertEqual(self.client.post("/v1/me/deletion-request", {}, format="json", **ALICE).status_code, 409)
+        self.assertEqual(self.client.get("/v1/admin/privacy/requests", **ALICE).status_code, 403)
+        self.assertEqual(self.client.get("/v1/admin/privacy/requests", **PRIVACY_ADMIN).json()[0]["id"], request_id)
+
+        self.jobs[0] = {**self.jobs[0], "status": "IN_PROGRESS"}
+        detail = self.client.get(f"/v1/admin/privacy/requests/{request_id}", **PRIVACY_ADMIN).json()
+        self.assertTrue(detail["plan"]["holds"])
+        held = self.client.post(f"/v1/admin/privacy/requests/{request_id}/complete", **PRIVACY_ADMIN)
+        self.assertEqual(held.status_code, 409)
+        self.assertNotIn(("POST", "/erase"), self.calls)
+
+        self.jobs[0] = {**self.jobs[0], "status": "DELIVERED"}
+        doc_id = self.client.post("/v1/properties/P1/documents/uploads", BODY, format="json", **OWNER).json()["documentId"]
+        self.client.post("/v1/me/consents", {"purpose": "service", "granted": True}, format="json", **ALICE)
+        done = self.client.post(f"/v1/admin/privacy/requests/{request_id}/complete", **PRIVACY_ADMIN)
+        self.assertEqual(done.status_code, 200, done.content)
+        self.assertIn("pi-customers", done.json()["nextStep"])
+        self.assertEqual(done.json()["request"]["status"], "COMPLETED")
+        self.assertIn(("POST", "/erase"), self.calls)
+        pseudonym = f"deleted:{request_id}"
+        self.assertEqual(Document.objects.get(id=doc_id).object_key, "")
+        self.assertFalse(ConsentRecord.objects.filter(customer_id="alice").exists())
+        self.assertTrue(ConsentRecord.objects.filter(customer_id=pseudonym).exists())
+        self.assertEqual(PropertyView.objects.get(id="P1").created_by, pseudonym)
+        self.assertTrue(OutboxEvent.objects.filter(event_type="CustomerDataDeleted").exists())
+        self.assertEqual(self.client.post(f"/v1/admin/privacy/requests/{request_id}/complete", **PRIVACY_ADMIN).status_code, 409)
+
+    def test_a_customer_can_cancel_an_open_request(self):
+        self.client.post("/v1/me/deletion-request", {}, format="json", **ALICE)
+        self.assertEqual(self.client.post("/v1/me/deletion-request/cancel", **ALICE).json()["status"], "CANCELLED")
+        self.assertEqual(self.client.post("/v1/me/deletion-request/cancel", **ALICE).status_code, 404)
+
+
+class PrivacyRuleCases(TestCase):
+    """packages/domain/test/vectors/privacy.json: the TypeScript rules pass the same cases."""
+
+    def test_vectors(self):
+        from . import privacy_rules as r
+
+        v = json.loads(PRIVACY_VECTORS.read_text())
+        for c in v["consentChangeProblem"]:
+            with self.subTest(f'{c["purpose"]} {c["granted"]}'):
+                self.assertEqual(r.consent_change_problem(c["purpose"], c["granted"]), c["expected"])
+        for c in v["deletionPlan"]:
+            with self.subTest(c["name"]):
+                self.assertEqual(r.deletion_plan(c["input"]), c["expected"])

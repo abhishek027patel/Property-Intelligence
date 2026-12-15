@@ -67,6 +67,9 @@ def can(roles: list[str], permission: str) -> bool:
 // Document types and what a resale purchase usually needs, for document-service.
 {
   const docs = readFileSync(join(root, "..", "..", "packages", "domain", "src", "documents.ts"), "utf8");
+  const policyVersions = /DRAFT_POLICIES[^{]*\{\s*termsVersion:\s*"([^"]+)",\s*privacyNoticeVersion:\s*"([^"]+)"/.exec(
+    readFileSync(join(root, "..", "..", "packages", "domain", "src", "privacy.ts"), "utf8"));
+  if (!policyVersions) throw new Error("privacy.ts: DRAFT_POLICIES not found");
   const typesSrc = docs.slice(docs.indexOf("DOCUMENT_TYPES = ["), docs.indexOf("] as const"));
   const types = [...typesSrc.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   const expectedSrc = docs.slice(docs.indexOf("EXPECTED_FOR_RESALE"), docs.indexOf("];", docs.indexOf("EXPECTED_FOR_RESALE")));
@@ -97,6 +100,9 @@ ${types.map((t) => `    ${q(t)},`).join("\n")}
 EXPECTED_FOR_RESALE: tuple[tuple[str, str], ...] = (
 ${expected.map(([t, w]) => `    (${q(t)}, ${q(w)}),`).join("\n")}
 )
+
+# DRAFT_POLICIES in packages/domain/src/privacy.ts, until configuration sets the versions (SettingsChanged).
+POLICIES: dict = {"termsVersion": ${q(policyVersions[1])}, "privacyNoticeVersion": ${q(policyVersions[2])}, "reviewedByCounsel": False}
 `);
 }
 

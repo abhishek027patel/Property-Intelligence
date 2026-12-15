@@ -74,6 +74,8 @@ services:
     build: { context: property-service }
     environment:
       DATABASE_URL: jdbc:postgresql://postgres:5432/property
+      # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
       DATABASE_USER: pi
       DATABASE_PASSWORD: pi
       KAFKA_ENABLED: "true"
@@ -86,6 +88,8 @@ services:
     build: { context: inspection-service }
     environment:
       DATABASE_URL: jdbc:postgresql://postgres:5432/inspection
+      # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
       DATABASE_USER: pi
       DATABASE_PASSWORD: pi
       KAFKA_ENABLED: "true"
@@ -97,6 +101,9 @@ services:
   document-service:
     build: { context: document-service }
     environment: &document-env
+      # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
+      PRIVACY_PEERS: property=http://property-service:8081,inspection=http://inspection-service:8082,evidence=http://evidence-service:8084,ai=http://ai-service:8085
       <<: *db
       POSTGRES_HOST: postgres
       POSTGRES_DB: documents
@@ -124,6 +131,8 @@ services:
     build: { context: evidence-service }
     environment:
       DATABASE_URL: postgresql+psycopg://pi:pi@postgres:5432/evidence
+      # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
       KAFKA_ENABLED: "true"
       KAFKA_BROKERS: redpanda:9092
       # Local disk (the platform's current choice). Upload links go through the gateway.
@@ -141,6 +150,8 @@ services:
     build: { context: ai-service }
     environment:
       DATABASE_URL: postgresql+psycopg://pi:pi@postgres:5432/ai
+      # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
       KAFKA_ENABLED: "true"
       KAFKA_BROKERS: redpanda:9092
       # LLM_PROVIDER / LLM_API_KEY / LLM_MODEL_SMALL|MID|ADVANCED: not set — AI answers 503 until configured.

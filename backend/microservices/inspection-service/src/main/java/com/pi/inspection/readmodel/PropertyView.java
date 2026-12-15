@@ -30,6 +30,8 @@ public class PropertyView {
     this.updatedAt = OffsetDateTime.now();
   }
 
+  public void unlinkCustomer(String pseudonym) { this.createdBy = pseudonym; }
+
   public String getId() { return id; }
   public String getTitle() { return title; }
   public String getLocation() { return location; }
