@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { aiUsage, analytics, type AiCall } from "../../domain/analytics.ts";
-import type { OpsJob } from "../../domain/operations.ts";
+import { PRODUCTS, type OpsJob } from "../../domain/operations.ts";
 import { defaultSettings, settingsProblems, withDefaults, type PlatformSettings } from "../../domain/settings.ts";
 import type { SupportCase } from "../../domain/support.ts";
 import type { Config } from "../../config.ts";
@@ -33,11 +33,59 @@ export async function currentSettings(store: AggregateStore<PlatformSettings>): 
   return s ? { data: withDefaults(s.data), version: s.version } : { data: defaultSettings(), version: 0 };
 }
 
+/** An ISO time, stored in the one UTC form the rules compare as text. */
+const isoTime = z.string().trim().refine((v) => !Number.isNaN(Date.parse(v)), "Not a time.").transform((v) => new Date(v).toISOString());
+
+/** The same body as document-service's settings endpoint. Fields left out keep their current values (older clients). */
 const settingsSchema = z.object({
-  products: z.array(z.object({ name: z.enum(["Inspection + Report", "Digital Review"]), priceInr: z.number().int(), description: z.string().trim().max(400), available: z.boolean() })).length(2),
+  products: z.array(z.object({
+    name: z.string().trim().max(60),
+    priceInr: z.number().int(),
+    description: z.string().trim().max(400),
+    available: z.boolean(),
+    siteVisit: z.boolean().optional(),
+    cityPrices: z.array(z.object({ city: z.string().trim().max(60), priceInr: z.number().int() })).max(50).optional(),
+  })).max(20),
   aiPrices: z.array(z.object({ provider: z.string().trim().min(1).max(40), model: z.string().trim().min(1).max(120), inputPerMillionInr: z.number().min(0).max(1_000_000), outputPerMillionInr: z.number().min(0).max(1_000_000) })).max(50),
   policies: z.object({ termsVersion: z.string().trim(), privacyNoticeVersion: z.string().trim(), reviewedByCounsel: z.boolean() }).optional(),
+  offers: z.array(z.object({
+    id: z.string().trim().min(1).max(40),
+    label: z.string().trim().max(60),
+    code: z.string().max(20).nullable().transform((c) => (c === null ? null : c.trim().toUpperCase() || null)),
+    kind: z.enum(["PERCENT", "FLAT"]),
+    value: z.number().int(),
+    products: z.array(z.string().trim().max(60)).max(20),
+    cities: z.array(z.string().trim().max(60)).max(50),
+    validFrom: isoTime.nullable(),
+    validTo: isoTime.nullable(),
+    maxUses: z.number().int().nullable(),
+    active: z.boolean(),
+  })).max(100).optional(),
+  cities: z.array(z.string().trim().max(60)).max(50).optional(),
+  announcement: z.object({ text: z.string().trim().max(400), tone: z.enum(["info", "warning"]), active: z.boolean(), startsAt: isoTime.nullable(), endsAt: isoTime.nullable() }).nullable().optional(),
+  features: z.object({ bookings: z.boolean(), onlinePayments: z.boolean(), assistant: z.boolean(), documentUploads: z.boolean() }).partial().optional(),
 });
+
+/** The settings to save: the body, with what it leaves out taken from the current settings. */
+function merged(body: z.infer<typeof settingsSchema>, current: PlatformSettings): Omit<PlatformSettings, "updatedAt" | "updatedBy"> {
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  return {
+    products: body.products.map((p) => {
+      const was = current.products.find((c) => same(c.name, p.name));
+      return {
+        name: p.name, description: p.description, priceInr: p.priceInr, available: p.available,
+        siteVisit: p.siteVisit ?? was?.siteVisit ?? PRODUCTS[p.name]?.siteVisit ?? true,
+        cityPrices: p.cityPrices ?? was?.cityPrices ?? [],
+      };
+    }),
+    offers: body.offers ?? current.offers,
+    cities: body.cities ?? current.cities,
+    announcement: body.announcement === undefined ? current.announcement : body.announcement,
+    features: { ...current.features, ...(body.features ?? {}) },
+    aiPrices: body.aiPrices,
+    policies: body.policies ?? current.policies,
+  };
+}
 
 function range(q: Record<string, unknown>): { from: string | null; to: string | null } {
   const d = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
@@ -64,7 +112,7 @@ export function managementRouter(deps: Deps) {
     const ifMatch = Number(/^"?(\d+)"?$/.exec(req.header("if-match") ?? "")?.[1] ?? NaN);
     if (ifMatch !== current.version) throw new ProblemError(412, "stale", "Settings changed since you opened them", "Reload and try again.");
     const body = parse(settingsSchema, req.body);
-    const next: PlatformSettings = { ...body, policies: body.policies ?? current.data.policies, updatedAt: new Date().toISOString(), updatedBy: actor.name };
+    const next: PlatformSettings = { ...merged(body, current.data), updatedAt: new Date().toISOString(), updatedBy: actor.name };
     const problems = settingsProblems(next);
     if (problems.length) throw new ProblemError(422, "invalid-settings", "Settings are not valid", problems[0], problems.map((message) => ({ field: "settings", code: "invalid", message })));
     const saved = await deps.settings.save(SETTINGS_ID, next, current.version);

@@ -1,12 +1,21 @@
 /** Platform settings an admin can change without a release (SSOT 140.5 W3). Prices are a Phase 0 business decision. */
-import { PRODUCTS, type OpsJob } from "./operations.ts";
+import { PRODUCTS } from "./operations.ts";
 import type { AiPrice } from "./analytics.ts";
 import { DRAFT_POLICIES, policyProblems, type PolicyVersions } from "./privacy.ts";
+import { catalogueProblems, type Offer, type Product } from "./pricing.ts";
+import { defaultFeatures, siteProblems, type Announcement, type Features } from "./site.ts";
 
-export type ProductSetting = { name: OpsJob["product"]; priceInr: number; description: string; available: boolean };
+/** A product as the settings keep it (pricing.ts). */
+export type ProductSetting = Product;
 
 export type PlatformSettings = {
-  products: ProductSetting[];
+  products: Product[];
+  /** Offers (apply by themselves) and coupons (need a code). */
+  offers: Offer[];
+  /** Cities served; empty = every city. */
+  cities: string[];
+  announcement: Announcement | null;
+  features: Features;
   /** For the AI usage estimate only; what the provider bills is the real cost. */
   aiPrices: AiPrice[];
   /** Versions of the customer terms and privacy notice. Changing a version asks customers to accept again. */
@@ -17,7 +26,11 @@ export type PlatformSettings = {
 
 export function defaultSettings(): PlatformSettings {
   return {
-    products: (Object.keys(PRODUCTS) as OpsJob["product"][]).map((name) => ({ name, ...PRODUCTS[name], available: true })),
+    products: Object.entries(PRODUCTS).map(([name, p]) => ({ name, description: p.description, siteVisit: p.siteVisit, priceInr: p.priceInr, cityPrices: [], available: true })),
+    offers: [],
+    cities: [],
+    announcement: null,
+    features: defaultFeatures(),
     aiPrices: [],
     policies: { ...DRAFT_POLICIES },
     updatedAt: null,
@@ -26,12 +39,7 @@ export function defaultSettings(): PlatformSettings {
 }
 
 export function settingsProblems(s: PlatformSettings): string[] {
-  const problems: string[] = [];
-  if (!s.products.some((p) => p.available)) problems.push("At least one product must be available.");
-  for (const p of s.products) {
-    if (!Number.isInteger(p.priceInr) || p.priceInr < 100 || p.priceInr > 1_000_000) problems.push(`${p.name}: price must be a whole number of rupees between ₹100 and ₹10,00,000.`);
-    if (p.description.trim().length < 10) problems.push(`${p.name}: add a description customers understand.`);
-  }
+  const problems: string[] = [...catalogueProblems(s.products, s.offers), ...siteProblems(s)];
   const seen = new Set<string>();
   for (const a of s.aiPrices) {
     const key = `${a.provider}|${a.model}`;
@@ -43,8 +51,18 @@ export function settingsProblems(s: PlatformSettings): string[] {
   return problems;
 }
 
-/** Settings saved before a field existed get its default. */
-export function withDefaults(s: Partial<PlatformSettings>): PlatformSettings {
+type SavedProduct = Partial<Product> & { name: string; priceInr: number; description: string; available: boolean };
+
+/** Settings saved before a field existed get its default (products saved before dynamic pricing included). */
+export function withDefaults(s: Partial<Omit<PlatformSettings, "products">> & { products?: SavedProduct[] }): PlatformSettings {
   const d = defaultSettings();
-  return { ...d, ...s, policies: { ...d.policies, ...(s.policies ?? {}) } };
+  const products = s.products?.map((p): Product => ({
+    name: p.name,
+    description: p.description,
+    siteVisit: p.siteVisit ?? PRODUCTS[p.name]?.siteVisit ?? true,
+    priceInr: p.priceInr,
+    cityPrices: p.cityPrices ?? [],
+    available: p.available,
+  }));
+  return { ...d, ...s, products: products ?? d.products, features: { ...d.features, ...(s.features ?? {}) }, policies: { ...d.policies, ...(s.policies ?? {}) } };
 }

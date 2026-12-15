@@ -6,14 +6,23 @@ import re
 from typing import Any
 
 from .domain_data import POLICIES, PRODUCTS
+from .pricing_rules import catalogue_problems, default_features, site_problems
 
-PRODUCT_NAMES = tuple(p["name"] for p in PRODUCTS)
+_DEFAULT_SITE_VISIT = {p["name"]: p["siteVisit"] for p in PRODUCTS}
 _VERSION = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
 
 
+def default_settings_site_visit(name: str) -> bool:
+    return _DEFAULT_SITE_VISIT.get(name.strip(), True)
+
+
 def default_settings() -> dict[str, Any]:
-    return {"products": [{**p, "available": True} for p in PRODUCTS], "aiPrices": [], "policies": dict(POLICIES),
-            "updatedAt": None, "updatedBy": None}
+    return {
+        "products": [{"name": p["name"], "description": p["description"], "siteVisit": p["siteVisit"], "priceInr": p["priceInr"], "cityPrices": [],
+                      "available": True} for p in PRODUCTS],
+        "offers": [], "cities": [], "announcement": None, "features": default_features(),
+        "aiPrices": [], "policies": dict(POLICIES), "updatedAt": None, "updatedBy": None,
+    }
 
 
 def policy_problems(p: dict[str, Any]) -> list[str]:
@@ -30,14 +39,7 @@ def _whole(n: Any) -> bool:
 
 
 def settings_problems(s: dict[str, Any]) -> list[str]:
-    problems: list[str] = []
-    if not any(p["available"] for p in s["products"]):
-        problems.append("At least one product must be available.")
-    for p in s["products"]:
-        if not _whole(p["priceInr"]) or p["priceInr"] < 100 or p["priceInr"] > 1_000_000:
-            problems.append(f"{p['name']}: price must be a whole number of rupees between ₹100 and ₹10,00,000.")
-        if len(p["description"].strip()) < 10:
-            problems.append(f"{p['name']}: add a description customers understand.")
+    problems: list[str] = [*catalogue_problems(s["products"], s["offers"]), *site_problems(s)]
     seen: set[str] = set()
     for a in s["aiPrices"]:
         key = f"{a['provider']}|{a['model']}"
@@ -53,4 +55,11 @@ def settings_problems(s: dict[str, Any]) -> list[str]:
 def with_defaults(saved: dict[str, Any]) -> dict[str, Any]:
     """Settings saved before a field existed get its default."""
     d = default_settings()
-    return {**d, **copy.deepcopy(saved), "policies": {**d["policies"], **(saved.get("policies") or {})}}
+    saved = copy.deepcopy(saved)
+    products = [
+        {"name": p["name"], "description": p["description"], "siteVisit": p.get("siteVisit", _DEFAULT_SITE_VISIT.get(p["name"], True)),
+         "priceInr": p["priceInr"], "cityPrices": p.get("cityPrices", []), "available": p["available"]}
+        for p in saved["products"]
+    ] if "products" in saved else d["products"]
+    return {**d, **saved, "products": products, "features": {**d["features"], **(saved.get("features") or {})},
+            "policies": {**d["policies"], **(saved.get("policies") or {})}}

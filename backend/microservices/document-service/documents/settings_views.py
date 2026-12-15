@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from . import peers
 from . import settings_rules as rules
 from .actor import Actor
+from .analytics_rules import iso_param
 from .audit import describe
 from .models import OutboxEvent, PlatformSettingsRow
 from .support_views import now, require
@@ -23,11 +24,61 @@ from .views import Problem, handled, parsed
 SETTINGS_ID = "platform"
 
 
+class CityPriceBody(serializers.Serializer):
+    city = serializers.CharField(max_length=60, allow_blank=True)
+    priceInr = serializers.IntegerField()
+
+
 class ProductBody(serializers.Serializer):
-    name = serializers.ChoiceField(choices=list(rules.PRODUCT_NAMES))
+    name = serializers.CharField(max_length=60, allow_blank=True)
     priceInr = serializers.IntegerField()
     description = serializers.CharField(max_length=400, allow_blank=True, trim_whitespace=True)
     available = serializers.BooleanField()
+    # Optional so older clients keep working: taken from the current product of the same name, else the defaults.
+    siteVisit = serializers.BooleanField(required=False)
+    cityPrices = CityPriceBody(many=True, required=False)
+
+
+class IsoTime(serializers.CharField):
+    """A time, stored in the one UTC form the rules compare as text."""
+
+    def to_internal_value(self, data):
+        value = iso_param(super().to_internal_value(data))
+        if value is None:
+            raise serializers.ValidationError("Not a time.")
+        return value
+
+
+class OfferBody(serializers.Serializer):
+    id = serializers.CharField(max_length=40)
+    label = serializers.CharField(max_length=60, allow_blank=True)
+    code = serializers.CharField(max_length=20, allow_null=True, allow_blank=True)
+    kind = serializers.ChoiceField(choices=["PERCENT", "FLAT"])
+    value = serializers.IntegerField()
+    products = serializers.ListField(child=serializers.CharField(max_length=60), max_length=20)
+    cities = serializers.ListField(child=serializers.CharField(max_length=60), max_length=50)
+    validFrom = IsoTime(allow_null=True)
+    validTo = IsoTime(allow_null=True)
+    maxUses = serializers.IntegerField(allow_null=True)
+    active = serializers.BooleanField()
+
+    def validate_code(self, value):
+        return value.strip().upper() or None if value is not None else None
+
+
+class AnnouncementBody(serializers.Serializer):
+    text = serializers.CharField(max_length=400, allow_blank=True)
+    tone = serializers.ChoiceField(choices=["info", "warning"])
+    active = serializers.BooleanField()
+    startsAt = IsoTime(allow_null=True)
+    endsAt = IsoTime(allow_null=True)
+
+
+class FeaturesBody(serializers.Serializer):
+    bookings = serializers.BooleanField(required=False)
+    onlinePayments = serializers.BooleanField(required=False)
+    assistant = serializers.BooleanField(required=False)
+    documentUploads = serializers.BooleanField(required=False)
 
 
 class AiPriceBody(serializers.Serializer):
@@ -44,19 +95,45 @@ class PoliciesBody(serializers.Serializer):
 
 
 class SettingsBody(serializers.Serializer):
+    """The same body as the monolith's PUT /v1/admin/settings. Fields left out keep their current values."""
+
     products = ProductBody(many=True)
     aiPrices = AiPriceBody(many=True)
     policies = PoliciesBody(required=False)
+    offers = OfferBody(many=True, required=False)
+    cities = serializers.ListField(child=serializers.CharField(max_length=60, allow_blank=True), max_length=50, required=False)
+    announcement = AnnouncementBody(allow_null=True, required=False)
+    features = FeaturesBody(required=False)
 
-    def validate_products(self, value):
-        if len(value) != len(rules.PRODUCT_NAMES):
-            raise serializers.ValidationError(f"Exactly {len(rules.PRODUCT_NAMES)} products.")
+    def validate_offers(self, value):
+        if len(value) > 100:
+            raise serializers.ValidationError("At most 100 offers.")
         return value
 
     def validate_aiPrices(self, value):
         if len(value) > 50:
             raise serializers.ValidationError("At most 50 AI prices.")
         return value
+
+
+def merged(body: dict, data: dict) -> dict:
+    """The settings to save: the body, with what it leaves out taken from the current settings."""
+    def product(p: dict) -> dict:
+        was = next((c for c in data["products"] if c["name"].strip().lower() == p["name"].strip().lower()), None)
+        default_visit = rules.default_settings_site_visit(p["name"])
+        return {"name": p["name"].strip(), "description": p["description"], "siteVisit": p.get("siteVisit", was["siteVisit"] if was else default_visit),
+                "priceInr": p["priceInr"], "cityPrices": [{"city": c["city"].strip(), "priceInr": c["priceInr"]} for c in p["cityPrices"]] if "cityPrices" in p
+                else (was["cityPrices"] if was else []), "available": p["available"]}
+
+    return {
+        "products": [product(p) for p in body["products"]],
+        "offers": [dict(o) for o in body["offers"]] if "offers" in body else data["offers"],
+        "cities": [c.strip() for c in body["cities"]] if "cities" in body else data["cities"],
+        "announcement": dict(body["announcement"]) if body.get("announcement") else (None if "announcement" in body else data["announcement"]),
+        "features": {**data["features"], **dict(body.get("features") or {})},
+        "aiPrices": [dict(a) for a in body["aiPrices"]],
+        "policies": dict(body.get("policies") or data["policies"]),
+    }
 
 
 def current() -> tuple[dict, int]:
@@ -92,7 +169,7 @@ def admin_settings(request, actor: Actor):
     if not match or int(match.group(1)) != version:
         raise Problem(412, "stale", "Settings changed since you opened them", "Reload and try again.")
     body = parsed(SettingsBody, request.data)
-    nxt = {**body, "policies": dict(body.get("policies") or data["policies"]), "updatedAt": now(), "updatedBy": actor.name}
+    nxt = {**merged(body, data), "updatedAt": now(), "updatedBy": actor.name}
     problems = rules.settings_problems(nxt)
     if problems:
         raise Problem(422, "invalid-settings", "Settings are not valid", problems[0], [{"field": "settings", "code": "invalid", "message": m} for m in problems])
@@ -104,7 +181,8 @@ def admin_settings(request, actor: Actor):
         version += 1
         PlatformSettingsRow.objects.update_or_create(id=SETTINGS_ID, defaults={"version": version, "body": nxt})
         OutboxEvent.objects.create(event_type="SettingsChanged", aggregate_id=SETTINGS_ID, payload={
-            "products": [{"name": p["name"], "priceInr": p["priceInr"], "available": p["available"]} for p in nxt["products"]],
+            # Consumers read what they need (inspection-service: products, offers, cities, features, policies; ai-service: aiPrices).
+            "products": nxt["products"], "offers": nxt["offers"], "cities": nxt["cities"], "features": nxt["features"],
             "policies": nxt["policies"], "aiPrices": nxt["aiPrices"]})
     def summary(s: dict) -> dict:
         return {"products": s["products"], "aiPrices": len(s["aiPrices"])}

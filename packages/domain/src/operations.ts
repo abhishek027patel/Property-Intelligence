@@ -45,8 +45,14 @@ export type OpsJob = {
   whatsappOptIn?: boolean;
   /** Online payment link, when a payment gateway is configured. */
   paymentLink?: { id: string; url: string; expiresAt: string | null } | null;
-  product: "Inspection + Report" | "Digital Review";
+  /** The product's name when booked (products are edited by admins; the booking keeps its name and price). */
+  product: string;
+  /** What the customer pays (after any discount). */
   priceInr: number;
+  /** Price before discount and the offer used, when booked with dynamic pricing (absent on older jobs). */
+  listPriceInr?: number;
+  discountInr?: number;
+  offer?: { id: string; label: string; code: string | null } | null;
   payment: PaymentStatus;
   status: JobStatus;
   requestedAt: string;
@@ -76,8 +82,11 @@ export const paymentLabel: Record<PaymentStatus, string> = {
   REFUNDED: "Refunded",
 };
 
-/** Products and list prices in INR (SSOT 77–83 pricing is a Phase 0 decision; these are placeholders). */
-export const PRODUCTS: Record<OpsJob["product"], { priceInr: number; description: string }> = {
-  "Inspection + Report": { priceInr: 14_900, description: "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report." },
-  "Digital Review": { priceInr: 4_900, description: "Review of the documents and photos you provide. No site visit." },
+/**
+ * The default products and list prices in INR, until an admin changes them (SSOT 77–83: pricing is a Phase 0
+ * decision; these are placeholders).
+ */
+export const PRODUCTS: Record<string, { priceInr: number; description: string; siteVisit: boolean }> = {
+  "Inspection + Report": { priceInr: 14_900, description: "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.", siteVisit: true },
+  "Digital Review": { priceInr: 4_900, description: "Review of the documents and photos you provide. No site visit.", siteVisit: false },
 };
