@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -13,13 +14,47 @@ permissions:
   contents: read
 
 jobs:
+  # Pull requests run only the jobs their changes need (.github/ci/targets.json). Pushes to main and manual runs
+  # run everything, so main is always fully checked.
+  changes:
+    name: Which jobs this change needs
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.pick.outputs.frontend }}
+      java: ${{ steps.pick.outputs.java }}
+      python: ${{ steps.pick.outputs.python }}
+      docker: ${{ steps.pick.outputs.docker }}
+      packages: ${{ steps.pick.outputs.packages }}
+      monolith: ${{ steps.pick.outputs.monolith }}
+      node: ${{ steps.pick.outputs.node }}
+      dotnet: ${{ steps.pick.outputs.dotnet }}
+      kong: ${{ steps.pick.outputs.kong }}
+      identity: ${{ steps.pick.outputs.identity }}
+      kubernetes: ${{ steps.pick.outputs.kubernetes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Self-test of the selection rules
+        run: node --test .github/ci/changes.test.mjs
+      - id: pick
+        name: Pick jobs
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '--all' }}
+        run: node .github/ci/changes.mjs "$BASE"
+
   frontend:
     name: Frontend · ${{ matrix.app }}
+    needs: changes
+    if: needs.changes.outputs.frontend != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        app: [figma, v0, workforce]
+        app: ${{ fromJSON(needs.changes.outputs.frontend) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -42,6 +77,8 @@ jobs:
 
   packages:
     name: Packages · domain
+    needs: changes
+    if: needs.changes.outputs.packages == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -63,6 +100,8 @@ jobs:
 
   backend-monolith:
     name: Backend · monolith
+    needs: changes
+    if: needs.changes.outputs.monolith == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -110,11 +149,13 @@ jobs:
 
   ms-java:
     name: Microservice · ${{ matrix.service }}
+    needs: changes
+    if: needs.changes.outputs.java != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        service: [property-service, inspection-service]
+        service: ${{ fromJSON(needs.changes.outputs.java) }}
     defaults:
       run:
         working-directory: backend/microservices/${{ matrix.service }}
@@ -130,14 +171,13 @@ jobs:
 
   ms-python:
     name: Microservice · ${{ matrix.service }}
+    needs: changes
+    if: needs.changes.outputs.python != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { service: document-service, install: requirements.txt, test: "python manage.py makemigrations --check --dry-run && python manage.py test" }
-          - { service: evidence-service, install: requirements-dev.txt, test: "pytest -q" }
-          - { service: ai-service, install: requirements-dev.txt, test: "pytest -q" }
+        include: ${{ fromJSON(needs.changes.outputs.python) }}
     defaults:
       run:
         working-directory: backend/microservices/${{ matrix.service }}
@@ -151,6 +191,8 @@ jobs:
 
   ms-node:
     name: Microservice · notification-service
+    needs: changes
+    if: needs.changes.outputs.node == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -165,6 +207,8 @@ jobs:
 
   ms-dotnet:
     name: Microservice · gateway
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -175,6 +219,8 @@ jobs:
 
   gateway-kong:
     name: Gateway · Kong option
+    needs: changes
+    if: needs.changes.outputs.kong == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -210,22 +256,13 @@ jobs:
   docker:
     name: Docker image · ${{ matrix.app }}
     runs-on: ubuntu-latest
-    needs: [frontend, packages, backend-monolith, ms-java, ms-python, ms-node, ms-dotnet]
+    # After the tests that ran; skipped tests (not needed for this change) do not block the images.
+    needs: [changes, frontend, packages, backend-monolith, ms-java, ms-python, ms-node, ms-dotnet]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.docker != '[]' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { app: figma, file: devops/docker/frontend.Dockerfile, args: "APP=figma" }
-          - { app: v0, file: devops/docker/frontend.Dockerfile, args: "APP=v0" }
-          - { app: workforce, file: devops/docker/frontend.Dockerfile, args: "APP=workforce" }
-          - { app: backend-monolith, file: backend/monolith/Dockerfile, args: "" }
-          - { app: gateway, context: backend/microservices/gateway, file: backend/microservices/gateway/Dockerfile, args: "" }
-          - { app: property-service, context: backend/microservices/property-service, file: backend/microservices/property-service/Dockerfile, args: "" }
-          - { app: inspection-service, context: backend/microservices/inspection-service, file: backend/microservices/inspection-service/Dockerfile, args: "" }
-          - { app: document-service, context: backend/microservices/document-service, file: backend/microservices/document-service/Dockerfile, args: "" }
-          - { app: evidence-service, context: backend/microservices/evidence-service, file: backend/microservices/evidence-service/Dockerfile, args: "" }
-          - { app: ai-service, context: backend/microservices/ai-service, file: backend/microservices/ai-service/Dockerfile, args: "" }
-          - { app: notification-service, file: backend/microservices/notification-service/Dockerfile, args: "" }
+        include: ${{ fromJSON(needs.changes.outputs.docker) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -244,6 +281,8 @@ jobs:
 
   identity:
     name: Identity · Keycloak signs asymmetrically
+    needs: changes
+    if: needs.changes.outputs.identity == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -263,6 +302,8 @@ jobs:
 
   kubernetes:
     name: Kubernetes manifests
+    needs: changes
+    if: needs.changes.outputs.kubernetes == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -278,3 +319,18 @@ jobs:
             kubectl kustomize "devops/kubernetes/$dir" > "/tmp/k8s-${dir//\//-}.yaml"
             docker run --rm -i ghcr.io/yannh/kubeconform:v0.6.7-alpine -strict -summary - < "/tmp/k8s-${dir//\//-}.yaml"
           done
+
+  # One check for the whole run: passes when every job that was needed passed (skipped = not needed). Make this the
+  # required check in the repository ruleset, so merging waits for whatever this change needed.
+  result:
+    name: CI result
+    runs-on: ubuntu-latest
+    needs: [changes, frontend, packages, backend-monolith, ms-java, ms-python, ms-node, ms-dotnet, gateway-kong, docker, identity, kubernetes]
+    if: always()
+    steps:
+      - name: Every needed job passed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          if echo "$RESULTS" | grep -qE '"(failure|cancelled)"'; then echo "A needed job failed or was cancelled."; exit 1; fi
