@@ -1,0 +1,19 @@
+{
+  "id": "too-dark",
+  "description": "A nearly black photo.",
+  "image": "too-dark.png",
+  "mediaType": "image/png",
+  "item": {
+    "label": "Sink trap and waste pipe: leaks",
+    "category": "Plumbing",
+    "observation": "Drip at the trap joint."
+  },
+  "expectQuality": [
+    "too-dark"
+  ],
+  "expectMatch": [
+    "unclear",
+    "no"
+  ],
+  "mustMention": []
+}

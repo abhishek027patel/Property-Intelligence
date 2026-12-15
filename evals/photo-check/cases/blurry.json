@@ -1,0 +1,19 @@
+{
+  "id": "blurry",
+  "description": "A badly blurred wall photo.",
+  "image": "blurry.png",
+  "mediaType": "image/png",
+  "item": {
+    "label": "Walls: cracks",
+    "category": "Structure",
+    "observation": "Crack above window."
+  },
+  "expectQuality": [
+    "blurry"
+  ],
+  "expectMatch": [
+    "unclear",
+    "no"
+  ],
+  "mustMention": []
+}

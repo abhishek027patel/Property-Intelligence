@@ -18,6 +18,8 @@ import { usingApi } from "@/lib/api/client";
 import { paymentMethods, recordPayment, type PaymentMethod } from "@/lib/payments/payments";
 import { photosForFinding, useJobEvidence, type JobEvidence } from "@/lib/evidence/evidence";
 import EvidenceThumb from "@/components/evidence/evidence-thumb";
+import PhotoNote from "@/components/evidence/photo-note";
+import { organiseEvidence } from "@pi/domain/ai-photo-check";
 
 const decisionText: Record<QaDecision, string> = {
   PENDING: "Pending",
@@ -31,7 +33,7 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
   const { name, can } = useStaffRole();
   const { report } = useReport(jobId);
   const { inspectors } = useInspectors(jobs);
-  const evidence = useJobEvidence(jobId);
+  const { items: evidence, replace: replaceEvidence } = useJobEvidence(jobId);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const job = jobs.find((j) => j.id === jobId);
@@ -156,6 +158,7 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
             <section className="ops-panel">
               <h2>QA review</h2>
               <p className="ops-muted">Check each finding against its evidence before approving. Requests for changes need a note.</p>
+              <EvidenceFlags flags={organiseEvidence(job.qa.filter((q) => q.findingId !== "COVERAGE").map((q) => ({ findingId: q.findingId, title: q.title, severity: q.severity })), evidence).flags} />
               <ul className="ops-qa">
                 {job.qa.map((finding) => (
                   <QaRow
@@ -164,6 +167,8 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
                     editable={job.status === "QA_REVIEW" && can("qa.review")}
                     evidenceHref={customerReportUrl(job.propertyId, "evidence")}
                     photos={photosForFinding(evidence, finding.findingId)}
+                    canCheckPhotos={can("qa.review")}
+                    onPhotoUpdated={replaceEvidence}
                     onDecide={(decision, note) => run({ type: "SET_QA", findingId: finding.findingId, decision, note }, `${finding.findingId}: ${decisionText[decision].toLowerCase()}.`)}
                   />
                 ))}
@@ -265,12 +270,16 @@ function QaRow({
   editable,
   evidenceHref,
   photos,
+  canCheckPhotos,
+  onPhotoUpdated,
   onDecide,
 }: {
   finding: OpsJob["qa"][number];
   editable: boolean;
   evidenceHref: string | null;
   photos: JobEvidence[];
+  canCheckPhotos: boolean;
+  onPhotoUpdated: (next: JobEvidence) => void;
   onDecide: (decision: QaDecision, note: string) => Promise<boolean>;
 }) {
   const [note, setNote] = useState(finding.note);
@@ -292,7 +301,10 @@ function QaRow({
         {photos.length > 0 && (
           <div className="ops-thumbs" aria-label={`Photos for ${finding.findingId}`}>
             {photos.map((p) => (
-              <EvidenceThumb key={p.id} item={p} />
+              <figure key={p.id} className="ops-thumb-figure">
+                <EvidenceThumb item={p} />
+                <PhotoNote item={p} canCheck={canCheckPhotos} onUpdated={onPhotoUpdated} />
+              </figure>
             ))}
           </div>
         )}
@@ -379,5 +391,23 @@ function PaymentForm({ job, kind, onDone }: { job: OpsJob; kind: "PAYMENT" | "RE
         {saving ? "Saving…" : kind === "PAYMENT" ? "Record payment" : "Record refund"}
       </button>
     </form>
+  );
+}
+
+/** What QA should check first: findings without photos (facts) and AI notes about misfiled or unusable photos (suggestions). */
+function EvidenceFlags({ flags }: { flags: ReturnType<typeof organiseEvidence>["flags"] }) {
+  if (flags.length === 0) return null;
+  return (
+    <div className="evidence-flags" role="note">
+      <strong>Evidence to check first</strong>
+      <ul>
+        {flags.map((f) => (
+          <li key={`${f.kind}-${f.findingId}-${f.photoId ?? ""}`}>
+            {f.fromAi && <span className="ai-review__flag">AI note · </span>}
+            {f.text}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

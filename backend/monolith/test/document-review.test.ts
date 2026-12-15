@@ -199,3 +199,33 @@ test("AI report drafting: gated without an evaluation; suggestions name real fin
   open.model.replies.push(JSON.stringify({ decisionSignal: "Passed.", summary: "The flat passed inspection and is structurally safe for the buyer to proceed.", nextSteps: "None.", findings: [] }));
   assert.equal((await call(open, "POST", "/v1/admin/reports/JOB-2041/ai-draft", "qa")).status, 502, "certification claims are refused");
 });
+
+test("AI photo check: QA only, gated, stored as a staff note that never changes verification", async () => {
+  const upload = async (r: Running) => {
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+    const slot = await call(r, "POST", "/v1/evidence/uploads", "operations", { jobId: "JOB-2041", checklistItemId: "S01", fileName: "wall.png", contentType: "image/png", sizeBytes: png.length, sha256: createHash("sha256").update(png).digest("hex") });
+    assert.equal(slot.status, 201);
+    const u = new URL(slot.body.uploadUrl);
+    assert.equal((await fetch(`${r.base}${u.pathname}${u.search}`, { method: "PUT", headers: { "content-type": "image/png" }, body: png })).status, 201);
+    assert.equal((await call(r, "POST", `/v1/evidence/${slot.body.evidenceId}/complete`, "operations")).status, 200);
+    return slot.body.evidenceId as string;
+  };
+
+  const gatedId = await upload(gated);
+  assert.equal((await call(gated, "POST", `/v1/admin/evidence/${gatedId}/ai-check`, "qa")).status, 503);
+
+  const id = await upload(open);
+  assert.equal((await call(open, "POST", `/v1/admin/evidence/${id}/ai-check`, "operations")).status, 403, "QA only");
+  open.model.replies.push(JSON.stringify({ description: "A painted wall with a vertical crack line.", matchesItem: "yes", quality: "usable", visibleConcerns: ["Crack from window corner", "No defects in the paint"] }));
+  const checked = await call(open, "POST", `/v1/admin/evidence/${id}/ai-check`, "qa");
+  assert.equal(checked.status, 200);
+  assert.equal(checked.body.verification, "EVIDENCE_RECORDED");
+  assert.equal(checked.body.aiNote.matchesItem, "yes");
+  assert.deepEqual(checked.body.aiNote.visibleConcerns, ["Crack from window corner"], "reassurance is dropped");
+  assert.equal(open.model.requests.at(-1)!.messages[1]!.attachments![0]!.mediaType, "image/png");
+  const listed = await call(open, "GET", "/v1/admin/jobs/JOB-2041/evidence", "qa");
+  assert.equal(listed.body.find((e: { id: string }) => e.id === id).aiNote.quality, "usable");
+
+  open.model.replies.push(JSON.stringify({ description: "Damp caused by a leaking pipe behind the wall.", matchesItem: "yes", quality: "usable" }));
+  assert.equal((await call(open, "POST", `/v1/admin/evidence/${id}/ai-check`, "qa")).status, 502, "causes are not stated from a photo");
+});

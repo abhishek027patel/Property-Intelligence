@@ -223,3 +223,12 @@
 .ai-draft__item { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
 .ai-draft__item p { margin: 0; color: var(--text); font-size: 13px; line-height: 1.5; }
 .ai-draft__item .ops-button { justify-self: start; }
+/* AI photo notes and evidence flags (staff only). */
+.ops-thumb-figure { display: grid; gap: 6px; max-width: 220px; margin: 0; }
+.photo-note { display: grid; gap: 6px; }
+.photo-note__text { margin: 0; color: var(--text); font-size: 12px; line-height: 1.45; }
+.photo-note__text--flag { color: #fed7aa; }
+.photo-note__text em { color: var(--muted); font-style: normal; }
+.photo-note .ops-button { justify-self: start; }
+.evidence-flags { margin: 0 0 12px; padding: 10px 12px; border: 1px solid rgba(249, 115, 22, .4); border-radius: 4px; background: rgba(249, 115, 22, .06); font-size: 13px; }
+.evidence-flags ul { margin: 6px 0 0; padding-left: 18px; color: var(--text); }

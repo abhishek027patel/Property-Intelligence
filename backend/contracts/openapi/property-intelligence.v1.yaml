@@ -566,6 +566,8 @@ paths:
     put: { tags: [Platform], summary: "Local-disk storage upload target. Authenticated by the signed URL, not a token; only when OBJECT_STORAGE_PROVIDER=local", operationId: putLocalObject, parameters: [{ name: key, in: path, required: true, schema: { type: string } }], security: [], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/jobs/{jobId}/evidence:
     get: { tags: [Workforce], summary: "Evidence captured for a job (jobs.view)", operationId: jobEvidence, parameters: [{ $ref: "#/components/parameters/JobId" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/evidence/{evidenceId}/ai-check:
+    post: { tags: [Workforce], summary: "AI note on one inspection photo (qa.review): what is visible, whether it fits its checklist item, whether it is usable. Staff only; never states causes and never changes verification. JPEG or PNG. Runs only with a passing evaluation (SSOT 25); 503 ai-not-released otherwise", operationId: checkEvidencePhotoWithAi, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/cases/{caseId}:
     get: { tags: [Workforce], summary: "One case with messages and internal notes (support.handle)", operationId: getCase, parameters: [{ name: caseId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/cases/{caseId}/messages:

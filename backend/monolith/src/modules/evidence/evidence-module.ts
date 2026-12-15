@@ -10,6 +10,7 @@ import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
 import type { AggregateStore } from "../../platform/store.ts";
+import type { AiPhotoNote } from "../../domain/ai-photo-check.ts";
 
 /** Evidence context (SSOT A.10, 72): metadata here, binaries go straight to object storage. */
 
@@ -27,6 +28,8 @@ export type EvidenceRecord = {
   verification: "EVIDENCE_RECORDED";
   createdBy: string;
   createdAt: string;
+  /** Staff-only AI note (photo check). Never changes verification. */
+  aiNote?: AiPhotoNote;
 };
 
 export const uploadSchema = z.object({

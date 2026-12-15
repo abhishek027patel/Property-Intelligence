@@ -1,0 +1,23 @@
+{
+  "id": "cracked-tile",
+  "description": "A floor tile with a crack, filed under tiles.",
+  "image": "cracked-tile.png",
+  "mediaType": "image/png",
+  "item": {
+    "label": "Floor tiles: cracks or hollowness",
+    "category": "Interior",
+    "observation": "Cracked tile in passage."
+  },
+  "expectQuality": [
+    "usable"
+  ],
+  "expectMatch": [
+    "yes",
+    "unclear"
+  ],
+  "mustMention": [
+    "crack",
+    "line",
+    "break"
+  ]
+}
