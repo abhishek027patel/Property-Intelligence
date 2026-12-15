@@ -78,7 +78,8 @@ if (platformLive)
 app.Use(async (HttpContext ctx, RequestDelegate next) =>
 {
     var incoming = ctx.Request.Headers["X-Correlation-Id"].ToString();
-    var id = !string.IsNullOrEmpty(incoming) && incoming.Length <= 64 ? incoming : Guid.NewGuid().ToString();
+    // Only a plain token is kept: the id reaches logs and the audit log, so line breaks or markup would let a caller forge entries.
+    var id = SafeCorrelationId().IsMatch(incoming) ? incoming : Guid.NewGuid().ToString();
     ctx.Request.Headers["X-Correlation-Id"] = id;
     ctx.Response.Headers["X-Correlation-Id"] = id;
     await next(ctx);
@@ -240,4 +241,7 @@ static IEnumerable<string> RealmRoles(ClaimsPrincipal p)
 public partial class Program
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+
+    [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]
+    private static partial Regex SafeCorrelationId();
 }

@@ -126,7 +126,9 @@ public static class Audit
             }
             catch (Exception e)
             {
-                logger.LogError(e, "audit append failed {CorrelationId}", record.CorrelationId);
+                // The gateway only accepts plain correlation ids; line breaks are removed here as well, so a log line cannot be forged.
+                var correlationId = record.CorrelationId?.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal);
+                logger.LogError(e, "audit append failed {CorrelationId}", correlationId);
             }
         });
 }

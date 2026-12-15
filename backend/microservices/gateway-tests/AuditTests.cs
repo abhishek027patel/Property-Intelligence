@@ -65,6 +65,20 @@ public sealed class PlatformTests(LiveGateway gateway) : IClassFixture<LiveGatew
         Assert.Empty(customer.GetProperty("permissions").EnumerateArray());
     }
 
+    [Theory]
+    [InlineData("forged entry", false)]
+    [InlineData("<script>", false)]
+    [InlineData("req-42_a.b", true)]
+    public async Task OnlyPlainCorrelationIdsAreKept(string sent, bool kept)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/v1/me");
+        request.Headers.TryAddWithoutValidation("X-Correlation-Id", sent);
+        var res = await As("customer", "c-1").SendAsync(request);
+        var id = Assert.Single(res.Headers.GetValues("X-Correlation-Id"));
+        if (kept) Assert.Equal(sent, id);
+        else Assert.True(Guid.TryParse(id, out _), id);
+    }
+
     [Fact]
     public async Task OnlyRolesWithAuditViewReadTheLog()
     {
