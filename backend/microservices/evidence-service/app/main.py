@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from . import kafka
 from .actor import Actor, current_actor
+from .audit import describe
 from .db import Evidence, InspectorView, JobView, OutboxEvent, make_sessionmaker, utcnow
 from .internal import internal_only, pseudonym
 from .storage import (
@@ -176,7 +177,7 @@ def create_upload(body: UploadRequest, actor: Actor = Depends(current_actor), se
 
 
 @app.post("/v1/evidence/{evidence_id}/complete")
-def complete_upload(evidence_id: str, actor: Actor = Depends(current_actor), session: Session = Depends(get_session),
+def complete_upload(evidence_id: str, response: Response, actor: Actor = Depends(current_actor), session: Session = Depends(get_session),
                     storage: ObjectStorage = Depends(get_storage)):
     """After the client uploaded to the link: the stored file must have the declared size and SHA-256 (SSOT 71)."""
     require_any(actor, "inspector_app.use", "jobs.view")
@@ -188,6 +189,7 @@ def complete_upload(evidence_id: str, actor: Actor = Depends(current_actor), ses
         raise Problem(409, "conflict", "Conflict", "The file has not been uploaded yet.")
     if stored.size_bytes != item.size_bytes or stored.sha256 != item.sha256:
         raise Problem(422, "integrity-check-failed", "Uploaded file does not match", "Size or SHA-256 differs from what was declared. Upload it again.")
+    before = {"status": item.status}
     item.status, item.stored_at = "STORED", utcnow()
     # Contract: backend/contracts/events/README.md. inspection-service links stored photos to report findings.
     session.add(OutboxEvent(event_type="EvidenceStored", aggregate_id=evidence_id, payload={
@@ -195,6 +197,7 @@ def complete_upload(evidence_id: str, actor: Actor = Depends(current_actor), ses
         "storedAt": item.stored_at.isoformat(), "createdBy": item.created_by, "sha256": item.sha256,
     }))
     session.commit()
+    describe(response, "Evidence stored", "evidence", evidence_id, before, {"status": "STORED", "sha256": item.sha256, "jobId": item.job_id})
     return evidence_json(item)
 
 

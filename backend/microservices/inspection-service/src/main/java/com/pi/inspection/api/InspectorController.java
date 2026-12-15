@@ -2,6 +2,7 @@ package com.pi.inspection.api;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pi.inspection.audit.AuditDetail;
 import com.pi.inspection.domain.InspectionJob;
 import com.pi.inspection.domain.InspectionJobRepository;
 import com.pi.inspection.domain.InspectorProfile;
@@ -91,7 +92,15 @@ public class InspectorController {
     InspectorProfile saved = inspectors.saveAndFlush(new InspectorProfile(body.id(), body.name().trim(), body.trimmedCities(),
         body.trimmedQualifications(), body.active(), blankToNull(body.userId()), body.leave(), body.dailyCapacity()));
     changed(saved);
+    AuditDetail.describe("Inspector added", "inspector", saved.getId(), null, snapshot(saved));
     return InspectorView.of(saved, states());
+  }
+
+  /** The profile as the audit log keeps it (the monolith stores the whole profile). */
+  private static java.util.Map<String, Object> snapshot(InspectorProfile p) {
+    return AuditDetail.fields("id", p.getId(), "name", p.getName(), "cities", java.util.List.copyOf(p.getCities()),
+        "qualifications", java.util.List.copyOf(p.getQualifications()), "active", p.isActive(), "userId", p.getUserId(),
+        "leave", java.util.List.copyOf(p.getUnavailable()), "dailyCapacity", p.getDailyCapacity());
   }
 
   @PutMapping("/v1/admin/inspectors/{id}")
@@ -103,11 +112,13 @@ public class InspectorController {
     Matcher m = IF_MATCH.matcher(ifMatch == null ? "" : ifMatch.trim());
     if (!m.matches()) throw new ApiProblem(HttpStatus.PRECONDITION_REQUIRED, "if-match-required", "If-Match header is required", null);
     if (Long.parseLong(m.group(1)) != profile.getVersion()) throw staleVersion();
+    java.util.Map<String, Object> before = snapshot(profile);
     profile.update(body.name().trim(), body.trimmedCities(), body.trimmedQualifications(), body.active(), blankToNull(body.userId()),
         body.leave(), body.dailyCapacity());
     try {
       InspectorProfile saved = inspectors.saveAndFlush(profile);
       changed(saved);
+      AuditDetail.describe("Inspector updated", "inspector", id, before, snapshot(saved));
       return InspectorView.of(saved, states());
     } catch (ObjectOptimisticLockingFailureException e) {
       throw staleVersion();

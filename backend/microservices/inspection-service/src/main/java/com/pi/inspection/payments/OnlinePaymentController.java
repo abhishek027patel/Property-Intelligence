@@ -1,5 +1,6 @@
 package com.pi.inspection.payments;
 
+import com.pi.inspection.audit.AuditDetail;
 import com.pi.inspection.api.ApiProblem;
 import com.pi.inspection.api.JobService;
 import com.pi.inspection.domain.InspectionJob;
@@ -67,6 +68,7 @@ public class OnlinePaymentController {
         job.getCustomerEmail() != null ? job.getCustomerEmail() : actor.email(), customerAppUrl + "/account?payment=" + java.net.URLEncoder.encode(jobId, java.nio.charset.StandardCharsets.UTF_8)));
     job.setPaymentLink(created.id(), created.url(), created.expiresAt());
     jobs.save(job);
+    AuditDetail.describe("Payment link created", "job", jobId, null, AuditDetail.fields("provider", gateway.provider(), "linkId", created.id()));
     return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("url", created.url()));
   }
 

@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from . import peers, views
 from . import privacy_rules as rules
 from .actor import Actor
+from .audit import describe
 from .models import ConsentRecord, DeletionRequest, Document, JobView, OutboxEvent, PropertyView, SupportCase
 from .support_rules import customer_view
 from .support_views import now, require, require_customer
@@ -84,7 +85,8 @@ def my_consents(request, actor: Actor):
         raise Problem(422, "consent-required", "This consent cannot be withdrawn here", reason)
     with transaction.atomic():
         record = record_consent(actor.id, body["purpose"], body["granted"], "account", now())
-    return Response(record, status=201)
+    return describe(Response(record, status=201), f"Consent {'given' if body['granted'] else 'withdrawn'}: {body['purpose']}", "consent", record["id"],
+                    after={k: record[k] for k in ("purpose", "granted", "termsVersion", "privacyNoticeVersion")})
 
 
 @api_view(["POST"])
@@ -113,7 +115,7 @@ def my_data_export(request, actor: Actor):
     }
     response = JsonResponse(body)
     response["Content-Disposition"] = f'attachment; filename="my-data-{stamp[:10]}.json"'
-    return response
+    return describe(response, "Personal data exported by the customer", "customer", actor.id)
 
 
 @api_view(["POST"])
@@ -129,7 +131,7 @@ def my_deletion_request(request, actor: Actor):
     with transaction.atomic():
         DeletionRequest.objects.create(id=req["id"], customer_id=actor.id, status=req["status"], body=req)
         OutboxEvent.objects.create(event_type="DeletionRequested", aggregate_id=req["id"], payload={"requestId": req["id"]})
-    return Response(req, status=201)
+    return describe(Response(req, status=201), "Account deletion requested", "deletion-request", req["id"])
 
 
 @api_view(["POST"])
@@ -142,7 +144,7 @@ def my_deletion_cancel(request, actor: Actor):
     row.body = {**row.body, "status": "CANCELLED", "closedAt": now(), "closedBy": "Customer"}
     row.status = "CANCELLED"
     row.save()
-    return Response(row.body)
+    return describe(Response(row.body), "Account deletion request cancelled by the customer", "deletion-request", row.id)
 
 
 # ---------- staff ----------
@@ -232,4 +234,5 @@ def request_complete(request, actor: Actor, request_id: str):
         row.status = "COMPLETED"
         row.save()
         OutboxEvent.objects.create(event_type="CustomerDataDeleted", aggregate_id=request_id, payload={"requestId": request_id, **plan["counts"]})
-    return Response({"request": row.body, "nextStep": f"Delete the sign-in account in Keycloak (realm pi-customers, user id {customer_id})."})
+    response = Response({"request": row.body, "nextStep": f"Delete the sign-in account in Keycloak (realm pi-customers, user id {customer_id})."})
+    return describe(response, "Customer data deleted", "deletion-request", request_id, after=plan["counts"])

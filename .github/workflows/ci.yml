@@ -236,6 +236,7 @@ jobs:
           cmp backend/microservices/evidence-service/app/storage.py backend/microservices/document-service/documents/storage.py
           cmp backend/microservices/evidence-service/app/actor.py backend/microservices/ai-service/app/actor.py
           cmp backend/microservices/evidence-service/app/internal.py backend/microservices/ai-service/app/internal.py
+          cmp backend/microservices/evidence-service/app/audit.py backend/microservices/document-service/documents/audit.py
           cmp backend/monolith/src/fixtures/sample-workspace.json backend/microservices/ai-service/app/sample-workspace.json
           node backend/microservices/scripts/gen-access.mjs
           git diff --exit-code -- backend/microservices/property-service/src/main/java/com/pi/property/security backend/microservices/inspection-service/src/main/java/com/pi/inspection/security backend/microservices/evidence-service/app/access.py backend/microservices/document-service/documents/access.py backend/microservices/document-service/documents/domain_data.py backend/microservices/ai-service/app/access.py backend/microservices/property-service/src/main/java/com/pi/property/domain/ExpectedDocuments.java backend/microservices/gateway/Access.cs

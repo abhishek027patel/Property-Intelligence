@@ -1,5 +1,7 @@
 package com.pi.inspection.api;
 
+import com.pi.inspection.audit.AuditDetail;
+import com.pi.inspection.domain.InspectionJob;
 import com.pi.inspection.security.Actor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -26,6 +28,8 @@ public class BookingController {
   @ResponseStatus(HttpStatus.CREATED)
   public CustomerJob book(@PathVariable String propertyId, @Valid @RequestBody BookingRequest body, HttpServletRequest request) {
     Actor customer = Actor.from(request).requireRole("customer");
-    return CustomerJob.from(service.book(propertyId, body, customer), onlinePayments);
+    InspectionJob job = service.book(propertyId, body, customer);
+    AuditDetail.describe("Inspection requested", "job", job.getId(), null, AuditDetail.fields("propertyId", propertyId, "product", body.product()));
+    return CustomerJob.from(job, onlinePayments);
   }
 }

@@ -11,6 +11,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from .actor import Actor, actor_from
+from .audit import describe
 from .domain_data import DOCUMENT_TYPES
 from .events import document_changed
 from .models import Document, PropertyView
@@ -130,7 +131,8 @@ def complete(request, actor: Actor, document_id: str):
         doc.stored = True
         doc.save(update_fields=["stored"])
         document_changed(doc)
-    return Response(to_property_document(doc.as_record()))
+    return describe(Response(to_property_document(doc.as_record())), f"Document uploaded: {doc.type}", "document", doc.id,
+                    after={"propertyId": doc.property_id, "type": doc.type})
 
 
 @api_view(["GET"])
@@ -182,6 +184,7 @@ def change_status(request, actor: Actor, document_id: str):
     reason = status_change_problem(doc.as_record(), body["status"], note, reviewer)
     if reason:
         raise Problem(422, "invalid-status-change", "Cannot change the status", reason)
+    before = {"status": doc.status, "reviewer": doc.reviewer}
     with transaction.atomic():
         doc.status = body["status"]
         doc.reviewer = reviewer or doc.reviewer
@@ -189,4 +192,5 @@ def change_status(request, actor: Actor, document_id: str):
                                   "status": doc.status}]
         doc.save()
         document_changed(doc)
-    return Response(doc.as_record())
+    return describe(Response(doc.as_record()), f"Document status: {doc.status}", "document", doc.id, before,
+                    {"status": doc.status, "reviewer": doc.reviewer})

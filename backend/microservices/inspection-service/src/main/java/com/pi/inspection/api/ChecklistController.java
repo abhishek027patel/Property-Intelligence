@@ -2,6 +2,7 @@ package com.pi.inspection.api;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pi.inspection.audit.AuditDetail;
 import com.pi.inspection.domain.Checklist;
 import com.pi.inspection.domain.ChecklistRecord;
 import com.pi.inspection.domain.ChecklistRecordRepository;
@@ -101,7 +102,9 @@ public class ChecklistController {
       throw new ApiProblem(HttpStatus.CONFLICT, "draft-exists", "A draft already exists", "Finish or return the existing draft first.");
     }
     Checklist draft = ChecklistRules.newDraftFrom(base, actor.id(), all);
-    return save(new ChecklistRecord(draft));
+    Map<String, Object> saved = save(new ChecklistRecord(draft));
+    AuditDetail.describe("Checklist draft " + draft.id() + " started from " + base.id(), "checklist", draft.id(), null, AuditDetail.fields("status", "DRAFT"));
+    return saved;
   }
 
   @PutMapping("/v1/admin/checklists/{id}")
@@ -113,7 +116,8 @@ public class ChecklistController {
       throw new ApiProblem(HttpStatus.FORBIDDEN, "forbidden", "Only the author edits a draft", null);
     }
     return apply(stored, ChecklistRules.editDraft(stored.getBody(), body.title().trim(),
-        body.items().stream().map(ItemBody::toDomain).toList(), body.changeNote().trim()), "Not allowed for this checklist");
+        body.items().stream().map(ItemBody::toDomain).toList(), body.changeNote().trim()), "Not allowed for this checklist",
+        "Checklist draft edited", AuditDetail.fields("items", stored.getBody().items().size()));
   }
 
   @PostMapping("/v1/admin/checklists/{id}/submit")
@@ -121,7 +125,8 @@ public class ChecklistController {
   public Map<String, Object> submit(@PathVariable String id, HttpServletRequest request) {
     Actor.from(request).require("checklists.manage");
     ChecklistRecord stored = load(id);
-    return apply(stored, ChecklistRules.submitForReview(stored.getBody(), now()), "Not allowed for this checklist");
+    return apply(stored, ChecklistRules.submitForReview(stored.getBody(), now()), "Not allowed for this checklist",
+        "Checklist submitted for review", AuditDetail.fields("status", stored.getBody().status().name()));
   }
 
   @PostMapping("/v1/admin/checklists/{id}/return")
@@ -129,7 +134,8 @@ public class ChecklistController {
   public Map<String, Object> returnToDraft(@PathVariable String id, HttpServletRequest request) {
     Actor.from(request).require("checklists.approve");
     ChecklistRecord stored = load(id);
-    return apply(stored, ChecklistRules.returnToDraft(stored.getBody()), "Not allowed for this checklist");
+    return apply(stored, ChecklistRules.returnToDraft(stored.getBody()), "Not allowed for this checklist",
+        "Checklist returned to draft", AuditDetail.fields("status", stored.getBody().status().name()));
   }
 
   @PostMapping("/v1/admin/checklists/{id}/approve")
@@ -146,13 +152,17 @@ public class ChecklistController {
         event(retired);
       }
     }
-    return apply(stored, result, "Cannot approve");
+    return apply(stored, result, "Cannot approve", "Checklist " + id + " approved and published",
+        AuditDetail.fields("status", stored.getBody().status().name()));
   }
 
-  private Map<String, Object> apply(ChecklistRecord stored, ChecklistRules.Result result, String title) {
+  private Map<String, Object> apply(ChecklistRecord stored, ChecklistRules.Result result, String title, String action, Map<String, Object> before) {
     if (result instanceof ChecklistRules.Fail fail) throw new ApiProblem(HttpStatus.CONFLICT, "conflict", title, fail.reason());
-    stored.set(((ChecklistRules.Ok) result).value());
-    return save(stored);
+    Checklist next = ((ChecklistRules.Ok) result).value();
+    stored.set(next);
+    Map<String, Object> saved = save(stored);
+    AuditDetail.describe(action, "checklist", next.id(), before, AuditDetail.fields("status", next.status().name(), "items", next.items().size()));
+    return saved;
   }
 
   private Map<String, Object> save(ChecklistRecord record) {

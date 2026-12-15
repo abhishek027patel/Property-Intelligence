@@ -1,5 +1,6 @@
 package com.pi.inspection.payments;
 
+import com.pi.inspection.audit.AuditDetail;
 import com.pi.inspection.api.ApiProblem;
 import com.pi.inspection.api.JobService;
 import com.pi.inspection.domain.InspectionJob;
@@ -88,10 +89,13 @@ public class PaymentsController {
       throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "amount-too-high", "Amount is more than the job price", "The job price is ₹" + job.getPriceInr() + ".");
     }
     String who = actor.name().isEmpty() ? actor.id() : actor.name();
+    String paymentBefore = job.getPayment().name();
     InspectionJob updated = jobService.apply(body.jobId(), payment ? new JobAction.MarkPaid() : new JobAction.MarkRefunded(), who);
     PaymentRecord record = payments.save(new PaymentRecord(UUID.randomUUID().toString(), body.jobId(), body.kind(), body.amountInr(), body.method(),
         body.reference().trim(), body.note() == null ? "" : body.note(), OffsetDateTime.now(), who));
     events.recorded(record);
+    AuditDetail.describe(payment ? "Payment recorded" : "Refund recorded", "job", body.jobId(), AuditDetail.fields("payment", paymentBefore),
+        AuditDetail.fields("payment", updated == null ? null : updated.getPayment().name(), "amountInr", body.amountInr(), "method", body.method(), "reference", body.reference()));
     return new Recorded(record, updated);
   }
 

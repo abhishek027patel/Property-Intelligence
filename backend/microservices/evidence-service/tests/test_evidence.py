@@ -151,3 +151,18 @@ def test_internal_integrations_report_the_storage_provider(env, monkeypatch):
     assert client.get("/internal/integrations").status_code == 403
     rows = client.get("/internal/integrations", headers={"X-Internal-Token": "secret"}).json()
     assert rows == [{"area": "File storage", "provider": "local", "configured": True, "detail": "This server's disk — back it up"}]
+
+
+def test_storing_evidence_is_described_for_the_audit_log(env):
+    import base64
+    import json
+
+    client, _ = env
+    evidence_id = upload(client)
+    done = client.post(f"/v1/evidence/{evidence_id}/complete", headers=INSPECTOR)
+    raw = done.headers["X-Audit-Detail"]
+    detail = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
+    assert detail["action"] == "Evidence stored"
+    assert detail["entityId"] == evidence_id
+    assert detail["after"] == {"status": "STORED", "sha256": BODY["sha256"], "jobId": "JOB-1"}
+    assert "X-Audit-Detail" not in client.post(f"/v1/evidence/{evidence_id}/complete", headers=INSPECTOR).headers  # already stored: no change
