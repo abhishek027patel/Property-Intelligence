@@ -1,0 +1,129 @@
+/**
+ * Browser checks (SSOT 70; design phases 14, 16, 17). For each page at phone, tablet and desktop width:
+ *   - accessibility: axe-core, WCAG 2 A and AA rules; serious and critical findings fail
+ *   - responsive: the page must not scroll sideways
+ *   - our own rule: no visible text below 12px (AGENTS.md)
+ *   - no console errors or uncaught exceptions
+ *   - a full-page screenshot for review (CI artifact)
+ * Also checks the home page with reduced motion: no content left hidden by an animation.
+ *
+ *   node check.mjs <figma|v0|workforce> [baseUrl]
+ */
+import { mkdirSync, readFileSync, appendFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { chromium } from "playwright";
+import { TARGETS, VIEWPORTS } from "./pages.mjs";
+
+const require = createRequire(import.meta.url);
+const app = process.argv[2];
+const target = TARGETS[app];
+if (!target) {
+  console.error(`Usage: node check.mjs <${Object.keys(TARGETS).join("|")}> [baseUrl]`);
+  process.exit(2);
+}
+const base = process.argv[3] ?? `http://127.0.0.1:${target.port}`;
+const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+const outDir = new URL(`./results/${app}/`, import.meta.url).pathname;
+mkdirSync(outDir, { recursive: true });
+
+// Wait up to 90 s for the app server (CI starts it in the background just before).
+for (let i = 0; ; i++) {
+  const up = await fetch(base).then((r) => r.status < 500).catch(() => false);
+  if (up) break;
+  if (i >= 90) {
+    console.error(`${base} did not start.`);
+    process.exit(2);
+  }
+  await new Promise((r) => setTimeout(r, 1000));
+}
+
+// Chrome is preinstalled on GitHub's runners; locally, CHROME_PATH or Playwright's own browser.
+const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: process.env.PW_CHANNEL || "chrome" });
+const failures = [];
+const warnings = [];
+const fail = (where, what) => failures.push(`${where}: ${what}`);
+
+for (const path of target.pages) {
+  for (const vp of VIEWPORTS) {
+    const where = `${path} (${vp.name})`;
+    const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
+    const consoleErrors = [];
+    page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
+    page.on("pageerror", (e) => consoleErrors.push(e.message));
+    const response = await page.goto(base + path, { waitUntil: "networkidle", timeout: 60_000 }).catch((e) => { fail(where, `did not load: ${e.message}`); return null; });
+    if (!response) { await page.close(); continue; }
+    if (response.status() >= 400) fail(where, `HTTP ${response.status()}`);
+    // Let entrance animations finish before measuring.
+    await page.waitForTimeout(1200);
+
+    const layout = await page.evaluate(() => {
+      const overflow = document.documentElement.scrollWidth - window.innerWidth;
+      const small = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (!node.textContent || !node.textContent.trim()) continue;
+        const el = node.parentElement;
+        if (!el) continue;
+        const style = getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        if (style.visibility === "hidden" || style.display === "none" || rect.width === 0 || rect.height === 0) continue;
+        if (el.closest("[aria-hidden='true'], svg, .sr-only")) continue;
+        const size = parseFloat(style.fontSize);
+        if (size < 11.5) small.push(`${size}px "${node.textContent.trim().slice(0, 40)}" <${el.tagName.toLowerCase()} class="${el.className}">`);
+      }
+      return { overflow, small: [...new Set(small)].slice(0, 8) };
+    });
+    if (layout.overflow > 1) fail(where, `scrolls sideways by ${layout.overflow}px`);
+    for (const s of layout.small) fail(where, `text below 12px: ${s}`);
+
+    await page.addScriptTag({ content: axeSource });
+    const axe = await page.evaluate(async () => {
+      const r = await axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } });
+      return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.length, sample: v.nodes[0]?.target?.join(" ") ?? "" }));
+    });
+    for (const v of axe) {
+      const line = `axe ${v.impact} ${v.id}: ${v.help} (${v.nodes} element${v.nodes === 1 ? "" : "s"}, e.g. ${v.sample})`;
+      if (v.impact === "serious" || v.impact === "critical") fail(where, line);
+      else warnings.push(`${where}: ${line}`);
+    }
+    for (const e of consoleErrors) fail(where, `console: ${e.slice(0, 200)}`);
+
+    await page.screenshot({ path: `${outDir}${(path.replace(/[^a-z0-9]+/gi, "_") || "_home")}-${vp.name}.png`, fullPage: true });
+    await page.close();
+  }
+}
+
+// Reduced motion: the home page shows everything without animation (no element left transparent).
+{
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+  await page.goto(base + target.pages[0], { waitUntil: "networkidle" });
+  const hidden = await page.evaluate(async () => {
+    const out = [];
+    for (let y = 0; y < document.documentElement.scrollHeight; y += window.innerHeight * 0.8) {
+      window.scrollTo(0, y);
+      await new Promise((r) => setTimeout(r, 60));
+      for (const el of document.querySelectorAll("h1, h2, h3, p, li, article")) {
+        const r = el.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > window.innerHeight || !el.textContent?.trim()) continue;
+        // Below 0.3 means an animation left it hidden (designs fade some items on purpose, e.g. future Passport entries).
+        if (Number(getComputedStyle(el).opacity) < 0.3 && !el.closest("[aria-hidden='true']")) out.push(`<${el.tagName.toLowerCase()}> "${el.textContent.trim().slice(0, 40)}"`);
+      }
+    }
+    return [...new Set(out)].slice(0, 8);
+  });
+  for (const h of hidden) fail(`${target.pages[0]} (reduced motion)`, `content not fully visible: ${h}`);
+  await page.close();
+}
+
+await browser.close();
+
+const summary = [
+  `### Browser checks · ${app}`,
+  `${target.pages.length} pages × ${VIEWPORTS.length} widths. ${failures.length} failure(s), ${warnings.length} warning(s).`,
+  ...(failures.length ? ["", "**Failures**", ...failures.map((f) => `- ${f}`)] : []),
+  ...(warnings.length ? ["", "<details><summary>Warnings (moderate or minor accessibility findings)</summary>", "", ...warnings.map((w) => `- ${w}`), "</details>"] : []),
+].join("\n");
+console.log(summary);
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
+process.exit(failures.length ? 1 : 0);

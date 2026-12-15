@@ -1,0 +1,13 @@
+{
+  "name": "pi-browser-checks",
+  "private": true,
+  "type": "module",
+  "description": "Browser checks for the three web apps: accessibility (axe), responsive layout, minimum text size, console errors, screenshots. Not part of the pnpm workspace: CI installs it on its own and uses the runner's Chrome.",
+  "scripts": {
+    "check": "node check.mjs"
+  },
+  "dependencies": {
+    "axe-core": "4.10.3",
+    "playwright": "1.63.0"
+  }
+}

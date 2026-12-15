@@ -7,9 +7,9 @@
     "fixtures": ["backend/monolith/src/fixtures/**"]
   },
   "targets": {
-    "frontend:figma": ["@js", "packages/**", "frontend/figma/**", "devops/docker/frontend.Dockerfile"],
-    "frontend:v0": ["@js", "packages/**", "frontend/v0/**", "devops/docker/frontend.Dockerfile"],
-    "frontend:workforce": ["@js", "packages/**", "frontend/workforce/**", "devops/docker/frontend.Dockerfile"],
+    "frontend:figma": ["@js", "packages/**", "frontend/figma/**", "devops/docker/frontend.Dockerfile", "e2e/**"],
+    "frontend:v0": ["@js", "packages/**", "frontend/v0/**", "devops/docker/frontend.Dockerfile", "e2e/**"],
+    "frontend:workforce": ["@js", "packages/**", "frontend/workforce/**", "devops/docker/frontend.Dockerfile", "e2e/**"],
     "packages": ["@js", "packages/**"],
     "monolith": ["@js", "@domain", "backend/monolith/**", "backend/contracts/**"],
     "java:property-service": ["@domain", "@fixtures", "backend/microservices/property-service/**"],

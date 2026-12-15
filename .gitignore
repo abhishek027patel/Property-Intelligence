@@ -15,3 +15,7 @@ backend/monolith/data/
 
 # Local Kubernetes secrets (copy from the *.env.example files)
 devops/kubernetes/overlays/*/*.env
+
+# Browser check output (screenshots, CI artifact)
+e2e/results/
+e2e/node_modules/
