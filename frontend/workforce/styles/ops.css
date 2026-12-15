@@ -126,7 +126,7 @@
 .ops-schedule .is-today { background: rgba(59, 130, 246, .07); }
 .ops-slot { display: grid; gap: 2px; margin-bottom: 6px; padding: 6px; border: 1px solid rgba(59, 130, 246, .5); border-radius: 4px; background: var(--s3); color: #fff; }
 .ops-slot span { color: var(--cyan); font-family: var(--mono); }
-.ops-slot small { color: var(--muted); }
+.ops-slot small { color: var(--muted); font-size: 12px; }
 
 .ops-filters { display: flex; flex-wrap: wrap; gap: 12px; }
 .ops-filters .ops-field { min-width: 240px; }

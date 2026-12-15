@@ -70,11 +70,24 @@ for (const path of target.pages) {
         if (style.visibility === "hidden" || style.display === "none" || rect.width === 0 || rect.height === 0) continue;
         if (el.closest("[aria-hidden='true'], svg, .sr-only")) continue;
         const size = parseFloat(style.fontSize);
-        if (size < 11.5) small.push(`${size}px "${node.textContent.trim().slice(0, 40)}" <${el.tagName.toLowerCase()} class="${el.className}">`);
+        // font-size 0 hides text on purpose (icon links keep their accessible name); not visible text.
+        if (size > 0 && size < 11.5) small.push(`${size}px "${node.textContent.trim().slice(0, 40)}" <${el.tagName.toLowerCase()} class="${el.className}">`);
       }
-      return { overflow, small: [...new Set(small)].slice(0, 8) };
+      // The outermost elements reaching past the right edge: where to look when the page scrolls sideways.
+      const wide = [];
+      if (overflow > 1) {
+        for (const el of document.body.querySelectorAll("*")) {
+          const r = el.getBoundingClientRect();
+          if (r.right <= window.innerWidth + 1 || r.width === 0) continue;
+          const parent = el.parentElement?.getBoundingClientRect();
+          if (parent && parent.right > window.innerWidth + 1) continue;
+          const cls = typeof el.className === "string" && el.className ? `.${el.className.trim().split(/\s+/).join(".")}` : "";
+          wide.push(`<${el.tagName.toLowerCase()}${cls}> right edge ${Math.round(r.right)}px, width ${Math.round(r.width)}px`);
+        }
+      }
+      return { overflow, small: [...new Set(small)].slice(0, 8), wide: wide.slice(0, 4) };
     });
-    if (layout.overflow > 1) fail(where, `scrolls sideways by ${layout.overflow}px`);
+    if (layout.overflow > 1) fail(where, `scrolls sideways by ${layout.overflow}px; widest: ${layout.wide.join("; ") || "unknown"}`);
     for (const s of layout.small) fail(where, `text below 12px: ${s}`);
 
     await page.addScriptTag({ content: axeSource });
