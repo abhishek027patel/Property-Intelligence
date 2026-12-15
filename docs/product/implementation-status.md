@@ -253,5 +253,5 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 - ✅ **Staff app → Admin**: Site, Products & prices (with a price checker), Offers & coupons, AI & policies, Staff (invite, roles, disable or enable, send the set-up email again).
 - ✅ **Customer sites** (Figma and v0): banner, prices for the property's city with offers, coupon field, "not served yet" and "paused" messages; homepage prices from settings (Figma).
 - ✅ **Launch prices** (defaults, changeable in Admin): Inspection + Report ₹8,999, Digital Review ₹2,499; homepage Owner Passport ₹1,999 a year (not bookable yet).
-- ⏳ **Microservices**: the site, quote and staff operations and booking with quotes are not in the services yet (parity shows them as missing; the monolith serves them).
+- ✅ **Microservices** (parity 86/86): `GET /v1/site` and the upload switch (document-service); quotes and bookings with city prices, offers, cities served and the bookings and online payment switches (inspection-service; the quote ported to Java with shared cases in `pricing.json`); the price breakdown on customers' jobs and the online payment switch (property-service); the assistant switch (ai-service); staff accounts (gateway, platform group; shared cases in `staff.json`).
 - 👤 **Owner**: real prices and offers after the pilot; an SMTP server in Keycloak for invitation emails.
