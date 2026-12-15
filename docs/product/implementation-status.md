@@ -263,11 +263,17 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 - ⏳ Counters are per running copy (in memory): with several copies the effective limit is that many times higher. A shared store (Redis) if that matters later. The Kong alternative has only the general per-address limit.
 
 
-## 21. Motion, part 1: foundation (customer sites) — 15 Dec 2026
+## 21. Motion: foundation and scenes (customer sites) — 15 Dec 2026
 
 - ✅ Rules: motion only animates opacity and position; nothing is hidden unless motion is allowed and supported; "reduce motion" turns it all off; no scroll-jacking. Scroll-driven parts use CSS scroll-driven animations (every current browser), so they need no script and no new dependency.
 - ✅ Both customer homepages: the navigation bar hides on scroll down and returns on scroll up (never near the top, while keyboard focus is in it, or while v0's mobile menu is open) with a reading-progress line; the hero headline rises line by line; a statement heading lights up word by word as it scrolls (Figma: "Real estate shows you the property…", v0: the closing call to action); arrows nudge on hover and buttons respond to a press.
 - ✅ Figma site: every page fades in on navigation (`app/template.tsx`); section headers, demos and card grids rise into place as they scroll in, cards one after another. v0 already had page transitions and section reveals (Framer Motion).
 - ✅ Staff app: press feedback on buttons and smooth tab changes only.
 - ✅ `packages/web-motion` (`@pi/web-motion`): the navigation behaviour, shared by both sites, with tests. Styles stay in each app.
-- ⏳ Part 2: pinned "How it works", the report building itself (trust bars filling one by one), the evidence zoom, sideways negotiation cards, parallax, and gentle snapping with a "next" arrow on the big scenes. Part 3: a scroll-played hero video once a rendered clip exists.
+- ✅ Part 2 (scenes, CSS scroll-driven, large screens for the pinned ones):
+  - Figma: "How it works" stays on screen while its four steps light up in turn under a running line; the report builds itself (coverage score, assessment, then each finding); the evidence target box locks on, then the readings and sources arrive; cost shares grow line by line (the ₹ ranges are text and never animate); the negotiation range and brief come in from either side; Passport entries arrive one by one; the hero model drifts slower than the page.
+  - v0: the property lifecycle becomes a sideways scene (vertical scrolling moves the seven stages across); the intelligence panel's bars fill; the evidence photo settles from a close-up, then markers and the finding card arrive; report trend bars grow; cost shares grow; negotiation readings slide in; the Passport timeline draws itself; the hero photo drifts.
+  - Each pinned scene has a "Next" link that skips it, and gentle snapping (`proximity`) settles it only when the reader stops close by. Phones and "reduce motion" get the normal layout. The homepage layout and copy are unchanged apart from those two links.
+  - Checked in headless Chrome against the real stylesheets: pinning and step order, build-up mid-scroll, reduced motion (no pinning, everything fully visible, the future Passport entry keeps its faded style), and no sideways overflow on a 390px phone.
+  - The approved Figma report shows one assessment-coverage figure, so the three trust dimensions are not drawn as bars there; adding them would change the approved layout.
+- ⏳ Part 3: a scroll-played hero video once a rendered clip exists.

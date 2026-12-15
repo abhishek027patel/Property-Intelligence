@@ -64,6 +64,7 @@
 
     /* Section headers and demos rise into place as they enter. */
     .home-section > header,
+    .how-stage > header,
     .home-intake > div,
     .report-demo,
     .evidence-demo,
@@ -78,16 +79,16 @@
 
     /* Grids arrive one card after another. */
     .capability-grid > article,
-    .home-how > div > article,
+    .how-steps > article,
     .home-trust > div > article,
     .home-pricing > div > article {
       animation: scroll-rise linear both;
       animation-timeline: view();
       animation-range: entry calc(var(--stagger, 0) * 1%) entry calc(60% + var(--stagger, 0) * 1%);
     }
-    :is(.capability-grid, .home-how > div, .home-trust > div, .home-pricing > div) > article:nth-child(2) { --stagger: 10; }
-    :is(.capability-grid, .home-how > div, .home-trust > div, .home-pricing > div) > article:nth-child(3) { --stagger: 20; }
-    :is(.capability-grid, .home-how > div, .home-trust > div, .home-pricing > div) > article:nth-child(4) { --stagger: 30; }
+    :is(.capability-grid, .how-steps, .home-trust > div, .home-pricing > div) > article:nth-child(2) { --stagger: 10; }
+    :is(.capability-grid, .how-steps, .home-trust > div, .home-pricing > div) > article:nth-child(3) { --stagger: 20; }
+    :is(.capability-grid, .how-steps, .home-trust > div, .home-pricing > div) > article:nth-child(4) { --stagger: 30; }
   }
 }
 @keyframes word-on { from { opacity: 0.2; } to { opacity: 1; } }
@@ -102,3 +103,169 @@
   .capability-grid article > i { display: inline-block; transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
   .capability-grid article:hover > i { translate: 4px 0; }
 }
+
+/* =====================================================================================
+ * Part 2: signature scenes. Same rules: transforms and opacity only, content visible
+ * without support or with reduced motion, normal scrolling throughout.
+ * ===================================================================================== */
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+
+/* Content that slides in from the side must not widen the page. clip (not hidden) keeps sticky scenes working. */
+.home { overflow-x: clip; }
+
+@supports (animation-timeline: view()) and (animation-range: entry 0% cover 50%) {
+  @media screen and (prefers-reduced-motion: no-preference) {
+
+    /* ---------- The report builds itself: score, then the assessment, then each finding ---------- */
+    .report-demo { view-timeline: --report block; }
+    .report-score > *,
+    .report-demo > div:last-child > span,
+    .report-demo > div:last-child > h3,
+    .report-demo > div:last-child > p,
+    .report-finding {
+      animation: build-in linear both;
+      animation-timeline: --report;
+      animation-range: cover calc(var(--at, 10) * 1%) cover calc((var(--at, 10) + 14) * 1%);
+    }
+    .report-score > span { --at: 6; }
+    .report-score > strong { --at: 9; animation-name: score-in; }
+    .report-score > small { --at: 14; }
+    .report-demo > div:last-child > span { --at: 10; }
+    .report-demo > div:last-child > h3 { --at: 13; }
+    .report-demo > div:last-child > p { --at: 16; }
+    .report-finding { --at: 20; animation-name: finding-in; }
+    .report-finding + .report-finding { --at: 25; }
+    .report-finding + .report-finding + .report-finding { --at: 30; }
+    .report-finding i {
+      animation: dot-in linear both;
+      animation-timeline: --report;
+      animation-range: cover 24% cover 34%;
+    }
+
+    /* ---------- Evidence: the target box locks on, then the readings and sources arrive ---------- */
+    .evidence-demo { view-timeline: --evidence block; }
+    .evidence-scan > span {
+      animation: lock-on linear both;
+      animation-timeline: --evidence;
+      animation-range: cover 5% cover 30%;
+    }
+    .evidence-scan > i,
+    .evidence-scan > b {
+      animation: build-in linear both;
+      animation-timeline: --evidence;
+      animation-range: cover 24% cover 34%;
+    }
+    .evidence-demo > div:last-child p {
+      animation: from-right linear both;
+      animation-timeline: --evidence;
+      animation-range: cover calc(var(--at, 20) * 1%) cover calc((var(--at, 20) + 12) * 1%);
+    }
+    .evidence-demo > div:last-child p:nth-child(1) { --at: 20; }
+    .evidence-demo > div:last-child p:nth-child(2) { --at: 25; }
+    .evidence-demo > div:last-child p:nth-child(3) { --at: 30; }
+    .evidence-demo > div:last-child p:nth-child(n + 4) { --at: 34; }
+
+    /* ---------- Cost: each line's share grows in turn; ranges are text and never animate ---------- */
+    .cost-demo { view-timeline: --cost block; }
+    .cost-demo p > i b {
+      transform-origin: 0 50%;
+      animation: grow-x linear both;
+      animation-timeline: --cost;
+      animation-range: cover calc(var(--at, 14) * 1%) cover calc((var(--at, 14) + 16) * 1%);
+    }
+    .cost-demo > div:nth-child(2) p:nth-child(2) i b { --at: 18; }
+    .cost-demo > div:nth-child(2) p:nth-child(3) i b { --at: 22; }
+    .cost-demo > div:nth-child(2) p:nth-child(n + 4) i b { --at: 26; }
+
+    /* ---------- Negotiation: the range and the brief come in from either side ---------- */
+    .home-negotiation > div { view-timeline: --nego block; }
+    .home-negotiation aside,
+    .home-negotiation article {
+      animation: from-left linear both;
+      animation-timeline: --nego;
+      animation-range: cover 8% cover 30%;
+    }
+    .home-negotiation article { animation-name: from-right; animation-range: cover 12% cover 34%; }
+
+    /* ---------- Passport: the history arrives entry by entry ---------- */
+    .passport-demo { view-timeline: --passport block; }
+    .passport-demo aside p {
+      animation: from-right linear both;
+      animation-timeline: --passport;
+      animation-range: cover calc(var(--at, 12) * 1%) cover calc((var(--at, 12) + 12) * 1%);
+    }
+    .passport-demo aside p:nth-child(2) { --at: 16; }
+    .passport-demo aside p:nth-child(3) { --at: 20; }
+    .passport-demo aside p:nth-child(4) { --at: 24; }
+    .passport-demo aside p:nth-child(n + 5) { --at: 28; }
+
+    /* ---------- Parallax (not on phones): the hero model drifts slower than the page as it leaves ---------- */
+    @media (min-width: 768px) {
+      .home-hero__model {
+        animation: model-in 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards, drift linear both;
+        animation-timeline: auto, view();
+        animation-range: normal, exit 0% exit 100%;
+      }
+    }
+
+    /* ---------- Pinned "How it works" (large screens only) ----------
+     * The section becomes a tall track; its stage stays on screen while the four steps light up
+     * in turn and a line runs across them. Scrolling stays normal: the extra height is the scene.
+     * "Next: the report" skips it. Gentle snapping settles the scene and the report into place
+     * only when the reader stops close to them. */
+    @media (min-width: 1024px) and (min-height: 700px) {
+      html:has(.home-how) { scroll-snap-type: y proximity; }
+      .home-how { height: 320vh; padding-top: 0; padding-bottom: 0; view-timeline: --how block; scroll-snap-align: start; }
+      .home-report { scroll-snap-align: start; }
+      .how-stage {
+        position: sticky; top: 0; height: 100vh;
+        display: flex; flex-direction: column; justify-content: center;
+        padding: 96px 0 24px;
+      }
+      .how-stage > header { width: 100%; margin-bottom: 48px; animation: none; }
+      .how-steps { position: relative; width: 100%; }
+      .how-steps::before {
+        content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px;
+        background: linear-gradient(90deg, var(--blue), var(--cyan));
+        transform-origin: 0 50%;
+        animation: grow-x linear both;
+        animation-timeline: --how;
+        animation-range: contain 0% contain 85%;
+      }
+      .how-steps > article {
+        --step: 0;
+        animation: step-on linear both;
+        animation-timeline: --how;
+        animation-range: contain calc(var(--step) * 21%) contain calc(var(--step) * 21% + 12%);
+      }
+      .how-steps > article:nth-child(2) { --step: 1; }
+      .how-steps > article:nth-child(3) { --step: 2; }
+      .how-steps > article:nth-child(4) { --step: 3; }
+      .how-steps > article .home-diagram i {
+        animation: square-in linear both;
+        animation-timeline: --how;
+        animation-range: contain calc(var(--step) * 21% + var(--sq) * 1%) contain calc(var(--step) * 21% + var(--sq) * 1% + 8%);
+      }
+      .home-diagram i:nth-child(1) { --sq: 0; }
+      .home-diagram i:nth-child(2) { --sq: 3; }
+      .home-diagram i:nth-child(3) { --sq: 6; }
+      .next-arrow { margin-top: 28px; }
+    }
+  }
+}
+
+/* Keyframes give only the starting point, so each element ends at its own style (e.g. the faded future passport entry). */
+@keyframes build-in { from { opacity: 0; translate: 0 18px; } }
+@keyframes score-in { from { opacity: 0; scale: 0.82; } }
+@keyframes finding-in { from { opacity: 0; translate: -24px 0; } }
+@keyframes dot-in { from { scale: 0; } }
+@keyframes lock-on { from { opacity: 0; scale: 2.4; } 60% { opacity: 1; } }
+@keyframes from-right { from { opacity: 0; translate: 40px 0; } }
+@keyframes from-left { from { opacity: 0; translate: -40px 0; } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes drift { from { translate: 0 0; } to { translate: 0 120px; } }
+@keyframes step-on { from { opacity: 0.25; } }
+@keyframes square-in { from { opacity: 0; translate: 0 40px; } }
