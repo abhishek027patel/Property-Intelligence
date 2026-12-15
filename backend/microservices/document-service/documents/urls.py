@@ -36,6 +36,7 @@ urlpatterns += [
 
 urlpatterns += [
     path("v1/products", settings_views.products),
+    path("v1/site", settings_views.site),
     path("v1/admin/settings", settings_views.admin_settings),
     path("v1/admin/integrations", settings_views.admin_integrations),
 ]

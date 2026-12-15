@@ -17,6 +17,8 @@ import type { ChecklistItem, InspectionDraft } from "../src/inspection.ts";
 import { schedulingProblems, workload, type InspectorProfile } from "../src/inspectors.ts";
 import type { OpsJob } from "../src/operations.ts";
 import { defaultSettings, settingsProblems, withDefaults, type PlatformSettings } from "../src/settings.ts";
+import { quote, type Offer, type Product } from "../src/pricing.ts";
+import { cityServed, visibleAnnouncement, type Announcement } from "../src/site.ts";
 
 /**
  * Shared rule cases (test/vectors/*.json). The Java services run the same files, so a rule cannot change in one place only.
@@ -171,3 +173,14 @@ for (const c of st.withDefaults) test(`withDefaults: ${c.name}`, () => assert.de
 // ---------- analytics (document-service) ----------
 const an = load("analytics") as { analytics: { name: string; input: Parameters<typeof analytics>[0]; expected: unknown }[] };
 for (const c of an.analytics) test(`analytics: ${c.name}`, () => assert.deepEqual(analytics(c.input), c.expected));
+
+// ---------- pricing and site (inspection-service, document-service) ----------
+const pr = load("pricing") as {
+  products: Product[]; offers: Offer[]; at: string;
+  quote: { name: string; product: string; city: string; coupon: string | null; uses: Record<string, number>; expected: unknown }[];
+  cityServed: { cities: string[]; city: string; expected: boolean }[];
+  visibleAnnouncement: { a: Announcement | null; at: string; expected: unknown }[];
+};
+for (const c of pr.quote) test(`quote: ${c.name}`, () => assert.deepEqual(quote({ products: pr.products, offers: pr.offers, uses: c.uses, product: c.product, city: c.city, coupon: c.coupon, at: pr.at }), c.expected));
+for (const c of pr.cityServed) test(`cityServed: ${c.city}`, () => assert.equal(cityServed(c.cities, c.city), c.expected));
+for (const c of pr.visibleAnnouncement) test(`visibleAnnouncement: ${c.a?.text ?? "none"}`, () => assert.deepEqual(visibleAnnouncement(c.a, c.at), c.expected));

@@ -22,7 +22,6 @@ import com.pi.inspection.readmodel.ConsentView;
 import com.pi.inspection.readmodel.ConsentViewRepository;
 import com.pi.inspection.readmodel.PolicyView;
 import com.pi.inspection.readmodel.PolicyViewRepository;
-import com.pi.inspection.readmodel.ProductView;
 import com.pi.inspection.readmodel.ProductViewRepository;
 import com.pi.inspection.readmodel.PropertyView;
 import com.pi.inspection.readmodel.PropertyViewRepository;
@@ -45,7 +44,20 @@ class BookingTest {
   private final ConsentViewRepository consents = mock(ConsentViewRepository.class);
   private final OutboxRepository outbox = mock(OutboxRepository.class);
   private final ObjectMapper mapper = new ObjectMapper();
-  private final BookingService service = new BookingService(jobs, properties, policies, products, consents, outbox, mapper);
+  private final com.pi.inspection.readmodel.PricingViewRepository pricingViews = mock(com.pi.inspection.readmodel.PricingViewRepository.class);
+  private final BookingService service = new BookingService(jobs, properties, policies, new com.pi.inspection.domain.PricingSettings(pricingViews, mapper),
+      consents, outbox, mapper);
+
+  /** The pricing copy as SettingsChanged last sent it. */
+  private void pricing(String json) {
+    when(pricingViews.findById(com.pi.inspection.readmodel.PricingView.ID)).thenReturn(Optional.of(new com.pi.inspection.readmodel.PricingView(json)));
+  }
+
+  private static final String PRICING = """
+      {"products":[{"name":"Inspection + Report","siteVisit":true,"priceInr":14900,"cityPrices":[{"city":"Pune","priceInr":16900}],"available":true},
+                   {"name":"Digital Review","siteVisit":false,"priceInr":4900,"cityPrices":[],"available":false}],
+       "offers":[{"id":"F1","label":"Friends","code":"FRIEND500","kind":"FLAT","value":500,"products":[],"cities":[],"validFrom":null,"validTo":null,"maxUses":1,"active":true}],
+       "cities":[],"features":{"bookings":true,"onlinePayments":true,"assistant":true,"documentUploads":true}}""";
   private final Actor alice = new Actor("alice", "Alice", "alice@example.test", List.of("customer"));
   private final PolicyView v1 = new PolicyView("v1", "v1");
 
@@ -54,14 +66,17 @@ class BookingTest {
     when(properties.findById("P1")).thenReturn(Optional.of(new PropertyView("P1", "2 BHK Apartment", "Indore", "Flat 1", "Apartment", "alice")));
     when(policies.findById(PolicyView.ID)).thenReturn(Optional.of(v1));
     when(consents.findById("alice")).thenReturn(Optional.of(new ConsentView("alice", true, "v1", "v1", OffsetDateTime.now())));
-    when(products.findById("Inspection + Report")).thenReturn(Optional.of(new ProductView("Inspection + Report", 14900, true)));
-    when(products.findById("Digital Review")).thenReturn(Optional.of(new ProductView("Digital Review", 4900, false)));
+    pricing(PRICING);
     when(jobs.findByPropertyIdAndStatusIn(eq("P1"), any())).thenReturn(List.of());
     when(jobs.save(any())).thenAnswer(i -> i.getArgument(0));
   }
 
   private static BookingRequest booking(String product, String phone, Boolean whatsapp, Boolean accept) {
-    return new BookingRequest(product, " Gate code 4 ", "Watchman", List.of(LocalDate.parse("2026-12-20")), phone, whatsapp, accept);
+    return booking(product, phone, whatsapp, accept, null);
+  }
+
+  private static BookingRequest booking(String product, String phone, Boolean whatsapp, Boolean accept, String coupon) {
+    return new BookingRequest(product, " Gate code 4 ", "Watchman", List.of(LocalDate.parse("2026-12-20")), phone, whatsapp, accept, coupon);
   }
 
   private static String code(Runnable call) {
@@ -118,6 +133,41 @@ class BookingTest {
     // No phone, no WhatsApp, even if ticked.
     when(jobs.findByPropertyIdAndStatusIn(eq("P1"), any())).thenReturn(List.of());
     assertThat(service.book("P1", booking("Inspection + Report", null, true, null), alice).isWhatsappOptIn()).isFalse();
+  }
+
+  @Test
+  void aCouponIsAppliedOnlyWhenItWorksAndTheJobKeepsTheBreakdown() {
+    assertThat(code(() -> service.book("P1", booking("Inspection + Report", null, null, null, "NOPE"), alice))).isEqualTo("coupon-not-applied");
+    InspectionJob job = service.book("P1", booking("Inspection + Report", null, null, null, "friend500"), alice);
+    assertThat(List.of(job.getListPriceInr(), job.getDiscountInr(), job.getPriceInr())).containsExactly(14900, 500, 14400);
+    assertThat(job.getOfferCode()).isEqualTo("FRIEND500");
+
+    // One use only: a second booking that tries it is told so.
+    when(jobs.countByOfferIdAndStatusNot(eq("F1"), any())).thenReturn(1L);
+    ApiProblem used = org.junit.jupiter.api.Assertions.assertThrows(ApiProblem.class,
+        () -> service.book("P1", booking("Inspection + Report", null, null, null, "FRIEND500"), alice));
+    assertThat(used.getMessage()).contains("This code has been used up. Remove it to book at ₹14,900.");
+  }
+
+  @Test
+  void citiesServedAndTheBookingsSwitchAreEnforced() {
+    pricing(PRICING.replace("\"cities\":[]", "\"cities\":[\"Pune\"]"));
+    ApiProblem notServed = org.junit.jupiter.api.Assertions.assertThrows(ApiProblem.class,
+        () -> service.book("P1", booking("Inspection + Report", null, null, null), alice));
+    assertThat(notServed.getMessage()).isEqualTo("We do not inspect in Indore yet. We currently serve Pune.");
+
+    pricing(PRICING.replace("\"bookings\":true", "\"bookings\":false"));
+    assertThat(code(() -> service.book("P1", booking("Inspection + Report", null, null, null), alice))).isEqualTo("feature-off");
+    verify(jobs, never()).save(any());
+  }
+
+  @Test
+  void theQuoteShowsTheCityPriceForTheOwnerOnly() {
+    when(properties.findById("P2")).thenReturn(Optional.of(new PropertyView("P2", "Villa", "Pune", "Plot 2", "Villa", "alice")));
+    var q = service.quoteFor("P2", "Inspection + Report", null, alice);
+    assertThat(List.of(q.get("listPriceInr"), q.get("priceInr"), q.get("cityServed"), q.get("bookingsOpen"))).containsExactly(16900, 16900, true, true);
+    Actor bob = new Actor("bob", "Bob", null, List.of("customer"));
+    assertThat(code(() -> service.quoteFor("P2", "Inspection + Report", null, bob))).isEqualTo("not-found");
   }
 
   @Test

@@ -104,6 +104,12 @@ def document_for(actor: Actor, document_id: str) -> Document:
 @api_view(["POST"])
 @handled
 def upload(request, actor: Actor, property_id: str):
+    # Admin · Site can pause customer uploads; staff can still add documents for a customer.
+    if "customer" in actor.roles:
+        from .settings_views import current
+
+        if not current()[0]["features"]["documentUploads"]:
+            raise Problem(503, "feature-off", "Document uploads is switched off", "Document uploads are paused for now. Please try again later.")
     prop = property_for(actor, property_id)
     body = parsed(UploadBody, request.data)
     doc_id = f"DOC-{uuid.uuid4()}"

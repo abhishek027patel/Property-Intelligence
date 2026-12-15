@@ -24,7 +24,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 
 | Event | Payload | Consumers |
 |---|---|---|
-| `InspectionRequested`, `PaymentCaptured`, `InspectionScheduled`, `InspectionStarted`, `InspectionSubmitted`, `QaReviewStarted`, `FindingReviewed`, `InspectionReturned`, `ReportApproved`, `ReportDelivered`, `InspectionCancelled`, `RefundCompleted` | `jobId`, `propertyId`, `customerId`, `inspectorId`, `product`, `priceInr`, `status`, `payment`, `requestedAt`, `scheduledAt` | property-service (`job_view`: the customer's jobs), evidence-service (who may see a job's files), document-service (cases link to the customer's jobs; refunds need a paid job), notification-service |
+| `InspectionRequested`, `PaymentCaptured`, `InspectionScheduled`, `InspectionStarted`, `InspectionSubmitted`, `QaReviewStarted`, `FindingReviewed`, `InspectionReturned`, `ReportApproved`, `ReportDelivered`, `InspectionCancelled`, `RefundCompleted` | `jobId`, `propertyId`, `customerId`, `inspectorId`, `product`, `priceInr`, `listPriceInr`, `discountInr`, `offer` (the offer's label or null), `status`, `payment`, `requestedAt`, `scheduledAt` | property-service (`job_view`: the customer's jobs), evidence-service (who may see a job's files), document-service (cases link to the customer's jobs; refunds need a paid job), notification-service |
 | `InspectorChanged` | `inspectorId`, `userId` (linked Keycloak user, or null), `active` | evidence-service (an inspector sees only their jobs' files) |
 | `PaymentRecorded` | `recordId`, `jobId`, `kind` (PAYMENT or REFUND), `amountInr`, `method`, `recordedBy` (never card or account details) | notification-service (receipts), audit log |
 | `InternalNotesChanged` | `jobId` (the notes stay in inspection-service) | audit log |
@@ -41,7 +41,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 
 | Event | Payload | Consumers |
 |---|---|---|
-| `SettingsChanged` | `products` (`name`, `priceInr`, `available`), `policies` (`termsVersion`, `privacyNoticeVersion`), `aiPrices` (`provider`, `model`, `inputPerMillionInr`, `outputPerMillionInr`) | inspection-service (prices and availability for booking, the policy versions to accept), ai-service (usage estimate) |
+| `SettingsChanged` | `products` (`name`, `description`, `siteVisit`, `priceInr`, `cityPrices`, `available`), `offers`, `cities`, `features` (`bookings`, `onlinePayments`, `assistant`, `documentUploads`), `policies` (`termsVersion`, `privacyNoticeVersion`), `aiPrices` (`provider`, `model`, `inputPerMillionInr`, `outputPerMillionInr`) | inspection-service (quotes and bookings: prices per city, offers, cities served, the bookings and online payment switches; the policy versions to accept), property-service (the online payment switch), ai-service (usage estimate, the assistant switch) |
 | `DocumentChanged` | `documentId`, `propertyId`, `type`, `status`, `reviewer`, `stored` (false when deleted), `customerView` (the document as the customer's workspace lists it) | property-service (staff property page; current documents in the customer's workspace) |
 | `SupportCaseChanged` | `caseId`, `propertyId` (or null), `subject`, `kind`, `status`, `stage` (messages stay in support) | property-service (staff property page) |
 | `DisputeRefundDecided` | `caseId`, `jobId`, `reason`, `decidedBy` (a dispute decided with a refund; sent only for a paid job) | inspection-service (`START_REFUND`: the job's payment becomes refund pending) |

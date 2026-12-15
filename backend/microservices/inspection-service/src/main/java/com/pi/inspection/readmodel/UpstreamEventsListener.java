@@ -29,6 +29,14 @@ public class UpstreamEventsListener {
   /** Set by Spring after construction (JobService also reads the copies this listener keeps). */
   private JobService jobService;
 
+  private PricingViewRepository pricingViews;
+
+  /** The pricing copy (prices per city, offers, cities, switches); set by Spring, absent in older unit tests. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setPricingViews(PricingViewRepository pricingViews) {
+    this.pricingViews = pricingViews;
+  }
+
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   void setJobService(@org.springframework.context.annotation.Lazy JobService jobService) {
     this.jobService = jobService;
@@ -74,6 +82,12 @@ public class UpstreamEventsListener {
         for (JsonNode product : p.path("products")) {
           products.save(new ProductView(product.path("name").asText(), product.path("priceInr").asInt(), product.path("available").asBoolean()));
         }
+        // Prices per city, offers, cities served and switches, for quotes and bookings.
+        com.fasterxml.jackson.databind.node.ObjectNode pricing = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        for (String part : new String[] {"products", "offers", "cities", "features"}) {
+          if (p.has(part)) pricing.set(part, p.get(part));
+        }
+        if (pricingViews != null) pricingViews.save(new PricingView(pricing.toString()));
       }
       case "EvidenceStored" -> evidence.save(new EvidenceView(p.path("evidenceId").asText(), p.path("jobId").asText(),
           p.path("checklistItemId").asText(), p.path("fileName").asText(), p.path("storedAt").asText(), p.path("createdBy").asText()));

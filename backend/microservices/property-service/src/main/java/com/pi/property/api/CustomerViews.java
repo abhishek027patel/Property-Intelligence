@@ -11,10 +11,12 @@ public final class CustomerViews {
   private CustomerViews() {}
 
   /** A job as the customer sees it: status and payment, never internal notes, QA or audit. */
-  public record CustomerJob(String id, String product, int priceInr, String status, String payment, OffsetDateTime requestedAt,
-      OffsetDateTime scheduledAt, boolean payOnline) {
+  public record CustomerJob(String id, String product, int priceInr, int listPriceInr, int discountInr, String offer, String status, String payment,
+      OffsetDateTime requestedAt, OffsetDateTime scheduledAt, boolean payOnline) {
+    /** {@code onlinePayments}: a payment provider is configured and the switch is on. */
     static CustomerJob from(JobView j, boolean onlinePayments) {
-      return new CustomerJob(j.getJobId(), j.getProduct(), j.getPriceInr(), j.getStatus(), j.getPayment(), j.getRequestedAt(),
+      return new CustomerJob(j.getJobId(), j.getProduct(), j.getPriceInr(), j.getListPriceInr(), j.getDiscountInr(), j.getOfferLabel(), j.getStatus(),
+          j.getPayment(), j.getRequestedAt(),
           j.getScheduledAt(), onlinePayments && "PENDING".equals(j.getPayment()) && !"CANCELLED".equals(j.getStatus()));
     }
   }
