@@ -39,7 +39,10 @@ export class NotConfiguredStaffDirectory implements StaffDirectory {
 /** In memory, for tests and demos without Keycloak. */
 export class MemoryStaffDirectory implements StaffDirectory {
   readonly configured = true;
-  constructor(private accounts: StaffAccount[] = []) {}
+  private accounts: StaffAccount[];
+  constructor(accounts: StaffAccount[] = []) {
+    this.accounts = accounts;
+  }
   async list() {
     return this.accounts.map((a) => ({ ...a, roles: [...a.roles] }));
   }
@@ -70,8 +73,13 @@ const INVITE_LIFESPAN_SECONDS = 7 * 24 * 3600;
 export class KeycloakStaffDirectory implements StaffDirectory {
   readonly configured = true;
   private token: { value: string; until: number } | null = null;
+  private readonly cfg: { baseUrl: string; realm: string; clientId: string; clientSecret: string };
+  private readonly http: typeof fetch;
 
-  constructor(private readonly cfg: { baseUrl: string; realm: string; clientId: string; clientSecret: string }, private readonly http: typeof fetch = fetch) {}
+  constructor(cfg: { baseUrl: string; realm: string; clientId: string; clientSecret: string }, http: typeof fetch = fetch) {
+    this.cfg = cfg;
+    this.http = http;
+  }
 
   private async accessToken(): Promise<string> {
     if (this.token && Date.now() < this.token.until) return this.token.value;
