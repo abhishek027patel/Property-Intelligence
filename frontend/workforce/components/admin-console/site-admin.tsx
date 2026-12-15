@@ -57,12 +57,15 @@ export default function SiteAdmin() {
         <h2>Feature switches</h2>
         <p className="ops-muted">Switching a feature off refuses it in the API as well as hiding it. Work already in progress carries on.</p>
         {FEATURE_KEYS.map((key) => (
-          <label key={key} className="ops-switch">
-            <input type="checkbox" role="switch" aria-checked={settings.features[key]} checked={settings.features[key]}
-              onChange={(e) => s.update({ ...settings, features: { ...settings.features, [key]: e.target.checked } })} />
-            <span><strong>{FEATURES[key].label}</strong> <span className={`ops-pill ${settings.features[key] ? "ops-pill--ok" : "ops-pill--warn"}`}>{settings.features[key] ? "On" : "Off"}</span><br />
-              <span className="ops-muted">{FEATURES[key].description}</span></span>
-          </label>
+          <div key={key} className="ops-switch">
+            <input id={`feature-${key}`} type="checkbox" role="switch" aria-checked={settings.features[key]} aria-describedby={`feature-${key}-about`}
+              checked={settings.features[key]} onChange={(e) => s.update({ ...settings, features: { ...settings.features, [key]: e.target.checked } })} />
+            <div>
+              <label htmlFor={`feature-${key}`}>{FEATURES[key].label}</label>{" "}
+              <span className={`ops-pill ${settings.features[key] ? "ops-pill--ok" : "ops-pill--warn"}`}>{settings.features[key] ? "On" : "Off"}</span>
+              <p id={`feature-${key}-about`} className="ops-muted">{FEATURES[key].description}</p>
+            </div>
+          </div>
         ))}
       </section>
 

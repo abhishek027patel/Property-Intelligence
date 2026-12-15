@@ -198,6 +198,7 @@
 .ops-tabs a:hover { color: #fff; }
 .ops-tabs a.is-active { border-bottom-color: var(--blue); color: #fff; }
 .ops-switch { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.ops-switch label { font-weight: 600; }
 .ops-switch input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--blue); }
 .ops-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .ops-chips li { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border: 1px solid var(--line2); border-radius: 999px; background: var(--s1); font-size: 14px; }
