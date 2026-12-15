@@ -1,5 +1,5 @@
 {
-  "figma": { "jsKb": 9999, "totalKb": 99999, "lcpMs": 99999, "cls": 1 },
-  "v0": { "jsKb": 9999, "totalKb": 99999, "lcpMs": 99999, "cls": 1 },
-  "workforce": { "jsKb": 9999, "totalKb": 99999, "lcpMs": 99999, "cls": 1 }
+  "figma": { "jsKb": 190, "totalKb": 450, "lcpMs": 2500, "cls": 0.1 },
+  "v0": { "jsKb": 290, "totalKb": 450, "lcpMs": 2500, "cls": 0.1 },
+  "workforce": { "jsKb": 195, "totalKb": 420, "lcpMs": 2500, "cls": 0.1 }
 }
