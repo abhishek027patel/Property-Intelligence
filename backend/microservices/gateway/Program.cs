@@ -23,6 +23,21 @@ builder.Services.AddReverseProxy().LoadFromConfig(config.GetSection("ReverseProx
 var platformLive = config.GetValue<bool>("Platform:Live");
 var auditDb = config["AUDIT_DATABASE_URL"];
 IAuditLog auditLog = string.IsNullOrWhiteSpace(auditDb) ? new MemoryAuditLog() : new PgAuditLog(NpgsqlDataSource.Create(auditDb));
+
+// Staff accounts (Admin · Staff): Keycloak's admin API with the pi-staff-admin client; not connected without its secret
+// (STAFF_ADMIN_CLIENT_SECRET, copied from Keycloak; never in the repository). The same settings as the monolith.
+// From the staff issuer (…/realms/pi-staff), unless set explicitly.
+var staffIssuerUrl = (config["OIDC_STAFF_ISSUER"] ?? "").TrimEnd('/');
+var realmsAt = staffIssuerUrl.LastIndexOf("/realms/", StringComparison.Ordinal);
+var staffIssuerBase = realmsAt > 0 ? staffIssuerUrl[..realmsAt] : null;
+var staffIssuerRealm = realmsAt > 0 ? staffIssuerUrl[(realmsAt + "/realms/".Length)..] : null;
+var staffAdminUrl = (config["STAFF_ADMIN_KEYCLOAK_URL"] ?? config["OIDC_INTERNAL_URL"] ?? staffIssuerBase)?.TrimEnd('/');
+var staffAdminSecret = config["STAFF_ADMIN_CLIENT_SECRET"];
+builder.Services.AddHttpClient("keycloak-admin");
+builder.Services.AddSingleton<IStaffDirectory>(sp => !string.IsNullOrWhiteSpace(staffAdminUrl) && !string.IsNullOrWhiteSpace(staffAdminSecret)
+    ? new KeycloakStaffDirectory(sp.GetRequiredService<IHttpClientFactory>().CreateClient("keycloak-admin"), staffAdminUrl,
+        config["STAFF_ADMIN_REALM"] ?? (string.IsNullOrEmpty(staffIssuerRealm) ? "pi-staff" : staffIssuerRealm), config["STAFF_ADMIN_CLIENT_ID"] ?? "pi-staff-admin", staffAdminSecret)
+    : new NotConfiguredStaffDirectory());
 builder.Services.AddProblemDetails();
 builder.Services.AddRateLimiter(options =>
 {
@@ -212,8 +227,102 @@ if (platformLive)
     });
 }
 
+if (platformLive)
+{
+    // Admin · Staff (SSOT 140.4 "users, invitations, roles"): StaffRules stop anyone locking the platform out.
+    app.MapGet("/v1/admin/staff", async (HttpContext ctx, IStaffDirectory staff) =>
+    {
+        if (!Access.Can(ActorRoles(ctx), "staff.manage")) return Forbidden("staff.manage");
+        return await StaffCall(async () => Results.Json(await staff.List(), WebJson));
+    });
+
+    app.MapPost("/v1/admin/staff", async (HttpContext ctx, IStaffDirectory staff, StaffInviteBody body) =>
+    {
+        if (!Access.Can(ActorRoles(ctx), "staff.manage")) return Forbidden("staff.manage");
+        if (body.Email is null || body.FirstName is null || body.Roles is null) return Invalid("email, firstName and roles are required.");
+        var invite = new StaffInvite(body.Email.Trim(), body.FirstName.Trim(), (body.LastName ?? "").Trim(), body.Roles);
+        return await StaffCall(async () =>
+        {
+            var problems = StaffRules.InviteProblems(invite, await staff.List());
+            if (problems.Count > 0)
+            {
+                return Results.Problem(statusCode: 422, title: "The invitation is not valid", detail: problems[0], type: Problems + "invalid-invite",
+                    extensions: new Dictionary<string, object?> { ["errors"] = problems.Select(m => new { field = "invite", code = "invalid", message = m }).ToArray() });
+            }
+            var (account, emailSent) = await staff.Invite(invite);
+            Audit.Describe(ctx, new AuditDetail("Staff member invited", "staff", account.Id, null, JsonSerializer.SerializeToElement(new { email = account.Email, roles = account.Roles }, WebJson)));
+            return Results.Json(new { account, emailSent }, WebJson, statusCode: 201);
+        });
+    });
+
+    app.MapPut("/v1/admin/staff/{staffId}/roles", async (HttpContext ctx, IStaffDirectory staff, string staffId, StaffRolesBody body) =>
+    {
+        if (!Access.Can(ActorRoles(ctx), "staff.manage")) return Forbidden("staff.manage");
+        if (body.Roles is null) return Invalid("roles is required.");
+        return await StaffCall(async () =>
+        {
+            var accounts = await staff.List();
+            var reason = StaffRules.RoleChangeProblem(accounts, ctx.Request.Headers["X-Actor-Id"].ToString(), staffId, body.Roles);
+            if (reason is not null) return Refused(reason);
+            var before = accounts.First(a => a.Id == staffId).Roles;
+            var roles = StaffRules.Known(body.Roles);
+            await staff.SetRoles(staffId, roles);
+            Audit.Describe(ctx, new AuditDetail("Staff roles changed", "staff", staffId, JsonSerializer.SerializeToElement(new { roles = before }, WebJson),
+                JsonSerializer.SerializeToElement(new { roles }, WebJson)));
+            return Results.Json(new { id = staffId, roles }, WebJson);
+        });
+    });
+
+    app.MapPut("/v1/admin/staff/{staffId}/enabled", async (HttpContext ctx, IStaffDirectory staff, string staffId, StaffEnabledBody body) =>
+    {
+        if (!Access.Can(ActorRoles(ctx), "staff.manage")) return Forbidden("staff.manage");
+        if (body.Enabled is not { } enabled) return Invalid("enabled is required.");
+        return await StaffCall(async () =>
+        {
+            var reason = StaffRules.EnabledChangeProblem(await staff.List(), ctx.Request.Headers["X-Actor-Id"].ToString(), staffId, enabled);
+            if (reason is not null) return Refused(reason);
+            await staff.SetEnabled(staffId, enabled);
+            Audit.Describe(ctx, new AuditDetail(enabled ? "Staff account enabled" : "Staff account disabled", "staff", staffId, null, JsonSerializer.SerializeToElement(new { enabled }, WebJson)));
+            return Results.Json(new { id = staffId, enabled }, WebJson);
+        });
+    });
+
+    app.MapPost("/v1/admin/staff/{staffId}/invite", async (HttpContext ctx, IStaffDirectory staff, string staffId) =>
+    {
+        if (!Access.Can(ActorRoles(ctx), "staff.manage")) return Forbidden("staff.manage");
+        return await StaffCall(async () =>
+        {
+            if ((await staff.List()).All(a => a.Id != staffId)) return Results.Problem(statusCode: 404, title: "Not found", detail: "There is no such staff account.", type: Problems + "not-found");
+            var emailSent = await staff.ResendInvite(staffId);
+            Audit.Describe(ctx, new AuditDetail("Staff invitation sent again", "staff", staffId, null, JsonSerializer.SerializeToElement(new { emailSent }, WebJson)));
+            return Results.Json(new { emailSent }, WebJson);
+        });
+    });
+}
+
 app.MapReverseProxy();
 app.Run();
+
+/// <summary>Keycloak problems become plain answers: 503 when not connected, 502 when it refuses.</summary>
+static async Task<IResult> StaffCall(Func<Task<IResult>> work)
+{
+    try
+    {
+        return await work();
+    }
+    catch (StaffDirectoryNotConfiguredException e)
+    {
+        return Results.Problem(statusCode: 503, title: "Staff accounts are not connected", detail: e.Message, type: Problems + "not-configured");
+    }
+    catch (StaffDirectoryException e)
+    {
+        return Results.Problem(statusCode: 502, title: "The sign-in service refused the change", detail: e.Message, type: Problems + "identity-provider");
+    }
+}
+
+static IResult Refused(string reason) => Results.Problem(statusCode: 409, title: "This change is not allowed", detail: reason, type: Problems + "staff-change-refused");
+
+static IResult Invalid(string detail) => Results.Problem(statusCode: 400, title: "The request is not valid", detail: detail, type: Problems + "validation");
 
 static string[] ActorRoles(HttpContext ctx) =>
     ctx.Request.Headers["X-Actor-Role"].ToString().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -241,6 +350,7 @@ static IEnumerable<string> RealmRoles(ClaimsPrincipal p)
 public partial class Program
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+    private const string Problems = "https://docs.property-intelligence.local/problems/";
 
     [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]
     private static partial Regex SafeCorrelationId();
