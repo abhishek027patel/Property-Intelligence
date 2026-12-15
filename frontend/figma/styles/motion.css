@@ -26,3 +26,45 @@
   a:focus-visible > i[aria-hidden="true"],
   .button:hover i { translate: 4px 0; }
 }
+
+/* ---------- Flows: intake steps, booking, success, evidence drawer ----------
+ * Functional motion only: it shows where you are and what changed, then gets out of the way. */
+
+/* Blue line along the stepper that reaches the current step (state, so it shows with or without motion). */
+.stepper nav::after {
+  content: ""; position: absolute; top: 22px; bottom: 22px; left: 14px;
+  border-left: 1px solid var(--blue);
+  transform-origin: 50% 0; transform: scaleY(var(--progress, 0));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stepper nav::after { transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+  /* Each step arrives instead of appearing abruptly. */
+  .step-view { animation: flow-step-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .step-view .step-header ~ * { animation: flow-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.08s backwards; }
+  .stepper nav button > i { transform-origin: 50% 50%; animation: flow-grow-y 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .stepper nav button.is-complete > span { animation: flow-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+  /* Success: the check lands, the rings open once, then the details follow. */
+  .success-mark i { animation: flow-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s backwards; }
+  .success-mark span { animation: flow-ring 1s cubic-bezier(0.22, 1, 0.36, 1) 0.25s backwards; }
+  .success-mark span:last-child { animation-delay: 0.38s; }
+  .success-view > :not(.success-mark) { animation: flow-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.35s backwards; }
+
+  /* Booking: messages slide in; product choices change smoothly. */
+  .acct-ok,
+  .acct-alert { animation: flow-rise 0.3s ease-out backwards; }
+  .acct-products > * { transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease; }
+
+  /* Evidence drawer opens from the side over a fading backdrop. */
+  .pi-drawer-overlay { animation: flow-fade 0.25s ease-out backwards; }
+  .pi-evidence-drawer { animation: flow-slide-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+}
+
+@keyframes flow-step-in { from { opacity: 0; translate: 24px 0; } }
+@keyframes flow-rise { from { opacity: 0; translate: 0 12px; } }
+@keyframes flow-grow-y { from { transform: scaleY(0); } }
+@keyframes flow-pop { from { opacity: 0; scale: 0.5; } }
+@keyframes flow-ring { from { opacity: 0; scale: 0.6; } }
+@keyframes flow-fade { from { opacity: 0; } }
+@keyframes flow-slide-in { from { translate: 100% 0; } }

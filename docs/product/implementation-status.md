@@ -276,4 +276,10 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
   - Each pinned scene has a "Next" link that skips it, and gentle snapping (`proximity`) settles it only when the reader stops close by. Phones and "reduce motion" get the normal layout. The homepage layout and copy are unchanged apart from those two links.
   - Checked in headless Chrome against the real stylesheets: pinning and step order, build-up mid-scroll, reduced motion (no pinning, everything fully visible, the future Passport entry keeps its faded style), and no sideways overflow on a 390px phone.
   - The approved Figma report shows one assessment-coverage figure, so the three trust dimensions are not drawn as bars there; adding them would change the approved layout.
+- ✅ Flows (functional motion only):
+  - Intake on both sites: each step slides in; a line along the stepper reaches the current step; completed steps pop their check; the progress bar grows with a transform instead of its width.
+  - Booking: confirmation and error messages slide in; product choices change smoothly.
+  - Success screens: the check lands, the rings open once (Figma), then the details follow.
+  - Figma evidence drawer: opens from the side over a fading backdrop (v0's drawers already used Framer Motion).
+  - The property workspace sections already fade in on navigation.
 - ⏳ Part 3: a scroll-played hero video once a rendered clip exists.

@@ -79,7 +79,7 @@ export function PropertyIntake() {
         <div className="intake-nav-meta"><span>NEW PROPERTY</span></div>
         <Link className="intake-exit" href="/dashboard">Exit <X size={15} /></Link>
       </header>
-      <div className="intake-progress"><div className="intake-progress-fill" style={{ width: `${(step / (steps.length - 1)) * 100}%` }} /></div>
+      <div className="intake-progress"><div className="intake-progress-fill" style={{ transform: `scaleX(${step / (steps.length - 1)})` }} /></div>
       <div className="intake-layout">
         <aside className="intake-sidebar">
           <StepLabel>PROPERTY INTAKE</StepLabel>
