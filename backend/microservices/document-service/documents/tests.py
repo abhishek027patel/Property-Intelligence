@@ -401,3 +401,43 @@ class SettingsRuleCases(TestCase):
         for c in v["withDefaults"]:
             with self.subTest(c["name"]):
                 self.assertEqual(r.with_defaults(c["saved"]), c["expected"])
+
+
+ANALYTICS_VECTORS = Path(__file__).resolve().parents[4] / "packages" / "domain" / "test" / "vectors" / "analytics.json"
+
+
+class AnalyticsApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_counts_from_every_owner(self):
+        from . import analytics_views
+
+        parts = {"property": {"propertiesCreatedAt": ["2026-12-01T09:00:00.000Z", "2026-01-01T00:00:00.000Z"]},
+                 "inspection": {"jobs": [{"requestedAt": "2026-12-01T10:00:00.000Z", "status": "DELIVERED", "payment": "PAID", "city": "Indore", "qa": [],
+                                          "audit": [{"action": "Report delivered to customer", "at": "2026-12-02T10:00:00.000Z"}]}],
+                                "payments": [{"jobId": "J", "kind": "PAYMENT", "amountInr": 14900, "recordedAt": "2026-12-01T11:00:00.000Z"}]}}
+        with mock.patch.object(analytics_views.peers, "gather_from", lambda names, method, path: parts):
+            res = self.client.get("/v1/admin/analytics", {"from": "2026-11-01"}, **ADMIN)
+        self.assertEqual(res.status_code, 200, res.content)
+        body = res.json()
+        self.assertEqual(body["from"], "2026-11-01T00:00:00.000Z")
+        self.assertEqual(body["funnel"]["propertiesAdded"], 1)
+        self.assertEqual(body["turnaroundHours"], {"median": 24, "jobs": 1})
+        self.assertEqual(body["money"]["netInr"], 14900)
+        self.assertEqual(self.client.get("/v1/admin/analytics", **INSPECTOR).status_code, 403)
+
+    def test_a_service_not_answering_is_a_502_not_wrong_numbers(self):
+        from . import analytics_views, peers
+
+        with mock.patch.object(analytics_views.peers, "gather_from", side_effect=peers.PeerError("inspection", "did not respond")):
+            self.assertEqual(self.client.get("/v1/admin/analytics", **ADMIN).status_code, 502)
+
+
+class AnalyticsRuleCases(TestCase):
+    def test_vectors(self):
+        from .analytics_rules import analytics
+
+        for c in json.loads(ANALYTICS_VECTORS.read_text())["analytics"]:
+            with self.subTest(c["name"]):
+                self.assertEqual(analytics(c["input"]), c["expected"])
