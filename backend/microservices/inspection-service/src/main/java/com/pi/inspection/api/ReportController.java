@@ -2,6 +2,7 @@ package com.pi.inspection.api;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pi.inspection.audit.AuditDetail;
 import com.pi.inspection.domain.ChecklistRecord;
 import com.pi.inspection.domain.ChecklistRecordRepository;
 import com.pi.inspection.domain.DraftRecord;
@@ -133,6 +134,7 @@ public class ReportController {
     draft = draft.withFindings(inspectedOn, findingsFor(job));
     ReportRecord saved = reports.saveAndFlush(new ReportRecord(draft));
     event("ReportDraftCreated", jobId, Map.of("jobId", jobId));
+    AuditDetail.describe("Report draft started", "report", jobId, null, AuditDetail.fields("version", 1));
     return withEtag(HttpStatus.CREATED, saved);
   }
 
@@ -150,12 +152,15 @@ public class ReportController {
     if (!EDITABLE.contains(job.getStatus())) throw conflict("This report is approved or the job is closed; it can no longer be edited.");
     if (Long.parseLong(m.group(1)) != stored.getRecordVersion()) throw stale();
     ReportDraft current = stored.getCurrent();
+    Map<String, Object> before = AuditDetail.fields("version", current.version(), "openChecks", ReportRules.reportProblems(current).size());
     stored.save(current.withContent(body.inspectedOn() == null ? null : body.inspectedOn().toString(), body.decisionSignal(), body.summary(),
         body.nextSteps(), body.basis(), body.systems().stream().map(s -> new DraftSystem(s.system(), s.coverage(), s.note())).toList(),
         body.findings().stream().map(FindingBody::toDomain).toList(), current.version() + 1, now(), who(actor)));
     try {
       ReportRecord saved = reports.saveAndFlush(stored);
       event("ReportDraftSaved", jobId, Map.of("jobId", jobId, "version", saved.getCurrent().version()));
+      AuditDetail.describe("Report saved as version " + saved.getCurrent().version(), "report", jobId, before,
+          AuditDetail.fields("version", saved.getCurrent().version(), "openChecks", ReportRules.reportProblems(saved.getCurrent()).size()));
       return withEtag(HttpStatus.OK, saved);
     } catch (ObjectOptimisticLockingFailureException e) {
       throw stale();

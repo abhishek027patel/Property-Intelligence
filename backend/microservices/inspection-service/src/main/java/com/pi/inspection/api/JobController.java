@@ -1,10 +1,12 @@
 package com.pi.inspection.api;
 
+import com.pi.inspection.audit.AuditDetail;
 import com.pi.inspection.domain.InspectionJob;
 import com.pi.inspection.domain.JobAction;
 import com.pi.inspection.domain.JobState.JobStatus;
 import com.pi.inspection.security.Access;
 import com.pi.inspection.security.Actor;
+import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -54,14 +56,28 @@ public class JobController {
     if (!actor.can("jobs.view") && !service.isAssignedTo(id, actor.id())) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your job");
     }
-    return service.apply(id, action, actor.name().isEmpty() ? actor.id() : actor.name());
+    InspectionJob before = service.get(id);
+    Map<String, Object> was = state(before);
+    InspectionJob after = service.apply(id, action, actor.name().isEmpty() ? actor.id() : actor.name());
+    Map<String, Object> now = state(after);
+    now.put("action", action);
+    AuditDetail.describe("Job action " + JobAction.type(action), "job", id, was, now);
+    return after;
+  }
+
+  private static Map<String, Object> state(InspectionJob j) {
+    return AuditDetail.fields("status", j.getStatus().name(), "payment", j.getPayment().name(), "inspectorId", j.getInspectorId(),
+        "scheduledAt", j.getScheduledAt());
   }
 
   /** Internal notes (staff only, never shown to customers). */
   @PutMapping("/v1/ops/jobs/{id}/notes")
   public InspectionJob notes(@PathVariable String id, @Valid @RequestBody NotesRequest body, HttpServletRequest request) {
     Actor.from(request).require("jobs.view");
-    return service.saveNotes(id, body.internalNotes());
+    String was = service.get(id).getInternalNotes();
+    InspectionJob saved = service.saveNotes(id, body.internalNotes());
+    AuditDetail.describe("Internal notes changed", "job", id, AuditDetail.fields("internalNotes", was), AuditDetail.fields("internalNotes", body.internalNotes()));
+    return saved;
   }
 
   public record NotesRequest(@NotNull @Size(max = 5000) String internalNotes) {}

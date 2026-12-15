@@ -441,3 +441,38 @@ class AnalyticsRuleCases(TestCase):
         for c in json.loads(ANALYTICS_VECTORS.read_text())["analytics"]:
             with self.subTest(c["name"]):
                 self.assertEqual(analytics(c["input"]), c["expected"])
+
+
+class AuditDetailTests(TestCase):
+    """Writes describe themselves for the audit log (X-Audit-Detail, read and removed by the gateway)."""
+
+    def detail(self, response) -> dict:
+        import base64
+
+        raw = response.headers["X-Audit-Detail"]
+        return json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
+
+    def test_settings_case_and_consent_writes_are_described(self):
+        client = APIClient()
+        data = client.get("/v1/admin/settings", **ADMIN).json()
+        saved = client.put("/v1/admin/settings", {"products": data["products"], "aiPrices": [], "policies": data["policies"]}, format="json",
+                           HTTP_IF_MATCH='"0"', **ADMIN)
+        d = self.detail(saved)
+        self.assertEqual((d["action"], d["entityType"], d["entityId"]), ("Platform settings changed", "settings", "platform"))
+        self.assertEqual(d["after"]["aiPrices"], 0)
+
+        opened = client.post("/v1/me/cases", {"kind": "QUESTION", "subject": "Timing", "text": "When is the visit?"}, format="json", **ALICE)
+        self.assertEqual(self.detail(opened)["action"], "question opened")
+        case_id = opened.json()["id"]
+        status = client.put(f"/v1/admin/cases/{case_id}/status", {"status": "IN_PROGRESS"}, format="json", **QA)
+        d = self.detail(status)
+        self.assertEqual(d["action"], "Status set to IN_PROGRESS")
+        self.assertEqual((d["before"], d["after"]["status"]), ({"status": "OPEN"}, "IN_PROGRESS"))
+
+        consent = client.post("/v1/me/consents", {"purpose": "ai-training", "granted": False}, format="json", **ALICE)
+        self.assertEqual(self.detail(consent)["action"], "Consent withdrawn: ai-training")
+
+    def test_reads_and_refusals_carry_no_detail(self):
+        client = APIClient()
+        self.assertNotIn("X-Audit-Detail", client.get("/v1/admin/settings", **ADMIN).headers)
+        self.assertNotIn("X-Audit-Detail", client.put("/v1/admin/settings", {}, format="json", **OPS).headers)

@@ -2,6 +2,7 @@ package com.pi.property.api;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pi.property.audit.AuditDetail;
 import com.pi.property.domain.Property;
 import com.pi.property.domain.PropertyRecords;
 import com.pi.property.domain.PropertyRepository;
@@ -138,6 +139,8 @@ public class AdminPropertyController {
     } catch (JsonProcessingException e) {
       throw new IllegalStateException(e);
     }
+    AuditDetail.describe("Property merged into " + into.getId(), "property", id, AuditDetail.fields("mergedInto", null),
+        AuditDetail.fields("mergedInto", into.getId(), "jobsMoved", moved.size()));
     return new MergeResult(id, into.getId(), moved.size());
   }
 

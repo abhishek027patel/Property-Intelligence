@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from . import peers
 from . import settings_rules as rules
 from .actor import Actor
+from .audit import describe
 from .models import OutboxEvent, PlatformSettingsRow
 from .support_views import now, require
 from .views import Problem, handled, parsed
@@ -105,7 +106,10 @@ def admin_settings(request, actor: Actor):
         OutboxEvent.objects.create(event_type="SettingsChanged", aggregate_id=SETTINGS_ID, payload={
             "products": [{"name": p["name"], "priceInr": p["priceInr"], "available": p["available"]} for p in nxt["products"]],
             "policies": nxt["policies"], "aiPrices": nxt["aiPrices"]})
-    return etag(Response(nxt), version)
+    def summary(s: dict) -> dict:
+        return {"products": s["products"], "aiPrices": len(s["aiPrices"])}
+
+    return describe(etag(Response(nxt), version), "Platform settings changed", "settings", SETTINGS_ID, summary(data), summary(nxt))
 
 
 _OWNED = {"inspection": "Online payment", "evidence": "File storage", "ai": "AI model"}

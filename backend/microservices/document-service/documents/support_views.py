@@ -10,6 +10,7 @@ from rest_framework.response import Response
 
 from . import support_rules as rules
 from .actor import Actor
+from .audit import describe
 from .events import case_changed
 from .models import JobView, OutboxEvent, SupportCase
 from .views import Problem, handled, not_found, parsed
@@ -76,6 +77,13 @@ def save(row: SupportCase, case: dict) -> dict:
     return case
 
 
+def audited(response: Response, action: str, case: dict, before: dict) -> Response:
+    """The audit detail for a case change, as the monolith's support module writes it."""
+    outcome = case.get("outcome")
+    return describe(response, action, "case", case["id"], before,
+                    {"status": case["status"], "stage": case.get("stage"), "outcome": outcome["kind"] if outcome else None})
+
+
 def by_updated(rows) -> list[dict]:
     return [r.body for r in sorted(rows, key=lambda r: r.updated_at, reverse=True)]
 
@@ -104,7 +112,8 @@ def my_cases(request, actor: Actor):
     with transaction.atomic():
         SupportCase.objects.create(id=case_id, customer_id=actor.id, kind=case["kind"], status=case["status"], updated_at=case["updatedAt"], body=case)
         case_changed(case)
-    return Response(rules.customer_view(case), status=201)
+    return describe(Response(rules.customer_view(case), status=201), f"{case['kind'].lower()} opened", "case", case_id,
+                    after={"kind": case["kind"], "jobId": case["jobId"]})
 
 
 @api_view(["GET"])
@@ -126,8 +135,9 @@ def my_message(request, actor: Actor, case_id: str):
         raise not_found(f"Case {case_id}")
     body = parsed(MessageBody, request.data)
     case = unwrap(rules.add_message(row.body, {"at": now(), "from": "customer", "author": actor.name, "text": body["text"], "internal": False}))
+    before = {"status": row.body["status"]}
     with transaction.atomic():
-        return Response(rules.customer_view(save(row, case)))
+        return audited(Response(rules.customer_view(save(row, case))), "Customer replied", case, before)
 
 
 # ---------- staff ----------
@@ -159,8 +169,9 @@ def staff_message(request, actor: Actor, case_id: str):
     row = load(case_id)
     body = parsed(MessageBody, request.data)
     case = unwrap(rules.add_message(row.body, {"at": now(), "from": "staff", "author": actor.name, "text": body["text"], "internal": body["internal"]}))
+    before = {"status": row.body["status"]}
     with transaction.atomic():
-        return Response(save(row, case))
+        return audited(Response(save(row, case)), "Internal note added" if body["internal"] else "Staff replied", case, before)
 
 
 @api_view(["PUT"])
@@ -169,8 +180,10 @@ def case_status(request, actor: Actor, case_id: str):
     require(actor, "support.handle")
     row = load(case_id)
     body = parsed(StatusBody, request.data)
+    before = {"status": row.body["status"]}
+    case = unwrap(rules.set_status(row.body, body["status"], now()))
     with transaction.atomic():
-        return Response(save(row, unwrap(rules.set_status(row.body, body["status"], now()))))
+        return audited(Response(save(row, case)), f"Status set to {body['status']}", case, before)
 
 
 @api_view(["PUT"])
@@ -179,8 +192,10 @@ def case_stage(request, actor: Actor, case_id: str):
     require(actor, "disputes.resolve")
     row = load(case_id)
     body = parsed(StageBody, request.data)
+    before = {"stage": row.body.get("stage")}
+    case = unwrap(rules.advance_stage(row.body, body["stage"], now()))
     with transaction.atomic():
-        return Response(save(row, unwrap(rules.advance_stage(row.body, body["stage"], now()))))
+        return audited(Response(save(row, case)), f"Dispute moved to {body['stage']}", case, before)
 
 
 @api_view(["POST"])
@@ -191,6 +206,7 @@ def case_outcome(request, actor: Actor, case_id: str):
     row = load(case_id)
     body = parsed(OutcomeBody, request.data)
     case = unwrap(rules.record_outcome(row.body, {"kind": body["kind"], "note": body["note"], "decidedBy": actor.name}, now()))
+    before = {"status": row.body["status"], "stage": row.body.get("stage")}
     with transaction.atomic():
         if body["kind"] == "REFUND":
             if not row.body.get("jobId"):
@@ -201,4 +217,4 @@ def case_outcome(request, actor: Actor, case_id: str):
                 raise Problem(409, "conflict", "Not allowed in the current state", "Only paid jobs can be refunded.")
             OutboxEvent.objects.create(event_type="DisputeRefundDecided", aggregate_id=row.body["jobId"], payload={
                 "caseId": case_id, "jobId": row.body["jobId"], "reason": f"Dispute {case_id}: {body['note'][:200]}", "decidedBy": actor.name or actor.id})
-        return Response(save(row, case))
+        return audited(Response(save(row, case)), f"Dispute outcome: {body['kind']}", case, before)
