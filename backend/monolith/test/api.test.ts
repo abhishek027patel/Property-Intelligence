@@ -764,7 +764,7 @@ test("Pricing: bookings use the city price, the better of an offer and a coupon,
   // Before sign-in: the banner, the switches, cities and prices.
   const site = await fetch(`${base}/v1/site`);
   assert.equal(site.status, 200);
-  const siteBody = await site.json();
+  const siteBody = (await site.json()) as { announcement: unknown; cities: string[] };
   assert.deepEqual(siteBody.announcement, { text: "Now inspecting in Pune.", tone: "info" });
   assert.deepEqual(siteBody.cities, ["Indore", "Pune"]);
 
