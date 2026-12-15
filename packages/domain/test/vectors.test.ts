@@ -7,7 +7,7 @@ import { qaItemsFromInspection, reportFindingsFromInspection } from "../src/insp
 import { publishWorkspace } from "../src/publish.ts";
 import { duplicateCandidates, mergeProblem, searchProperties, similarity, type PropertyRecordView } from "../src/property-records.ts";
 import { dashboardMetrics } from "../src/metrics.ts";
-import { aiUsage, type AiCall, type AiPrice } from "../src/analytics.ts";
+import { aiUsage, analytics, type AiCall, type AiPrice } from "../src/analytics.ts";
 import * as support from "../src/support.ts";
 import * as privacy from "../src/privacy.ts";
 import { missingDocuments, statusChangeProblem, type StoredDocument } from "../src/documents.ts";
@@ -167,3 +167,7 @@ const st = load("settings") as {
 test("defaultSettings", () => assert.deepEqual(defaultSettings(), st.defaultSettings));
 for (const c of st.settingsProblems) test(`settingsProblems: ${c.name}`, () => assert.deepEqual(settingsProblems(c.settings), c.expected));
 for (const c of st.withDefaults) test(`withDefaults: ${c.name}`, () => assert.deepEqual(withDefaults(c.saved), c.expected));
+
+// ---------- analytics (document-service) ----------
+const an = load("analytics") as { analytics: { name: string; input: Parameters<typeof analytics>[0]; expected: unknown }[] };
+for (const c of an.analytics) test(`analytics: ${c.name}`, () => assert.deepEqual(analytics(c.input), c.expected));

@@ -53,11 +53,15 @@ def _call(peer: str, base: str, method: str, path: str, body: dict | None) -> di
 
 def gather(method: str, customer_id: str, suffix: str = "", body: dict | None = None) -> dict[str, dict[str, Any]]:
     """Calls every privacy service at once; any failure fails the whole call (nothing is half-reported)."""
-    configured = {n: u for n, u in peers().items() if n in PRIVACY}
-    missing = [n for n in PRIVACY if n not in configured]
+    return gather_from(PRIVACY, method, f"/internal/privacy/customers/{quote(customer_id, safe='')}{suffix}", body)
+
+
+def gather_from(names: tuple[str, ...], method: str, path: str, body: dict | None = None) -> dict[str, dict[str, Any]]:
+    """Calls the named services at once; all must answer, or the call fails."""
+    configured = {n: u for n, u in peers().items() if n in names}
+    missing = [n for n in names if n not in configured]
     if missing:
         raise NotConfigured(f"SERVICE_URLS has no URL for {', '.join(missing)}")
-    path = f"/internal/privacy/customers/{quote(customer_id, safe='')}{suffix}"
     with ThreadPoolExecutor(max_workers=len(configured)) as pool:
         futures = {name: pool.submit(_call, name, url, method, path, body) for name, url in configured.items()}
         return {name: f.result() for name, f in futures.items()}
