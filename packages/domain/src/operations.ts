@@ -83,10 +83,11 @@ export const paymentLabel: Record<PaymentStatus, string> = {
 };
 
 /**
- * The default products and list prices in INR, until an admin changes them (SSOT 77–83: pricing is a Phase 0
- * decision; these are placeholders).
+ * The default products and launch prices in INR (including taxes), until an admin changes them in Settings.
+ * Set against the market in December 2026: a full inspection of a 2–3 BHK flat usually costs ₹10,000–12,000 and a
+ * lawyer's document check ₹1,500–5,000, so a new company starts just below. Price points stay a Phase 0 test (SSOT 138).
  */
 export const PRODUCTS: Record<string, { priceInr: number; description: string; siteVisit: boolean }> = {
-  "Inspection + Report": { priceInr: 14_900, description: "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.", siteVisit: true },
-  "Digital Review": { priceInr: 4_900, description: "Review of the documents and photos you provide. No site visit.", siteVisit: false },
+  "Inspection + Report": { priceInr: 8_999, description: "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.", siteVisit: true },
+  "Digital Review": { priceInr: 2_499, description: "Review of the documents and photos you provide. No site visit.", siteVisit: false },
 };

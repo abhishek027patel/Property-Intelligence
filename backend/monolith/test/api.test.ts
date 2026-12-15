@@ -382,12 +382,12 @@ test("customer journey: intake → booking → payment → schedule → inspecti
   const booked = await cust("POST", `/v1/properties/${pid}/inspection-requests`, { ...bookingBody, acceptPolicies: true });
   assert.equal(booked.status, 201);
   assert.equal(booked.body.status, "REQUESTED");
-  assert.equal(booked.body.priceInr, 14900);
+  assert.equal(booked.body.priceInr, 8999);
   assert.equal((await cust("POST", `/v1/properties/${pid}/inspection-requests`, { product: "Inspection + Report" })).status, 409, "one open inspection per property");
   assert.equal((await cust("POST", `/v1/properties/${pid}/inspection-requests`, { product: "Inspection + Report" }, "cust-B")).status, 404);
   const jobId = booked.body.id as string;
 
-  assert.equal((await call("POST", "/v1/admin/payments", "operations", { jobId, kind: "PAYMENT", amountInr: 14900, method: "UPI", reference: "UTR-JOURNEY-1" })).status, 201);
+  assert.equal((await call("POST", "/v1/admin/payments", "operations", { jobId, kind: "PAYMENT", amountInr: 8999, method: "UPI", reference: "UTR-JOURNEY-1" })).status, 201);
   assert.equal((await call("POST", `/v1/ops/jobs/${jobId}/actions`, "operations", { type: "SCHEDULE", inspectorId: "INS-01", scheduledAt: "2027-04-05T10:00:00+05:30" })).status, 200);
 
   const ins = (method: string, path: string, body?: unknown) => call(method, path, "inspector", body, randomUUID(), { "x-actor-id": "INS-01" });
@@ -599,7 +599,7 @@ test("W2 checklists: draft → review → second-person approval publishes; new 
   const cust = (method: string, path: string, body?: unknown) => call(method, path, "customer", body, randomUUID(), { "x-actor-id": "cust-chk" });
   const p = await cust("POST", "/v1/properties", { sourceMode: "address", source: "House 3, Checklist Colony, Indore", propertyType: "Independent home", intent: "Considering purchase", city: "Indore", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } });
   const booked = await cust("POST", `/v1/properties/${p.body.id}/inspection-requests`, { product: "Inspection + Report", acceptPolicies: true });
-  await call("POST", "/v1/admin/payments", "operations", { jobId: booked.body.id, kind: "PAYMENT", amountInr: 14900, method: "CASH", reference: "RCPT-CHK-1" });
+  await call("POST", "/v1/admin/payments", "operations", { jobId: booked.body.id, kind: "PAYMENT", amountInr: 8999, method: "CASH", reference: "RCPT-CHK-1" });
   assert.equal((await call("POST", `/v1/ops/jobs/${booked.body.id}/actions`, "operations", { type: "SCHEDULE", inspectorId: "INS-02", scheduledAt: "2027-05-10T10:00:00+05:30" })).status, 200);
   const fresh = (await call("GET", `/v1/inspector/jobs/${booked.body.id}/checklist`, "operations")).body as { id: string }[];
   assert.ok(fresh.some((i) => i.id === "WTR-01"));
@@ -705,7 +705,7 @@ test("privacy: consent at booking, data export, deletion waits for open work, th
   assert.equal(job.customerName, "Deleted customer");
   assert.equal(job.customerPhone, null);
   assert.equal(job.accessContact, undefined);
-  assert.equal(job.priceInr, 14900, "the business record stays");
+  assert.equal(job.priceInr, 8999, "the business record stays");
   assert.equal((await cust("GET", "/v1/me/properties")).body.length, 0, "no longer linked to the account");
   const file = await fetch(`${base}/v1/documents/${slot.body.documentId}/content`, { headers: { "x-actor-role": "qa", "x-actor-id": "qa-1" } });
   assert.notEqual(file.status, 200, "the file is gone");
@@ -742,4 +742,66 @@ test("Admin: products, city prices, offers, cities, the banner and switches are 
   const restored = await admin("PUT", "/v1/admin/settings", { products: start.body.products, aiPrices: start.body.aiPrices, offers: [], cities: [], announcement: null, features: start.body.features },
     { "if-match": again.headers.get("etag") ?? "" });
   assert.equal(restored.status, 200);
+});
+
+test("Pricing: bookings use the city price, the better of an offer and a coupon, the cities served and the switches", async () => {
+  const admin = (method: string, path: string, body?: unknown, extra: Record<string, string> = {}) => call(method, path, "platform_admin", body, randomUUID(), extra);
+  const start = await admin("GET", "/v1/admin/settings");
+  type P = { name: string; cityPrices: { city: string; priceInr: number }[] };
+  const products = (start.body.products as P[]).map((p) => (p.name === "Inspection + Report" ? { ...p, cityPrices: [{ city: "Pune", priceInr: 10_999 }] } : p));
+  const offers = [
+    { id: "LAUNCH", label: "Launch offer", code: null, kind: "PERCENT", value: 10, products: ["Inspection + Report"], cities: [], validFrom: null, validTo: null, maxUses: null, active: true },
+    { id: "FRIEND", label: "Friends and family", code: "FRIEND2000", kind: "FLAT", value: 2000, products: [], cities: [], validFrom: null, validTo: null, maxUses: 1, active: true },
+  ];
+  let etag = start.headers.get("etag") ?? "";
+  const put = async (changes: Record<string, unknown>) => {
+    const res = await admin("PUT", "/v1/admin/settings", { products, aiPrices: start.body.aiPrices, offers, cities: ["Indore", "Pune"], ...changes }, { "if-match": etag });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    etag = res.headers.get("etag") ?? "";
+  };
+  await put({ announcement: { text: "Now inspecting in Pune.", tone: "info", active: true, startsAt: null, endsAt: null } });
+
+  // Before sign-in: the banner, the switches, cities and prices.
+  const site = await fetch(`${base}/v1/site`);
+  assert.equal(site.status, 200);
+  const siteBody = await site.json();
+  assert.deepEqual(siteBody.announcement, { text: "Now inspecting in Pune.", tone: "info" });
+  assert.deepEqual(siteBody.cities, ["Indore", "Pune"]);
+
+  const id = `cust-pricing-${randomUUID().slice(0, 6)}`;
+  const cust = (method: string, path: string, body?: unknown) => call(method, path, "customer", body, randomUUID(), { "x-actor-id": id });
+  const property = async (city: string) => (await cust("POST", "/v1/properties", { sourceMode: "address", source: `Flat 9, Price Lane, ${city}`, propertyType: "Apartment", intent: "Considering purchase", city, consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } })).body.id as string;
+  const pune = await property("Pune");
+
+  const q = await cust("GET", `/v1/properties/${pune}/quote?product=${encodeURIComponent("Inspection + Report")}`);
+  assert.deepEqual([q.body.listPriceInr, q.body.discountInr, q.body.priceInr, q.body.offer?.label], [10_999, 1_100, 9_899, "Launch offer"]);
+  const withCode = await cust("GET", `/v1/properties/${pune}/quote?product=${encodeURIComponent("Inspection + Report")}&coupon=friend2000`);
+  assert.deepEqual([withCode.body.priceInr, withCode.body.offer?.code, withCode.body.couponProblem], [8_999, "FRIEND2000", null]);
+
+  const bad = await cust("POST", `/v1/properties/${pune}/inspection-requests`, { product: "Inspection + Report", coupon: "NOPE", acceptPolicies: true });
+  assert.equal(bad.status, 422);
+  assert.match(bad.body.detail, /This code is not valid\. Remove it to book at ₹9,899\./);
+  const booked = await cust("POST", `/v1/properties/${pune}/inspection-requests`, { product: "Inspection + Report", coupon: "FRIEND2000", acceptPolicies: true });
+  assert.equal(booked.status, 201, JSON.stringify(booked.body));
+  assert.deepEqual([booked.body.priceInr, booked.body.listPriceInr, booked.body.discountInr, booked.body.offer], [8_999, 10_999, 2_000, "Friends and family"]);
+  const job = (await call("GET", `/v1/ops/jobs/${booked.body.id}`, "operations")).body;
+  assert.deepEqual(job.offer, { id: "FRIEND", label: "Friends and family", code: "FRIEND2000" });
+
+  // The coupon had one use; the next booking falls back to the launch offer.
+  const indore = await property("Indore");
+  const used = await cust("GET", `/v1/properties/${indore}/quote?product=${encodeURIComponent("Inspection + Report")}&coupon=FRIEND2000`);
+  assert.deepEqual([used.body.priceInr, used.body.couponProblem], [8_099, "This code has been used up."]);
+
+  // A city not served cannot book; a switched-off feature is refused by the API.
+  const nagpur = await property("Nagpur");
+  const notServed = await cust("POST", `/v1/properties/${nagpur}/inspection-requests`, { product: "Digital Review", acceptPolicies: true });
+  assert.deepEqual([notServed.status, notServed.body.detail], [422, "We do not inspect in Nagpur yet. We currently serve Indore, Pune."]);
+  await put({ features: { bookings: false, assistant: false, documentUploads: false } });
+  const paused = await cust("POST", `/v1/properties/${indore}/inspection-requests`, { product: "Digital Review", acceptPolicies: true });
+  assert.deepEqual([paused.status, paused.body.detail], [503, "New bookings are paused for now. Please try again later."]);
+  assert.equal((await cust("POST", `/v1/properties/${indore}/assistant`, { question: "Is the roof fine?" })).status, 503);
+  assert.equal((await cust("POST", `/v1/properties/${indore}/documents/uploads`, { type: "Sale deed", fileName: "d.pdf", contentType: "application/pdf", sizeBytes: 10, sha256: "a".repeat(64) })).status, 503);
+
+  // Put the settings back for the other tests.
+  await put({ offers: [], cities: [], announcement: null, products: start.body.products, features: start.body.features });
 });

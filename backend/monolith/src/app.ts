@@ -28,6 +28,7 @@ import type { SupportCase } from "./domain/support.ts";
 import type { StoredDocument } from "./domain/documents.ts";
 import { publishedVersion, type ChecklistVersion } from "./domain/checklists.ts";
 import { managementRouter, currentSettings } from "./modules/management/management-module.ts";
+import { siteRouter } from "./modules/site/site-module.ts";
 import type { AiCall } from "./domain/analytics.ts";
 import type { PlatformSettings } from "./domain/settings.ts";
 import { auditWrites, MemoryAuditLog, PgAuditLog, type AuditLog } from "./platform/audit.ts";
@@ -192,6 +193,10 @@ export function createApp(
 
   // Signed-URL uploads for local storage: the signature is the permission (like a cloud pre-signed URL).
   if (integrations.storage instanceof LocalDiskStorage) app.use(localStorageRouter(integrations.storage));
+  // The banner, switches, cities and prices: public, before sign-in (no personal data).
+  const platformSettings = async () => (await currentSettings(stores.settings)).data;
+  const features = async () => (await platformSettings()).features;
+  app.use(siteRouter({ settings: platformSettings }));
   app.use(authenticate(config, options.verifiers));
   app.use(auditWrites(stores.audit));
   app.use(idempotency());
@@ -204,7 +209,7 @@ export function createApp(
   const currentChecklistId = async () => publishedVersion((await stores.checklists.list()).map((c) => c.data), "RES")?.id ?? "RES-V0";
   app.use(inspectionRouter({ jobs: stores.inspectionJobs, drafts: stores.drafts, checklistFor, opsJobs: stores.opsJobs, inspectors: stores.inspectors }));
   const policies = async () => (await currentSettings(stores.settings)).data.policies;
-  app.use(customerRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, payments: integrations.payments, customerAppUrl: config.customerAppUrl, prices: async () => (await currentSettings(stores.settings)).data.products, consent: consentGate({ consents: stores.consents, policies }) }));
+  app.use(customerRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, payments: integrations.payments, customerAppUrl: config.customerAppUrl, settings: platformSettings, consent: consentGate({ consents: stores.consents, policies }) }));
   app.use(
     operationsRouter({
       jobs: stores.opsJobs,
@@ -228,7 +233,7 @@ export function createApp(
   app.use(inspectorsRouter({ inspectors: stores.inspectors, jobs: stores.opsJobs }));
   app.use(supportRouter({ cases: stores.cases, jobs: stores.opsJobs }));
   app.use(privacyRouter({ consents: stores.consents, requests: stores.deletionRequests, policies, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
-  app.use(documentsRouter({ documents: stores.documents, properties: stores.properties, storage: integrations.storage }));
+  app.use(documentsRouter({ documents: stores.documents, properties: stores.properties, storage: integrations.storage, features }));
   app.use(propertiesAdminRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, documents: stores.documents, cases: stores.cases }));
   app.use(checklistsRouter({ checklists: stores.checklists }));
   app.use(
@@ -238,7 +243,7 @@ export function createApp(
   );
   app.use(adminRouter({ jobs: stores.opsJobs, inspectors: stores.inspectors, audit: stores.audit }));
   app.use(evidenceRouter({ evidence: stores.evidence, storage: integrations.storage, inspectors: stores.inspectors, opsJobs: stores.opsJobs }));
-  app.use(intelligenceRouter({ workspaces: stores.workspaces, properties: stores.properties, llm: integrations.llm, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
+  app.use(intelligenceRouter({ workspaces: stores.workspaces, properties: stores.properties, llm: integrations.llm, features, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(notFoundHandler);
   app.use(errorHandler);
 

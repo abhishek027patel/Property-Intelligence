@@ -88,8 +88,8 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
 app.MapGet("/healthz", () => Results.Json(new { status = "ok" }));
 
 // Operations authenticated by something other than a user token (contract: security: []):
-// the Razorpay webhook (HMAC signature on the body) and local-storage uploads (signed URL).
-var publicPaths = new Regex(@"^/v1/(payments/webhooks/[a-z]+|storage/objects/.+)$", RegexOptions.Compiled);
+// the Razorpay webhook (HMAC signature on the body), local-storage uploads (signed URL) and the public site settings.
+var publicPaths = new Regex(@"^/v1/(payments/webhooks/[a-z]+|storage/objects/.+|site)$", RegexOptions.Compiled);
 
 app.Use(async (HttpContext ctx, RequestDelegate next) =>
 {
