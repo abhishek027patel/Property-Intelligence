@@ -234,6 +234,6 @@
 .evidence-flags ul { margin: 6px 0 0; padding-left: 18px; color: var(--text); }
 .estimate-library { margin: 4px 0 8px; padding: 10px; border: 1px dashed var(--line2); border-radius: 4px; }
 
-/* Narrow screens: wide tables scroll inside themselves instead of widening the whole page. */
+/* Narrow screens: table cells wrap so wide tables fit the page (a scrolling table would need keyboard access). */
 .ops-page { min-width: 0; }
-@media (max-width: 1100px) { .ops-table { display: block; max-width: 100%; overflow-x: auto; } }
+@media (max-width: 1100px) { .ops-table th, .ops-table td { overflow-wrap: anywhere; } .ops-actions { flex-wrap: wrap; } }

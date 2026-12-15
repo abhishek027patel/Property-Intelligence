@@ -98,10 +98,10 @@ for (const path of target.pages) {
 
     await page.addScriptTag({ content: axeSource });
     const axe = await page.evaluate(async () => {
-      // Word-by-word statements are dimmed until they scroll into reading position, then reach full contrast:
-      // their resting state is not what a reader sees, so they are left out of the contrast rule.
+      // Word-by-word statements and the pinned "How it works" steps are dimmed until they scroll into reading
+      // position, then reach full contrast: their resting state is not what a reader sees, so they are left out.
       const r = await axe.run(
-        { exclude: [[".word-fill__word"], [".pi-word"]] },
+        { exclude: [[".word-fill__word"], [".pi-word"], [".how-steps > article"]] },
         { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } },
       );
       return r.violations.map((v) => {

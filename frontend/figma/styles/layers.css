@@ -214,7 +214,7 @@ to { opacity:1; transform:none }
 .ai-suggestions i { font-style:normal }
 .ai-input { position:sticky; bottom:20px; display:grid; grid-template-columns:1fr 110px; height:55px; border:1px solid var(--line2); background:rgba(10,10,10,.96); box-shadow:0 15px 50px #000 }
 .ai-input input { min-width:0; padding:0 18px; color:#fff; border:0; outline:0; background:none; font-size:13px }
-.ai-input button { color:#fff; border:0; border-left:1px solid var(--line); background:var(--blue); font-size:12px }
+.ai-input button { color:#fff; border:0; border-left:1px solid var(--line); background:#2563eb; font-size:12px }
 @media(max-width:1200px) {
   .evidence-gallery { grid-template-columns:repeat(3,1fr) }
   .transform-controls { grid-template-columns:1fr }
@@ -291,7 +291,7 @@ to { opacity:1; transform:none }
 .tco-summary article strong { display:block; margin-top:10px; font-size:28px; letter-spacing:-.04em }
 .ownership-heading { margin:28px 0 12px; color:var(--text); font-size:14px; font-weight:500 }
 .ownership-grid article small { display:block; margin-top:8px; color:var(--muted); font-size:12px; line-height:1.45 }
-.ownership-grid article.is-optional { border-style:dashed; opacity:.85 }
+.ownership-grid article.is-optional { border-style:dashed }
 .discussion-points { display:grid; gap:10px; margin:16px 0 0; padding-left:18px; color:var(--text); font-size:14px; line-height:1.55 }
 .transform-placeholder { display:grid; place-content:center; gap:10px; min-height:320px; border:1px dashed var(--line2); background:var(--s1); text-align:center }
 .transform-placeholder span { color:var(--muted); font:12px var(--mono); letter-spacing:.12em }
@@ -339,7 +339,7 @@ to { opacity:1; transform:none }
 .passport-add__problems { margin: 12px 0 0; padding-left: 18px; color: #fdba74; font-size: 13px }
 .passport-add__ok { color: #86efac; font-size: 13px }
 .passport-add__bad { color: #fca5a5; font-size: 13px }
-.passport-add__submit { margin-top: 16px; padding: 10px 16px; border: 0; background: var(--blue); color: #fff; font-size: 14px; cursor: pointer }
+.passport-add__submit { margin-top: 16px; padding: 10px 16px; border: 0; background: #2563eb; color: #fff; font-size: 14px; cursor: pointer }
 .passport-add__submit:disabled { background: var(--s3); color: var(--muted); cursor: not-allowed }
 .passport-add__own { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line) }
 .passport-add__own h4 { margin: 0 0 8px; font-size: 14px }
