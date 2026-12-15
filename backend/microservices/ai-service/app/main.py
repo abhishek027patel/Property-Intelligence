@@ -8,6 +8,7 @@ import os
 import threading
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from urllib.parse import urlparse
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
@@ -208,3 +209,15 @@ def privacy_erase(customer_id: str, body: EraseRequest, session: Session = Depen
         row.created_by = pseudonym(body.requestId)
     session.commit()
     return {"unlinked": len(rows)}
+
+
+@app.get("/internal/integrations", dependencies=[Depends(internal_only)])
+def integrations():
+    """What this service has connected, without any secret (document-service shows it to admins)."""
+    name = os.environ.get("LLM_PROVIDER") or ""
+    if not name:
+        return [{"area": "AI model", "provider": "none", "configured": False, "detail": "Assistant answers prepared sample questions only"}]
+    models = ", ".join(m for m in (os.environ.get(v) for v in TIER_MODEL_ENV.values()) if m) or "?"
+    base = os.environ.get("LLM_BASE_URL")
+    host = f" at {urlparse(base).hostname}" if base else ""
+    return [{"area": "AI model", "provider": name, "configured": True, "detail": f"Model {models}{host}"}]

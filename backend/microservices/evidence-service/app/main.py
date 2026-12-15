@@ -5,6 +5,7 @@ are not confirmed), staff who can view jobs see everything, and the customer who
 the report is delivered.
 """
 import io
+import os
 import threading
 import uuid
 from collections.abc import Iterator
@@ -266,3 +267,11 @@ def privacy_erase(customer_id: str, body: EraseRequest, session: Session = Depen
         row.customer_id = pseudonym(body.requestId)
     session.commit()
     return {"unlinked": len(rows)}
+
+
+@app.get("/internal/integrations", dependencies=[Depends(internal_only)])
+def integrations(storage: ObjectStorage = Depends(get_storage)):
+    """What this service has connected, without any secret (document-service shows it to admins)."""
+    detail = {"local": "This server's disk — back it up",
+              "s3": f"S3-compatible bucket {os.environ.get('OBJECT_STORAGE_BUCKET', '')}".strip()}.get(storage.provider, "Uploads disabled")
+    return [{"area": "File storage", "provider": storage.provider, "configured": storage.provider != "none", "detail": detail}]

@@ -16,6 +16,7 @@ import { forbiddenWording, reportProblems, type ReportDraft } from "../src/repor
 import type { ChecklistItem, InspectionDraft } from "../src/inspection.ts";
 import { schedulingProblems, workload, type InspectorProfile } from "../src/inspectors.ts";
 import type { OpsJob } from "../src/operations.ts";
+import { defaultSettings, settingsProblems, withDefaults, type PlatformSettings } from "../src/settings.ts";
 
 /**
  * Shared rule cases (test/vectors/*.json). The Java services run the same files, so a rule cannot change in one place only.
@@ -156,3 +157,13 @@ for (const c of pv.anonymiseJob) test(`anonymiseJob: ${c.name}`, () => assert.de
 for (const c of pv.anonymiseCase) test(`anonymiseCase: ${c.name}`, () => assert.deepEqual(privacy.anonymiseCase(c.case, c.requestId), c.expected));
 for (const c of pv.eraseDocument) test(`eraseDocument: ${c.name}`, () => assert.deepEqual(privacy.eraseDocument(c.doc), c.expected));
 for (const c of pv.deletionRequestProblem) test(`deletionRequestProblem: ${c.name}`, () => assert.equal(privacy.deletionRequestProblem(c.existing, c.customerId), c.expected));
+
+// ---------- settings (document-service: configuration) ----------
+const st = load("settings") as {
+  defaultSettings: PlatformSettings;
+  settingsProblems: { name: string; settings: PlatformSettings; expected: string[] }[];
+  withDefaults: { name: string; saved: Partial<PlatformSettings>; expected: PlatformSettings }[];
+};
+test("defaultSettings", () => assert.deepEqual(defaultSettings(), st.defaultSettings));
+for (const c of st.settingsProblems) test(`settingsProblems: ${c.name}`, () => assert.deepEqual(settingsProblems(c.settings), c.expected));
+for (const c of st.withDefaults) test(`withDefaults: ${c.name}`, () => assert.deepEqual(withDefaults(c.saved), c.expected));

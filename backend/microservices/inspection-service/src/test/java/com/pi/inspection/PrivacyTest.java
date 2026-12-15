@@ -69,4 +69,12 @@ class PrivacyTest {
     verify(job).anonymise("deleted:DEL-ABCDEF12");
     verify(owned).unlinkCustomer("deleted:DEL-ABCDEF12");
   }
+
+  @Test
+  void integrationsShowTheProviderWithoutSecrets() {
+    var controller = new com.pi.inspection.payments.IntegrationsController(new com.pi.inspection.payments.PaymentGateway.NotConfigured(), new InternalToken("secret"));
+    assertThat(controller.integrations("secret")).singleElement()
+        .satisfies(row -> assertThat(row).containsEntry("provider", "none").containsEntry("configured", false));
+    assertThatThrownBy(() -> controller.integrations(null)).isInstanceOf(ResponseStatusException.class);
+  }
 }

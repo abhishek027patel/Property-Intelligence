@@ -143,3 +143,11 @@ def test_internal_privacy_erase_needs_the_token_and_unlinks_the_customer(env, mo
     assert client.post(url, json={"requestId": "DEL-ABCDEF12"}, headers=ok).json() == {"unlinked": 1}
     assert client.post(url, json={"requestId": "DEL-ABCDEF12"}, headers=ok).json() == {"unlinked": 0}
     assert client.get("/internal/privacy/customers/cust-1", headers=ok).json() == {}
+
+
+def test_internal_integrations_report_the_storage_provider(env, monkeypatch):
+    client, _ = env
+    monkeypatch.setenv("INTERNAL_TOKEN", "secret")
+    assert client.get("/internal/integrations").status_code == 403
+    rows = client.get("/internal/integrations", headers={"X-Internal-Token": "secret"}).json()
+    assert rows == [{"area": "File storage", "provider": "local", "configured": True, "detail": "This server's disk — back it up"}]

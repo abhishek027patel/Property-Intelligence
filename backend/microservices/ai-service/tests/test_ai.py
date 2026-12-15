@@ -131,3 +131,16 @@ def test_internal_privacy_erase_unlinks_the_owner(client, monkeypatch):
     ok = {"X-Internal-Token": "secret"}
     assert client.post(url, json={"requestId": "DEL-ABCDEF12"}, headers=ok).json() == {"unlinked": 1}
     assert client.post(url, json={"requestId": "DEL-ABCDEF12"}, headers=ok).json() == {"unlinked": 0}
+
+
+def test_internal_integrations_report_the_model_without_the_key(client, monkeypatch):
+    monkeypatch.setenv("INTERNAL_TOKEN", "secret")
+    monkeypatch.setenv("LLM_PROVIDER", "openai-compatible")
+    monkeypatch.setenv("LLM_API_KEY", "sk-should-never-appear")
+    monkeypatch.setenv("LLM_MODEL_SMALL", "small-1")
+    monkeypatch.delenv("LLM_MODEL_MID", raising=False)
+    monkeypatch.delenv("LLM_MODEL_ADVANCED", raising=False)
+    monkeypatch.setenv("LLM_BASE_URL", "https://llm.example.test/v1")
+    res = client.get("/internal/integrations", headers={"X-Internal-Token": "secret"})
+    assert "sk-should-never-appear" not in res.text
+    assert res.json() == [{"area": "AI model", "provider": "openai-compatible", "configured": True, "detail": "Model small-1 at llm.example.test"}]

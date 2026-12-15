@@ -16,7 +16,6 @@ from rest_framework.response import Response
 from . import peers, views
 from . import privacy_rules as rules
 from .actor import Actor
-from .domain_data import POLICIES
 from .models import ConsentRecord, DeletionRequest, Document, JobView, OutboxEvent, PropertyView, SupportCase
 from .support_rules import customer_view
 from .support_views import now, require, require_customer
@@ -33,8 +32,10 @@ class DeletionBody(serializers.Serializer):
 
 
 def policies() -> dict:
-    """The current versions. Configuration sets them later (SettingsChanged); until then the drafts in packages/domain."""
-    return dict(POLICIES)
+    """The current versions, from the platform settings (configuration lives in this service)."""
+    from .settings_views import current_policies
+
+    return current_policies()
 
 
 def consents_of(customer_id: str) -> list[dict]:

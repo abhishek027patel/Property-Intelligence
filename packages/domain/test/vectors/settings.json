@@ -1,0 +1,384 @@
+{
+  "$comment": "Shared rule cases for settings.ts and document-service (configuration). Generated once from the TypeScript rules, then reviewed.",
+  "defaultSettings": {
+    "products": [
+      {
+        "name": "Inspection + Report",
+        "priceInr": 14900,
+        "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+        "available": true
+      },
+      {
+        "name": "Digital Review",
+        "priceInr": 4900,
+        "description": "Review of the documents and photos you provide. No site visit.",
+        "available": true
+      }
+    ],
+    "aiPrices": [],
+    "policies": {
+      "termsVersion": "draft-2026-12",
+      "privacyNoticeVersion": "draft-2026-12",
+      "reviewedByCounsel": false
+    },
+    "updatedAt": null,
+    "updatedBy": null
+  },
+  "settingsProblems": [
+    {
+      "name": "defaults are valid",
+      "settings": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "priceInr": 14900,
+            "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "priceInr": 4900,
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "available": true
+          }
+        ],
+        "aiPrices": [],
+        "policies": {
+          "termsVersion": "draft-2026-12",
+          "privacyNoticeVersion": "draft-2026-12",
+          "reviewedByCounsel": false
+        },
+        "updatedAt": "2026-12-15T08:00:00.000Z",
+        "updatedBy": "Admin One"
+      },
+      "expected": []
+    },
+    {
+      "name": "nothing available",
+      "settings": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "priceInr": 14900,
+            "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "available": false
+          },
+          {
+            "name": "Digital Review",
+            "priceInr": 4900,
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "available": false
+          }
+        ],
+        "aiPrices": [],
+        "policies": {
+          "termsVersion": "draft-2026-12",
+          "privacyNoticeVersion": "draft-2026-12",
+          "reviewedByCounsel": false
+        },
+        "updatedAt": "2026-12-15T08:00:00.000Z",
+        "updatedBy": "Admin One"
+      },
+      "expected": [
+        "At least one product must be available."
+      ]
+    },
+    {
+      "name": "price too low and not whole",
+      "settings": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "priceInr": 99,
+            "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "priceInr": 4900.5,
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "available": true
+          }
+        ],
+        "aiPrices": [],
+        "policies": {
+          "termsVersion": "draft-2026-12",
+          "privacyNoticeVersion": "draft-2026-12",
+          "reviewedByCounsel": false
+        },
+        "updatedAt": "2026-12-15T08:00:00.000Z",
+        "updatedBy": "Admin One"
+      },
+      "expected": [
+        "Inspection + Report: price must be a whole number of rupees between ₹100 and ₹10,00,000.",
+        "Digital Review: price must be a whole number of rupees between ₹100 and ₹10,00,000."
+      ]
+    },
+    {
+      "name": "price too high",
+      "settings": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "priceInr": 1000001,
+            "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "priceInr": 4900,
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "available": true
+          }
+        ],
+        "aiPrices": [],
+        "policies": {
+          "termsVersion": "draft-2026-12",
+          "privacyNoticeVersion": "draft-2026-12",
+          "reviewedByCounsel": false
+        },
+        "updatedAt": "2026-12-15T08:00:00.000Z",
+        "updatedBy": "Admin One"
+      },
+      "expected": [
+        "Inspection + Report: price must be a whole number of rupees between ₹100 and ₹10,00,000."
+      ]
+    },
+    {
+      "name": "edge prices are allowed",
+      "settings": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "priceInr": 100,
+            "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "priceInr": 1000000,
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "available": true
+          }
+        ],
+        "aiPrices": [],
+        "policies": {
+          "termsVersion": "draft-2026-12",
+          "privacyNoticeVersion": "draft-2026-12",
+          "reviewedByCounsel": false
+        },
+        "updatedAt": "2026-12-15T08:00:00.000Z",
+        "updatedBy": "Admin One"
+      },
+      "expected": []
+    },
+    {
+      "name": "description too short",
+      "settings": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "priceInr": 14900,
+            "description": "  short   ",
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "priceInr": 4900,
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "available": true
+          }
+        ],
+        "aiPrices": [],
+        "policies": {
+          "termsVersion": "draft-2026-12",
+          "privacyNoticeVersion": "draft-2026-12",
+          "reviewedByCounsel": false
+        },
+        "updatedAt": "2026-12-15T08:00:00.000Z",
+        "updatedBy": "Admin One"
+      },
+      "expected": [
+        "Inspection + Report: add a description customers understand."
+      ]
+    },
+    {
+      "name": "AI price listed twice and negative",
+      "settings": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "priceInr": 14900,
+            "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "priceInr": 4900,
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "available": true
+          }
+        ],
+        "aiPrices": [
+          {
+            "provider": "openai",
+            "model": "gpt-x",
+            "inputPerMillionInr": 10,
+            "outputPerMillionInr": 20
+          },
+          {
+            "provider": "openai",
+            "model": "gpt-x",
+            "inputPerMillionInr": -1,
+            "outputPerMillionInr": 20
+          },
+          {
+            "provider": "anthropic",
+            "model": "gpt-x",
+            "inputPerMillionInr": 0,
+            "outputPerMillionInr": 0
+          }
+        ],
+        "policies": {
+          "termsVersion": "draft-2026-12",
+          "privacyNoticeVersion": "draft-2026-12",
+          "reviewedByCounsel": false
+        },
+        "updatedAt": "2026-12-15T08:00:00.000Z",
+        "updatedBy": "Admin One"
+      },
+      "expected": [
+        "openai gpt-x: listed twice.",
+        "openai gpt-x: prices cannot be negative."
+      ]
+    },
+    {
+      "name": "bad policy versions",
+      "settings": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "priceInr": 14900,
+            "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "priceInr": 4900,
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "available": true
+          }
+        ],
+        "aiPrices": [],
+        "policies": {
+          "termsVersion": "v 1",
+          "privacyNoticeVersion": "",
+          "reviewedByCounsel": false
+        },
+        "updatedAt": "2026-12-15T08:00:00.000Z",
+        "updatedBy": "Admin One"
+      },
+      "expected": [
+        "Terms version: 1–40 letters, digits, dots, dashes or underscores.",
+        "Privacy notice version: 1–40 letters, digits, dots, dashes or underscores."
+      ]
+    }
+  ],
+  "withDefaults": [
+    {
+      "name": "an older save without policies",
+      "saved": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "priceInr": 14900,
+            "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "priceInr": 4900,
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "available": true
+          }
+        ],
+        "aiPrices": [],
+        "updatedAt": "2026-11-01T00:00:00.000Z",
+        "updatedBy": "Admin"
+      },
+      "expected": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "priceInr": 14900,
+            "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "priceInr": 4900,
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "available": true
+          }
+        ],
+        "aiPrices": [],
+        "policies": {
+          "termsVersion": "draft-2026-12",
+          "privacyNoticeVersion": "draft-2026-12",
+          "reviewedByCounsel": false
+        },
+        "updatedAt": "2026-11-01T00:00:00.000Z",
+        "updatedBy": "Admin"
+      }
+    },
+    {
+      "name": "a partial policy object",
+      "saved": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "priceInr": 14900,
+            "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "priceInr": 4900,
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "available": true
+          }
+        ],
+        "aiPrices": [],
+        "policies": {
+          "termsVersion": "2027-01"
+        },
+        "updatedAt": "2026-12-15T08:00:00.000Z",
+        "updatedBy": "Admin One"
+      },
+      "expected": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "priceInr": 14900,
+            "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "priceInr": 4900,
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "available": true
+          }
+        ],
+        "aiPrices": [],
+        "policies": {
+          "termsVersion": "2027-01",
+          "privacyNoticeVersion": "draft-2026-12",
+          "reviewedByCounsel": false
+        },
+        "updatedAt": "2026-12-15T08:00:00.000Z",
+        "updatedBy": "Admin One"
+      }
+    }
+  ]
+}

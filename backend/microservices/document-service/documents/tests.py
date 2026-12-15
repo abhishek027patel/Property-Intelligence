@@ -268,7 +268,7 @@ class PrivacyApiTests(TestCase):
     def test_export_without_peers_is_503(self):
         from . import peers, privacy_views
 
-        with mock.patch.object(privacy_views.peers, "gather", side_effect=peers.NotConfigured("PRIVACY_PEERS is not set")):
+        with mock.patch.object(privacy_views.peers, "gather", side_effect=peers.NotConfigured("SERVICE_URLS is not set")):
             self.assertEqual(self.client.post("/v1/me/data-export", **ALICE).status_code, 503)
 
     def test_deletion_waits_for_open_work_then_erases_everywhere(self):
@@ -321,3 +321,83 @@ class PrivacyRuleCases(TestCase):
         for c in v["deletionPlan"]:
             with self.subTest(c["name"]):
                 self.assertEqual(r.deletion_plan(c["input"]), c["expected"])
+
+
+SETTINGS_VECTORS = Path(__file__).resolve().parents[4] / "packages" / "domain" / "test" / "vectors" / "settings.json"
+ADMIN = {"HTTP_X_ACTOR_ID": "adm-1", "HTTP_X_ACTOR_ROLE": "platform_admin", "HTTP_X_ACTOR_NAME": "Admin One"}
+
+
+class SettingsApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    def body(self, **changes):
+        data = self.client.get("/v1/admin/settings", **ADMIN).json()
+        return {"products": data["products"], "aiPrices": data["aiPrices"], "policies": data["policies"], **changes}
+
+    def test_defaults_until_an_admin_saves(self):
+        res = self.client.get("/v1/admin/settings", **ADMIN)
+        self.assertEqual(res["ETag"], '"0"')
+        self.assertEqual(res.json()["products"][0]["priceInr"], 14900)
+        self.assertEqual(len(self.client.get("/v1/products", **ALICE).json()), 2)
+        self.assertEqual(self.client.get("/v1/products").status_code, 401)
+        self.assertEqual(self.client.get("/v1/admin/settings", **OPS).status_code, 403)
+
+    def test_saving_needs_the_current_version_and_publishes_the_change(self):
+        products = self.body()["products"]
+        products[1] = {**products[1], "available": False}
+        products[0] = {**products[0], "priceInr": 15900}
+        body = self.body(products=products)
+        self.assertEqual(self.client.put("/v1/admin/settings", body, format="json", **ADMIN).status_code, 412)
+        saved = self.client.put("/v1/admin/settings", body, format="json", HTTP_IF_MATCH='"0"', **ADMIN)
+        self.assertEqual(saved.status_code, 200, saved.content)
+        self.assertEqual(saved["ETag"], '"1"')
+        self.assertEqual(saved.json()["updatedBy"], "Admin One")
+        self.assertEqual(self.client.put("/v1/admin/settings", body, format="json", HTTP_IF_MATCH='"0"', **ADMIN).status_code, 412)
+        self.assertEqual([p["name"] for p in self.client.get("/v1/products", **ALICE).json()], ["Inspection + Report"])
+        event = OutboxEvent.objects.get(event_type="SettingsChanged")
+        self.assertEqual(event.payload["products"][0], {"name": "Inspection + Report", "priceInr": 15900, "available": True})
+
+    def test_invalid_settings_are_explained(self):
+        products = self.body()["products"]
+        bad = self.body(products=[{**p, "available": False} for p in products])
+        res = self.client.put("/v1/admin/settings", bad, format="json", HTTP_IF_MATCH='"0"', **ADMIN)
+        self.assertEqual(res.status_code, 422)
+        self.assertEqual(res.json()["detail"], "At least one product must be available.")
+        self.assertEqual(self.client.put("/v1/admin/settings", self.body(products=products[:1]), format="json", HTTP_IF_MATCH='"0"', **ADMIN).status_code, 400)
+
+    def test_new_policy_versions_ask_customers_to_accept_again(self):
+        self.client.post("/v1/me/consents", {"purpose": "service", "granted": True}, format="json", **ALICE)
+        self.assertFalse(self.client.get("/v1/me/privacy", **ALICE).json()["needsAcceptance"])
+        body = self.body(policies={"termsVersion": "2027-01", "privacyNoticeVersion": "2027-01", "reviewedByCounsel": True})
+        self.assertEqual(self.client.put("/v1/admin/settings", body, format="json", HTTP_IF_MATCH='"0"', **ADMIN).status_code, 200)
+        self.assertTrue(self.client.get("/v1/me/privacy", **ALICE).json()["needsAcceptance"])
+
+    def test_integrations_show_what_each_service_reports_and_who_did_not_answer(self):
+        from . import peers, settings_views
+
+        answers = {"inspection": [{"area": "Online payment", "provider": "none", "configured": False, "detail": "Operations record payments manually"}],
+                   "evidence": peers.PeerError("evidence", "did not respond"),
+                   "ai": [{"area": "AI model", "provider": "anthropic", "configured": True, "detail": "Model m"}]}
+        with mock.patch.object(settings_views.peers, "peers", lambda: {"x": "y"}), mock.patch.object(settings_views.peers, "ask_each", lambda path, names: answers):
+            rows = {r["area"]: r for r in self.client.get("/v1/admin/integrations", **ADMIN).json()}
+        self.assertEqual(rows["AI model"]["provider"], "anthropic")
+        self.assertEqual(rows["File storage"]["detail"], "evidence-service did not answer")
+        self.assertEqual(len(rows), 8)
+        self.assertEqual(self.client.get("/v1/admin/integrations", **ALICE).status_code, 403)
+
+
+class SettingsRuleCases(TestCase):
+    """packages/domain/test/vectors/settings.json: the TypeScript rules pass the same cases."""
+
+    def test_vectors(self):
+        from . import settings_rules as r
+
+        v = json.loads(SETTINGS_VECTORS.read_text())
+        self.assertEqual(r.default_settings(), v["defaultSettings"])
+        for c in v["settingsProblems"]:
+            with self.subTest(c["name"]):
+                self.assertEqual(r.settings_problems(c["settings"]), c["expected"])
+        for c in v["withDefaults"]:
+            with self.subTest(c["name"]):
+                self.assertEqual(r.with_defaults(c["saved"]), c["expected"])
