@@ -55,7 +55,7 @@ export class S3Storage implements ObjectStorage {
   }
 
   /** AWS Signature V4, query-string form (a pre-signed URL). Exposed for tests against AWS's published example. */
-  presign(method: "GET" | "PUT" | "HEAD", objectKey: string, expiresSeconds: number, headers: Record<string, string> = {}): string {
+  presign(method: "GET" | "PUT" | "HEAD" | "DELETE", objectKey: string, expiresSeconds: number, headers: Record<string, string> = {}): string {
     const { host, path, origin } = this.target(objectKey);
     const now = this.o.now();
     const amzDate = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -108,6 +108,17 @@ export class S3Storage implements ObjectStorage {
       hash.update(buf);
     }
     return { sizeBytes: size, sha256: hash.digest("hex") };
+  }
+
+  async delete(objectKey: string): Promise<void> {
+    let res: Response;
+    try {
+      res = await this.o.fetch(this.presign("DELETE", objectKey, 60), { method: "DELETE" });
+    } catch {
+      throw new ProblemError(503, "storage-unreachable", "File storage did not respond");
+    }
+    // S3 answers 204 whether or not the object existed; some compatible stores answer 404 for a missing object.
+    if (!res.ok && res.status !== 404) throw new ProblemError(502, "storage-error", "File storage error", `The storage service returned ${res.status}.`);
   }
 
   async read(objectKey: string): Promise<Readable | null> {

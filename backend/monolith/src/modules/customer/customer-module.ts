@@ -29,6 +29,8 @@ type Deps = {
   customerAppUrl: string;
   /** Current product prices from Settings (W3); falls back to the defaults. */
   prices?: () => Promise<ProductSetting[]>;
+  /** Terms and privacy notice acceptance (SSOT 59). Without it, bookings need no acceptance (tests, older setups). */
+  consent?: { required(customerId: string): Promise<boolean>; accept(customerId: string, source: "intake" | "account"): Promise<unknown> };
 };
 
 const OPEN: OpsJob["status"][] = ["REQUESTED", "SCHEDULED", "IN_PROGRESS", "SUBMITTED", "QA_REVIEW", "APPROVED"];
@@ -41,6 +43,8 @@ const bookingSchema = z.object({
   /** Optional Indian mobile number; WhatsApp only with explicit opt-in. */
   phone: z.string().trim().regex(/^(\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}$/, "Enter a 10-digit Indian mobile number").optional(),
   whatsappOptIn: z.boolean().default(false),
+  /** The customer ticked "I accept the terms and privacy notice" (needed when the current versions are not yet accepted). */
+  acceptPolicies: z.boolean().default(false),
 });
 
 function e164(phone: string | undefined): string | null {
@@ -128,6 +132,10 @@ export function customerRouter(deps: Deps) {
     const property = await deps.properties.get(id);
     if (!property || property.data.createdBy !== actor.id) throw notFound(`Property ${id}`);
     const body = parse(bookingSchema, req.body);
+    if (deps.consent && (await deps.consent.required(actor.id))) {
+      if (!body.acceptPolicies) throw new ProblemError(422, "policies-not-accepted", "Accept the terms and privacy notice", "Please accept the current terms and privacy notice to book an inspection.");
+      await deps.consent.accept(actor.id, "account");
+    }
     const open = (await deps.jobs.list()).find((j) => j.data.propertyId === id && OPEN.includes(j.data.status));
     if (open) throw conflict(`An inspection is already in progress for this property (${open.id}).`);
     const product = deps.prices ? (await deps.prices()).find((p) => p.name === body.product) : { priceInr: PRODUCTS[body.product].priceInr, available: true };

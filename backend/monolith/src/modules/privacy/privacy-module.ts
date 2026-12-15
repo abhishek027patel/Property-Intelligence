@@ -1,0 +1,201 @@
+import { randomUUID } from "node:crypto";
+import { Router } from "express";
+import { z } from "zod";
+import type { StoredDocument } from "../../domain/documents.ts";
+import type { OpsJob } from "../../domain/operations.ts";
+import {
+  anonymiseCase,
+  anonymiseJob,
+  CONSENT_PURPOSES,
+  consentChangeProblem,
+  currentConsents,
+  deletionPlan,
+  deletionRequestProblem,
+  eraseDocument,
+  needsAcceptance,
+  newConsent,
+  pseudonym,
+  type ConsentRecord,
+  type ConsentSource,
+  type DeletionRequest,
+  type PolicyVersions,
+} from "../../domain/privacy.ts";
+import { customerView, type SupportCase } from "../../domain/support.ts";
+import { param, parse, requirePermission, requireRole, type Actor } from "../../http/middleware.ts";
+import { conflict, notFound, ProblemError } from "../../http/problem.ts";
+import { auditDetail } from "../../platform/audit.ts";
+import { newEvent } from "../../platform/events.ts";
+import type { ObjectStorage } from "../../platform/integrations.ts";
+import type { AggregateStore } from "../../platform/store.ts";
+import type { PaymentRecord } from "../payments/payments-module.ts";
+import type { PropertyRecord } from "../property/property-module.ts";
+
+/**
+ * Privacy (SSOT 57, 59; DPDP Act): consent per purpose, the customer's data export, account deletion.
+ * Staff carry out deletions (privacy.manage) once nothing is open; the plan says what is erased, anonymised and kept.
+ */
+
+export type PrivacyDeps = {
+  consents: AggregateStore<ConsentRecord>;
+  requests: AggregateStore<DeletionRequest>;
+  policies: () => Promise<PolicyVersions>;
+  properties: AggregateStore<PropertyRecord>;
+  jobs: AggregateStore<OpsJob>;
+  cases: AggregateStore<SupportCase>;
+  documents: AggregateStore<StoredDocument>;
+  payments: AggregateStore<PaymentRecord>;
+  storage: ObjectStorage;
+};
+
+const consentSchema = z.object({ purpose: z.enum(["service", "ai-training"]), granted: z.boolean() });
+const deletionSchema = z.object({ reason: z.string().trim().max(1000).default("") });
+
+/** Used by booking: true when the customer must accept the current terms and privacy notice first. */
+export function consentGate(deps: Pick<PrivacyDeps, "consents" | "policies">) {
+  return {
+    async required(customerId: string): Promise<boolean> {
+      return needsAcceptance((await deps.consents.list()).map((c) => c.data), customerId, await deps.policies());
+    },
+    async accept(customerId: string, source: ConsentSource): Promise<ConsentRecord> {
+      const record = newConsent({ id: randomUUID(), customerId, purpose: "service", granted: true, policies: await deps.policies(), at: new Date().toISOString(), source });
+      await deps.consents.save(record.id, record, 0);
+      return record;
+    },
+  };
+}
+
+export function privacyRouter(deps: PrivacyDeps) {
+  const router = Router();
+  const staff = requirePermission("privacy.manage");
+
+  const ownPropertyIds = async (customerId: string) => (await deps.properties.list()).map((p) => p.data).filter((p) => p.createdBy === customerId).map((p) => p.id);
+
+  async function planFor(customerId: string) {
+    const [jobs, cases, documents, consents, propertyIds] = await Promise.all([deps.jobs.list(), deps.cases.list(), deps.documents.list(), deps.consents.list(), ownPropertyIds(customerId)]);
+    return deletionPlan({ customerId, jobs: jobs.map((j) => j.data), cases: cases.map((c) => c.data), documents: documents.map((d) => d.data), propertyIds, consents: consents.map((c) => c.data) });
+  }
+
+  /* ---------- customer ---------- */
+
+  router.get("/v1/me/privacy", requireRole("customer"), async (_req, res) => {
+    const actor = res.locals.actor as Actor;
+    const [records, policies, requests] = await Promise.all([deps.consents.list(), deps.policies(), deps.requests.list()]);
+    const all = records.map((r) => r.data);
+    const mine = requests.map((r) => r.data).filter((r) => r.customerId === actor.id).sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
+    res.json({
+      policies,
+      purposes: CONSENT_PURPOSES,
+      consents: currentConsents(all, actor.id),
+      needsAcceptance: needsAcceptance(all, actor.id, policies),
+      deletionRequest: mine[0] ?? null,
+    });
+  });
+
+  router.post("/v1/me/consents", requireRole("customer"), async (req, res) => {
+    const actor = res.locals.actor as Actor;
+    const body = parse(consentSchema, req.body);
+    const problem = consentChangeProblem(body.purpose, body.granted);
+    if (problem) throw new ProblemError(422, "consent-required", "This consent cannot be withdrawn here", problem);
+    const record = newConsent({ id: randomUUID(), customerId: actor.id, purpose: body.purpose, granted: body.granted, policies: await deps.policies(), at: new Date().toISOString(), source: "account" });
+    await deps.consents.save(record.id, record, 0, [newEvent("ConsentRecorded", "privacy", record.id, { purpose: record.purpose, granted: record.granted }, res.locals.correlationId)]);
+    auditDetail(res, { action: `Consent ${body.granted ? "given" : "withdrawn"}: ${body.purpose}`, entityType: "consent", entityId: record.id, after: { purpose: record.purpose, granted: record.granted, termsVersion: record.termsVersion, privacyNoticeVersion: record.privacyNoticeVersion } });
+    res.status(201).json(record);
+  });
+
+  /** Everything we hold about the signed-in customer, as JSON (DPDP right of access). Internal staff notes are not personal data of the customer and are left out. */
+  router.post("/v1/me/data-export", requireRole("customer"), async (_req, res) => {
+    const actor = res.locals.actor as Actor;
+    const [properties, jobs, cases, documents, consents, requests, payments] = await Promise.all([
+      deps.properties.list(), deps.jobs.list(), deps.cases.list(), deps.documents.list(), deps.consents.list(), deps.requests.list(), deps.payments.list(),
+    ]);
+    const myProperties = properties.map((p) => p.data).filter((p) => p.createdBy === actor.id);
+    const propertyIds = new Set(myProperties.map((p) => p.id));
+    const myJobs = jobs.map((j) => j.data).filter((j) => j.customerId === actor.id);
+    const jobIds = new Set(myJobs.map((j) => j.id));
+    auditDetail(res, { action: "Personal data exported by the customer", entityType: "customer", entityId: actor.id });
+    res.setHeader("content-disposition", `attachment; filename="my-data-${new Date().toISOString().slice(0, 10)}.json"`);
+    res.json({
+      exportedAt: new Date().toISOString(),
+      account: { id: actor.id, name: actor.name, email: actor.email ?? null },
+      properties: myProperties,
+      bookings: myJobs.map((j) => ({
+        id: j.id, propertyId: j.propertyId, product: j.product, priceInr: j.priceInr, status: j.status, payment: j.payment, requestedAt: j.requestedAt, scheduledAt: j.scheduledAt,
+        name: j.customerName, email: j.customerEmail ?? null, phone: j.customerPhone ?? null, whatsappOptIn: j.whatsappOptIn ?? false, accessContact: j.accessContact ?? "", notes: j.customerNotes,
+      })),
+      payments: payments.map((p) => p.data).filter((p) => jobIds.has(p.jobId)).map((p) => ({ jobId: p.jobId, kind: p.kind, amountInr: p.amountInr, method: p.method, recordedAt: p.recordedAt })),
+      supportCases: cases.map((c) => c.data).filter((c) => c.customerId === actor.id).map(customerView),
+      documents: documents.map((d) => d.data).filter((d) => propertyIds.has(d.propertyId) && d.objectKey !== "").map((d) => ({ id: d.id, propertyId: d.propertyId, type: d.type, fileName: d.fileName, status: d.status, uploadedAt: d.uploadedAt })),
+      consents: consents.map((c) => c.data).filter((c) => c.customerId === actor.id).sort((a, b) => a.at.localeCompare(b.at)),
+      deletionRequests: requests.map((r) => r.data).filter((r) => r.customerId === actor.id),
+    });
+  });
+
+  router.post("/v1/me/deletion-request", requireRole("customer"), async (req, res) => {
+    const actor = res.locals.actor as Actor;
+    const body = parse(deletionSchema, req.body);
+    const problem = deletionRequestProblem((await deps.requests.list()).map((r) => r.data), actor.id);
+    if (problem) throw conflict(problem);
+    const request: DeletionRequest = {
+      id: `DEL-${randomUUID().slice(0, 8).toUpperCase()}`, customerId: actor.id, customerName: actor.name, reason: body.reason ?? "", status: "RECEIVED",
+      requestedAt: new Date().toISOString(), closedAt: null, closedBy: null, outcome: null,
+    };
+    await deps.requests.save(request.id, request, 0, [newEvent("DeletionRequested", "privacy", request.id, { requestId: request.id }, res.locals.correlationId)]);
+    auditDetail(res, { action: "Account deletion requested", entityType: "deletion-request", entityId: request.id });
+    res.status(201).json(request);
+  });
+
+  router.post("/v1/me/deletion-request/cancel", requireRole("customer"), async (_req, res) => {
+    const actor = res.locals.actor as Actor;
+    const open = (await deps.requests.list()).find((r) => r.data.customerId === actor.id && r.data.status === "RECEIVED");
+    if (!open) throw notFound("Open deletion request");
+    const next: DeletionRequest = { ...open.data, status: "CANCELLED", closedAt: new Date().toISOString(), closedBy: "Customer" };
+    await deps.requests.save(open.id, next, open.version);
+    auditDetail(res, { action: "Account deletion request cancelled by the customer", entityType: "deletion-request", entityId: open.id });
+    res.json(next);
+  });
+
+  /* ---------- staff ---------- */
+
+  router.get("/v1/admin/privacy/requests", staff, async (_req, res) => {
+    res.json((await deps.requests.list()).map((r) => r.data).sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)));
+  });
+
+  router.get("/v1/admin/privacy/requests/:requestId", staff, async (req, res) => {
+    const stored = await deps.requests.get(param(req, "requestId"));
+    if (!stored) throw notFound(`Deletion request ${param(req, "requestId")}`);
+    res.json({ request: stored.data, plan: stored.data.status === "RECEIVED" ? await planFor(stored.data.customerId) : null });
+  });
+
+  /**
+   * Carries out the deletion. Safe to run again after a partial failure: everything already anonymised no longer
+   * matches the customer, and the request stays RECEIVED until every step has succeeded.
+   */
+  router.post("/v1/admin/privacy/requests/:requestId/complete", staff, async (req, res) => {
+    const actor = res.locals.actor as Actor;
+    const id = param(req, "requestId");
+    const stored = await deps.requests.get(id);
+    if (!stored) throw notFound(`Deletion request ${id}`);
+    if (stored.data.status !== "RECEIVED") throw conflict(`This request is already ${stored.data.status.toLowerCase()}.`);
+    const customerId = stored.data.customerId;
+    const plan = await planFor(customerId);
+    if (plan.holds.length) throw new ProblemError(409, "deletion-on-hold", "Deletion must wait", plan.holds.join(" "), plan.holds.map((message) => ({ field: "holds", code: "open", message })));
+
+    const propertyIds = new Set(await ownPropertyIds(customerId));
+    for (const d of await deps.documents.list()) {
+      if (!propertyIds.has(d.data.propertyId) || d.data.objectKey === "") continue;
+      await deps.storage.delete(d.data.objectKey);
+      await deps.documents.save(d.id, eraseDocument(d.data), d.version);
+    }
+    for (const j of await deps.jobs.list()) if (j.data.customerId === customerId) await deps.jobs.save(j.id, anonymiseJob(j.data, id), j.version);
+    for (const c of await deps.cases.list()) if (c.data.customerId === customerId) await deps.cases.save(c.id, anonymiseCase(c.data, id), c.version);
+    for (const p of await deps.properties.list()) if (p.data.createdBy === customerId) await deps.properties.save(p.id, { ...p.data, createdBy: pseudonym(id) }, p.version);
+    for (const c of await deps.consents.list()) if (c.data.customerId === customerId) await deps.consents.save(c.id, { ...c.data, customerId: pseudonym(id) }, c.version);
+
+    const next: DeletionRequest = { ...stored.data, customerName: "Deleted customer", status: "COMPLETED", closedAt: new Date().toISOString(), closedBy: actor.name, outcome: plan.counts };
+    await deps.requests.save(id, next, stored.version, [newEvent("CustomerDataDeleted", "privacy", id, { requestId: id, ...plan.counts }, res.locals.correlationId)]);
+    auditDetail(res, { action: "Customer data deleted", entityType: "deletion-request", entityId: id, after: plan.counts });
+    res.json({ request: next, nextStep: `Delete the sign-in account in Keycloak (realm pi-customers, user id ${customerId}).` });
+  });
+
+  return router;
+}

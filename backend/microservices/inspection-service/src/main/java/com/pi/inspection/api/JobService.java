@@ -3,13 +3,28 @@ package com.pi.inspection.api;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.InspectionJob;
+import com.pi.inspection.domain.Checklist;
+import com.pi.inspection.domain.ChecklistRecord;
+import com.pi.inspection.domain.ChecklistRecordRepository;
+import com.pi.inspection.domain.ChecklistRules;
 import com.pi.inspection.domain.InspectionJobRepository;
+import com.pi.inspection.domain.PublishRules;
+import com.pi.inspection.domain.ReportRecord;
+import com.pi.inspection.domain.ReportRecordRepository;
+import com.pi.inspection.readmodel.EvidenceViewRepository;
+import com.pi.inspection.readmodel.PropertyView;
+import com.pi.inspection.readmodel.PropertyViewRepository;
+import com.pi.inspection.readmodel.SampleChecklist;
+import com.pi.inspection.domain.InspectorProfile;
+import com.pi.inspection.domain.InspectorProfileRepository;
+import com.pi.inspection.domain.InspectorRules;
 import com.pi.inspection.domain.JobAction;
 import com.pi.inspection.domain.JobState.JobStatus;
 import com.pi.inspection.domain.Workflow;
 import com.pi.inspection.outbox.OutboxEvent;
 import com.pi.inspection.outbox.OutboxRepository;
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -23,8 +38,21 @@ public class JobService {
   private final OutboxRepository outbox;
   private final ObjectMapper mapper;
 
-  public JobService(InspectionJobRepository jobs, OutboxRepository outbox, ObjectMapper mapper) {
+  private final InspectorProfileRepository inspectors;
+  private final PropertyViewRepository properties;
+  private final ChecklistRecordRepository checklists;
+  private final ReportRecordRepository reports;
+  private final EvidenceViewRepository evidence;
+
+  public JobService(InspectionJobRepository jobs, InspectorProfileRepository inspectors, PropertyViewRepository properties,
+      ChecklistRecordRepository checklists, ReportRecordRepository reports, EvidenceViewRepository evidence, OutboxRepository outbox,
+      ObjectMapper mapper) {
+    this.reports = reports;
+    this.evidence = evidence;
     this.jobs = jobs;
+    this.inspectors = inspectors;
+    this.properties = properties;
+    this.checklists = checklists;
     this.outbox = outbox;
     this.mapper = mapper;
   }
@@ -41,13 +69,105 @@ public class JobService {
   @Transactional
   public InspectionJob apply(String id, JobAction action, String actor) {
     InspectionJob job = get(id);
+    if (action instanceof JobAction.Schedule schedule) checkSchedule(job, schedule);
+    if (action instanceof JobAction.Approve) {
+      // SSOT 140.4: a report is approved only when its draft passes every readiness check.
+      List<String> problems = ReportController.readiness(reports, id);
+      if (!problems.isEmpty()) {
+        throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "report-not-ready", "Report is not ready to approve", problems.size() + " check(s) open.",
+            problems.stream().map(m -> new ApiProblem.FieldError("report", "not-ready", m)).toList());
+      }
+    }
     Workflow.Result result = Workflow.apply(job.state(), action, actor, OffsetDateTime.now());
     if (result instanceof Workflow.Fail fail) throw new WorkflowConflict(fail.reason());
     Workflow.Ok ok = (Workflow.Ok) result;
+    // Before DELIVER changes anything: build what the customer will see (fails if there is no report or property).
+    Map<String, Object> published = action instanceof JobAction.Deliver && !SampleChecklist.SAMPLE_PROPERTY_ID.equals(job.getPropertyId())
+        ? publication(job) : null;
     job.apply(ok.job());
-    outbox.save(new OutboxEvent(ok.eventType(), id, json(Map.of(
-        "jobId", id, "propertyId", job.getPropertyId(), "status", job.getStatus().name(), "payment", job.getPayment().name()))));
+    if (action instanceof JobAction.Schedule) job.pinForInspection(addressFor(job), currentChecklistId());
+    outbox.save(new OutboxEvent(ok.eventType(), id, json(eventPayload(job))));
+    if (published != null) outbox.save(new OutboxEvent("ReportPublished", id, json(published)));
     return jobs.save(job);
+  }
+
+  /**
+   * The customer's workspace for this job's property, published as ReportPublished for property-service to store
+   * (it keeps the public sample as it is). Same inputs as prepareDelivery in the monolith.
+   */
+  private Map<String, Object> publication(InspectionJob job) {
+    ReportRecord report = reports.findById(job.getId()).orElseThrow(() -> new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "no-report",
+        "No approved report to deliver", "Write and approve the report first."));
+    PropertyView property = properties.findById(job.getPropertyId()).orElseThrow(() -> new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY,
+        "no-property", "The property record is missing", null));
+    List<PublishRules.StoredEvidence> stored = evidence.findByJobIdOrderByStoredAtAscIdAsc(job.getId()).stream()
+        .map(e -> new PublishRules.StoredEvidence(e.getId(), e.getChecklistItemId(), e.getFileName(), e.getStoredAt(), e.getCreatedBy())).toList();
+    var workspace = PublishRules.publishWorkspace(report.getCurrent(),
+        new PublishRules.PropertySummary(property.getId(), property.getTitle(), property.getLocation(), property.getType()), stored,
+        OffsetDateTime.now().toString(), job.getInspectorId() == null ? "Inspector" : job.getInspectorId());
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("propertyId", job.getPropertyId());
+    payload.put("jobId", job.getId());
+    payload.put("reportVersion", report.getCurrent().version());
+    payload.put("workspace", workspace);
+    return payload;
+  }
+
+  /** SSOT 140.4: a known, active inspector who covers the city, is not on leave and has capacity that day (IST). */
+  private void checkSchedule(InspectionJob job, JobAction.Schedule schedule) {
+    if (schedule.inspectorId() == null || schedule.scheduledAt() == null) {
+      throw new ApiProblem(HttpStatus.BAD_REQUEST, "validation", "Invalid request", "inspectorId and scheduledAt are required.");
+    }
+    InspectorProfile inspector = inspectors.findById(schedule.inspectorId()).orElseThrow(() -> new ApiProblem(
+        HttpStatus.UNPROCESSABLE_ENTITY, "unknown-inspector", "Unknown inspector", "No inspector " + schedule.inspectorId() + "."));
+    List<String> problems = InspectorRules.schedulingProblems(inspector, job.getId(), job.getCity(), schedule.scheduledAt(),
+        jobs.findAll().stream().map(InspectionJob::state).toList());
+    if (!problems.isEmpty()) throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "cannot-schedule", "Inspector cannot take this slot", problems.get(0));
+  }
+
+  /** The property's address (from PropertyCreated), else the city. */
+  private String addressFor(InspectionJob job) {
+    return properties.findById(job.getPropertyId()).map(PropertyView::getAddress).orElse(job.getCity());
+  }
+
+  /** The published residential checklist, else the sample v0. */
+  private String currentChecklistId() {
+    return ChecklistRules.publishedVersion(checklists.findAll().stream().map(ChecklistRecord::getBody).toList(), "RES")
+        .map(Checklist::id).orElse(SampleChecklist.ID);
+  }
+
+  /** The signed-in user is the inspector assigned to this job (SSOT 140.3). */
+  public boolean isAssignedTo(String jobId, String actorId) {
+    String inspectorId = get(jobId).getInspectorId();
+    return inspectorId != null && inspectors.findById(inspectorId).map(p -> p.isUser(actorId)).orElse(false);
+  }
+
+  /** Staff-only notes; last write wins. The event names the job only — notes never leave this service. */
+  @Transactional
+  public InspectionJob saveNotes(String id, String internalNotes) {
+    InspectionJob job = get(id);
+    job.setInternalNotes(internalNotes);
+    outbox.save(new OutboxEvent("InternalNotesChanged", id, json(Map.of("jobId", id))));
+    return jobs.save(job);
+  }
+
+  /**
+   * Every job event carries what other services keep a copy of (property-service shows the customer their jobs):
+   * status and payment, never internal notes, QA or the audit trail.
+   */
+  static Map<String, Object> eventPayload(InspectionJob job) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("jobId", job.getId());
+    payload.put("propertyId", job.getPropertyId());
+    payload.put("customerId", job.getCustomerId());
+    payload.put("inspectorId", job.getInspectorId());
+    payload.put("product", job.getProduct());
+    payload.put("priceInr", job.getPriceInr());
+    payload.put("status", job.getStatus().name());
+    payload.put("payment", job.getPayment().name());
+    payload.put("requestedAt", job.getRequestedAt().toString());
+    payload.put("scheduledAt", job.getScheduledAt() == null ? null : job.getScheduledAt().toString());
+    return payload;
   }
 
   private String json(Map<String, Object> payload) {

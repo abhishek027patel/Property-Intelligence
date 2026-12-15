@@ -8,6 +8,10 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Types follow the Node.js runtime we run (22 LTS); move both together.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }
@@ -21,6 +25,10 @@ updates:
     groups:
       base-images:
         patterns: ["*"]
+    ignore:
+      # Runtime upgrades (Node, Java, .NET, Python) are planned changes, not weekly bumps.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: maven
     directories: ["/backend/microservices/property-service", "/backend/microservices/inspection-service"]
     schedule: { interval: weekly, day: monday }
@@ -28,6 +36,10 @@ updates:
     groups:
       spring:
         patterns: ["*"]
+    ignore:
+      # Spring Boot 4 needs a migration (tests fail on 4.x); do it deliberately.
+      - dependency-name: "org.springframework.boot:*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: pip
     directories: ["/backend/microservices/document-service", "/backend/microservices/evidence-service", "/backend/microservices/ai-service"]
     schedule: { interval: weekly, day: monday }

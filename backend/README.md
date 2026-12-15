@@ -1,51 +1,28 @@
 # Backend
 
-Two implementations of the same API contract (`contracts/openapi/property-intelligence.v1.yaml`) and the same event names:
+One API contract, two implementations.
 
-| Folder | Architecture | Language | Use |
-|---|---|---|---|
-| [`monolith/`](monolith/README.md) | Modular monolith (SSOT 42 MVP decision) | Express + TypeScript | **Run the MVP on this** |
-| [`microservices/`](microservices/README.md) | Polyglot microservices (SSOT 43–47, A.47) | ASP.NET Core gateway, Spring Boot, Django, FastAPI, Node | Target architecture; take over modules one at a time when SSOT 109 criteria are met |
-
-External services (AI models, object storage, payments, messaging providers, identity provider) are behind interfaces with "not configured" implementations that fail clearly (HTTP 503). No keys are in the repository.
-
-## Planned approach (SSOT v2.1, Section 42)
-
-- **MVP:** one **modular monolith** in one backend language. Each bounded context is an internal module that owns its own database schema.
-- **Later:** a module becomes a separate service only when it needs independent scaling, deployment, team ownership, security isolation or a specific technology (SSOT 109).
-- **Open decision — ADR-002:** the MVP backend language (Spring Boot, ASP.NET Core, Django/FastAPI or Node.js). Choose the one the team can ship and hire for fastest.
-
-## Planned layout
-
-```text
-backend/
-  core/                 # the MVP modular monolith (created after ADR-002)
-    modules/
-      identity/
-      property/
-      inspection/
-      evidence/
-      documents/
-      reports/
-      ai/               # calls external AI models; may become a separate Python service
-      operations/
-      payments/
-      notifications/
-  services/             # services extracted from the monolith later, one folder each
-  contracts/
-    openapi/            # API contracts (SSOT 100)
-    events/             # versioned event schemas (SSOT 101)
+```mermaid
+flowchart LR
+  C[OpenAPI contract<br/>contracts/openapi] --> M[monolith/<br/>Express + TypeScript<br/><b>runs the MVP</b>]
+  C --> S[microservices/<br/>Java · C# · Python · Node<br/>target architecture]
 ```
 
-Create a folder only when real code goes in it.
+| Folder | What | When to use |
+|---|---|---|
+| [`monolith/`](monolith) | Modular monolith: one deployable, one module per bounded context, each owning its PostgreSQL schema (SSOT 42, ADR-002) | **Production MVP.** Everything the frontends use is here. |
+| [`microservices/`](microservices) | The same API split into services in the languages the SSOT names (SSOT 43–47) | Take over a module only when SSOT 109 says it is worth it: independent scale, team ownership, security isolation or a specific technology |
+| [`contracts/openapi/`](contracts/openapi/property-intelligence.v1.yaml) | `property-intelligence.v1.yaml` | The monolith's contract test fails CI if the routes and this file disagree in either direction |
 
-## Before the first line of backend code
+## Conventions (SSOT 100)
 
-1. ✅ Domain & bounded context design → `docs/architecture/bounded-contexts.md`
-2. ✅ Draft API contract → `contracts/openapi/property-intelligence.v1.yaml` (10 endpoints the frontends need)
-3. ⏳ **ADR-002: backend language** — product-owner decision, blocks implementation
-4. Database ownership map and first ERD (after ADR-002)
+- JSON over HTTPS; ISO 8601 times with an offset; money as integer rupees in `{ min, max }` ranges.
+- `Idempotency-Key` on every POST and PUT; `X-Correlation-Id` echoed back.
+- Errors are RFC 9457 problem details (`application/problem+json`).
+- `If-Match` / `ETag` where two people can edit the same thing (reports, checklists, settings).
+- Every successful write lands in an append-only audit log with before and after.
+- Events go to a transactional outbox in the same commit as the change (SSOT 50).
 
-Business rules already written and tested in TypeScript, to port with the same test cases:
-- `frontend/figma/lib/inspection/rules.ts` — inspection completeness
-- `frontend/figma/lib/operations/workflow.ts` — job workflow, payment, QA, cancellation and refund
+## External services
+
+AI models, object storage, payments, email/WhatsApp and the event broker sit behind interfaces. Each has a "not configured" implementation that fails clearly (HTTP 503) instead of pretending. No keys are in the repository; see the configuration table in [`monolith/README.md`](monolith/README.md).

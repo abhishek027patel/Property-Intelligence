@@ -1,17 +1,26 @@
 # @pi/domain
 
-Shared TypeScript types and business rules, imported by `frontend/figma` and `frontend/workforce` (and later the mobile apps).
+The platform's vocabulary and rules, in plain TypeScript with no dependencies. One source for the customer apps, the staff app and the API; the Java port of the job workflow shares the same test cases.
 
-| Import | Contents |
+```bash
+pnpm --filter @pi/domain test        # node:test
+pnpm --filter @pi/domain typecheck
+```
+
+| Import | What it holds |
 |---|---|
-| `@pi/domain/trust` | Trust model (SSOT 10): coverage, verification, issue lifecycle, confidence bands, INR ranges |
-| `@pi/domain/property` | Property workspace records: report, findings, evidence, documents, costs, passport |
-| `@pi/domain/inspection` | Inspection jobs, checklist, drafts |
-| `@pi/domain/operations` | Operations jobs, payments, QA |
-| `@pi/domain/inspection-rules` | Inspection completeness rules (tested) |
-| `@pi/domain/job-workflow` | Job workflow state machine (tested) |
-| `@pi/domain/format` | Dates in Indian English, Asia/Kolkata |
+| `trust` | The three trust dimensions (coverage, verification, issue lifecycle), confidence bands, INR ranges and formatting |
+| `property` | Property workspace: report, findings, evidence, documents, costs, Passport, renovation scopes, assistant answers |
+| `inspection` · `inspection-rules` | Jobs, checklists, drafts · completeness rules the inspector app and the API both enforce |
+| `operations` · `job-workflow` | Jobs, payments, QA · the job state machine (payment, schedule, QA, approve, deliver, cancel, refund) |
+| `report` · `publish` · `inspection-handoff` | Report readiness checks · turning an approved report into the customer's workspace · inspection → QA hand-off |
+| `access` | Roles and per-action permissions for staff, inspectors and customers |
+| `inspectors` · `metrics` | Capacity, leave, city checks · dashboard metrics |
+| `support` · `documents` · `property-records` · `checklists` | Cases and dispute stages · SSOT 21 document statuses and what is missing · duplicates and merges · checklist versions |
+| `analytics` · `settings` | Funnel, money, turnaround, AI usage and cost · prices, AI prices, policy versions |
+| `privacy` | Consent per purpose, policy versions, the account-deletion plan (holds, erase, anonymise, keep) |
+| `customer-views` | Next action per property, attention items, search index, comparison rows that say what is missing |
+| `format` | Dates and times in Indian English, Asia/Kolkata |
+| `sample` | The labelled sample property shown when nobody is signed in |
 
-Source is TypeScript; Next.js apps compile it via `transpilePackages`. Tests: `pnpm --filter @pi/domain test`.
-
-`backend/monolith` still has its own copy in `src/domain` and its rules modules — switch it to this package once the package also builds to JavaScript for Node (ADR-002, ADR-003). The Java port in `inspection-service` shares the same test cases.
+Rules that must never be broken are encoded here and tested: trust dimensions stay separate, "not assessed" never reads as healthy, confidence is a band with a basis, estimates are ranges, missing values are never zero.

@@ -4,7 +4,7 @@ import os
 import time
 import urllib.error
 import urllib.request
-from typing import Callable
+from collections.abc import Callable
 from urllib.parse import quote
 
 from .llm import Completion, LLMProvider, Message, NotConfiguredProvider
@@ -25,9 +25,11 @@ class ProviderError(Exception):
 
 
 def http_transport(url: str, headers: dict[str, str], body: dict, timeout: float) -> tuple[int, dict]:
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"content-type": "application/json", **headers}, method="POST")
+    if not url.startswith(("https://", "http://")):
+        raise ValueError("LLM provider URLs must use http or https")
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"content-type": "application/json", **headers}, method="POST")  # noqa: S310 — scheme checked above
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as res:  # noqa: S310 — URL comes from configuration
+        with urllib.request.urlopen(req, timeout=timeout) as res:  # noqa: S310 — scheme checked above
             return res.status, json.loads(res.read() or b"{}")
     except urllib.error.HTTPError as e:
         return e.code, {}

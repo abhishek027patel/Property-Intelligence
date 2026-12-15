@@ -29,6 +29,15 @@ export default function BookInspection({ propertyId }: { propertyId: string }) {
   const [notes, setNotes] = useState("");
   const [phone, setPhone] = useState("");
   const [whatsapp, setWhatsapp] = useState(false);
+  // Terms and privacy notice (SSOT 59): asked once per version, recorded with the booking.
+  const [policies, setPolicies] = useState<{ needed: boolean; draft: boolean; version: string } | null>(null);
+  const [accept, setAccept] = useState(false);
+  useEffect(() => {
+    customerApi
+      .privacy()
+      .then((p) => setPolicies({ needed: p.needsAcceptance, draft: !p.policies.reviewedByCounsel, version: p.policies.termsVersion }))
+      .catch(() => setPolicies(null));
+  }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -39,7 +48,7 @@ export default function BookInspection({ propertyId }: { propertyId: string }) {
     setBusy(true);
     setError(null);
     try {
-      await customerApi.bookInspection(propertyId, { product, notes, accessContact, preferredDates: date ? [date] : [], ...(phone.trim() ? { phone: phone.trim() } : {}), whatsappOptIn: whatsapp && phone.trim() !== "" });
+      await customerApi.bookInspection(propertyId, { product, notes, accessContact, preferredDates: date ? [date] : [], ...(phone.trim() ? { phone: phone.trim() } : {}), whatsappOptIn: whatsapp && phone.trim() !== "", ...(policies?.needed ? { acceptPolicies: accept } : {}) });
       setDone(true);
     } catch (e) {
       setError(errorText(e));
@@ -94,6 +103,15 @@ export default function BookInspection({ propertyId }: { propertyId: string }) {
         Send me updates about this inspection on WhatsApp (scheduling, report ready). You can ask us to stop at any time.
       </label>
       <p className="acct-muted">We email updates to the address you signed in with.</p>
+      {policies?.needed && (
+        <label className="acct-check">
+          <input type="checkbox" required checked={accept} onChange={(e) => setAccept(e.target.checked)} />
+          <span>
+            I accept the <Link href="/privacy">terms and privacy notice</Link> (version {policies.version}
+            {policies.draft ? ", draft pending legal review" : ""}).
+          </span>
+        </label>
+      )}
       {error && <p className="acct-alert" role="alert">{error}</p>}
       <p className="acct-muted">After you request it, you can pay online from My properties if online payment is available; otherwise our team confirms payment with you before the inspection.</p>
       <button type="submit" className="acct-button" disabled={busy}>{busy ? "Sending…" : "Request inspection"}</button>

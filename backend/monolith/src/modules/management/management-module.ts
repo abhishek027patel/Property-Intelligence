@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { aiUsage, analytics, type AiCall } from "../../domain/analytics.ts";
 import type { OpsJob } from "../../domain/operations.ts";
-import { defaultSettings, settingsProblems, type PlatformSettings } from "../../domain/settings.ts";
+import { defaultSettings, settingsProblems, withDefaults, type PlatformSettings } from "../../domain/settings.ts";
 import type { SupportCase } from "../../domain/support.ts";
 import type { Config } from "../../config.ts";
 import { parse, requirePermission, type Actor } from "../../http/middleware.ts";
@@ -30,12 +30,13 @@ type Deps = {
 
 export async function currentSettings(store: AggregateStore<PlatformSettings>): Promise<{ data: PlatformSettings; version: number }> {
   const s = await store.get(SETTINGS_ID);
-  return s ? { data: s.data, version: s.version } : { data: defaultSettings(), version: 0 };
+  return s ? { data: withDefaults(s.data), version: s.version } : { data: defaultSettings(), version: 0 };
 }
 
 const settingsSchema = z.object({
   products: z.array(z.object({ name: z.enum(["Inspection + Report", "Digital Review"]), priceInr: z.number().int(), description: z.string().trim().max(400), available: z.boolean() })).length(2),
   aiPrices: z.array(z.object({ provider: z.string().trim().min(1).max(40), model: z.string().trim().min(1).max(120), inputPerMillionInr: z.number().min(0).max(1_000_000), outputPerMillionInr: z.number().min(0).max(1_000_000) })).max(50),
+  policies: z.object({ termsVersion: z.string().trim(), privacyNoticeVersion: z.string().trim(), reviewedByCounsel: z.boolean() }).optional(),
 });
 
 function range(q: Record<string, unknown>): { from: string | null; to: string | null } {
@@ -63,7 +64,7 @@ export function managementRouter(deps: Deps) {
     const ifMatch = Number(/^"?(\d+)"?$/.exec(req.header("if-match") ?? "")?.[1] ?? NaN);
     if (ifMatch !== current.version) throw new ProblemError(412, "stale", "Settings changed since you opened them", "Reload and try again.");
     const body = parse(settingsSchema, req.body);
-    const next: PlatformSettings = { ...body, updatedAt: new Date().toISOString(), updatedBy: actor.name };
+    const next: PlatformSettings = { ...body, policies: body.policies ?? current.data.policies, updatedAt: new Date().toISOString(), updatedBy: actor.name };
     const problems = settingsProblems(next);
     if (problems.length) throw new ProblemError(422, "invalid-settings", "Settings are not valid", problems[0], problems.map((message) => ({ field: "settings", code: "invalid", message })));
     const saved = await deps.settings.save(SETTINGS_ID, next, current.version);

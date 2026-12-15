@@ -1,0 +1,124 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { approveAndPublish, itemsProblems, newDraftFrom, returnToDraft, submitForReview, type ChecklistVersion, type ChecklistVersionItem } from "../src/checklists.ts";
+import { checkSubmission } from "../src/inspection-rules.ts";
+import { qaItemsFromInspection, reportFindingsFromInspection } from "../src/inspection-handoff.ts";
+import { publishWorkspace } from "../src/publish.ts";
+import { duplicateCandidates, mergeProblem, searchProperties, similarity, type PropertyRecordView } from "../src/property-records.ts";
+import { dashboardMetrics } from "../src/metrics.ts";
+import { aiUsage, type AiCall, type AiPrice } from "../src/analytics.ts";
+import { missingDocuments, statusChangeProblem, type StoredDocument } from "../src/documents.ts";
+import type { DocumentStatus } from "../src/property.ts";
+import { forbiddenWording, reportProblems, type ReportDraft } from "../src/report.ts";
+import type { ChecklistItem, InspectionDraft } from "../src/inspection.ts";
+import { schedulingProblems, workload, type InspectorProfile } from "../src/inspectors.ts";
+import type { OpsJob } from "../src/operations.ts";
+
+/**
+ * Shared rule cases (test/vectors/*.json). The Java services run the same files, so a rule cannot change in one place only.
+ */
+const load = (name: string) => JSON.parse(readFileSync(new URL(`./vectors/${name}.json`, import.meta.url), "utf8"));
+
+const full = (j: Record<string, unknown>): OpsJob =>
+  ({ propertyId: "P", propertyTitle: "Flat", customerName: "C", product: "Inspection + Report", priceInr: 14900, payment: "PAID",
+    requestedAt: "2026-01-10T10:00:00+05:30", customerNotes: "", internalNotes: "", audit: [], ...j }) as unknown as OpsJob;
+
+const inspectors = load("inspectors") as {
+  schedulingProblems: { name: string; inspector: InspectorProfile; job: Pick<OpsJob, "id" | "city">; scheduledAt: string; jobs: Record<string, unknown>[]; expected: string[] }[];
+  workload: { name: string; inspectorId: string; jobs: Record<string, unknown>[]; expected: unknown }[];
+};
+
+for (const c of inspectors.schedulingProblems) {
+  test(`schedulingProblems: ${c.name}`, () => {
+    assert.deepEqual(schedulingProblems(c.inspector, c.job, c.scheduledAt, c.jobs.map(full)), c.expected);
+  });
+}
+
+for (const c of inspectors.workload) {
+  test(`workload: ${c.name}`, () => {
+    assert.deepEqual(workload(c.inspectorId, c.jobs.map(full)), c.expected);
+  });
+}
+
+const checklists = load("checklists") as {
+  itemsProblems: { name: string; items: ChecklistVersionItem[]; expected: string[] }[];
+  submitForReview: { name: string; version: ChecklistVersion; at: string; expected: unknown }[];
+  returnToDraft: { name: string; version: ChecklistVersion; expected: unknown }[];
+  approveAndPublish: { name: string; version: ChecklistVersion; approver: string; at: string; all: ChecklistVersion[]; expected: unknown }[];
+  newDraftFrom: { name: string; base: ChecklistVersion; author: string; all: ChecklistVersion[]; expected: ChecklistVersion }[];
+};
+
+for (const c of checklists.itemsProblems) test(`itemsProblems: ${c.name}`, () => assert.deepEqual(itemsProblems(c.items), c.expected));
+for (const c of checklists.submitForReview) test(`submitForReview: ${c.name}`, () => assert.deepEqual(submitForReview(c.version, c.at), c.expected));
+for (const c of checklists.returnToDraft) test(`returnToDraft: ${c.name}`, () => assert.deepEqual(returnToDraft(c.version), c.expected));
+for (const c of checklists.approveAndPublish) {
+  test(`approveAndPublish: ${c.name}`, () => assert.deepEqual(approveAndPublish(c.version, c.approver, c.at, c.all), c.expected));
+}
+for (const c of checklists.newDraftFrom) test(`newDraftFrom: ${c.name}`, () => assert.deepEqual(newDraftFrom(c.base, c.author, c.all), c.expected));
+
+type ApiDraft = Omit<InspectionDraft, "results"> & { results: Record<string, Record<string, unknown> & { photoEvidenceIds: string[] }> };
+/** API drafts reference uploaded evidence ids; the rules only need the photos (same as toRulesDraft in the monolith). */
+const toRules = (d: ApiDraft): InspectionDraft =>
+  ({ ...d, results: Object.fromEntries(Object.entries(d.results).map(([k, v]) => [k, { ...v, photos: v.photoEvidenceIds.map((id) => ({ id, name: id, thumbnail: "", capturedAt: "" })) }])) }) as unknown as InspectionDraft;
+
+const inspection = load("inspection") as {
+  checklist: ChecklistItem[];
+  checkSubmission: { name: string; draft: ApiDraft; expected: unknown }[];
+  qaItemsFromInspection: { name: string; draft: ApiDraft; expected: unknown }[];
+};
+
+for (const c of inspection.checkSubmission) {
+  test(`checkSubmission: ${c.name}`, () => {
+    const s = checkSubmission(toRules(c.draft), inspection.checklist);
+    assert.deepEqual(
+      { ready: s.ready, completeCount: s.completeCount, totalCount: s.totalCount, findingCount: s.findingCount, notCheckedIn: s.notCheckedIn,
+        incomplete: s.incomplete.map((x) => ({ itemId: x.item.id, problems: x.problems })), roomIssues: s.roomIssues.map((x) => ({ roomId: x.room.id, problems: x.problems })) },
+      c.expected,
+    );
+  });
+}
+for (const c of inspection.qaItemsFromInspection) {
+  test(`qaItemsFromInspection: ${c.name}`, () => assert.deepEqual(qaItemsFromInspection(toRules(c.draft), inspection.checklist), c.expected));
+}
+
+const report = load("report") as {
+  reportProblems: { name: string; draft: ReportDraft; expected: string[] }[];
+  forbiddenWording: { text: string; expected: string | null }[];
+  reportFindingsFromInspection: { checklist: ChecklistItem[]; cases: { name: string; draft: ApiDraft; expected: unknown }[] };
+};
+
+for (const c of report.reportProblems) test(`reportProblems: ${c.name}`, () => assert.deepEqual(reportProblems(c.draft), c.expected));
+for (const c of report.forbiddenWording) test(`forbiddenWording: ${c.text}`, () => assert.equal(forbiddenWording(c.text), c.expected));
+for (const c of report.reportFindingsFromInspection.cases) {
+  test(`reportFindingsFromInspection: ${c.name}`, () =>
+    assert.deepEqual(reportFindingsFromInspection(toRules(c.draft), report.reportFindingsFromInspection.checklist), c.expected));
+}
+
+const publish = load("publish") as { publishWorkspace: { name: string; input: Parameters<typeof publishWorkspace>[0]; expected: unknown }[] };
+for (const c of publish.publishWorkspace) test(`publishWorkspace: ${c.name}`, () => assert.deepEqual(publishWorkspace(c.input), c.expected));
+
+const records = load("records") as {
+  similarity: { a: string; b: string; expected: number }[];
+  duplicateCandidates: { name: string; target: PropertyRecordView; all: PropertyRecordView[]; expected: unknown }[];
+  mergeProblem: { name: string; from: PropertyRecordView; into: PropertyRecordView; expected: string | null }[];
+  searchProperties: { all: PropertyRecordView[]; customerNames: Record<string, string>; cases: { q: string; expected: string[] }[] };
+  dashboardMetrics: { name: string; jobs: Record<string, unknown>[]; inspectorIds: string[]; expected: unknown }[];
+};
+for (const c of records.similarity) test(`similarity: "${c.a}" / "${c.b}"`, () => assert.equal(similarity(c.a, c.b), c.expected));
+for (const c of records.duplicateCandidates) test(`duplicateCandidates: ${c.name}`, () => assert.deepEqual(duplicateCandidates(c.target, c.all), c.expected));
+for (const c of records.mergeProblem) test(`mergeProblem: ${c.name}`, () => assert.equal(mergeProblem(c.from, c.into), c.expected));
+for (const c of records.searchProperties.cases) {
+  test(`searchProperties: "${c.q}"`, () => assert.deepEqual(searchProperties(records.searchProperties.all, c.q, records.searchProperties.customerNames).map((p) => p.id), c.expected));
+}
+for (const c of records.dashboardMetrics) test(`dashboardMetrics: ${c.name}`, () => assert.deepEqual(dashboardMetrics(c.jobs.map(full), c.inspectorIds), c.expected));
+
+const documents = load("documents") as {
+  statusChangeProblem: { name: string; doc: StoredDocument; to: DocumentStatus; note: string; reviewer: string | null; expected: string | null }[];
+  missingDocuments: { name: string; docs: StoredDocument[]; expected: unknown }[];
+};
+for (const c of documents.statusChangeProblem) test(`statusChangeProblem: ${c.name}`, () => assert.equal(statusChangeProblem(c.doc, c.to, c.note, c.reviewer), c.expected));
+for (const c of documents.missingDocuments) test(`missingDocuments: ${c.name}`, () => assert.deepEqual(missingDocuments(c.docs), c.expected));
+
+const ai = load("ai") as { aiUsage: { name: string; calls: AiCall[]; prices: AiPrice[]; from: string | null; to: string | null; expected: unknown }[] };
+for (const c of ai.aiUsage) test(`aiUsage: ${c.name}`, () => assert.deepEqual(aiUsage(c.calls, c.prices, c.from, c.to), c.expected));

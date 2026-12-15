@@ -1,10 +1,10 @@
 # Shared packages
 
-TypeScript code used by more than one frontend. Empty for now.
+TypeScript that more than one app imports. Next.js apps compile them from source (`transpilePackages`); the API compiles `@pi/domain` in.
 
-Planned, in order of need:
-- `packages/domain` — trust model, property, finding and evidence types (today in `frontend/figma/lib/domain/`).
-- `packages/design-tokens` — palette, type scale, spacing (today in `frontend/figma/app/globals.css`).
-- `packages/api-client` — typed client for the backend APIs, generated from `backend/contracts/openapi`.
+| Package | Used by | What |
+|---|---|---|
+| [`domain`](domain) · `@pi/domain` | All three frontends, the API | Types and pure business rules, with tests. **Rules live here, never in an app.** |
+| [`web-auth`](web-auth) · `@pi/web-auth` | All three frontends | Browser sign-in (OIDC + PKCE) and the API client, including the shared customer endpoints |
 
-Add a package only when a second app actually imports it.
+Add a package only when a second app actually needs it.

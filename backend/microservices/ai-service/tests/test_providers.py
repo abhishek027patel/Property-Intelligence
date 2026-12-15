@@ -1,5 +1,4 @@
 import pytest
-
 from app.llm import Message, NotConfiguredProvider
 from app.providers import AnthropicProvider, GeminiProvider, OpenAICompatibleProvider, ProviderError, provider_from_env
 

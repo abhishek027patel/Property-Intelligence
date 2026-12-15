@@ -25,6 +25,11 @@ services:
     image: pi-frontend-figma:local
     ports:
       - "3000:3000"
+    environment:
+      # Sign-in runs on this app's server (tokens in an HttpOnly cookie). Required with sign-in: 32+ random characters.
+      BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
+      API_URL: http://backend-monolith:8080
+      OIDC_INTERNAL_URL: http://keycloak:8080
     restart: unless-stopped
 
   frontend-v0:
@@ -33,9 +38,18 @@ services:
       dockerfile: devops/docker/frontend.Dockerfile
       args:
         APP: v0
+        # Same customer settings as the Figma app (Keycloak client pi-customer-web allows port 3001).
+        NEXT_PUBLIC_API_URL: ${CUSTOMER_API_URL:-}
+        NEXT_PUBLIC_OIDC_ISSUER: ${CUSTOMER_OIDC_ISSUER:-}
+        NEXT_PUBLIC_OIDC_CLIENT_ID: ${CUSTOMER_OIDC_CLIENT_ID:-pi-customer-web}
     image: pi-frontend-v0:local
     ports:
       - "3001:3000"
+    environment:
+      # Sign-in runs on this app's server (tokens in an HttpOnly cookie). Required with sign-in: 32+ random characters.
+      BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
+      API_URL: http://backend-monolith:8080
+      OIDC_INTERNAL_URL: http://keycloak:8080
     restart: unless-stopped
 
   frontend-workforce:
@@ -51,6 +65,11 @@ services:
     image: pi-frontend-workforce:local
     ports:
       - "3002:3000"
+    environment:
+      # Sign-in runs on this app's server (tokens in an HttpOnly cookie). Required with sign-in: 32+ random characters.
+      BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
+      API_URL: http://backend-monolith:8080
+      OIDC_INTERNAL_URL: http://keycloak:8080
     restart: unless-stopped
 
   # --- profile "backend": the MVP API (backend/monolith) on PostgreSQL ---
@@ -98,6 +117,9 @@ services:
       OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
       OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
       OBJECT_STORAGE_FORCE_PATH_STYLE: ${OBJECT_STORAGE_FORCE_PATH_STYLE:-false}
+      # Telemetry (OpenTelemetry over OTLP to any backend). Off when empty, e.g. http://otel-collector:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: pi-api
       # AI model — any provider: openai, anthropic, gemini, or openai-compatible (Ollama/vLLM on your own machine, Groq, OpenRouter…).
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_MODEL: ${LLM_MODEL:-}

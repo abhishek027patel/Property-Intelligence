@@ -1,0 +1,643 @@
+{
+  "$comment": "Shared rule cases for property-records.ts and metrics.ts, and the Java services. Jobs carry only the fields the rules read. Generated once from the TypeScript rules, then reviewed.",
+  "similarity": [
+    {
+      "a": "Flat 12, Sunrise Residency, Vijay Nagar",
+      "b": "flat no 12 sunrise residency vijay nagar",
+      "expected": 1
+    },
+    {
+      "a": "https://www.example.com/listing/123",
+      "b": "http://example.com/listing/123",
+      "expected": 1
+    },
+    {
+      "a": "Sunrise Residency",
+      "b": "Moonlight Towers",
+      "expected": 0
+    },
+    {
+      "a": "",
+      "b": "anything",
+      "expected": 0
+    },
+    {
+      "a": "A B",
+      "b": "C",
+      "expected": 0
+    },
+    {
+      "a": "Plot 4, Near MG Road",
+      "b": "plot 4 mg rd",
+      "expected": 1
+    }
+  ],
+  "duplicateCandidates": [
+    {
+      "name": "same city (any case), similar text, not merged, sorted by score",
+      "target": {
+        "id": "P1",
+        "title": "2 BHK Apartment",
+        "location": "Indore",
+        "source": "Flat 12, Sunrise Residency, Vijay Nagar",
+        "createdBy": "alice",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": null
+      },
+      "all": [
+        {
+          "id": "P1",
+          "title": "2 BHK Apartment",
+          "location": "Indore",
+          "source": "Flat 12, Sunrise Residency, Vijay Nagar",
+          "createdBy": "alice",
+          "createdAt": "2026-01-10T10:00:00Z",
+          "mergedInto": null
+        },
+        {
+          "id": "P2",
+          "title": "2 BHK Apartment",
+          "location": "Indore",
+          "source": "Sunrise Residency flat 12 Vijay Nagar Indore",
+          "createdBy": "alice",
+          "createdAt": "2026-01-10T10:00:00Z",
+          "mergedInto": null
+        },
+        {
+          "id": "P3",
+          "title": "2 BHK Apartment",
+          "location": "Pune",
+          "source": "Flat 12, Sunrise Residency, Vijay Nagar",
+          "createdBy": "alice",
+          "createdAt": "2026-01-10T10:00:00Z",
+          "mergedInto": null
+        },
+        {
+          "id": "P4",
+          "title": "2 BHK Apartment",
+          "location": "Indore",
+          "source": "Flat 12, Sunrise Residency, Vijay Nagar",
+          "createdBy": "alice",
+          "createdAt": "2026-01-10T10:00:00Z",
+          "mergedInto": "P1"
+        },
+        {
+          "id": "P5",
+          "title": "2 BHK Apartment",
+          "location": "Indore",
+          "source": "Moonlight Towers, Palasia",
+          "createdBy": "alice",
+          "createdAt": "2026-01-10T10:00:00Z",
+          "mergedInto": null
+        },
+        {
+          "id": "P6",
+          "title": "2 BHK Apartment",
+          "location": "INDORE",
+          "source": "Sunrise Residency, Vijay Nagar",
+          "createdBy": "alice",
+          "createdAt": "2026-01-10T10:00:00Z",
+          "mergedInto": null
+        }
+      ],
+      "expected": [
+        {
+          "id": "P2",
+          "score": 0.83
+        },
+        {
+          "id": "P6",
+          "score": 0.8
+        }
+      ]
+    }
+  ],
+  "mergeProblem": [
+    {
+      "name": "same customer",
+      "from": {
+        "id": "P2",
+        "title": "2 BHK Apartment",
+        "location": "Indore",
+        "source": "Sunrise Residency flat 12 Vijay Nagar Indore",
+        "createdBy": "alice",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": null
+      },
+      "into": {
+        "id": "P1",
+        "title": "2 BHK Apartment",
+        "location": "Indore",
+        "source": "Flat 12, Sunrise Residency, Vijay Nagar",
+        "createdBy": "alice",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": null
+      },
+      "expected": null
+    },
+    {
+      "name": "same record",
+      "from": {
+        "id": "P1",
+        "title": "2 BHK Apartment",
+        "location": "Indore",
+        "source": "Flat 12, Sunrise Residency, Vijay Nagar",
+        "createdBy": "alice",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": null
+      },
+      "into": {
+        "id": "P1",
+        "title": "2 BHK Apartment",
+        "location": "Indore",
+        "source": "Flat 12, Sunrise Residency, Vijay Nagar",
+        "createdBy": "alice",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": null
+      },
+      "expected": "Choose two different properties."
+    },
+    {
+      "name": "already merged",
+      "from": {
+        "id": "P4",
+        "title": "2 BHK Apartment",
+        "location": "Indore",
+        "source": "Flat 12, Sunrise Residency, Vijay Nagar",
+        "createdBy": "alice",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": "P1"
+      },
+      "into": {
+        "id": "P1",
+        "title": "2 BHK Apartment",
+        "location": "Indore",
+        "source": "Flat 12, Sunrise Residency, Vijay Nagar",
+        "createdBy": "alice",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": null
+      },
+      "expected": "One of these was already merged."
+    },
+    {
+      "name": "different customers",
+      "from": {
+        "id": "P9",
+        "title": "2 BHK Apartment",
+        "location": "Indore",
+        "source": "Flat 12, Sunrise Residency, Vijay Nagar",
+        "createdBy": "bob",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": null
+      },
+      "into": {
+        "id": "P1",
+        "title": "2 BHK Apartment",
+        "location": "Indore",
+        "source": "Flat 12, Sunrise Residency, Vijay Nagar",
+        "createdBy": "alice",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": null
+      },
+      "expected": "These belong to different customers. Link them in notes instead; merging would share one customer's records with another."
+    }
+  ],
+  "searchProperties": {
+    "all": [
+      {
+        "id": "P1",
+        "title": "2 BHK Apartment",
+        "location": "Indore",
+        "source": "Flat 12, Sunrise Residency, Vijay Nagar",
+        "createdBy": "alice",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": null
+      },
+      {
+        "id": "P2",
+        "title": "2 BHK Apartment",
+        "location": "Indore",
+        "source": "Sunrise Residency flat 12 Vijay Nagar Indore",
+        "createdBy": "alice",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": null
+      },
+      {
+        "id": "P3",
+        "title": "2 BHK Apartment",
+        "location": "Pune",
+        "source": "Flat 12, Sunrise Residency, Vijay Nagar",
+        "createdBy": "alice",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": null
+      },
+      {
+        "id": "P4",
+        "title": "2 BHK Apartment",
+        "location": "Indore",
+        "source": "Flat 12, Sunrise Residency, Vijay Nagar",
+        "createdBy": "alice",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": "P1"
+      },
+      {
+        "id": "P5",
+        "title": "2 BHK Apartment",
+        "location": "Indore",
+        "source": "Moonlight Towers, Palasia",
+        "createdBy": "alice",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": null
+      },
+      {
+        "id": "P6",
+        "title": "2 BHK Apartment",
+        "location": "INDORE",
+        "source": "Sunrise Residency, Vijay Nagar",
+        "createdBy": "alice",
+        "createdAt": "2026-01-10T10:00:00Z",
+        "mergedInto": null
+      }
+    ],
+    "customerNames": {
+      "alice": "Alice Sharma",
+      "bob": "Bob Rao"
+    },
+    "cases": [
+      {
+        "q": "",
+        "expected": [
+          "P1",
+          "P2",
+          "P3",
+          "P4",
+          "P5",
+          "P6"
+        ]
+      },
+      {
+        "q": "  ",
+        "expected": [
+          "P1",
+          "P2",
+          "P3",
+          "P4",
+          "P5",
+          "P6"
+        ]
+      },
+      {
+        "q": "sunrise",
+        "expected": [
+          "P1",
+          "P2",
+          "P3",
+          "P4",
+          "P6"
+        ]
+      },
+      {
+        "q": "SUNRISE vijay",
+        "expected": [
+          "P1",
+          "P2",
+          "P3",
+          "P4",
+          "P6"
+        ]
+      },
+      {
+        "q": "pune",
+        "expected": [
+          "P3"
+        ]
+      },
+      {
+        "q": "alice sharma",
+        "expected": [
+          "P1",
+          "P2",
+          "P3",
+          "P4",
+          "P5",
+          "P6"
+        ]
+      },
+      {
+        "q": "p5",
+        "expected": [
+          "P5"
+        ]
+      },
+      {
+        "q": "nothing-matches",
+        "expected": []
+      }
+    ]
+  },
+  "dashboardMetrics": [
+    {
+      "name": "no jobs",
+      "jobs": [],
+      "inspectorIds": [
+        "INS-01"
+      ],
+      "expected": {
+        "byStatus": {
+          "REQUESTED": 0,
+          "SCHEDULED": 0,
+          "IN_PROGRESS": 0,
+          "SUBMITTED": 0,
+          "QA_REVIEW": 0,
+          "APPROVED": 0,
+          "DELIVERED": 0,
+          "CANCELLED": 0
+        },
+        "openJobs": 0,
+        "readyToSchedule": [],
+        "qaQueue": [],
+        "toDeliver": [],
+        "paymentsPending": [],
+        "refundsPending": [],
+        "paidWorkInProgressInr": 0,
+        "turnaroundHours": {
+          "average": null,
+          "jobs": 0
+        },
+        "inspectorLoad": [
+          {
+            "inspectorId": "INS-01",
+            "active": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "every queue, paid work in progress, turnaround from the delivery audit entry",
+      "jobs": [
+        {
+          "id": "A",
+          "propertyId": "P",
+          "propertyTitle": "Flat",
+          "city": "Indore",
+          "customerName": "C",
+          "product": "Inspection + Report",
+          "priceInr": 14900,
+          "payment": "PAID",
+          "status": "REQUESTED",
+          "requestedAt": "2026-01-10T10:00:00+05:30",
+          "scheduledAt": null,
+          "inspectorId": null,
+          "customerNotes": "",
+          "internalNotes": "",
+          "qa": [],
+          "audit": []
+        },
+        {
+          "id": "B",
+          "propertyId": "P",
+          "propertyTitle": "Flat",
+          "city": "Indore",
+          "customerName": "C",
+          "product": "Inspection + Report",
+          "priceInr": 14900,
+          "payment": "PENDING",
+          "status": "REQUESTED",
+          "requestedAt": "2026-01-10T10:00:00+05:30",
+          "scheduledAt": null,
+          "inspectorId": null,
+          "customerNotes": "",
+          "internalNotes": "",
+          "qa": [],
+          "audit": []
+        },
+        {
+          "id": "C",
+          "propertyId": "P",
+          "propertyTitle": "Flat",
+          "city": "Indore",
+          "customerName": "C",
+          "product": "Inspection + Report",
+          "priceInr": 14900,
+          "payment": "PAID",
+          "status": "SCHEDULED",
+          "requestedAt": "2026-01-10T10:00:00+05:30",
+          "scheduledAt": null,
+          "inspectorId": "INS-01",
+          "customerNotes": "",
+          "internalNotes": "",
+          "qa": [],
+          "audit": []
+        },
+        {
+          "id": "D",
+          "propertyId": "P",
+          "propertyTitle": "Flat",
+          "city": "Indore",
+          "customerName": "C",
+          "product": "Inspection + Report",
+          "priceInr": 4900,
+          "payment": "PAID",
+          "status": "IN_PROGRESS",
+          "requestedAt": "2026-01-10T10:00:00+05:30",
+          "scheduledAt": null,
+          "inspectorId": "INS-01",
+          "customerNotes": "",
+          "internalNotes": "",
+          "qa": [],
+          "audit": []
+        },
+        {
+          "id": "E",
+          "propertyId": "P",
+          "propertyTitle": "Flat",
+          "city": "Indore",
+          "customerName": "C",
+          "product": "Inspection + Report",
+          "priceInr": 14900,
+          "payment": "PAID",
+          "status": "QA_REVIEW",
+          "requestedAt": "2026-01-10T10:00:00+05:30",
+          "scheduledAt": null,
+          "inspectorId": "INS-02",
+          "customerNotes": "",
+          "internalNotes": "",
+          "qa": [],
+          "audit": []
+        },
+        {
+          "id": "F",
+          "propertyId": "P",
+          "propertyTitle": "Flat",
+          "city": "Indore",
+          "customerName": "C",
+          "product": "Inspection + Report",
+          "priceInr": 14900,
+          "payment": "PAID",
+          "status": "APPROVED",
+          "requestedAt": "2026-01-10T10:00:00+05:30",
+          "scheduledAt": null,
+          "inspectorId": null,
+          "customerNotes": "",
+          "internalNotes": "",
+          "qa": [],
+          "audit": []
+        },
+        {
+          "id": "G",
+          "propertyId": "P",
+          "propertyTitle": "Flat",
+          "city": "Indore",
+          "customerName": "C",
+          "product": "Inspection + Report",
+          "priceInr": 14900,
+          "payment": "REFUND_PENDING",
+          "status": "CANCELLED",
+          "requestedAt": "2026-01-10T10:00:00+05:30",
+          "scheduledAt": null,
+          "inspectorId": null,
+          "customerNotes": "",
+          "internalNotes": "",
+          "qa": [],
+          "audit": []
+        },
+        {
+          "id": "H",
+          "propertyId": "P",
+          "propertyTitle": "Flat",
+          "city": "Indore",
+          "customerName": "C",
+          "product": "Inspection + Report",
+          "priceInr": 14900,
+          "payment": "PENDING",
+          "status": "CANCELLED",
+          "requestedAt": "2026-01-10T10:00:00+05:30",
+          "scheduledAt": null,
+          "inspectorId": null,
+          "customerNotes": "",
+          "internalNotes": "",
+          "qa": [],
+          "audit": []
+        },
+        {
+          "id": "I",
+          "propertyId": "P",
+          "propertyTitle": "Flat",
+          "city": "Indore",
+          "customerName": "C",
+          "product": "Inspection + Report",
+          "priceInr": 14900,
+          "payment": "PAID",
+          "status": "DELIVERED",
+          "requestedAt": "2026-01-10T10:00:00+05:30",
+          "scheduledAt": null,
+          "inspectorId": null,
+          "customerNotes": "",
+          "internalNotes": "",
+          "qa": [],
+          "audit": [
+            {
+              "at": "2026-01-12T10:00:00+05:30",
+              "actor": "x",
+              "action": "Report delivered to customer"
+            }
+          ]
+        },
+        {
+          "id": "K",
+          "propertyId": "P",
+          "propertyTitle": "Flat",
+          "city": "Indore",
+          "customerName": "C",
+          "product": "Inspection + Report",
+          "priceInr": 14900,
+          "payment": "PAID",
+          "status": "DELIVERED",
+          "requestedAt": "2026-01-10T10:00:00+05:30",
+          "scheduledAt": null,
+          "inspectorId": null,
+          "customerNotes": "",
+          "internalNotes": "",
+          "qa": [],
+          "audit": [
+            {
+              "at": "2026-01-11T21:00:00+05:30",
+              "actor": "x",
+              "action": "DELIVER"
+            }
+          ]
+        },
+        {
+          "id": "L",
+          "propertyId": "P",
+          "propertyTitle": "Flat",
+          "city": "Indore",
+          "customerName": "C",
+          "product": "Inspection + Report",
+          "priceInr": 14900,
+          "payment": "PAID",
+          "status": "DELIVERED",
+          "requestedAt": "2026-01-10T10:00:00+05:30",
+          "scheduledAt": null,
+          "inspectorId": null,
+          "customerNotes": "",
+          "internalNotes": "",
+          "qa": [],
+          "audit": []
+        }
+      ],
+      "inspectorIds": [
+        "INS-01",
+        "INS-02",
+        "INS-03"
+      ],
+      "expected": {
+        "byStatus": {
+          "REQUESTED": 2,
+          "SCHEDULED": 1,
+          "IN_PROGRESS": 1,
+          "SUBMITTED": 0,
+          "QA_REVIEW": 1,
+          "APPROVED": 1,
+          "DELIVERED": 3,
+          "CANCELLED": 2
+        },
+        "openJobs": 6,
+        "readyToSchedule": [
+          "A"
+        ],
+        "qaQueue": [
+          "E"
+        ],
+        "toDeliver": [
+          "F"
+        ],
+        "paymentsPending": [
+          "B"
+        ],
+        "refundsPending": [
+          "G"
+        ],
+        "paidWorkInProgressInr": 64500,
+        "turnaroundHours": {
+          "average": 42,
+          "jobs": 2
+        },
+        "inspectorLoad": [
+          {
+            "inspectorId": "INS-01",
+            "active": 2
+          },
+          {
+            "inspectorId": "INS-02",
+            "active": 0
+          },
+          {
+            "inspectorId": "INS-03",
+            "active": 0
+          }
+        ]
+      }
+    }
+  ]
+}

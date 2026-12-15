@@ -1,0 +1,288 @@
+{
+  "$comment": "Shared rule cases for analytics.ts aiUsage and ai-service. Generated once from the TypeScript rules, then reviewed.",
+  "aiUsage": [
+    {
+      "name": "grouped by feature, provider and model; priced where a price is set; median latency",
+      "calls": [
+        {
+          "feature": "assistant",
+          "provider": "openai",
+          "model": "gpt-mid",
+          "inputTokens": 1000,
+          "outputTokens": 200,
+          "latencyMs": 800,
+          "status": "ok",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "openai",
+          "model": "gpt-mid",
+          "inputTokens": 1000,
+          "outputTokens": 200,
+          "latencyMs": 1200,
+          "status": "ok",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "openai",
+          "model": "gpt-mid",
+          "inputTokens": null,
+          "outputTokens": null,
+          "latencyMs": 1000,
+          "status": "error",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "anthropic",
+          "model": "claude-mid",
+          "inputTokens": 1000,
+          "outputTokens": 200,
+          "latencyMs": 900,
+          "status": "ok",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "sample",
+          "model": null,
+          "inputTokens": null,
+          "outputTokens": null,
+          "latencyMs": 0,
+          "status": "sample",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "openai",
+          "model": "gpt-mid",
+          "inputTokens": 1000,
+          "outputTokens": 200,
+          "latencyMs": 800,
+          "status": "ok",
+          "at": "2026-11-01T10:00:00.000Z"
+        }
+      ],
+      "prices": [
+        {
+          "provider": "openai",
+          "model": "gpt-mid",
+          "inputPerMillionInr": 250,
+          "outputPerMillionInr": 1000
+        }
+      ],
+      "from": "2026-11-15T00:00:00.000Z",
+      "to": null,
+      "expected": {
+        "rows": [
+          {
+            "feature": "assistant",
+            "provider": "openai",
+            "model": "gpt-mid",
+            "calls": 3,
+            "ok": 2,
+            "failed": 1,
+            "inputTokens": 2000,
+            "outputTokens": 400,
+            "medianLatencyMs": 1000,
+            "estimatedCostInr": 0.9
+          },
+          {
+            "feature": "assistant",
+            "provider": "anthropic",
+            "model": "claude-mid",
+            "calls": 1,
+            "ok": 1,
+            "failed": 0,
+            "inputTokens": 1000,
+            "outputTokens": 200,
+            "medianLatencyMs": 900,
+            "estimatedCostInr": null
+          },
+          {
+            "feature": "assistant",
+            "provider": "sample",
+            "model": "—",
+            "calls": 1,
+            "ok": 0,
+            "failed": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "medianLatencyMs": 0,
+            "estimatedCostInr": null
+          }
+        ],
+        "totalEstimatedCostInr": 0.9,
+        "unpricedCalls": 1
+      }
+    },
+    {
+      "name": "no prices: costs unknown and counted as unpriced",
+      "calls": [
+        {
+          "feature": "assistant",
+          "provider": "openai",
+          "model": "gpt-mid",
+          "inputTokens": 1000,
+          "outputTokens": 200,
+          "latencyMs": 800,
+          "status": "ok",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "openai",
+          "model": "gpt-mid",
+          "inputTokens": 1000,
+          "outputTokens": 200,
+          "latencyMs": 1200,
+          "status": "ok",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "openai",
+          "model": "gpt-mid",
+          "inputTokens": null,
+          "outputTokens": null,
+          "latencyMs": 1000,
+          "status": "error",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "anthropic",
+          "model": "claude-mid",
+          "inputTokens": 1000,
+          "outputTokens": 200,
+          "latencyMs": 900,
+          "status": "ok",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "sample",
+          "model": null,
+          "inputTokens": null,
+          "outputTokens": null,
+          "latencyMs": 0,
+          "status": "sample",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "openai",
+          "model": "gpt-mid",
+          "inputTokens": 1000,
+          "outputTokens": 200,
+          "latencyMs": 800,
+          "status": "ok",
+          "at": "2026-11-01T10:00:00.000Z"
+        }
+      ],
+      "prices": [],
+      "from": null,
+      "to": "2026-11-30T00:00:00.000Z",
+      "expected": {
+        "rows": [
+          {
+            "feature": "assistant",
+            "provider": "openai",
+            "model": "gpt-mid",
+            "calls": 1,
+            "ok": 1,
+            "failed": 0,
+            "inputTokens": 1000,
+            "outputTokens": 200,
+            "medianLatencyMs": 800,
+            "estimatedCostInr": null
+          }
+        ],
+        "totalEstimatedCostInr": 0,
+        "unpricedCalls": 1
+      }
+    },
+    {
+      "name": "nothing in range",
+      "calls": [
+        {
+          "feature": "assistant",
+          "provider": "openai",
+          "model": "gpt-mid",
+          "inputTokens": 1000,
+          "outputTokens": 200,
+          "latencyMs": 800,
+          "status": "ok",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "openai",
+          "model": "gpt-mid",
+          "inputTokens": 1000,
+          "outputTokens": 200,
+          "latencyMs": 1200,
+          "status": "ok",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "openai",
+          "model": "gpt-mid",
+          "inputTokens": null,
+          "outputTokens": null,
+          "latencyMs": 1000,
+          "status": "error",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "anthropic",
+          "model": "claude-mid",
+          "inputTokens": 1000,
+          "outputTokens": 200,
+          "latencyMs": 900,
+          "status": "ok",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "sample",
+          "model": null,
+          "inputTokens": null,
+          "outputTokens": null,
+          "latencyMs": 0,
+          "status": "sample",
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "feature": "assistant",
+          "provider": "openai",
+          "model": "gpt-mid",
+          "inputTokens": 1000,
+          "outputTokens": 200,
+          "latencyMs": 800,
+          "status": "ok",
+          "at": "2026-11-01T10:00:00.000Z"
+        }
+      ],
+      "prices": [
+        {
+          "provider": "openai",
+          "model": "gpt-mid",
+          "inputPerMillionInr": 250,
+          "outputPerMillionInr": 1000
+        }
+      ],
+      "from": "2027-01-01T00:00:00.000Z",
+      "to": null,
+      "expected": {
+        "rows": [],
+        "totalEstimatedCostInr": 0,
+        "unpricedCalls": 0
+      }
+    }
+  ]
+}

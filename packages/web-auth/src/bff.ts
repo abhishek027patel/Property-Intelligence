@@ -1,0 +1,300 @@
+/**
+ * Backend-for-frontend sign-in (OAuth 2.0 for Browser-Based Apps, BFF pattern). Runs on each Next.js app's server at
+ * /bff/*. Tokens never reach browser JavaScript: they live in an AES-256-GCM encrypted, HttpOnly, Secure, SameSite=Lax
+ * cookie, and the browser calls the API through /bff/api/*, where the server attaches the token.
+ *
+ *   GET  /bff/login?returnTo=/path   → Keycloak (Authorization Code + PKCE S256, state, nonce)
+ *   GET  /bff/callback               → exchanges the code server-side, sets the session cookie
+ *   GET  /bff/session                → { enabled, signedIn, subject, name, email, realmRoles, expiresAt } (no tokens)
+ *   POST /bff/logout                 → clears the cookie, revokes the refresh token, returns the Keycloak logout URL
+ *   *    /bff/api/<path>             → proxied to API_URL/<path> with the access token (refreshed when near expiry)
+ *
+ * Cross-site request forgery: the cookie is SameSite=Lax, and every non-GET request needs the `x-pi-csrf` header
+ * (a cross-site page cannot set it without a CORS preflight, which this handler never grants) and a same-origin Origin.
+ * Web Crypto only, no dependencies: runs on Node 22 (Next.js route handlers, runtime "nodejs").
+ */
+
+export type BffConfig = {
+  /** Public issuer, e.g. https://auth.example.com/realms/pi-customers. Null = accounts off. */
+  issuer: string | null;
+  clientId: string;
+  /** Optional: makes this a confidential client (the secret stays on the server). */
+  clientSecret?: string | null;
+  /** Optional Keycloak base URL reachable from this server (e.g. http://keycloak:8080) for discovery and tokens. */
+  internalUrl?: string | null;
+  /** API the proxy forwards to (can be an internal address). Null = accounts off. */
+  apiUrl: string | null;
+  /** At least 32 characters; encrypts the session cookie. Required when accounts are on. */
+  sessionSecret: string | null;
+  /** Cookie name prefix, different per app so apps on one domain do not share sessions. */
+  cookieName: string;
+  /** Public origin of this app (https://app.example.com) when it runs behind a proxy; otherwise taken from the request. */
+  appUrl?: string | null;
+};
+
+type Endpoints = { authorization_endpoint: string; token_endpoint: string; end_session_endpoint?: string; revocation_endpoint?: string };
+type Tokens = { access_token: string; refresh_token?: string; id_token?: string; expires_in?: number; refresh_expires_in?: number };
+type SessionData = { a: string; r: string | null; e: number; s: string; n: string; m: string | null; ro: string[]; x: number };
+type Pending = { state: string; verifier: string; nonce: string; returnTo: string; x: number };
+
+const CHUNK = 3800;
+const MAX_CHUNKS = 4;
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function b64url(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function fromB64url(text: string): Uint8Array {
+  const s = atob(text.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text.length / 4) * 4, "="));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+function random(bytes = 32): string {
+  return b64url(crypto.getRandomValues(new Uint8Array(bytes)));
+}
+function claims(jwt: string): Record<string, unknown> {
+  try {
+    return JSON.parse(dec.decode(fromB64url(jwt.split(".")[1] ?? ""))) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+function safePath(path: string | null): string {
+  return path && path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\") ? path : "/";
+}
+function parseCookies(header: string | null): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const part of (header ?? "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0) map.set(part.slice(0, i).trim(), decodeURIComponent(part.slice(i + 1).trim()));
+  }
+  return map;
+}
+function problem(status: number, title: string): Response {
+  return new Response(JSON.stringify({ type: "about:blank", title, status }), { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store" } });
+}
+
+export function createBffHandler(config: BffConfig): (request: Request) => Promise<Response> {
+  const enabled = Boolean(config.issuer && config.apiUrl);
+  if (enabled && (!config.sessionSecret || config.sessionSecret.length < 32)) {
+    throw new Error("BFF_SESSION_SECRET must be set (at least 32 characters) when sign-in is on");
+  }
+  let keyPromise: Promise<CryptoKey> | null = null;
+  let endpointsPromise: Promise<Endpoints> | null = null;
+
+  const key = () =>
+    (keyPromise ??= crypto.subtle.digest("SHA-256", enc.encode(config.sessionSecret ?? "")).then((raw) => crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"])));
+
+  async function seal(value: unknown): Promise<string> {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await key(), enc.encode(JSON.stringify(value))));
+    const out = new Uint8Array(iv.length + data.length);
+    out.set(iv);
+    out.set(data, iv.length);
+    return b64url(out);
+  }
+  async function open<T>(sealed: string): Promise<T | null> {
+    try {
+      const bytes = fromB64url(sealed);
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12) }, await key(), bytes.slice(12));
+      return JSON.parse(dec.decode(plain)) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  function endpoints(): Promise<Endpoints> {
+    if (!config.issuer) return Promise.reject(new Error("Sign-in is not configured"));
+    const realm = config.issuer.replace(/\/$/, "").split("/").pop() ?? "";
+    const url = config.internalUrl ? `${config.internalUrl.replace(/\/$/, "")}/realms/${realm}/.well-known/openid-configuration` : `${config.issuer.replace(/\/$/, "")}/.well-known/openid-configuration`;
+    endpointsPromise ??= fetch(url).then(async (r) => {
+      if (!r.ok) throw new Error(`OpenID discovery failed (${r.status})`);
+      return (await r.json()) as Endpoints;
+    });
+    return endpointsPromise.catch((e: unknown) => {
+      endpointsPromise = null;
+      throw e;
+    });
+  }
+
+  function origin(request: Request): string {
+    if (config.appUrl) return config.appUrl.replace(/\/$/, "");
+    const url = new URL(request.url);
+    const proto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ?? url.protocol.replace(":", "");
+    const host = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ?? request.headers.get("host") ?? url.host;
+    return `${proto}://${host}`;
+  }
+  const isSecure = (request: Request) => origin(request).startsWith("https://");
+  // __Host- cookies need Secure; on plain http (local development) fall back to an ordinary name.
+  const name = (request: Request, suffix: string) => `${isSecure(request) ? "__Host-" : ""}${config.cookieName}${suffix}`;
+  function cookie(request: Request, n: string, value: string, maxAge: number): string {
+    return `${n}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isSecure(request) ? "; Secure" : ""}`;
+  }
+
+  async function readSession(request: Request): Promise<SessionData | null> {
+    const jar = parseCookies(request.headers.get("cookie"));
+    let sealed = "";
+    for (let i = 0; i < MAX_CHUNKS; i++) {
+      const part = jar.get(name(request, `.${i}`));
+      if (part === undefined) break;
+      sealed += part;
+    }
+    if (!sealed) return null;
+    const s = await open<SessionData>(sealed);
+    return s && s.x > Date.now() ? s : null;
+  }
+  async function sessionCookies(request: Request, s: SessionData | null): Promise<string[]> {
+    const out: string[] = [];
+    const sealed = s ? await seal(s) : "";
+    const maxAge = s ? Math.max(60, Math.floor((s.x - Date.now()) / 1000)) : 0;
+    const parts = sealed ? sealed.match(new RegExp(`.{1,${CHUNK}}`, "g")) ?? [] : [];
+    if (parts.length > MAX_CHUNKS) throw new Error("Session too large for cookies");
+    for (let i = 0; i < MAX_CHUNKS; i++) {
+      out.push(i < parts.length ? cookie(request, name(request, `.${i}`), parts[i]!, maxAge) : cookie(request, name(request, `.${i}`), "", 0));
+    }
+    return out;
+  }
+
+  function fromTokens(t: Tokens, previous: SessionData | null): SessionData {
+    const c = claims(t.access_token);
+    const realm = c.realm_access as { roles?: unknown } | undefined;
+    const now = Date.now();
+    return {
+      a: t.access_token,
+      r: t.refresh_token ?? previous?.r ?? null,
+      e: now + (t.expires_in ?? 300) * 1000,
+      s: typeof c.sub === "string" ? c.sub : previous?.s ?? "",
+      n: typeof c.name === "string" ? c.name : typeof c.preferred_username === "string" ? c.preferred_username : previous?.n ?? "",
+      m: typeof c.email === "string" ? c.email : previous?.m ?? null,
+      ro: Array.isArray(realm?.roles) ? realm.roles.filter((r): r is string => typeof r === "string") : previous?.ro ?? [],
+      x: now + (t.refresh_expires_in && t.refresh_expires_in > 0 ? t.refresh_expires_in : 12 * 3600) * 1000,
+    };
+  }
+
+  async function tokenRequest(params: Record<string, string>): Promise<Tokens | null> {
+    const body = new URLSearchParams({ client_id: config.clientId, ...params });
+    if (config.clientSecret) body.set("client_secret", config.clientSecret);
+    const res = await fetch((await endpoints()).token_endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body });
+    return res.ok ? ((await res.json()) as Tokens) : null;
+  }
+
+  async function freshSession(request: Request): Promise<{ session: SessionData | null; setCookies: string[] }> {
+    const s = await readSession(request);
+    if (!s) return { session: null, setCookies: [] };
+    if (s.e - Date.now() > 30_000) return { session: s, setCookies: [] };
+    if (!s.r) return { session: null, setCookies: await sessionCookies(request, null) };
+    const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: s.r });
+    const next = t ? fromTokens(t, s) : null;
+    return { session: next, setCookies: await sessionCookies(request, next) };
+  }
+
+  function withCookies(response: Response, cookies: string[]): Response {
+    for (const c of cookies) response.headers.append("set-cookie", c);
+    return response;
+  }
+
+  function csrfOk(request: Request): boolean {
+    if (request.method === "GET" || request.method === "HEAD") return true;
+    if (request.headers.get("x-pi-csrf") !== "1") return false;
+    const o = request.headers.get("origin");
+    return o === null || o === origin(request);
+  }
+
+  return async function handle(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/^\/bff/, "");
+    if (!csrfOk(request)) return problem(403, "Cross-site request refused");
+
+    if (path === "/session") {
+      if (!enabled) return Response.json({ enabled: false, signedIn: false }, { headers: { "cache-control": "no-store" } });
+      const { session, setCookies } = await freshSession(request);
+      const body = session
+        ? { enabled: true, signedIn: true, subject: session.s, name: session.n, email: session.m, realmRoles: session.ro, expiresAt: session.x }
+        : { enabled: true, signedIn: false };
+      return withCookies(Response.json(body, { headers: { "cache-control": "no-store" } }), setCookies);
+    }
+    if (!enabled) return problem(503, "Sign-in is not configured");
+
+    if (path === "/login" && request.method === "GET") {
+      const ep = await endpoints();
+      const verifier = random(48);
+      const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(verifier))));
+      const pending: Pending = { state: random(), verifier, nonce: random(), returnTo: safePath(url.searchParams.get("returnTo")), x: Date.now() + 10 * 60_000 };
+      const auth = new URL(ep.authorization_endpoint);
+      auth.search = new URLSearchParams({
+        client_id: config.clientId,
+        response_type: "code",
+        scope: "openid profile email",
+        redirect_uri: `${origin(request)}/bff/callback`,
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+        state: pending.state,
+        nonce: pending.nonce,
+      }).toString();
+      const res = new Response(null, { status: 302, headers: { location: auth.toString(), "cache-control": "no-store" } });
+      return withCookies(res, [cookie(request, name(request, ".auth"), await seal(pending), 600)]);
+    }
+
+    if (path === "/callback" && request.method === "GET") {
+      const pendingCookie = parseCookies(request.headers.get("cookie")).get(name(request, ".auth"));
+      const pending = pendingCookie ? await open<Pending>(pendingCookie) : null;
+      const clear = cookie(request, name(request, ".auth"), "", 0);
+      const fail = (reason: string) => withCookies(new Response(null, { status: 302, headers: { location: `/?signin=failed&reason=${encodeURIComponent(reason)}` } }), [clear]);
+      if (url.searchParams.get("error")) return fail(url.searchParams.get("error") ?? "error");
+      if (!pending || pending.x < Date.now() || url.searchParams.get("state") !== pending.state) return fail("state");
+      const t = await tokenRequest({ grant_type: "authorization_code", code: url.searchParams.get("code") ?? "", redirect_uri: `${origin(request)}/bff/callback`, code_verifier: pending.verifier });
+      if (!t) return fail("token");
+      // The ID token came straight from the token endpoint over TLS (OIDC Core 3.1.3.7); check it belongs to this login.
+      if (t.id_token && claims(t.id_token).nonce !== pending.nonce) return fail("nonce");
+      const session = fromTokens(t, null);
+      const res = new Response(null, { status: 302, headers: { location: pending.returnTo, "cache-control": "no-store" } });
+      return withCookies(res, [clear, ...(await sessionCookies(request, session))]);
+    }
+
+    if (path === "/logout" && request.method === "POST") {
+      const s = await readSession(request);
+      const ep = await endpoints().catch(() => null);
+      if (s?.r && ep?.revocation_endpoint) {
+        const body = new URLSearchParams({ client_id: config.clientId, token: s.r, token_type_hint: "refresh_token" });
+        if (config.clientSecret) body.set("client_secret", config.clientSecret);
+        await fetch(ep.revocation_endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body }).catch(() => undefined);
+      }
+      const redirect = ep?.end_session_endpoint
+        ? `${ep.end_session_endpoint}?${new URLSearchParams({ client_id: config.clientId, post_logout_redirect_uri: `${origin(request)}/` })}`
+        : "/";
+      return withCookies(Response.json({ redirect }, { headers: { "cache-control": "no-store" } }), await sessionCookies(request, null));
+    }
+
+    if (path.startsWith("/api/")) {
+      const { session, setCookies } = await freshSession(request);
+      if (!session) return withCookies(problem(401, "Your session has ended. Sign in again."), setCookies);
+      const target = `${(config.apiUrl ?? "").replace(/\/$/, "")}${path.slice(4)}${url.search}`;
+      const headers = new Headers({ authorization: `Bearer ${session.a}` });
+      for (const h of ["accept", "content-type", "idempotency-key", "if-match", "x-correlation-id"]) {
+        const v = request.headers.get(h);
+        if (v) headers.set(h, v);
+      }
+      let upstream: Response;
+      try {
+        upstream = await fetch(target, {
+          method: request.method,
+          headers,
+          body: request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer(),
+          redirect: "manual",
+        });
+      } catch {
+        return withCookies(problem(502, "The service is not reachable"), setCookies);
+      }
+      const out = new Headers({ "cache-control": "no-store" });
+      for (const h of ["content-type", "etag", "content-disposition", "x-correlation-id", "location"]) {
+        const v = upstream.headers.get(h);
+        if (v) out.set(h, v);
+      }
+      return withCookies(new Response(upstream.body, { status: upstream.status, headers: out }), setCookies);
+    }
+
+    return problem(404, "Not found");
+  };
+}

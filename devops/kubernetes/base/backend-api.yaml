@@ -20,6 +20,10 @@ data:
   # Files: s3 (any S3-compatible bucket) when running more than one replica; local disk only for a single replica.
   OBJECT_STORAGE_PROVIDER: s3
   OBJECT_STORAGE_LOCAL_DIR: /repo/backend/monolith/data/objects
+  # Telemetry: set to your OpenTelemetry Collector (traces + metrics over OTLP/HTTP). Empty = off.
+  # A hosted backend's key goes in pi-api-secrets as OTEL_EXPORTER_OTLP_HEADERS, never here.
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""
+  OTEL_SERVICE_NAME: pi-api
 ---
 apiVersion: apps/v1
 kind: Deployment

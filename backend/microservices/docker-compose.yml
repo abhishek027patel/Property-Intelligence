@@ -63,9 +63,9 @@ services:
       ReverseProxy__Clusters__documents__Destinations__d1__Address: http://document-service:8083
       ReverseProxy__Clusters__evidence__Destinations__d1__Address: http://evidence-service:8084
       ReverseProxy__Clusters__ai__Destinations__d1__Address: http://ai-service:8085
-      # Workforce API (/v1/admin, /v1/me) is served by backend/monolith until a workforce service exists (SSOT 140.8).
+      # Strangler: every operation not yet in a service goes to backend/monolith, which implements the whole contract.
       # Run it beside this stack with PORT=8090 (the gateway already uses 8080).
-      ReverseProxy__Clusters__workforce__Destinations__d1__Address: http://host.docker.internal:8090
+      ReverseProxy__Clusters__monolith__Destinations__d1__Address: http://host.docker.internal:8090
     ports: ["8080:8080"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service]
@@ -96,27 +96,57 @@ services:
 
   document-service:
     build: { context: document-service }
-    environment:
+    environment: &document-env
       <<: *db
       POSTGRES_HOST: postgres
       POSTGRES_DB: documents
+      # Same local disk and signing key as evidence-service: upload links go to its PUT /v1/storage/objects (shared endpoint).
+      OBJECT_STORAGE_PROVIDER: local
+      OBJECT_STORAGE_LOCAL_DIR: /data/objects
+      PUBLIC_API_URL: http://localhost:8080
+      OBJECT_STORAGE_SIGNING_KEY: ${OBJECT_STORAGE_SIGNING_KEY:-dev-only-shared-signing-key-change-me}
+      KAFKA_ENABLED: "true"
+      KAFKA_BROKERS: redpanda:9092
+    volumes: ["evidence-objects:/data/objects"]
     depends_on:
       postgres: { condition: service_healthy }
+
+  # document-service's outbox relay and event consumer (python manage.py kafka), beside the web server.
+  document-events:
+    build: { context: document-service }
+    command: ["python", "manage.py", "kafka"]
+    environment: *document-env
+    depends_on:
+      document-service: { condition: service_started }
+      redpanda: { condition: service_healthy }
 
   evidence-service:
     build: { context: evidence-service }
     environment:
       DATABASE_URL: postgresql+psycopg://pi:pi@postgres:5432/evidence
+      KAFKA_ENABLED: "true"
+      KAFKA_BROKERS: redpanda:9092
+      # Local disk (the platform's current choice). Upload links go through the gateway.
+      OBJECT_STORAGE_PROVIDER: local
+      OBJECT_STORAGE_LOCAL_DIR: /data/objects
+      PUBLIC_API_URL: http://localhost:8080
+      # Shared with document-service (both sign links for the same endpoint). Development default; set it from a secret elsewhere.
+      OBJECT_STORAGE_SIGNING_KEY: ${OBJECT_STORAGE_SIGNING_KEY:-dev-only-shared-signing-key-change-me}
+    volumes: ["evidence-objects:/data/objects"]
     depends_on:
       postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
 
   ai-service:
     build: { context: ai-service }
     environment:
       DATABASE_URL: postgresql+psycopg://pi:pi@postgres:5432/ai
+      KAFKA_ENABLED: "true"
+      KAFKA_BROKERS: redpanda:9092
       # LLM_PROVIDER / LLM_API_KEY / LLM_MODEL_SMALL|MID|ADVANCED: not set — AI answers 503 until configured.
     depends_on:
       postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
 
   notification-service:
     build: { context: ../.., dockerfile: backend/microservices/notification-service/Dockerfile }
@@ -128,3 +158,4 @@ services:
 
 volumes:
   pgdata:
+  evidence-objects:

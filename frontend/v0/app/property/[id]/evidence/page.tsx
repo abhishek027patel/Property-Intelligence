@@ -1,9 +1,7 @@
-import { notFound } from 'next/navigation'
-import PropertyEvidence from '@/components/property-evidence'
-import { getPropertyById } from '@/lib/properties'
+import { PropertyEvidence } from '@/components/property-evidence'
 
-export default async function EvidencePage({ params }: { params: Promise<{ id: string }> }) {
-  const property = getPropertyById((await params).id)
-  if (!property) notFound()
-  return <PropertyEvidence property={property} />
+export const metadata = { title: 'Evidence | Property Intelligence' }
+
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  return <PropertyEvidence id={decodeURIComponent((await params).id)} />
 }

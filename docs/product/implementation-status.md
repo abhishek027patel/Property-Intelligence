@@ -6,12 +6,15 @@ Legend: ✅ done · 🟡 partial · ❌ not started · ⏸ correctly deferred by
 
 ## 1. Summary
 
-The plan's **first goal** (SSOT 122, 138) is to run 5–30 paid inspections and prove buyers will pay. For that, the software needs: a report you can hand to a customer, an inspector capture tool, intake, and a way to run jobs. All four exist as **working screens on sample data**. What blocks a real pilot is mostly **not code**: the Phase 0 business decisions (👤), plus four software gaps:
+*Updated 11 Dec 2026.* The plan's **first goal** (SSOT 122, 138) is to run 5–30 paid inspections and prove buyers will pay. The software for that loop now exists end to end on the real backend: intake → booking and payment → scheduling → inspector capture with photo sync → QA → report authoring and approval → report delivered to the customer, with sign-in (Keycloak), file storage, audit log, support and disputes.
 
-1. Frontends are **not connected to the backend** (everything is sample data in the browser).
-2. **No sign-in** (dev-header placeholder) — unsafe for real customer data.
-3. **No print/PDF report** — Phase 0 needs a deliverable report (SSOT 138.2, 130.8).
-4. **No real file storage** — inspector photos stay on the device as thumbnails.
+What still blocks a real pilot:
+
+1. 👤 **Phase 0 decisions** (Section 2): city, prices, engineer-reviewed checklist, report sign-off, insurance, terms and privacy notice. These matter more than any remaining code.
+2. **Privacy: legal text and retention periods** (👤 counsel): the software for consent, data export and deletion exists; the terms and privacy notice are drafts.
+3. **Deployment**: images are built but not published; no staging environment or deploy pipeline.
+
+The biggest remaining **MVP code gap** is AI (SSOT 84): only the report assistant exists. Evidence organisation, report drafting, document extraction, image understanding and summarisation are not built, nor the evaluation dataset and release gates that must come with them (SSOT 25).
 
 ## 2. Phase 0 operating plan (SSOT 77–83, 138) — 👤
 
@@ -31,19 +34,19 @@ The plan's **first goal** (SSOT 122, 138) is to run 5–30 paid inspections and 
 
 | Capability | Frontend (`frontend/figma`) | Backend (`backend/monolith`) | Connected? |
 |---|---|---|---|
-| Property submission (intake) | ✅ 6 steps, saved on device | ✅ `POST /v1/properties` | ❌ |
-| Inspection booking / purchase | ✅ booking form (`/account`, intake) | ✅ `POST /v1/properties/{id}/inspection-requests`, prices from Settings | ❌ |
-| Payment | ✅ Pay online (when configured) | ✅ manual records + optional Razorpay links and signed webhook | ❌ |
-| Report | ✅ digital report; ✅ authoring + approval checks in workforce | ✅ authored from the inspection, approved, published to the customer on delivery | ❌ |
-| Report print / PDF | ✅ workforce print view (browser PDF) | ❌ | — |
-| Evidence, findings | ✅ real photos per finding | ✅ local disk or S3-compatible storage, hash-checked | ❌ |
-| Basic cost intelligence | ✅ (sample ranges) | ❌ no estimation logic | ❌ |
-| Property Passport basics | ✅ view | ❌ no event writing | ❌ |
-| Inspector: jobs, checklist, evidence, findings, offline, submit | ✅ | ✅ drafts + submit with server-side rules | ❌ |
-| Inspector: full-size photo upload and sync | ✅ IndexedDB queue, background sync, conflict choice | ✅ | ❌ |
-| Ops: scheduling, QA, approval, payments/refunds (manual) | ✅ | ✅ | ❌ |
+| Property submission (intake) | ✅ 6 steps | ✅ `POST /v1/properties` | ✅ |
+| Inspection booking / purchase | ✅ booking form (`/account`, intake) | ✅ `POST /v1/properties/{id}/inspection-requests`, prices from Settings | ✅ |
+| Payment | ✅ Pay online (when configured) | ✅ manual records + optional Razorpay links and signed webhook | ✅ |
+| Report | ✅ digital report; ✅ authoring + approval checks in workforce | ✅ authored from the inspection, approved, published to the customer on delivery | ✅ |
+| Report print / PDF | ✅ workforce print view (browser PDF) | ❌ no server-generated PDF | — |
+| Evidence, findings | ✅ real photos per finding | ✅ local disk or S3-compatible storage, hash-checked | ✅ |
+| Basic cost intelligence | ✅ | 🟡 INR ranges entered per finding by the report author; no cost library | ✅ |
+| Property Passport basics | ✅ view | 🟡 events written when a report is published; no owner entries or later events | ✅ |
+| Inspector: jobs, checklist, evidence, findings, offline, submit | ✅ | ✅ drafts + submit with server-side rules | ✅ |
+| Inspector: full-size photo upload and sync | ✅ IndexedDB queue, background sync, conflict choice | ✅ | ✅ |
+| Ops: scheduling, QA, approval, payments/refunds (manual) | ✅ | ✅ | ✅ |
 | Ops: inspector management, customer support | ✅ inspectors, support & disputes, documents, properties, checklists | ✅ | — |
-| AI: evidence organisation, report drafting, document extraction, image understanding, summarisation | ❌ | 🟡 provider port, routing, grounding, request log; **no model connected** | — |
+| AI: evidence organisation, report drafting, document extraction, image understanding, summarisation | 🟡 assistant only | 🟡 provider-agnostic port, grounding, request log, usage and cost; only the **assistant** feature exists | — |
 
 ## 4. Design phases (SSOT 130 priority order)
 
@@ -55,9 +58,9 @@ The plan's **first goal** (SSOT 122, 138) is to run 5–30 paid inspections and 
 | 3 Intake | 🟡 ported nearly verbatim; needs component split and per-step validation | 🟡 |
 | 19 Minimal operations | ✅ (now in `frontend/workforce`) | ❌ |
 | 4, 6–10 Intelligence, evidence, costs, passport, transform, assistant | ✅ sample data | 🟡 trust-fixed |
-| 11 Customer workspace / dashboard | ❌ | 🟡 exists |
-| 12 Search and compare | ❌ | 🟡 exists |
-| 13 Sign-in and account | ❌ | 🟡 screens only, light theme |
+| 11 Customer workspace / dashboard | ✅ built from the design system (no Figma frame) | ✅ connected |
+| 12 Search and compare | ✅ built from the design system | ✅ connected |
+| 13 Sign-in and account | ✅ Keycloak sign-in, profile, privacy | ✅ Keycloak hand-off, profile, settings, help |
 | 14 Responsive audit | 🟡 checked at 1440 / 390 px | ❌ |
 | 15 Motion | 🟡 prototype motion + reduced-motion | 🟡 |
 | 16 Accessibility + performance audit | ❌ (basics only: labels, focus, zoom) | ❌ |
@@ -71,7 +74,7 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 | Item | Status |
 |---|---|
 | Modular monolith with module-owned schemas, outbox, events | ✅ `backend/monolith` |
-| Microservices target (gateway, property, inspection, documents, evidence, AI, notifications) | ✅ built, tested, images build |
+| Microservices target (gateway, property, inspection, documents, evidence, AI, notifications) | 🟡 12 of 79 operations implemented; **none live yet** — the gateway sends everything to the monolith until whole data groups are done (see section 18). Progress per group in CI's parity table; plan in `docs/architecture/microservices-ownership.md` |
 | Monolith modules: Identity ✅, Reports ✅, Payments ✅, Inspectors ✅, Admin ✅, Customer ✅, Support ✅, Documents ✅, Checklists ✅, Management ✅; Passport writes, cost estimation library ❌ | 🟡 |
 | Workspace read model assembled from real data (not a fixture) | ✅ published from the approved report; documents live |
 | Bounded context design | 🟡 draft (`docs/architecture/bounded-contexts.md`) |
@@ -85,13 +88,13 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 
 | Item | Status |
 |---|---|
-| Authentication (OIDC/JWT) | ✅ Keycloak realms, API token verification, staff and customer web sign-in (PKCE) |
+| Authentication (OIDC/JWT) | ✅ Keycloak realms (RS256, 3072-bit RSA, checked in CI), API and gateway accept asymmetric signatures only, web sign-in through a backend-for-frontend: tokens only in encrypted HttpOnly cookies |
 | Role checks | ✅ per-action permissions shared by staff app and API; inspectors limited to their own jobs |
 | Scoped permissions, tenant isolation | ❌ |
-| Consent capture | 🟡 intake consent field |
+| Consent capture | ✅ per purpose (terms + privacy notice, optional AI training), append-only, with the policy versions accepted; asked at booking; withdrawable in the account |
 | Encryption, key and secrets management | ❌ |
 | Audit logging | ✅ every API write with before/after, append-only, exports audited |
-| Data retention and deletion, DPDP processes | ❌ |
+| Data retention and deletion, DPDP processes | 🟡 data export (right of access) and account deletion with a staff workflow; **retention periods, legal text and breach process are 👤 owner/counsel decisions** |
 | Security scanning in CI | ✅ CodeQL (TS/JS, Python, Java, C#), gitleaks secret scan, `pnpm audit`, dependency review on PRs, Dependabot (grouped) |
 
 ## 7. Quality, observability, delivery (SSOT 60–70, 103)
@@ -104,13 +107,13 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 | Contract tests (implementations vs OpenAPI) | 🟡 monolith: routes and contract must match both ways; microservices not yet |
 | Load / performance tests, performance budgets | ❌ |
 | AI evaluation golden dataset and release gates (SSOT 25) | ❌ |
-| Lint / static analysis | ❌ |
+| Lint / static analysis | ✅ ESLint (TypeScript, React hooks, jsx-a11y, Next.js) for all TS workspaces; Ruff (incl. security rules) for Python; CodeQL. Java/C# rely on compiler + CodeQL |
 | Structured logs, correlation ids, health checks | ✅ |
-| Metrics and traces (OpenTelemetry), business and AI dashboards | ❌ |
+| Metrics and traces (OpenTelemetry), business and AI dashboards | 🟡 API: traces (HTTP, Express, PostgreSQL), AI call and business-event metrics, trace ids in logs, OTLP to any backend. Dashboards and microservices not yet |
 | CI: typecheck, test, build, Docker images | ✅ |
 | CI: push images, staging deploy, smoke tests, approval, production | ❌ |
 | `pnpm-lock.yaml` committed | ✅ frozen installs in CI and Docker |
-| GitHub Actions on Node 20 (deprecated warnings) | 🟡 bump action versions |
+| GitHub Actions on Node 20 (deprecated warnings) | 🟡 Dependabot PR #12 waiting to be rebased and merged |
 | Docker Compose (frontends; microservices stack) | ✅ |
 | Kubernetes manifests | ✅ frontends, API, Keycloak; probes, PDBs, NetworkPolicies; production overlay with TLS ingress; secrets created in-cluster; validated with kubeconform in CI. Microservices not yet |
 
@@ -118,18 +121,16 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 
 National marketplace, lending, insurance, contractor workforce, digital twin / scanning hardware, autonomous structural diagnosis, title certification, property management, vendor / professional / enterprise portals, customer mobile app, AI Designer studio, custom-trained models.
 
-## 9. Recommended order for what remains
+## 9. Recommended order for what remains (11 Dec 2026)
 
-1. 👤 Phase 0 decisions (Section 2) — they unblock real pilots more than any code.
-2. ✅ Print/PDF Health Report and report authoring (workforce app, browser storage). Next: backend Reports module (SSOT 140.8).
-3. Connect `frontend/figma` to `backend/monolith` (intake, inspector drafts/submit, ops board, workspace).
-4. Sign-in (identity provider) and role-based access — before any real customer data.
-5. Object storage for evidence and documents; full-size photo upload with retry.
-6. Report authoring: turn an approved inspection into report findings (replaces the fixture).
-7. Booking and payment for the "Inspection + Report" product.
-8. ✅ `packages/domain` (frontends). Next: monolith imports it; lockfile, lint, contract tests, OpenTelemetry.
-9. Engineer-reviewed checklist and defect taxonomy loaded as data.
-10. Then: AI provider + evaluation dataset, customer dashboard, accessibility audit, staging deployment.
+1. 👤 Phase 0 decisions (Section 2).
+2. ✅ Privacy software (consent, export, deletion). 👤 Counsel: final terms and privacy notice, retention periods, what deletion keeps.
+3. Deploy: publish images, staging environment, smoke tests, approval to production (SSOT 69).
+4. End-to-end tests of the paid-inspection loop, and an accessibility audit (SSOT 70, 130.16).
+5. AI MVP features with evaluation (SSOT 24–25, 84): document extraction and summarisation first, then report drafting and evidence organisation; human approval stays mandatory.
+6. Inspector mobile app (SSOT 141, M1), then customer mobile app (M2).
+7. Server-generated PDF report, cost library, Passport owner entries.
+8. Customer dashboard / search / compare in the Figma frontend (design phases 11–13).
 
 ## 10. Workforce W1 (SSOT 140.5)
 
@@ -190,7 +191,51 @@ With W3, all three workforce phases in SSOT 140.5 are built. Remaining work is l
 
 - **Lockfile:** `pnpm-lock.yaml` committed; CI and Docker builds use `--frozen-lockfile`. Regenerate with the "Lockfile" workflow (Actions → run).
 - **Security scanning** (`.github/workflows/security.yml`, on push, PRs and weekly): CodeQL for all four languages, gitleaks (`.gitleaks.toml`), `pnpm audit` for high-severity production advisories, dependency review on pull requests. Dependabot opens grouped weekly updates per ecosystem.
+- **First audit findings fixed:** Next.js 16.3.3 → 16.5.1 in all three frontends (critical remote-code-execution advisories) and zod 3 → 4 in the API (memory-exhaustion advisory).
 - **Contract test** (`backend/monolith/test/contract.test.ts`): fails CI when the API serves a route the contract does not list, or the contract lists one the API does not serve.
 - **Kubernetes** (`devops/kubernetes/README.md`): API and Keycloak added; local overlay runs PostgreSQL in the cluster; production overlay adds a TLS ingress. Migrations take a PostgreSQL advisory lock so API replicas can start together.
 
-Still open here: lint, OpenTelemetry, end-to-end and accessibility tests, full schemas for the newer contract operations, image publishing and deploy pipeline.
+- **Lint:** `pnpm lint` and `pnpm lint:py`, enforced in CI. Fixing the first findings closed real accessibility gaps: the intake upload areas could not be reached by keyboard, choice groups had no accessible name, and dialogs closed only by mouse.
+- **OpenTelemetry (API):** set `OTEL_EXPORTER_OTLP_ENDPOINT` to turn it on. Traces for every request including database calls; metrics `pi.ai.requests`, `pi.ai.duration`, `pi.ai.tokens` (by feature, provider, model, outcome) and `pi.domain.events` (by event type); logs carry the trace id.
+
+Still open here: dashboards, telemetry in the microservices, end-to-end and accessibility tests, full schemas for the newer contract operations, image publishing and deploy pipeline.
+
+## 16. Privacy (SSOT 57, 59; DPDP Act) — 11 Dec 2026
+
+- **Consent:** customers accept the terms and privacy notice when they book (once per version) and can allow or withdraw anonymised AI-training use. Every decision is a new record with the versions accepted. Versions and a "reviewed by counsel" flag are in Settings; until it is set, customers see the policies marked as drafts.
+- **Data export:** Privacy & data → "Download my data" gives a JSON copy of everything held about the customer (audited).
+- **Account deletion:** the customer requests it; a platform or security admin sees what will be erased, anonymised and kept, and why. It waits while a booking, refund or case is open. Carrying it out deletes uploaded document files, removes contact details and names, unlinks properties and consent records, and tells staff to delete the sign-in account in Keycloak.
+- **Privacy notice page** (`/privacy`): describes what the software does, marked as a draft. It is not legal text.
+
+👤 Decisions for the product owner and counsel: final terms and privacy notice; retention periods (payments, audit log, cases, evidence); whether a property's report and photos stay after the customer deletes their account (the software keeps them without any link to the customer, as the property is the central record); breach-notification process; Keycloak user deletion is manual for now.
+
+## 17. Customer frontends complete, READMEs, microservices foundation — 12 Dec 2026
+
+- **Figma frontend:** overview dashboard (needs attention, in progress, reports ready, not booked), search (`/` or Ctrl/⌘ K; queries not stored), compare 2–4 reports (missing values say so), profile linking to Keycloak for password, two-step verification and devices. Shared rules in `@pi/domain/customer-views`.
+- **v0 frontend:** connected to sign-in and the API with its look unchanged: dashboard, intake with document upload and booking, nine property screens on the real report, assistant, search, compare, profile, privacy, security, help. Invented content removed (social sign-in, OTP, fake user, health score, fake activity).
+- **Shared:** customer API client in `@pi/web-auth/customer`, sample property in `@pi/domain/sample`.
+- **Security fix:** the assistant answered about any property for any signed-in user; it now checks ownership like the report.
+- **READMEs** rewritten for every app and package.
+- **Microservices:** both gateways generated from `routes.json`; a parity check in CI found and fixed 12 routes that would have returned 404; gateway verifies Keycloak tokens; webhook and storage uploads pass without a user token. 11 of 81 operations are in services; the remaining 70 are planned per service in `docs/architecture/microservices-ownership.md`.
+
+## 18. Microservices: switch over by data group; access checks — 12 Dec 2026
+
+- **Data-loss risk fixed:** the gateway sent 11 operations to services that have their own databases, while the monolith neither publishes nor consumes events. A property created through property-service would not have existed for the monolith's booking or "My properties", and evidence uploads would have missed the monolith's drafts and QA. All requests now go to the monolith until a whole **data group** is implemented; `routes.json` plans every operation with its owner and group, and the parity check fails on any split.
+- **Access checks in the Spring services** (as well as at the gateway): the job list, job details and each workflow action need the same permissions as the monolith, and inspectors act only on their own jobs; a property is visible to its creator and to staff who can view jobs, others get 404; the sample report stays public. The Java permission table is generated from `packages/domain/src/access.ts` and CI fails on drift.
+- **property-service:** "My properties", property details with the customer's jobs, and the report workspace (sample seeded from the monolith's fixture; CI checks the copies match). Jobs come from inspection-service events into a local `job_view` copy; job events now carry the customer-visible state, and `PropertyCreated` carries the owner, title and location.
+- **inspection-service booking:** owner only (from a copy of properties kept from `PropertyCreated`), current terms must be accepted (the acceptance is published as `PoliciesAccepted` for privacy to record), one open job per property, current price and availability, phone and WhatsApp opt-in as in the monolith. Internal notes for staff. Prices and policy versions start from `packages/domain` defaults (generated) until configuration events arrive.
+- **Event contract** written down in `backend/contracts/events/README.md`.
+- **inspection-service inspectors and scheduling:** profiles (cities, leave, daily capacity, linked Keycloak user) with workload and QA signals, edits guarded by If-Match; scheduling refuses an inactive inspector, another city, leave or a full day (IST); inspectors act only on jobs assigned to their profile.
+- **Shared rule cases:** `packages/domain/test/vectors/*.json` hold rule inputs and expected results; the TypeScript tests and the Java tests both run them, so a rule cannot change in one language only. Started with scheduling and workload.
+- **inspection-service checklists:** versions drafted by their author, submitted, approved by a second person (engineer review) and published, retiring the previous version; the sample v0 seeded from the monolith's fixture (CI checks the copies match). The rules run the shared cases in `packages/domain/test/vectors/checklists.json`.
+- **inspection-service inspector app:** scheduling pins the address and the current checklist version to the job; inspectors list only their jobs (404 for others), fetch the pinned checklist, save drafts (refused after submission or when older than the server copy) and submit. The server re-checks completeness, submits through the job workflow and hands the recorded issues to QA. Rules run the shared cases in `packages/domain/test/vectors/inspection.json`.
+- **inspection-service report authoring:** QA starts a draft from the submitted inspection (one finding per recorded issue), saves versions with If-Match (412 when someone else saved), and approval is refused until every readiness check passes (forbidden certification wording included). Rules run `packages/domain/test/vectors/report.json`.
+- **Delivering the report:** DELIVER builds the customer workspace from the approved report and the stored photos (a copy kept from evidence-service's `EvidenceStored`) and publishes it as `ReportPublished`; property-service stores it as the property's workspace and never replaces the public sample. The publishing rule runs `packages/domain/test/vectors/publish.json`.
+- **Core group complete (34 of 34 operations):** property-service now has the staff property pages (search, full record, duplicates) and merge, which marks the duplicate and tells the other services through `PropertiesMerged` (inspection-service moves the jobs). The page's documents and cases come from copies kept from document-service events. inspection-service has the dashboard numbers. Search, duplicates, merge and dashboard rules run `packages/domain/test/vectors/records.json`.
+- **Differences to resolve before switching over:** the staff property page lists jobs, documents and cases with only the fields it shows (the monolith returns whole records), and the customer's name comes from intake rather than bookings.
+- **Core still reads other groups** (configuration, privacy, documents, evidence, payments, support), so it goes live together with them or after the monolith publishes events. Next: the evidence and documents groups.
+- **Evidence group complete (6 of 6):** evidence-service now checks who may see a job's files (an inspector only their own jobs, staff with `jobs.view`, the customer after delivery), from copies of job events and `InspectorChanged`. Completing an upload reads the stored file back and checks its size and SHA-256 (before, it compared two values sent by the client, and needed a body the apps don't send). Local-disk storage with signed upload links, as in the monolith, besides S3; file download, and the job's evidence for QA. The first Python Kafka relay and consumer (`confluent-kafka`), on only with `KAFKA_ENABLED=true`. Evidence and documents share the upload endpoint, so they switch over together.
+- **Documents group complete (6 of 6):** document-service rewritten to match the monolith and `packages/domain`. Before, its document types and status rules differed from the domain, it had no upload links, integrity check or access checks, and it exposed three endpoints outside the contract. Now: the owner (from a copy of `PropertyCreated`) or staff with `documents.review`; signed upload links on the shared storage, checked against the stored file; the staff queue and status changes with the domain rules (shared cases in `packages/domain/test/vectors/documents.json`); `DocumentChanged` events from a relay run as its own process (`python manage.py kafka`). The customer's workspace in property-service now lists current documents and what is missing, as the monolith's does.
+- **Assistant group complete (2 of 2):** ai-service took the property's records from the caller (the apps send only the question, so every call would have failed) and checked no ownership. It now answers from its own copy of the delivered report (`ReportPublished`) and the sample, with the monolith's rule for who may ask; prepared sample answers; citations checked against this property's records only. `/v1/admin/ai-usage` with the shared `aiUsage` rule (cases in `packages/domain/test/vectors/ai.json`) and AI prices from configuration. The non-contract `/v1/ai/*` endpoints are gone.
+- **Document types and the expected-documents list** are generated from `packages/domain/src/documents.ts` for Python and Java (CI checks drift).
+- 👤 **Decision for later:** go live group by group (needs a Kafka publisher and consumer in the monolith) or switch every group over in one release once all are done. The second is simpler and is the current plan.

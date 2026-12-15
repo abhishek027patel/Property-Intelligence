@@ -42,6 +42,8 @@ export function devActor(role: StaffRole = readDevRole()): { role: StaffRole; id
 
 export type Staff = {
   mode: "sign-in" | "development";
+  /** True while the sign-in is being checked with the server. */
+  loading: boolean;
   signedIn: boolean;
   name: string;
   roles: Role[];
@@ -53,7 +55,7 @@ export type Staff = {
 
 export function useStaffRole(): Staff {
   const devRole = useSyncExternalStore(subscribeDev, readDevRole, () => "operations" as StaffRole);
-  const session = useSyncExternalStore(subscribeSession, currentSession, () => null);
+  const session = useSyncExternalStore(subscribeSession, currentSession, () => undefined);
   const setRole = useCallback((next: StaffRole) => {
     try {
       window.localStorage.setItem(KEY, next);
@@ -66,7 +68,7 @@ export function useStaffRole(): Staff {
   if (SIGN_IN_ENABLED) {
     const roles = session?.roles ?? [];
     const primary = (roles.find((r) => r !== "customer") ?? "inspector") as StaffRole;
-    return { mode: "sign-in", signedIn: session !== null, name: session?.name ?? "", roles, role: primary, can: (p) => rolesCan(roles, p), setRole };
+    return { mode: "sign-in", loading: session === undefined, signedIn: Boolean(session), name: session?.name ?? "", roles, role: primary, can: (p) => rolesCan(roles, p), setRole };
   }
-  return { mode: "development", signedIn: true, name: devActor(devRole).name, roles: [devRole], role: devRole, can: (p) => rolesCan([devRole], p), setRole };
+  return { mode: "development", loading: false, signedIn: true, name: devActor(devRole).name, roles: [devRole], role: devRole, can: (p) => rolesCan([devRole], p), setRole };
 }

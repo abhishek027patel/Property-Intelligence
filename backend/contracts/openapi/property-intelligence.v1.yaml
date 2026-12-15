@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Property Intelligence API
-  version: 0.5.0-draft
+  version: 0.6.0-draft
   description: |
     MVP public API used by the frontends (BFF role inside the modular monolith).
     Draft derived from the typed models in frontend/figma/lib/domain and the workflow in
@@ -29,6 +29,7 @@ tags:
   - name: Workforce
   - name: Customer
   - name: Platform
+  - name: Privacy
 
 paths:
   /v1/properties:
@@ -320,6 +321,7 @@ paths:
                 product: { type: string, enum: ["Inspection + Report", "Digital Review"] }
                 notes: { type: string, maxLength: 1000 }
                 accessContact: { type: string, maxLength: 200 }
+                acceptPolicies: { type: boolean, description: "Required (true) when the customer has not accepted the current terms and privacy notice" }
                 preferredDates: { type: array, maxItems: 3, items: { type: string, format: date } }
       responses:
         "201": { description: Requested }
@@ -594,6 +596,24 @@ paths:
     get: { tags: [Workforce], summary: "AI calls grouped by feature, provider and model with estimated INR cost (analytics.view)", operationId: getAiUsage, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/integrations:
     get: { tags: [Workforce], summary: "Which providers are configured; never returns secrets (integrations.view)", operationId: getIntegrations, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+
+  # Privacy (SSOT 59)
+  /v1/me/privacy:
+    get: { tags: [Privacy], summary: "Current consents, policy versions, whether acceptance is needed, latest deletion request", operationId: getMyPrivacy, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/me/consents:
+    post: { tags: [Privacy], summary: "Give or withdraw consent for a purpose (append-only record with the policy versions)", operationId: recordConsent, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "201": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/me/data-export:
+    post: { tags: [Privacy], summary: "Everything held about the signed-in customer, as JSON (DPDP right of access); audited", operationId: exportMyData, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/me/deletion-request:
+    post: { tags: [Privacy], summary: "Request deletion of the account and personal data", operationId: requestDeletion, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "201": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/me/deletion-request/cancel:
+    post: { tags: [Privacy], summary: "Cancel an open deletion request", operationId: cancelDeletion, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/privacy/requests:
+    get: { tags: [Privacy], summary: "Deletion requests (privacy.manage)", operationId: listDeletionRequests, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/privacy/requests/{requestId}:
+    get: { tags: [Privacy], summary: "A deletion request with its plan: holds, what is erased, anonymised and kept", operationId: getDeletionRequest, parameters: [{ name: requestId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/privacy/requests/{requestId}/complete:
+    post: { tags: [Privacy], summary: "Carry out the deletion (409 while a job or case is open); returns the sign-in account step", operationId: completeDeletion, parameters: [{ name: requestId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
 
 components:
   securitySchemes:

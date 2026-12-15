@@ -1,59 +1,192 @@
+"""Property documents (SSOT 21, 140.4): the same API and rules as the monolith's documents module. Customers upload
+through signed links (the same storage as evidence) and see only their own properties' documents; staff with
+documents.review see all and move documents through the statuses. Review is not a title guarantee."""
+import uuid
+
 from django.db import transaction
-from rest_framework import status as http
+from django.http import StreamingHttpResponse
+from django.utils import timezone
+from rest_framework import serializers
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .models import CORE_DOCUMENTS, TRANSITIONS, Document, DocumentStatus, OutboxEvent
-from .serializers import DocumentSerializer, StatusChangeSerializer
+from .actor import Actor, actor_from
+from .domain_data import DOCUMENT_TYPES
+from .events import document_changed
+from .models import Document, PropertyView
+from .rules import STATUSES, missing_documents, status_change_problem, to_property_document
+from .storage import InvalidUpload, StorageError, StorageNotConfigured, storage_from_env
+
+PROBLEMS = "https://docs.property-intelligence.local/problems/"
 
 
-def _problem(status_code: int, title: str, detail: str) -> Response:
-    return Response({"type": "about:blank", "title": title, "status": status_code, "detail": detail}, status=status_code, content_type="application/problem+json")
+class Problem(Exception):
+    def __init__(self, status: int, code: str, title: str, detail: str | None = None):
+        super().__init__(detail or title)
+        self.status, self.code, self.title, self.detail = status, code, title, detail
 
 
-@api_view(["GET", "POST"])
-def property_documents(request, property_id: str):
-    if request.method == "GET":
-        docs = Document.objects.filter(property_id=property_id)
-        return Response(DocumentSerializer(docs, many=True).data)
+def problem(status: int, code: str, title: str, detail: str | None = None) -> Response:
+    body = {"type": PROBLEMS + code, "title": title, "status": status, **({"detail": detail} if detail else {})}
+    return Response(body, status=status, content_type="application/problem+json")
 
-    serializer = DocumentSerializer(data={**request.data, "propertyId": property_id})
-    serializer.is_valid(raise_exception=True)
-    with transaction.atomic():
-        doc = serializer.save()
-        OutboxEvent.objects.create(event_type="DocumentUploaded", aggregate_id=str(doc.id), payload={"documentId": str(doc.id), "propertyId": property_id, "type": doc.type})
-    return Response(DocumentSerializer(doc).data, status=http.HTTP_201_CREATED)
+
+def not_found(what: str) -> Problem:
+    return Problem(404, "not-found", "Not found", f"{what} was not found.")
+
+
+def get_storage():
+    """Tests replace this."""
+    return storage_from_env()
+
+
+def handled(view):
+    """Turns Problems, sign-in and storage failures into RFC 9457 responses."""
+
+    def wrapper(request, *args, **kwargs):
+        actor = actor_from(request)
+        if actor is None:
+            return problem(401, "unauthenticated", "Sign in required")
+        try:
+            return view(request, actor, *args, **kwargs)
+        except Problem as e:
+            return problem(e.status, e.code, e.title, e.detail)
+        except StorageNotConfigured:
+            return problem(503, "storage-not-configured", "Object storage is not configured")
+        except StorageError as e:
+            return problem(502, "storage-error", "File storage error", str(e))
+        except InvalidUpload as e:
+            return problem(e.status, "invalid-upload", e.title)
+
+    wrapper.__name__ = view.__name__
+    return wrapper
+
+
+class UploadBody(serializers.Serializer):
+    type = serializers.ChoiceField(choices=DOCUMENT_TYPES)
+    fileName = serializers.CharField(min_length=1, max_length=200)
+    contentType = serializers.ChoiceField(choices=["application/pdf", "image/jpeg", "image/png"])
+    sizeBytes = serializers.IntegerField(min_value=1, max_value=25 * 1024 * 1024)
+    sha256 = serializers.RegexField(r"^[a-f0-9]{64}$")
+    documentDate = serializers.DateField(allow_null=True, required=False, default=None)
+
+
+class StatusBody(serializers.Serializer):
+    status = serializers.ChoiceField(choices=STATUSES)
+    note = serializers.CharField(max_length=2000, allow_blank=True, required=False, default="")
+    reviewer = serializers.CharField(max_length=120, allow_null=True, allow_blank=True, required=False, default=None)
+
+
+def parsed(serializer_class, data) -> dict:
+    body = serializer_class(data=data)
+    if not body.is_valid():
+        raise Problem(400, "validation", "Invalid request", "; ".join(f"{k}: {v[0]}" for k, v in body.errors.items()))
+    return body.validated_data
+
+
+def property_for(actor: Actor, property_id: str) -> PropertyView:
+    """The owner, or staff who review documents; anyone else gets 404 (ids are not confirmed)."""
+    prop = PropertyView.objects.filter(id=property_id).first()
+    if prop is None or (prop.created_by != actor.id and not actor.can("documents.review")):
+        raise not_found(f"Property {property_id}")
+    return prop
+
+
+def document_for(actor: Actor, document_id: str) -> Document:
+    doc = Document.objects.filter(id=document_id).first()
+    if doc is None:
+        raise not_found(f"Document {document_id}")
+    property_for(actor, doc.property_id)
+    return doc
 
 
 @api_view(["POST"])
-def change_status(request, document_id):
-    try:
-        doc = Document.objects.get(id=document_id)
-    except (Document.DoesNotExist, ValueError):
-        return _problem(404, "Not found", f"Document {document_id} was not found.")
-    body = StatusChangeSerializer(data=request.data)
-    body.is_valid(raise_exception=True)
-    target = body.validated_data["status"]
-    if target not in TRANSITIONS.get(doc.status, set()):
-        return _problem(409, "Not allowed in the current state", f"Cannot move from {doc.status} to {target}.")
-    if target == DocumentStatus.PROFESSIONALLY_REVIEWED and not body.validated_data.get("reviewer"):
-        return _problem(400, "Reviewer required", "Professional review must name the reviewer.")
+@handled
+def upload(request, actor: Actor, property_id: str):
+    prop = property_for(actor, property_id)
+    body = parsed(UploadBody, request.data)
+    doc_id = f"DOC-{uuid.uuid4()}"
+    object_key = f"properties/{prop.id}/documents/{doc_id}"
+    slot = get_storage().create_upload_slot(object_key, body["contentType"], body["sizeBytes"])
+    Document.objects.create(id=doc_id, property_id=prop.id, type=body["type"], file_name=body["fileName"], content_type=body["contentType"],
+                            size_bytes=body["sizeBytes"], sha256=body["sha256"], object_key=object_key, document_date=body["documentDate"],
+                            uploaded_by=actor.id, uploaded_at=timezone.now())
+    return Response({"documentId": doc_id, "uploadUrl": slot.upload_url, "expiresAt": slot.expires_at.isoformat()}, status=201)
+
+
+@api_view(["POST"])
+@handled
+def complete(request, actor: Actor, document_id: str):
+    """The stored file must have the declared size and SHA-256."""
+    doc = document_for(actor, document_id)
+    if doc.stored:
+        return Response(to_property_document(doc.as_record()))
+    stored = get_storage().stat(doc.object_key)
+    if stored is None:
+        raise Problem(409, "conflict", "Conflict", "The file has not been uploaded yet.")
+    if stored.size_bytes != doc.size_bytes or stored.sha256 != doc.sha256:
+        raise Problem(422, "integrity-check-failed", "Uploaded file does not match", "Upload it again.")
     with transaction.atomic():
-        doc.status = target
-        if body.validated_data.get("note"):
-            doc.note = body.validated_data["note"]
-        if body.validated_data.get("reviewer"):
-            doc.reviewed_by = body.validated_data["reviewer"]
-        if target == DocumentStatus.EXTRACTED:
-            doc.extraction = "Complete"
-        doc.save()
-        OutboxEvent.objects.create(event_type="DocumentStatusChanged", aggregate_id=str(doc.id), payload={"documentId": str(doc.id), "propertyId": doc.property_id, "status": target})
-    return Response(DocumentSerializer(doc).data)
+        doc.stored = True
+        doc.save(update_fields=["stored"])
+        document_changed(doc)
+    return Response(to_property_document(doc.as_record()))
 
 
 @api_view(["GET"])
-def missing_documents(request, property_id: str):
-    """Core documents not yet received for this property. A gap list, not a legal opinion."""
-    received = {d.type.lower() for d in Document.objects.filter(property_id=property_id)}
-    missing = [{"type": t, "why": why} for t, why in CORE_DOCUMENTS if t.lower() not in received]
-    return Response({"propertyId": property_id, "missing": missing, "note": "Document review is not a title guarantee. Title questions go to a qualified lawyer."})
+@handled
+def property_documents(request, actor: Actor, property_id: str):
+    prop = property_for(actor, property_id)
+    docs = [d.as_record() for d in Document.objects.filter(property_id=prop.id, stored=True)]
+    return Response({"documents": [to_property_document(d) for d in docs], "missing": missing_documents(docs)})
+
+
+@api_view(["GET"])
+@handled
+def content(request, actor: Actor, document_id: str):
+    doc = document_for(actor, document_id)
+    if not doc.stored:
+        raise not_found(f"Document {doc.id}")
+    chunks = get_storage().read(doc.object_key)
+    if chunks is None:
+        raise not_found("Document file")
+    response = StreamingHttpResponse(chunks, content_type=doc.content_type)
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Disposition"] = f'inline; filename="{doc.id}"'
+    return response
+
+
+@api_view(["GET"])
+@handled
+def queue(request, actor: Actor):
+    """Staff documents queue, oldest first, optionally by status."""
+    if not actor.can("documents.review"):
+        raise Problem(403, "forbidden", "Not allowed for this role", "Needs documents.review.")
+    status = request.query_params.get("status")
+    docs = Document.objects.filter(stored=True).order_by("uploaded_at")
+    if status:
+        docs = docs.filter(status=status)
+    titles = {p.id: f"{p.title} · {p.location}" for p in PropertyView.objects.filter(id__in={d.property_id for d in docs})}
+    return Response([{**d.as_record(), "propertyTitle": titles.get(d.property_id, d.property_id)} for d in docs])
+
+
+@api_view(["PUT"])
+@handled
+def change_status(request, actor: Actor, document_id: str):
+    if not actor.can("documents.review"):
+        raise Problem(403, "forbidden", "Not allowed for this role", "Needs documents.review.")
+    doc = document_for(actor, document_id)
+    body = parsed(StatusBody, request.data)
+    note, reviewer = body["note"] or "", (body["reviewer"] or "").strip() or None
+    reason = status_change_problem(doc.as_record(), body["status"], note, reviewer)
+    if reason:
+        raise Problem(422, "invalid-status-change", "Cannot change the status", reason)
+    with transaction.atomic():
+        doc.status = body["status"]
+        doc.reviewer = reviewer or doc.reviewer
+        doc.notes = [*doc.notes, {"at": timezone.now().isoformat(), "author": actor.name, "text": note.strip() or f"Status set to {doc.status}",
+                                  "status": doc.status}]
+        doc.save()
+        document_changed(doc)
+    return Response(doc.as_record())

@@ -1,20 +1,24 @@
 "use client";
 
 import { knownRoles, type Role } from "@pi/domain/access";
-import { createOidcClient, type Session as BaseSession } from "@pi/web-auth/oidc";
-import { OIDC_CLIENT_ID, OIDC_ISSUER } from "@/lib/config";
+import { createSessionClient, type Session as BaseSession } from "@pi/web-auth/session";
+import { OIDC_ISSUER } from "@/lib/config";
 
-/** Staff sign-in with Keycloak realm pi-staff (ADR-004). Shared implementation in @pi/web-auth. */
+/**
+ * Staff sign-in with Keycloak realm pi-staff (ADR-004) through this app's server (/bff): tokens stay in an HttpOnly
+ * cookie and never reach browser JavaScript. Shared implementation in @pi/web-auth.
+ */
 
 export type Session = BaseSession & { roles: Role[] };
 
-const client = createOidcClient({ issuer: OIDC_ISSUER, clientId: OIDC_CLIENT_ID, storageKey: "pi.workforce" });
+const client = createSessionClient({ enabled: OIDC_ISSUER !== null });
 
 let last: BaseSession | null = null;
 let mapped: Session | null = null;
 
-/** Stable snapshot (same object until the session changes), with only the staff roles this platform knows. */
-export function currentSession(): Session | null {
+/** Stable snapshot: undefined while checking, null when signed out; only the staff roles this platform knows. */
+export function currentSession(): Session | null | undefined {
+  if (!client.loaded()) return undefined;
   const s = client.currentSession();
   if (s !== last) {
     last = s;
@@ -25,6 +29,4 @@ export function currentSession(): Session | null {
 
 export const subscribeSession = client.subscribe;
 export const signIn = client.signIn;
-export const completeSignIn = client.completeSignIn;
-export const accessToken = client.accessToken;
 export const signOut = client.signOut;

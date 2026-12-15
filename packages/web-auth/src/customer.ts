@@ -1,0 +1,83 @@
+/**
+ * The customer side of the Property Intelligence API, shared by the Figma and v0 frontends (AGENTS.md: share logic
+ * through packages). Each app supplies its own configured client (base URL, sign-in token).
+ */
+import type { AssistantAnswer, MissingDocument, PropertyDocument, PropertySummary, PropertyWorkspace } from "@pi/domain/property";
+import type { JobStatus, OpsJob, PaymentStatus } from "@pi/domain/operations";
+import type { CaseKind, SupportCase } from "@pi/domain/support";
+import type { DocumentType } from "@pi/domain/documents";
+import type { ProductSetting } from "@pi/domain/settings";
+import type { ConsentPurpose, ConsentRecord, DeletionRequest, PolicyVersions } from "@pi/domain/privacy";
+import { ApiError, type ApiCall } from "./api.ts";
+
+export type CustomerJob = { id: string; product: OpsJob["product"]; priceInr: number; status: JobStatus; payment: PaymentStatus; requestedAt: string; scheduledAt: string | null; payOnline: boolean };
+export type MyPrivacy = {
+  policies: PolicyVersions;
+  purposes: Record<ConsentPurpose, { label: string; description: string; required: boolean }>;
+  consents: Record<ConsentPurpose, ConsentRecord | null>;
+  needsAcceptance: boolean;
+  deletionRequest: DeletionRequest | null;
+};
+export type MyProperty = PropertySummary & { createdAt: string; reportAvailable: boolean; jobs: CustomerJob[] };
+
+export type IntakeInput = {
+  sourceMode: "url" | "address" | "id";
+  source: string;
+  propertyType: string;
+  intent: string;
+  city?: string;
+  bedrooms?: string;
+  area?: string;
+  consent: { authorisedToShare: true; acceptedAt: string };
+};
+
+/** Customer endpoints of the API (both customer frontends). `api` is a client from createApiClient with the customer's token. */
+export function createCustomerApi(api: ApiCall) {
+  return {
+    myProperties: async () => (await api<MyProperty[]>("/v1/me/properties")).data,
+    createProperty: async (input: IntakeInput) => (await api<PropertySummary>("/v1/properties", { method: "POST", body: input })).data,
+    bookInspection: async (propertyId: string, body: { product: OpsJob["product"]; notes: string; accessContact: string; preferredDates: string[]; phone?: string; whatsappOptIn: boolean; acceptPolicies?: boolean }) =>
+      (await api<CustomerJob>(`/v1/properties/${encodeURIComponent(propertyId)}/inspection-requests`, { method: "POST", body })).data,
+    workspace: async (propertyId: string) => (await api<PropertyWorkspace>(`/v1/properties/${encodeURIComponent(propertyId)}/workspace`)).data,
+    /** Online payment page for the customer's unpaid job (Razorpay). */
+    paymentLink: async (jobId: string) => (await api<{ url: string }>(`/v1/me/jobs/${encodeURIComponent(jobId)}/payment-link`, { method: "POST" })).data.url,
+    /** Products and current prices (set by the platform admin in Settings). */
+    products: async () => (await api<ProductSetting[]>("/v1/products")).data,
+    myCases: async () => (await api<SupportCase[]>("/v1/me/cases")).data,
+    openCase: async (body: { kind: CaseKind; subject: string; text: string; jobId: string | null }) => (await api<SupportCase>("/v1/me/cases", { method: "POST", body })).data,
+    replyCase: async (caseId: string, text: string) => (await api<SupportCase>(`/v1/me/cases/${encodeURIComponent(caseId)}/messages`, { method: "POST", body: { text } })).data,
+    documents: async (propertyId: string) => (await api<{ documents: PropertyDocument[]; missing: MissingDocument[] }>(`/v1/properties/${encodeURIComponent(propertyId)}/documents`)).data,
+    /** Upload: signed link → PUT the file → the server checks size and SHA-256. */
+    uploadDocument: async (propertyId: string, type: DocumentType, file: File, documentDate: string | null) => {
+      const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+      const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const slot = (await api<{ documentId: string; uploadUrl: string }>(`/v1/properties/${encodeURIComponent(propertyId)}/documents/uploads`, {
+        method: "POST",
+        body: { type, fileName: file.name.slice(0, 200), contentType: file.type, sizeBytes: file.size, sha256, documentDate },
+      })).data;
+      const put = await fetch(slot.uploadUrl, { method: "PUT", headers: { "content-type": file.type }, body: file });
+      if (!put.ok) throw new ApiError(put.status, `Upload failed (${put.status})`, []);
+      return (await api<PropertyDocument>(`/v1/documents/${encodeURIComponent(slot.documentId)}/complete`, { method: "POST" })).data;
+    },
+    privacy: async () => (await api<MyPrivacy>("/v1/me/privacy")).data,
+    setConsent: async (purpose: ConsentPurpose, granted: boolean) => (await api<ConsentRecord>("/v1/me/consents", { method: "POST", body: { purpose, granted } })).data,
+    exportData: async () => (await api<unknown>("/v1/me/data-export", { method: "POST" })).data,
+    requestDeletion: async (reason: string) => (await api<DeletionRequest>("/v1/me/deletion-request", { method: "POST", body: { reason } })).data,
+    cancelDeletion: async () => (await api<DeletionRequest>("/v1/me/deletion-request/cancel", { method: "POST" })).data,
+    /** Ask the property assistant. Model answers are AI-generated and marked as needing review. */
+    ask: async (propertyId: string, question: string) =>
+      (await api<AssistantAnswer & { isSample: boolean }>(`/v1/properties/${encodeURIComponent(propertyId)}/assistant`, { method: "POST", body: { question } })).data,
+    /** A protected file (evidence photo) by its API path. */
+    file: async (path: string) => {
+      if (!/^\/v1\/evidence\/[\w-]+\/content$/.test(path)) throw new ApiError(400, "Invalid file path", []);
+      return (await api<Blob>(path, { as: "blob" })).data;
+    },
+  };
+}
+
+export type CustomerApi = ReturnType<typeof createCustomerApi>;
+
+export function errorText(e: unknown): string {
+  if (e instanceof ApiError) return [e.message, ...e.problems.slice(0, 3)].join(" ");
+  return "Something went wrong. Please try again.";
+}

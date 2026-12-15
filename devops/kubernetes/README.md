@@ -23,6 +23,7 @@ kubectl -n property-intelligence create secret generic pi-api-secrets \
 kubectl -n property-intelligence create secret generic pi-keycloak-secrets \
   --from-literal=KC_DB_URL='jdbc:postgresql://…/keycloak' --from-literal=KC_DB_USERNAME=… --from-literal=KC_DB_PASSWORD=… \
   --from-literal=KC_BOOTSTRAP_ADMIN_USERNAME=admin --from-literal=KC_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -base64 24)"
+kubectl -n property-intelligence create secret generic pi-web-secrets --from-literal=BFF_SESSION_SECRET="$(openssl rand -hex 32)"
 kubectl -n property-intelligence create configmap pi-keycloak-realms \
   --from-file=devops/keycloak/pi-staff-realm.json --from-file=devops/keycloak/pi-customers-realm.json
 ```

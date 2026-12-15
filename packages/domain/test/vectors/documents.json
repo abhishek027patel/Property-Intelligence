@@ -1,0 +1,341 @@
+{
+  "$comment": "Shared rule cases for documents.ts and document-service. Generated once from the TypeScript rules, then reviewed.",
+  "statusChangeProblem": [
+    {
+      "name": "a simple move",
+      "doc": {
+        "id": "DOC-1",
+        "propertyId": "P1",
+        "type": "Sale deed",
+        "fileName": "deed.pdf",
+        "contentType": "application/pdf",
+        "sizeBytes": 100,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "objectKey": "properties/P1/documents/DOC-1",
+        "stored": true,
+        "status": "UPLOADED",
+        "documentDate": null,
+        "uploadedBy": "alice",
+        "uploadedAt": "2026-01-10T10:00:00Z",
+        "reviewer": null,
+        "notes": []
+      },
+      "to": "EXTRACTED",
+      "note": "",
+      "reviewer": null,
+      "expected": null
+    },
+    {
+      "name": "not uploaded yet",
+      "doc": {
+        "id": "DOC-1",
+        "propertyId": "P1",
+        "type": "Sale deed",
+        "fileName": "deed.pdf",
+        "contentType": "application/pdf",
+        "sizeBytes": 100,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "objectKey": "properties/P1/documents/DOC-1",
+        "stored": false,
+        "status": "UPLOADED",
+        "documentDate": null,
+        "uploadedBy": "alice",
+        "uploadedAt": "2026-01-10T10:00:00Z",
+        "reviewer": null,
+        "notes": []
+      },
+      "to": "EXTRACTED",
+      "note": "",
+      "reviewer": null,
+      "expected": "The file has not finished uploading."
+    },
+    {
+      "name": "same status",
+      "doc": {
+        "id": "DOC-1",
+        "propertyId": "P1",
+        "type": "Sale deed",
+        "fileName": "deed.pdf",
+        "contentType": "application/pdf",
+        "sizeBytes": 100,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "objectKey": "properties/P1/documents/DOC-1",
+        "stored": true,
+        "status": "UPLOADED",
+        "documentDate": null,
+        "uploadedBy": "alice",
+        "uploadedAt": "2026-01-10T10:00:00Z",
+        "reviewer": null,
+        "notes": []
+      },
+      "to": "UPLOADED",
+      "note": "",
+      "reviewer": null,
+      "expected": "The document already has this status."
+    },
+    {
+      "name": "professional review needs a reviewer",
+      "doc": {
+        "id": "DOC-1",
+        "propertyId": "P1",
+        "type": "Sale deed",
+        "fileName": "deed.pdf",
+        "contentType": "application/pdf",
+        "sizeBytes": 100,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "objectKey": "properties/P1/documents/DOC-1",
+        "stored": true,
+        "status": "MATCHED",
+        "documentDate": null,
+        "uploadedBy": "alice",
+        "uploadedAt": "2026-01-10T10:00:00Z",
+        "reviewer": null,
+        "notes": []
+      },
+      "to": "PROFESSIONALLY_REVIEWED",
+      "note": "Reviewed the chain",
+      "reviewer": null,
+      "expected": "Assign the professional who reviewed it."
+    },
+    {
+      "name": "the reviewer can already be on the document",
+      "doc": {
+        "id": "DOC-1",
+        "propertyId": "P1",
+        "type": "Sale deed",
+        "fileName": "deed.pdf",
+        "contentType": "application/pdf",
+        "sizeBytes": 100,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "objectKey": "properties/P1/documents/DOC-1",
+        "stored": true,
+        "status": "MATCHED",
+        "documentDate": null,
+        "uploadedBy": "alice",
+        "uploadedAt": "2026-01-10T10:00:00Z",
+        "reviewer": "Advocate A",
+        "notes": []
+      },
+      "to": "PROFESSIONALLY_REVIEWED",
+      "note": "Reviewed the chain",
+      "reviewer": null,
+      "expected": null
+    },
+    {
+      "name": "a reviewer but a short note",
+      "doc": {
+        "id": "DOC-1",
+        "propertyId": "P1",
+        "type": "Sale deed",
+        "fileName": "deed.pdf",
+        "contentType": "application/pdf",
+        "sizeBytes": 100,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "objectKey": "properties/P1/documents/DOC-1",
+        "stored": true,
+        "status": "UPLOADED",
+        "documentDate": null,
+        "uploadedBy": "alice",
+        "uploadedAt": "2026-01-10T10:00:00Z",
+        "reviewer": null,
+        "notes": []
+      },
+      "to": "PROFESSIONALLY_REVIEWED",
+      "note": " ok ",
+      "reviewer": "Advocate A",
+      "expected": "Add a note explaining the status."
+    },
+    {
+      "name": "issue, incomplete and expired need a note",
+      "doc": {
+        "id": "DOC-1",
+        "propertyId": "P1",
+        "type": "Sale deed",
+        "fileName": "deed.pdf",
+        "contentType": "application/pdf",
+        "sizeBytes": 100,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "objectKey": "properties/P1/documents/DOC-1",
+        "stored": true,
+        "status": "UPLOADED",
+        "documentDate": null,
+        "uploadedBy": "alice",
+        "uploadedAt": "2026-01-10T10:00:00Z",
+        "reviewer": null,
+        "notes": []
+      },
+      "to": "ISSUE_IDENTIFIED",
+      "note": "abc",
+      "reviewer": null,
+      "expected": "Add a note explaining the status."
+    },
+    {
+      "name": "expired with a note",
+      "doc": {
+        "id": "DOC-1",
+        "propertyId": "P1",
+        "type": "Sale deed",
+        "fileName": "deed.pdf",
+        "contentType": "application/pdf",
+        "sizeBytes": 100,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "objectKey": "properties/P1/documents/DOC-1",
+        "stored": true,
+        "status": "UPLOADED",
+        "documentDate": null,
+        "uploadedBy": "alice",
+        "uploadedAt": "2026-01-10T10:00:00Z",
+        "reviewer": null,
+        "notes": []
+      },
+      "to": "EXPIRED",
+      "note": "Certificate dated 2019",
+      "reviewer": null,
+      "expected": null
+    }
+  ],
+  "missingDocuments": [
+    {
+      "name": "nothing yet",
+      "docs": [],
+      "expected": [
+        {
+          "type": "Sale deed",
+          "why": "Shows the seller owns the property."
+        },
+        {
+          "type": "Previous title chain",
+          "why": "Shows how ownership passed over time."
+        },
+        {
+          "type": "Encumbrance certificate",
+          "why": "Shows registered loans or claims on the property."
+        },
+        {
+          "type": "Approved building plan",
+          "why": "Shows the building was approved as built."
+        },
+        {
+          "type": "Occupancy / completion certificate",
+          "why": "Shows the building was completed and allowed to be occupied."
+        },
+        {
+          "type": "Property tax receipts",
+          "why": "Shows taxes are paid up to date."
+        }
+      ]
+    },
+    {
+      "name": "expired, incomplete and not-yet-stored documents do not count; Other is not expected",
+      "docs": [
+        {
+          "id": "DOC-1",
+          "propertyId": "P1",
+          "type": "Sale deed",
+          "fileName": "deed.pdf",
+          "contentType": "application/pdf",
+          "sizeBytes": 100,
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "objectKey": "properties/P1/documents/DOC-1",
+          "stored": true,
+          "status": "EXPIRED",
+          "documentDate": null,
+          "uploadedBy": "alice",
+          "uploadedAt": "2026-01-10T10:00:00Z",
+          "reviewer": null,
+          "notes": []
+        },
+        {
+          "id": "DOC-1",
+          "propertyId": "P1",
+          "type": "Encumbrance certificate",
+          "fileName": "deed.pdf",
+          "contentType": "application/pdf",
+          "sizeBytes": 100,
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "objectKey": "properties/P1/documents/DOC-1",
+          "stored": true,
+          "status": "INCOMPLETE",
+          "documentDate": null,
+          "uploadedBy": "alice",
+          "uploadedAt": "2026-01-10T10:00:00Z",
+          "reviewer": null,
+          "notes": []
+        },
+        {
+          "id": "DOC-1",
+          "propertyId": "P1",
+          "type": "Property tax receipts",
+          "fileName": "deed.pdf",
+          "contentType": "application/pdf",
+          "sizeBytes": 100,
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "objectKey": "properties/P1/documents/DOC-1",
+          "stored": false,
+          "status": "UPLOADED",
+          "documentDate": null,
+          "uploadedBy": "alice",
+          "uploadedAt": "2026-01-10T10:00:00Z",
+          "reviewer": null,
+          "notes": []
+        },
+        {
+          "id": "DOC-1",
+          "propertyId": "P1",
+          "type": "Approved building plan",
+          "fileName": "deed.pdf",
+          "contentType": "application/pdf",
+          "sizeBytes": 100,
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "objectKey": "properties/P1/documents/DOC-1",
+          "stored": true,
+          "status": "MATCHED",
+          "documentDate": null,
+          "uploadedBy": "alice",
+          "uploadedAt": "2026-01-10T10:00:00Z",
+          "reviewer": null,
+          "notes": []
+        },
+        {
+          "id": "DOC-1",
+          "propertyId": "P1",
+          "type": "Other",
+          "fileName": "deed.pdf",
+          "contentType": "application/pdf",
+          "sizeBytes": 100,
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "objectKey": "properties/P1/documents/DOC-1",
+          "stored": true,
+          "status": "UPLOADED",
+          "documentDate": null,
+          "uploadedBy": "alice",
+          "uploadedAt": "2026-01-10T10:00:00Z",
+          "reviewer": null,
+          "notes": []
+        }
+      ],
+      "expected": [
+        {
+          "type": "Sale deed",
+          "why": "Shows the seller owns the property."
+        },
+        {
+          "type": "Previous title chain",
+          "why": "Shows how ownership passed over time."
+        },
+        {
+          "type": "Encumbrance certificate",
+          "why": "Shows registered loans or claims on the property."
+        },
+        {
+          "type": "Occupancy / completion certificate",
+          "why": "Shows the building was completed and allowed to be occupied."
+        },
+        {
+          "type": "Property tax receipts",
+          "why": "Shows taxes are paid up to date."
+        }
+      ]
+    }
+  ]
+}

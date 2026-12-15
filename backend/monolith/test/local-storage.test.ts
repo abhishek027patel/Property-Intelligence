@@ -24,3 +24,12 @@ test("local storage keeps files inside its folder and checks size", async () => 
   assert.ok(storage.verify(["PUT", "jobs/J/evidence/E3", "image/jpeg", "100", u.searchParams.get("expires") ?? ""], sig));
   assert.ok(!storage.verify(["PUT", "jobs/J/evidence/E3", "image/jpeg", "1000", u.searchParams.get("expires") ?? ""], sig), "size is signed");
 });
+
+test("local storage deletes objects; deleting a missing one is not an error", async () => {
+  const storage = new LocalDiskStorage({ root: mkdtempSync(join(tmpdir(), "pi-ls-")), publicBaseUrl: "http://api.test", signingKey: "k" });
+  await storage.write("properties/P/documents/D1", Readable.from([Buffer.from("deed")]), 10);
+  await storage.delete("properties/P/documents/D1");
+  assert.equal(await storage.stat("properties/P/documents/D1"), null);
+  await storage.delete("properties/P/documents/D1");
+  await assert.rejects(storage.delete("../outside"), /Invalid object key/);
+});

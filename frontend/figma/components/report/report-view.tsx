@@ -146,7 +146,7 @@ export default function ReportView({ report }: { report: HealthReport }) {
         />
         <div className="report-finding-cards">
           {report.findings.map((finding) => (
-            <article key={finding.id}>
+            <article key={finding.id} id={finding.id}>
               <header>
                 <span>
                   <i className={`pi-tone pi-tone--${severityTone[finding.severity]}`} />

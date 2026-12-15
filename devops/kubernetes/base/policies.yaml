@@ -62,3 +62,20 @@ spec:
             matchLabels: { app.kubernetes.io/name: backend-api }
       ports:
         - { port: 8080, protocol: TCP }
+---
+# The web apps' servers call the API and Keycloak (sign-in and the API proxy run server-side).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-web-to-api-and-keycloak }
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [backend-api, keycloak] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app.kubernetes.io/name, operator: In, values: [frontend-figma, frontend-v0, frontend-workforce] }
+      ports:
+        - { port: 8080, protocol: TCP }

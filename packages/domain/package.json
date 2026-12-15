@@ -23,7 +23,10 @@
     "./property-records": "./src/property-records.ts",
     "./checklists": "./src/checklists.ts",
     "./analytics": "./src/analytics.ts",
-    "./settings": "./src/settings.ts"
+    "./settings": "./src/settings.ts",
+    "./privacy": "./src/privacy.ts",
+    "./customer-views": "./src/customer-views.ts",
+    "./sample": "./src/sample/sample-property.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

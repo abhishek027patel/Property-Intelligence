@@ -20,6 +20,7 @@ const links: { href: string; label: string; permission: Permission }[] = [
   { href: "/analytics", label: "Analytics", permission: "analytics.view" },
   { href: "/settings", label: "Settings", permission: "settings.manage" },
   { href: "/integrations", label: "Integrations", permission: "integrations.view" },
+  { href: "/privacy", label: "Privacy requests", permission: "privacy.manage" },
   { href: "/audit", label: "Audit log", permission: "audit.view" },
   { href: "/inspector", label: "Inspector app", permission: "inspector_app.use" },
 ];

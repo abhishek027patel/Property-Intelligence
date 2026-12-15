@@ -29,4 +29,4 @@ VOLUME ["/repo/backend/monolith/data"]
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1
-CMD ["node", "dist/backend/monolith/src/server.js"]
+CMD ["node", "--import", "./dist/backend/monolith/src/telemetry.js", "dist/backend/monolith/src/server.js"]

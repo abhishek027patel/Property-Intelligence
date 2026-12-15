@@ -2,8 +2,10 @@
 
 import { useState } from 'react'
 import Image from 'next/image'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
-import { ArrowDownRight, ArrowUpRight, Check, ChevronRight, Circle, Crosshair, FileText, Menu, MoveHorizontal, Play, ScanLine, Search, ShieldCheck, Sparkles, X } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, Check, ChevronRight, Circle, Crosshair, FileText, Menu, MoveHorizontal, Search, ShieldCheck, Sparkles, X } from 'lucide-react'
 
 const metrics = [
   ['STRUCTURE', 'ASSESSED', '0 ISSUES'],
@@ -28,6 +30,7 @@ function SectionIntro({ eyebrow, title, children }: { eyebrow: string; title: Re
 
 export function PropertyPlatform() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const router = useRouter()
   const [address, setAddress] = useState('')
   const [slider, setSlider] = useState(52)
   // Reduced motion is applied by MotionProvider's MotionConfig. Branching on the hook here would render different markup on the server and client.
@@ -40,7 +43,7 @@ export function PropertyPlatform() {
         <nav className="desktop-nav" aria-label="Main navigation">
           {['Properties', 'Intelligence', 'How It Works', 'Services', 'For Sellers', 'Resources'].map((item) => <a key={item} href={`#${item.toLowerCase().replaceAll(' ', '-')}`}>{item}</a>)}
         </nav>
-        <div className="nav-actions"><a className="login" href="#login">Log in</a><a className="nav-cta" href="#analyze">Get property report <ArrowUpRight size={14} /></a><button className="menu-button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button></div>
+        <div className="nav-actions"><Link className="login" href="/login">Log in</Link><a className="nav-cta" href="#analyze">Get property report <ArrowUpRight size={14} /></a><button className="menu-button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button></div>
       </header>
       {menuOpen && <div className="mobile-menu">{['Properties', 'Intelligence', 'How It Works', 'Services', 'For Sellers', 'Resources'].map(item => <a key={item} href={`#${item.toLowerCase().replaceAll(' ', '-')}`} onClick={() => setMenuOpen(false)}>{item}<ChevronRight size={16} /></a>)}</div>}
 
@@ -56,9 +59,9 @@ export function PropertyPlatform() {
         </div>
       </section>
 
-      <section className="entry-section" id="analyze"><div><Label>START WITH A PROPERTY / 02</Label><h2>Bring any property<br /><span>into focus.</span></h2><p>Paste a listing, enter an address, or upload the documents you already have. We&apos;ll build the intelligence layer.</p></div><div className="property-entry"><div className="entry-tabs"><span className="active">Property URL</span><span>Address</span><span>Documents</span></div><div className="entry-input"><Search size={18} /><input value={address} onChange={e => setAddress(e.target.value)} placeholder="Paste property URL or enter address" aria-label="Property URL or address" /><button aria-label="Analyze property"><ArrowUpRight size={18} /></button></div><div className="entry-meta"><span><ShieldCheck size={14} /> Your data stays private</span><span>⌘ ↵ to analyze</span></div></div></section>
+      <section className="entry-section" id="analyze"><div><Label>START WITH A PROPERTY / 02</Label><h2>Bring any property<br /><span>into focus.</span></h2><p>Paste a listing, enter an address, or upload the documents you already have. We&apos;ll build the intelligence layer.</p></div><div className="property-entry"><div className="entry-tabs"><span className="active">Property URL</span><span>Address</span><span>Documents</span></div><div className="entry-input"><Search size={18} /><input value={address} onChange={e => setAddress(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && address.trim()) router.push(`/properties/new?source=${encodeURIComponent(address.trim())}`) }} placeholder="Paste property URL or enter address" aria-label="Property URL or address" /><button aria-label="Analyze property" onClick={() => router.push(address.trim() ? `/properties/new?source=${encodeURIComponent(address.trim())}` : '/properties/new')}><ArrowUpRight size={18} /></button></div><div className="entry-meta"><span><ShieldCheck size={14} /> Your data stays private</span><span>↵ to start</span></div></div></section>
 
-      <div className="trust-strip"><span>BUILT AROUND WHAT MATTERS</span>{['Independent inspection', 'Evidence-linked findings', 'Human professional review', 'Transparent estimates', 'Secure property data'].map((item, i) => <span key={item}><Check size={13} />{item}</span>)}</div>
+      <div className="trust-strip"><span>BUILT AROUND WHAT MATTERS</span>{['Independent inspection', 'Evidence-linked findings', 'Human professional review', 'Transparent estimates', 'Secure property data'].map((item) => <span key={item}><Check size={13} />{item}</span>)}</div>
 
       <section className="intelligence-section" id="intelligence"><motion.div {...reveal}><SectionIntro eyebrow="PROPERTY INTELLIGENCE / 03" title={<>Your property,<br /><span>understood.</span></>}><p>Not more data. A clearer picture of what the data means.</p></SectionIntro></motion.div><motion.div className="intel-interface" {...reveal}><div className="interface-top"><span>PROPERTY HEALTH REPORT <b>/</b> 24—06—2026</span><span>PI—02481 <Circle size={7} fill="currentColor" /></span></div><div className="intel-main"><div className="health-score"><span>SYSTEMS ASSESSED · SAMPLE</span><strong>5/6</strong><small>Documents limited</small><div className="score-ring"><div /></div></div><div className="intel-metrics">{[['Structure', '0', 'Assessed'], ['Electrical', '1', 'Assessed'], ['Plumbing', '1', 'Assessed'], ['Interior', '0', 'Assessed'], ['Exterior', '1', 'Assessed'], ['Documents', '2', 'Limited']].map(([n, v, s]) => <div className="intel-row" key={n}><span>{n}</span><b>{v}</b><small>{s}</small><i><span style={{ width: `${v}%` }} /></i></div>)}</div><div className="finding"><Label>ACTIVE FINDING</Label><h3>Possible moisture intrusion</h3><span className="status-pill">MEDIUM CONCERN</span><p>6 supporting evidence items</p><a href="#evidence">View evidence <ArrowUpRight size={14} /></a></div></div><div className="interface-bottom"><span><Crosshair size={13} /> Evidence-linked</span><span><FileText size={13} /> 36 pages analyzed</span><span>v2.4 intelligence engine</span></div></motion.div></section>
 

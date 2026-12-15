@@ -1,66 +1,85 @@
-# Backend — modular monolith (Express + TypeScript)
+# API — modular monolith
 
-The MVP backend (SSOT 42): **one deployable service**, one module per bounded context
-(`docs/architecture/bounded-contexts.md`), each owning its own PostgreSQL schema.
-It implements the draft API in `backend/contracts/openapi/property-intelligence.v1.yaml`.
-
-Why Express + TypeScript: the business rules and types already exist in TypeScript in the frontend
-(`lib/inspection/rules.ts`, `lib/operations/workflow.ts`) and are reused here with the same tests.
-
-## Run
+Express 5 + TypeScript, Node 22. **The MVP backend** (SSOT 42, ADR-002): one service, one module per bounded context, one PostgreSQL schema per module. It compiles the shared rules from [`packages/domain`](../../packages/domain), so the frontends and the API cannot disagree.
 
 ```bash
-pnpm install                                   # from the repository root
-pnpm --filter @pi/backend-monolith dev         # http://localhost:8080, in-memory storage + sample data
-pnpm --filter @pi/backend-monolith test        # API + rules tests
+pnpm install                                     # from the repository root
+pnpm --filter @pi/backend-monolith dev           # http://localhost:8080 · in-memory · sample data
+pnpm --filter @pi/backend-monolith test          # API, contract, storage, sign-in, payments, notifications
 ```
 
-With PostgreSQL:
+With PostgreSQL (migrations in `migrations/` run at start-up under an advisory lock, so replicas can start together):
 
 ```bash
 STORAGE=postgres DATABASE_URL=postgres://pi:pi@localhost:5432/pi pnpm --filter @pi/backend-monolith dev
 ```
 
-Migrations in `migrations/` run on start (or `pnpm --filter @pi/backend-monolith migrate`).
+## Modules
 
-Requests need an `Idempotency-Key` header on POST/PUT. In development, set
-`X-Actor-Role: customer | inspector | operations | qa | inspector_lead | platform_admin | security_admin` (comma-separated for several; AUTH_MODE=dev-header). With `AUTH_MODE=oidc` the API verifies Keycloak tokens instead (`OIDC_STAFF_ISSUER`, `OIDC_CUSTOMER_ISSUER`, `OIDC_AUDIENCE`, optional `OIDC_INTERNAL_URL`; ADR-004). In production (`NODE_ENV=production`) the server refuses to start in dev-header mode unless `ALLOW_DEV_AUTH=true` (sample-data demos only). `CORS_ORIGINS` lists the browser apps allowed to call it.
-
-## Layout
+| Module | Owns |
+|---|---|
+| `property` | Intake, Property ID, the workspace read model |
+| `customer` | My properties, booking (with terms acceptance), payment links |
+| `inspection` | Inspector jobs, checklists, drafts, submit with server-side completeness rules |
+| `operations` | Job workflow: payment, schedule, QA, approve, deliver, cancel, refund |
+| `evidence` | Signed upload slots, SHA-256 integrity check, downloads |
+| `documents` | Customer documents through the SSOT 21 statuses; what is usually missing |
+| `reports` | Authoring, versions, readiness checks, publishing to the customer |
+| `payments` | Manual records, Razorpay links and signed webhook, reconciliation |
+| `inspectors` | Profiles, cities, leave, capacity, quality signals |
+| `support` | Questions, complaints, disputes through the SSOT 90 stages |
+| `checklists` | Versioned checklists; second-person approval publishes |
+| `properties-admin` | Search, likely duplicates, merge within one customer |
+| `management` | Products and prices, analytics, AI usage and cost, integrations status |
+| `privacy` | Consent records, data export, account deletion workflow |
+| `intelligence` | Property assistant: context retrieval, any AI provider, request log |
+| `notifications` | Email and WhatsApp on business events |
+| `identity` · `admin` | Token verification (Keycloak JWKS) · `/v1/me`, metrics, audit log and CSV export |
 
 ```text
 src/
-  app.ts            wiring: stores, modules, middleware
-  server.ts         process entry, migrations, graceful shutdown
-  config.ts         environment variables
-  domain/           re-exports of packages/domain (one source for frontend and backend rules; compiled in)
-  http/             problem details, correlation id, authentication, permissions, CORS, idempotency, validation
-  platform/         aggregate store (memory | postgres) + transactional outbox, event bus, relay, integrations, audit log
-  modules/
-    property/       intake, Property ID, workspace read model
-    inspection/     inspector jobs, checklist, drafts, submit (re-checks completeness rules)
-    operations/     job workflow actions (payment, schedule, QA, approve, deliver, cancel, refund)
-    evidence/       upload slots — media goes straight to object storage
-    intelligence/   property assistant: context retrieval, prompt, AI request log
-    notifications/  reacts to events (log only until a provider is set)
-    identity/       Keycloak access-token verification (node:crypto, JWKS)
-    reports/        report authoring: drafts, versions, If-Match, readiness checks (gate approval)
-    payments/       manual payments and refunds with references; reconciliation
-    inspectors/     profiles, cities, absences, capacity; workload
-    admin/          /v1/me, dashboard metrics, audit log query and CSV export
-migrations/         SQL, one schema per module
-test/               node:test — API tests use in-memory storage
+  app.ts  server.ts  config.ts  telemetry.ts
+  domain/      re-exports of packages/domain (compiled in)
+  http/        problem details, correlation id, auth, permissions, CORS, idempotency, validation (zod)
+  platform/    aggregate store (memory | postgres) + outbox, event bus, audit log, storage, AI, payments, messages, metrics
+  modules/     one folder per module above
+migrations/    001_init … 005_privacy
+test/          node:test; API tests run on in-memory storage
 ```
 
-## External services — not connected yet
+## Sign-in
 
-| Integration | Port (interface) | Environment variables (unset) | Behaviour now |
-|---|---|---|---|
-| AI model | `LlmProvider` (`src/platform/llm-providers.ts`) | `LLM_PROVIDER` = `openai` · `anthropic` · `gemini` · `openai-compatible`; `LLM_MODEL`; `LLM_API_KEY`; `LLM_BASE_URL` (required for `openai-compatible`, e.g. `http://localhost:11434/v1` for Ollama) | **Any provider** — not tied to one vendor. Unset: assistant answers prepared sample questions; other questions return **503 not configured**. Every call is logged (provider, model, tokens, latency). Errors never include keys. |
-| Object storage | `ObjectStorage` | `OBJECT_STORAGE_PROVIDER` = `local` (default) · `s3` · `none`. Local: `OBJECT_STORAGE_LOCAL_DIR` (`./data/objects`), `PUBLIC_API_URL`, `OBJECT_STORAGE_SIGNING_KEY`. S3: `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_REGION` (`auto` for R2), `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY`, optional `OBJECT_STORAGE_ENDPOINT` and `OBJECT_STORAGE_FORCE_PATH_STYLE=true` (MinIO) | **Your choice.** Same flow for both: signed upload link → client PUTs the file → `POST /v1/evidence/{id}/complete` checks size and SHA-256 → `GET /v1/evidence/{id}/content` for staff. Local = one server, back up the folder. S3 works with AWS S3, Cloudflare R2, MinIO, DigitalOcean Spaces, Backblaze B2, Google Cloud Storage (interop); the bucket needs a CORS rule allowing `PUT` with `Content-Type` from the workforce app origin. |
-| Payments | `PaymentGateway` (`src/platform/razorpay.ts`) | `PAYMENT_PROVIDER=razorpay`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `CUSTOMER_APP_URL` | **Optional.** Customer gets a Razorpay Payment Link (`POST /v1/me/jobs/{id}/payment-link`); the signed webhook `POST /v1/payments/webhooks/razorpay` (event `payment_link.paid`) marks the job paid and records the payment. Point the Razorpay webhook at that URL. Unset: operations record payments manually (always available). |
-| Notifications | `Notifier` (`src/platform/notifiers.ts`, messages in `src/modules/notifications/templates.ts`) | `NOTIFY_EMAIL_PROVIDER` = resend · sendgrid · postmark (+ `NOTIFY_EMAIL_API_KEY`, `NOTIFY_EMAIL_FROM`); `NOTIFY_WHATSAPP_PROVIDER=whatsapp-cloud` (+ `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, optional `WHATSAPP_API_VERSION`, `WHATSAPP_TEMPLATE_LANGUAGE`) | **Optional, per deployment.** The customer who booked gets payment received, inspection scheduled, report ready, cancelled and refund messages: email to their sign-in address, WhatsApp only if they opted in at booking. WhatsApp needs approved templates named `pi_payment_received`, `pi_inspection_scheduled`, `pi_report_ready`, `pi_inspection_cancelled`, `pi_refund_completed` with body parameters in the order shown in `templates.ts`. Unset: logged, not sent. Failures are logged and never block the workflow. |
-| Event broker | `ExternalPublisher` | `KAFKA_BROKERS` | Events stay in the outbox and are delivered in-process |
+| `AUTH_MODE` | How callers identify | Use |
+|---|---|---|
+| `oidc` | Keycloak access tokens (`OIDC_STAFF_ISSUER`, `OIDC_CUSTOMER_ISSUER`, `OIDC_AUDIENCE`, optional `OIDC_INTERNAL_URL`) | Anything with real people |
+| `dev-header` | `X-Actor-Role` (comma-separated), `X-Actor-Id`, `X-Actor-Name`, `X-Actor-Email` | Development and tests. Refused when `NODE_ENV=production` unless `ALLOW_DEV_AUTH=true` |
 
-To connect one: add an adapter class next to the "not configured" one in `src/platform/integrations.ts`
-and select it in `createIntegrations`. Keys only via environment variables or a secrets manager.
+Permissions are per action in [`packages/domain/src/access.ts`](../../packages/domain/src/access.ts). Customer-realm tokens never get staff roles. Customers only ever see their own properties; anything else is "not found".
+
+## Configuration
+
+| Area | Variables | Unset |
+|---|---|---|
+| Server | `PORT` (8080), `CORS_ORIGINS`, `CUSTOMER_APP_URL`, `PUBLIC_API_URL`, `SEED_SAMPLE_DATA` | Local defaults |
+| Database | `STORAGE=postgres`, `DATABASE_URL` | In memory (lost on restart) |
+| Files | `OBJECT_STORAGE_PROVIDER` = `local` · `s3`. Local: `OBJECT_STORAGE_LOCAL_DIR`, `OBJECT_STORAGE_SIGNING_KEY`. S3: `OBJECT_STORAGE_BUCKET`, `_REGION`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, optional `_ENDPOINT`, `_FORCE_PATH_STYLE=true` (MinIO) | Local disk |
+| AI model | `LLM_PROVIDER` = `openai` · `anthropic` · `gemini` · `openai-compatible`; `LLM_MODEL`, `LLM_API_KEY`, `LLM_BASE_URL` | Prepared sample answers only; other questions get 503 |
+| Payments | `PAYMENT_PROVIDER=razorpay`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Staff record payments manually |
+| Email | `NOTIFY_EMAIL_PROVIDER` = `resend` · `sendgrid` · `postmark`, `NOTIFY_EMAIL_API_KEY`, `NOTIFY_EMAIL_FROM` | Logged, not sent |
+| WhatsApp | `NOTIFY_WHATSAPP_PROVIDER=whatsapp-cloud`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, optional `WHATSAPP_API_VERSION`, `WHATSAPP_TEMPLATE_LANGUAGE` | Logged, not sent. Needs approved templates `pi_payment_received`, `pi_inspection_scheduled`, `pi_report_ready`, `pi_inspection_cancelled`, `pi_refund_completed` |
+| Telemetry | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_HEADERS` | Off |
+| Events | `KAFKA_BROKERS` | Outbox delivered in-process |
+
+**Files:** the client gets a signed upload link, PUTs the file, then `…/complete` checks size and SHA-256. S3 works with AWS, Cloudflare R2, MinIO, DigitalOcean Spaces, Backblaze B2 and Google Cloud Storage (interop); the bucket needs a CORS rule allowing `PUT` with `Content-Type` from the app origins.
+
+**AI:** every call is logged with provider, model, tokens and latency, and shows up in the staff app's AI usage screen. Model answers are always labelled as AI-generated and needing review. Errors never contain keys.
+
+**Payments:** point the Razorpay webhook at `POST /v1/payments/webhooks/razorpay` (event `payment_link.paid`); the signature is checked on the raw body.
+
+## Observability
+
+Structured JSON logs with correlation and trace ids. With `OTEL_EXPORTER_OTLP_ENDPOINT` set: traces for HTTP, Express and PostgreSQL (statement text, never values), and metrics `pi.ai.requests`, `pi.ai.duration`, `pi.ai.tokens` and `pi.domain.events`. Health: `GET /healthz` (alive), `GET /readyz` (database reachable).
+
+## Adding an integration
+
+Write an adapter next to the "not configured" one in `src/platform/`, select it in `createIntegrations`, and read keys only from the environment or a secrets manager.

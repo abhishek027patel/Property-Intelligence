@@ -8,6 +8,7 @@ import { useStaffRole } from "@/lib/auth/roles";
 export default function SignInGate({ children }: { children: ReactNode }) {
   const staff = useStaffRole();
   if (staff.mode === "development" || staff.signedIn) return <>{children}</>;
+  if (staff.loading) return <main className="ops-page ops-signin"><p className="ops-muted" role="status">Checking your sign-in…</p></main>;
   return (
     <main className="ops-page ops-signin">
       <p className="ops-kicker">PI · WORKFORCE</p>

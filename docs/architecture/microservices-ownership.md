@@ -1,0 +1,130 @@
+# Microservices: who owns what (SSOT 54)
+
+The monolith (`backend/monolith`) implements the whole API and runs the MVP. The microservices take operations over one at a time. The gateway sends an operation to a service **only** once that service implements it; everything else goes to the monolith (strangler pattern). This document is the target split. [`backend/microservices/routes.json`](../../backend/microservices/routes.json) holds the same plan in machine form, with the switch for each data group, and CI's parity check (`scripts/parity.mjs`) reports progress on every run.
+
+## Switching over by data group
+
+Each service has its own database, and the monolith does not yet publish its events to Kafka or consume the services' events. So an operation cannot move on its own: if `POST /v1/properties` went to property-service while booking stayed on the monolith, the new property would not exist for booking. Operations therefore move in **data groups**, and a group goes live only when (a) its services implement every operation in it, (b) every group it reads is live, and (c) no group still on the monolith reads it. The parity check enforces all three.
+
+| Group | Owns | Reads |
+|---|---|---|
+| core | Properties, bookings, job workflow, inspector app, checklists, inspectors, reports | configuration, privacy, documents, evidence, payments, support |
+| evidence | Photos and files, upload slots, object storage | core, documents (they share the local-storage upload endpoint) |
+| documents | Customer documents and their review | core |
+| assistant | Property assistant, AI usage | core, configuration (AI prices) |
+| payments | Payment records, Razorpay links and webhook, reconciliation | core |
+| support | Cases and disputes | core, payments |
+| privacy | Consents, export, deletion saga | core, documents, evidence, payments, support, assistant |
+| configuration | Products, prices, policy versions, settings | — |
+| analytics | Business analytics | core, payments, support, documents |
+| platform | `/v1/me`, audit log | every group |
+
+Because these reads cross in both directions, the groups effectively go live together unless the monolith first gets a Kafka publisher (so services can keep copies of data still owned by the monolith) and a consumer (the reverse). That is the decision point for the cut-over order; until then the safe plan is to finish every group and switch over in one release, environment by environment, with the parity check green.
+
+## Services
+
+| Service | Technology (SSOT) | Owns (data and rules) | Publishes | Consumes |
+|---|---|---|---|---|
+| gateway (platform) | ASP.NET Core 8 + YARP (44) | Identity (verifies Keycloak tokens, passes X-Actor-*), routing, rate limits, `/v1/me`, the audit log | — | `*` (writes the audit log from every service's events) |
+| property-service | Spring Boot (43) | Properties, Property ID, intake, the customer workspace read model and Passport, duplicates and merge | `PropertyCreated`, `PropertiesMerged`, `PropertyUnlinked` | `ReportPublished` (builds the workspace), `CustomerDataDeleted` |
+| inspection-service | Spring Boot (43) | Bookings and the job workflow, scheduling, inspector app (jobs, checklists, drafts, submit), checklists, inspectors, report authoring and approval, dashboard metrics | `InspectionRequested`, `JobScheduled`, `InspectionSubmitted`, `ReportApproved`, `ReportPublished`, `JobCancelled`, `RefundStarted` | `PaymentRecorded`, `DisputeRefundDecided`, `CustomerDataDeleted` |
+| document-service | Django (45) | Documents and their review; backoffice: support and disputes, privacy (consents, deletion requests), configuration (products, prices, policy versions), analytics read models | `DocumentStatusChanged`, `SupportCaseUpdated`, `DisputeRefundDecided`, `ConsentRecorded`, `DeletionApproved`, `SettingsChanged` | job, payment and property events (analytics), `CustomerDataDeleted` |
+| evidence-service | FastAPI (46) | Evidence metadata, upload slots, integrity checks, object storage (local or S3) | `EvidenceStored` | `CustomerDataDeleted` |
+| ai-service | FastAPI (46) | Property assistant, model routing (any provider), AI request log and usage | `AiRequestLogged` | `ReportPublished` (assistant context) |
+| notification-service | Node.js (47) | Integrations: email and WhatsApp, payments (manual records, Razorpay links and signed webhook, reconciliation) | `PaymentRecorded`, `RefundCompleted` | job and payment events (messages) |
+
+Event payloads are specified in [`backend/contracts/events`](../../backend/contracts/events/README.md). Rules from `packages/domain` are ported with the same test cases: shared cases live in `packages/domain/test/vectors/*.json` and both the TypeScript and the Java tests run them (the Java job workflow was ported earlier with copied cases). No service calls another in a chain (SSOT 48): each keeps a local copy of what it needs from the others' events, and cross-cutting work (account deletion) runs as a saga: `DeletionApproved` → every service erases or anonymises its own data → `CustomerDataDeleted` per service → the privacy request completes.
+
+## Every operation
+
+| Operation | Target service | Technology |
+|---|---|---|
+| `POST /v1/properties` | property-service | Spring Boot |
+| `GET /v1/properties/{propertyId}/workspace` | property-service | Spring Boot |
+| `GET /v1/inspector/jobs` | inspection-service | Spring Boot |
+| `GET /v1/inspector/jobs/{jobId}/checklist` | inspection-service | Spring Boot |
+| `GET /v1/inspector/jobs/{jobId}/draft` | inspection-service | Spring Boot |
+| `PUT /v1/inspector/jobs/{jobId}/draft` | inspection-service | Spring Boot |
+| `POST /v1/inspector/jobs/{jobId}/submit` | inspection-service | Spring Boot |
+| `POST /v1/evidence/uploads` | evidence-service | FastAPI |
+| `GET /v1/ops/jobs` | inspection-service | Spring Boot |
+| `GET /v1/ops/jobs/{jobId}` | inspection-service | Spring Boot |
+| `POST /v1/ops/jobs/{jobId}/actions` | inspection-service | Spring Boot |
+| `PUT /v1/ops/jobs/{jobId}/notes` | inspection-service | Spring Boot |
+| `POST /v1/me/jobs/{jobId}/payment-link` | notification-service (integrations: payments) | Node.js |
+| `POST /v1/payments/webhooks/razorpay` | notification-service (integrations: payments) | Node.js |
+| `GET /v1/me/properties` | property-service | Spring Boot |
+| `GET /v1/properties/{propertyId}` | property-service | Spring Boot |
+| `POST /v1/properties/{propertyId}/inspection-requests` | inspection-service | Spring Boot |
+| `GET /v1/me/cases` | document-service (backoffice: support) | Django |
+| `POST /v1/me/cases` | document-service (backoffice: support) | Django |
+| `POST /v1/me/cases/{caseId}/messages` | document-service (backoffice: support) | Django |
+| `GET /v1/properties/{propertyId}/documents` | document-service | Django |
+| `POST /v1/properties/{propertyId}/documents/uploads` | document-service | Django |
+| `GET /v1/admin/cases` | document-service (backoffice: support) | Django |
+| `GET /v1/admin/documents` | document-service | Django |
+| `GET /v1/admin/properties` | property-service | Spring Boot |
+| `GET /v1/admin/checklists` | inspection-service | Spring Boot |
+| `GET /v1/me` | gateway (platform) | ASP.NET Core |
+| `GET /v1/admin/metrics` | inspection-service | Spring Boot |
+| `GET /v1/admin/reports` | inspection-service | Spring Boot |
+| `GET /v1/admin/reports/{jobId}` | inspection-service | Spring Boot |
+| `POST /v1/admin/reports/{jobId}` | inspection-service | Spring Boot |
+| `PUT /v1/admin/reports/{jobId}` | inspection-service | Spring Boot |
+| `GET /v1/admin/reports/{jobId}/versions/{version}` | inspection-service | Spring Boot |
+| `GET /v1/admin/payments` | notification-service (integrations: payments) | Node.js |
+| `POST /v1/admin/payments` | notification-service (integrations: payments) | Node.js |
+| `GET /v1/admin/payments/reconciliation` | notification-service (integrations: payments) | Node.js |
+| `GET /v1/admin/inspectors` | inspection-service | Spring Boot |
+| `POST /v1/admin/inspectors` | inspection-service | Spring Boot |
+| `GET /v1/admin/inspectors/{inspectorId}` | inspection-service | Spring Boot |
+| `PUT /v1/admin/inspectors/{inspectorId}` | inspection-service | Spring Boot |
+| `GET /v1/admin/audit` | gateway (platform) | ASP.NET Core |
+| `POST /v1/admin/audit/export` | gateway (platform) | ASP.NET Core |
+| `GET /healthz` | every service | — |
+| `GET /readyz` | every service | — |
+| `GET /v1/products` | document-service (backoffice: configuration) | Django |
+| `GET /v1/me/cases/{caseId}` | document-service (backoffice: support) | Django |
+| `POST /v1/properties/{propertyId}/assistant` | ai-service | FastAPI |
+| `POST /v1/documents/{documentId}/complete` | document-service | Django |
+| `GET /v1/documents/{documentId}/content` | document-service | Django |
+| `GET /v1/evidence/{evidenceId}` | evidence-service | FastAPI |
+| `GET /v1/evidence/{evidenceId}/content` | evidence-service | FastAPI |
+| `POST /v1/evidence/{evidenceId}/complete` | evidence-service | FastAPI |
+| `PUT /v1/storage/objects/{key}` | evidence-service | FastAPI |
+| `GET /v1/admin/jobs/{jobId}/evidence` | evidence-service | FastAPI |
+| `GET /v1/admin/cases/{caseId}` | document-service (backoffice: support) | Django |
+| `POST /v1/admin/cases/{caseId}/messages` | document-service (backoffice: support) | Django |
+| `PUT /v1/admin/cases/{caseId}/status` | document-service (backoffice: support) | Django |
+| `PUT /v1/admin/cases/{caseId}/stage` | document-service (backoffice: support) | Django |
+| `POST /v1/admin/cases/{caseId}/outcome` | document-service (backoffice: support) | Django |
+| `PUT /v1/admin/documents/{documentId}/status` | document-service | Django |
+| `GET /v1/admin/properties/{propertyId}` | property-service | Spring Boot |
+| `POST /v1/admin/properties/{propertyId}/merge` | property-service | Spring Boot |
+| `GET /v1/admin/checklists/{checklistId}` | inspection-service | Spring Boot |
+| `PUT /v1/admin/checklists/{checklistId}` | inspection-service | Spring Boot |
+| `POST /v1/admin/checklists/{checklistId}/new-version` | inspection-service | Spring Boot |
+| `POST /v1/admin/checklists/{checklistId}/submit` | inspection-service | Spring Boot |
+| `POST /v1/admin/checklists/{checklistId}/return` | inspection-service | Spring Boot |
+| `POST /v1/admin/checklists/{checklistId}/approve` | inspection-service | Spring Boot |
+| `GET /v1/admin/settings` | document-service (backoffice: configuration) | Django |
+| `PUT /v1/admin/settings` | document-service (backoffice: configuration) | Django |
+| `GET /v1/admin/analytics` | document-service (backoffice: configuration) | Django |
+| `GET /v1/admin/ai-usage` | ai-service | FastAPI |
+| `GET /v1/admin/integrations` | document-service (backoffice: configuration) | Django |
+| `GET /v1/me/privacy` | document-service (backoffice: privacy) | Django |
+| `POST /v1/me/consents` | document-service (backoffice: privacy) | Django |
+| `POST /v1/me/data-export` | document-service (backoffice: privacy) | Django |
+| `POST /v1/me/deletion-request` | document-service (backoffice: privacy) | Django |
+| `POST /v1/me/deletion-request/cancel` | document-service (backoffice: privacy) | Django |
+| `GET /v1/admin/privacy/requests` | document-service (backoffice: privacy) | Django |
+| `GET /v1/admin/privacy/requests/{requestId}` | document-service (backoffice: privacy) | Django |
+| `POST /v1/admin/privacy/requests/{requestId}/complete` | document-service (backoffice: privacy) | Django |
+
+## Order of work
+
+1. **Platform**: gateway sign-in (done), route generation, cut-over groups and the parity check (done), audit log and `/v1/me`.
+2. **Customer journey**: property-service (my properties, workspace, Passport), inspection-service (booking, inspector app, reports), document-service (documents), evidence-service (content, storage).
+3. **Money**: notification-service payments and the Razorpay webhook.
+4. **Backoffice**: document-service support, privacy, configuration and analytics; ai-service usage.
+5. **Retire the fallback**: when the parity check shows no operation on the monolith, the strangler route is removed.

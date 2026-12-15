@@ -33,7 +33,8 @@ export type Permission =
   | "checklists.approve"
   | "analytics.view"
   | "settings.manage"
-  | "integrations.view";
+  | "integrations.view"
+  | "privacy.manage";
 
 export const roleLabel: Record<Role, string> = {
   operations: "Operations",
@@ -51,8 +52,8 @@ const grants: Record<Role, readonly Permission[]> = {
   // Checklist approval (SSOT 23 "engineer approval") is given to inspector leads and QA until a dedicated engineer role is decided.
   inspector_lead: ["jobs.view", "jobs.schedule", "inspectors.view", "inspectors.manage", "inspector_app.use", "checklists.approve"],
   inspector: ["inspector_app.use"],
-  platform_admin: ["jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view"],
-  security_admin: ["audit.view", "audit.export", "integrations.view"],
+  platform_admin: ["jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view", "privacy.manage"],
+  security_admin: ["audit.view", "audit.export", "integrations.view", "privacy.manage"],
   customer: [],
 };
 

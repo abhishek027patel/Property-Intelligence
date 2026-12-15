@@ -21,11 +21,11 @@ jobs:
       matrix:
         app: [figma, v0, workforce]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           # Add `cache: pnpm` once pnpm-lock.yaml is committed (setup-node needs the lockfile for caching).
@@ -44,9 +44,9 @@ jobs:
     name: Packages · domain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Install
@@ -58,6 +58,8 @@ jobs:
         run: pnpm --filter @pi/domain test
       - name: Typecheck web-auth
         run: pnpm --filter @pi/web-auth typecheck
+      - name: Sign-in (BFF) tests
+        run: pnpm --filter @pi/web-auth test
 
   backend-monolith:
     name: Backend · monolith
@@ -73,9 +75,9 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U pi" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Install
@@ -117,8 +119,8 @@ jobs:
       run:
         working-directory: backend/microservices/${{ matrix.service }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -140,8 +142,8 @@ jobs:
       run:
         working-directory: backend/microservices/${{ matrix.service }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install -r ${{ matrix.install }}
@@ -151,9 +153,9 @@ jobs:
     name: Microservice · notification-service
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
@@ -165,8 +167,8 @@ jobs:
     name: Microservice · gateway
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "8.0.x"
       - run: dotnet build backend/microservices/gateway/Gateway.csproj -c Release
@@ -175,7 +177,22 @@ jobs:
     name: Gateway · Kong option
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Both gateways are generated from routes.json
+        run: |
+          node backend/microservices/scripts/gen-gateways.mjs
+          git diff --exit-code -- backend/microservices/gateway/appsettings.json backend/microservices/gateway-kong/kong.yml
+      - name: Java services use the same permission table and sample workspace as the monolith
+        run: |
+          cmp backend/monolith/src/fixtures/sample-workspace.json backend/microservices/property-service/src/main/resources/sample-workspace.json
+          cmp backend/monolith/src/fixtures/sample-inspection.json backend/microservices/inspection-service/src/main/resources/sample-inspection.json
+          cmp backend/microservices/evidence-service/app/storage.py backend/microservices/document-service/documents/storage.py
+          cmp backend/microservices/evidence-service/app/actor.py backend/microservices/ai-service/app/actor.py
+          cmp backend/monolith/src/fixtures/sample-workspace.json backend/microservices/ai-service/app/sample-workspace.json
+          node backend/microservices/scripts/gen-access.mjs
+          git diff --exit-code -- backend/microservices/property-service/src/main/java/com/pi/property/security backend/microservices/inspection-service/src/main/java/com/pi/inspection/security backend/microservices/evidence-service/app/access.py backend/microservices/document-service/documents/access.py backend/microservices/document-service/documents/domain_data.py backend/microservices/ai-service/app/access.py backend/microservices/property-service/src/main/java/com/pi/property/domain/ExpectedDocuments.java
+      - name: Microservice parity (no route may 404 or split data between the monolith and a service)
+        run: node backend/microservices/scripts/parity.mjs --markdown >> "$GITHUB_STEP_SUMMARY"
       - name: Parse the declarative config
         run: docker run --rm -e KONG_DATABASE=off -v "$PWD/backend/microservices/gateway-kong:/kong:ro" kong:3.9 kong config parse /kong/kong.yml
       - name: Request checks against a running Kong (no upstreams)
@@ -187,6 +204,7 @@ jobs:
           test "$(code -X POST -H 'x-actor-role: operations' http://localhost:8000/v1/ops/jobs/JOB-1/actions)" = 400   # no Idempotency-Key
           test "$(code -H 'x-actor-role: hacker' http://localhost:8000/v1/ops/jobs)" = 401                          # unknown role
           test "$(code -H 'x-actor-role: operations' http://localhost:8000/v1/ops/jobs)" -ge 500                   # routed (no upstream here)
+          test "$(code -X POST http://localhost:8000/v1/payments/webhooks/razorpay)" -ge 500                        # webhook passes without Idempotency-Key or role
           docker rm -f kong
 
   docker:
@@ -209,12 +227,12 @@ jobs:
           - { app: ai-service, context: backend/microservices/ai-service, file: backend/microservices/ai-service/Dockerfile, args: "" }
           - { app: notification-service, file: backend/microservices/notification-service/Dockerfile, args: "" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: Build image (not pushed)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context || '.' }}
           file: ${{ matrix.file }}
@@ -224,11 +242,30 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  identity:
+    name: Identity · Keycloak signs asymmetrically
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start Keycloak with both realms
+        run: |
+          docker run -d --name kc -p 8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=ci-only-admin -e KC_HEALTH_ENABLED=true \
+            -v "$PWD/devops/keycloak/pi-staff-realm.json:/opt/keycloak/data/import/pi-staff-realm.json:ro" \
+            -v "$PWD/devops/keycloak/pi-customers-realm.json:/opt/keycloak/data/import/pi-customers-realm.json:ro" \
+            quay.io/keycloak/keycloak:26.8 start-dev --import-realm
+          for i in $(seq 1 90); do curl -sf http://localhost:8180/realms/pi-staff/.well-known/openid-configuration >/dev/null && break; sleep 2; done
+      - name: Check signing keys, realm algorithm and an issued token
+        env:
+          KEYCLOAK_ADMIN_PASSWORD: ci-only-admin
+        run: devops/keycloak/check-keys.sh
+      - if: failure()
+        run: docker logs kc | tail -80
+
   kubernetes:
     name: Kubernetes manifests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: OpenAPI contract parses (structure check)
         run: ruby -ryaml -e 'd = YAML.load_file("backend/contracts/openapi/property-intelligence.v1.yaml"); abort("no paths") unless d["paths"].is_a?(Hash) && d["openapi"]; puts "#{d["paths"].size} paths"'
       - name: Keycloak realm imports are valid JSON

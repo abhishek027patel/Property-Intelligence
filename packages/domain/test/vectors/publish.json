@@ -1,0 +1,1076 @@
+{
+  "$comment": "Shared rule cases for publish.ts (publishWorkspace) and inspection-service. Generated once from the TypeScript rules, then reviewed.",
+  "publishWorkspace": [
+    {
+      "name": "findings sorted by severity, evidence linked by checklist item, a quote excluded from the total",
+      "input": {
+        "draft": {
+          "jobId": "JOB-1",
+          "propertyId": "PI-IND-2026-000001",
+          "propertyTitle": "2 BHK Apartment",
+          "location": "Indore",
+          "inspectedOn": "2026-01-18",
+          "decisionSignal": "Proceed with repairs priced in",
+          "summary": "Sound structure with seepage in one bathroom.",
+          "nextSteps": "Get a plumber's quote.",
+          "basis": "Visual inspection.",
+          "systems": [
+            {
+              "system": "Structure",
+              "coverage": "ASSESSED",
+              "note": ""
+            },
+            {
+              "system": "Electrical",
+              "coverage": "ASSESSED",
+              "note": ""
+            },
+            {
+              "system": "Plumbing",
+              "coverage": "ASSESSED",
+              "note": ""
+            },
+            {
+              "system": "Interior",
+              "coverage": "ASSESSED",
+              "note": ""
+            },
+            {
+              "system": "Exterior",
+              "coverage": "ASSESSED",
+              "note": ""
+            },
+            {
+              "system": "Documents",
+              "coverage": "LIMITED",
+              "note": "Only sale deed seen"
+            }
+          ],
+          "findings": [
+            {
+              "id": "F-ELE-01",
+              "title": "Board labels missing",
+              "system": "Electrical",
+              "location": "Bedroom 2",
+              "summary": "Hairline crack 1 mm wide",
+              "severity": "LOW",
+              "confidenceBand": "MEDIUM",
+              "confidenceBasis": "Observed with 2 photos",
+              "verification": "INSPECTOR_OBSERVED",
+              "needsQuote": false,
+              "estimateMin": 500,
+              "estimateMax": 1500,
+              "recommendation": "Label the circuits",
+              "professionalReview": "NOT_REQUIRED"
+            },
+            {
+              "id": "F-STR-01",
+              "title": "Wall crack",
+              "system": "Structure",
+              "location": "Bedroom 2",
+              "summary": "Hairline crack 1 mm wide",
+              "severity": "MEDIUM",
+              "confidenceBand": "MEDIUM",
+              "confidenceBasis": "Observed with 2 photos",
+              "verification": "INSPECTOR_OBSERVED",
+              "needsQuote": false,
+              "estimateMin": 5000,
+              "estimateMax": 12000,
+              "recommendation": "Fill and monitor",
+              "professionalReview": "NOT_REQUIRED"
+            },
+            {
+              "id": "F-PLB-01",
+              "title": "Bathroom seepage",
+              "system": "Plumbing",
+              "location": "Bedroom 2",
+              "summary": "Hairline crack 1 mm wide",
+              "severity": "HIGH",
+              "confidenceBand": "LOW",
+              "confidenceBasis": "Observed with 2 photos",
+              "verification": "INSPECTOR_OBSERVED",
+              "needsQuote": true,
+              "estimateMin": null,
+              "estimateMax": null,
+              "recommendation": "Waterproofing specialist review",
+              "professionalReview": "REQUIRED"
+            },
+            {
+              "id": "F-INT-01",
+              "title": "Door alignment",
+              "system": "Interior",
+              "location": "Bedroom 2",
+              "summary": "Hairline crack 1 mm wide",
+              "severity": "LOW",
+              "confidenceBand": "MEDIUM",
+              "confidenceBasis": "Observed with 2 photos",
+              "verification": "INSPECTOR_OBSERVED",
+              "needsQuote": false,
+              "estimateMin": 5000,
+              "estimateMax": 12000,
+              "recommendation": " ",
+              "professionalReview": "NOT_REQUIRED"
+            }
+          ],
+          "version": 4,
+          "updatedAt": "2026-01-19T10:00:00+05:30",
+          "updatedBy": "QA"
+        },
+        "property": {
+          "id": "PI-IND-2026-000001",
+          "title": "2 BHK Apartment",
+          "location": "Indore",
+          "type": "Apartment"
+        },
+        "evidence": [
+          {
+            "id": "EV-1",
+            "checklistItemId": "STR-01",
+            "fileName": "EV-1.jpg",
+            "capturedAt": "2026-01-18T11:00:00+05:30",
+            "capturedBy": "INS-01"
+          },
+          {
+            "id": "EV-2",
+            "checklistItemId": "STR-01",
+            "fileName": "EV-2.jpg",
+            "capturedAt": "2026-01-18T11:00:00+05:30",
+            "capturedBy": "INS-01"
+          },
+          {
+            "id": "EV-3",
+            "checklistItemId": "PLB-01",
+            "fileName": "EV-3.jpg",
+            "capturedAt": "2026-01-18T11:00:00+05:30",
+            "capturedBy": "INS-01"
+          },
+          {
+            "id": "EV-4",
+            "checklistItemId": "EXT-02",
+            "fileName": "EV-4.jpg",
+            "capturedAt": "2026-01-18T11:00:00+05:30",
+            "capturedBy": "INS-01"
+          }
+        ],
+        "deliveredAt": "2026-01-20T09:30:00+05:30",
+        "inspectorLabel": "INS-01"
+      },
+      "expected": {
+        "property": {
+          "id": "PI-IND-2026-000001",
+          "title": "2 BHK Apartment",
+          "location": "Indore",
+          "type": "Apartment"
+        },
+        "isSample": false,
+        "lastUpdated": "2026-01-20T09:30:00+05:30",
+        "report": {
+          "issuedAt": "2026-01-20",
+          "reviewerLabel": "Inspected on site · reviewed by QA",
+          "confidence": {
+            "band": "LOW",
+            "basis": "5 of 6 systems fully assessed; lowest finding confidence low. Reviewed by QA."
+          },
+          "evidenceCount": 4,
+          "documentCount": 0,
+          "sourceCount": 4,
+          "decisionSignal": "Proceed with repairs priced in",
+          "decisionDetail": "Sound structure with seepage in one bathroom.",
+          "decisionPoints": [
+            "Bathroom seepage"
+          ],
+          "whatWeKnow": "Sound structure with seepage in one bathroom.",
+          "nextSteps": "Get a plumber's quote.",
+          "remediation": {
+            "min": 10500,
+            "max": 25500
+          },
+          "remediationNote": "Sum of platform estimates for 3 findings; 1 needs a vendor quote and is not included. An estimate is not a quote.",
+          "aiSynthesis": null,
+          "systems": [
+            {
+              "system": "Structure",
+              "coverage": "ASSESSED",
+              "issueCount": 1,
+              "note": "",
+              "tone": "warn"
+            },
+            {
+              "system": "Electrical",
+              "coverage": "ASSESSED",
+              "issueCount": 1,
+              "note": "",
+              "tone": "warn"
+            },
+            {
+              "system": "Plumbing",
+              "coverage": "ASSESSED",
+              "issueCount": 1,
+              "note": "",
+              "tone": "warn"
+            },
+            {
+              "system": "Interior",
+              "coverage": "ASSESSED",
+              "issueCount": 1,
+              "note": "",
+              "tone": "warn"
+            },
+            {
+              "system": "Exterior",
+              "coverage": "ASSESSED",
+              "issueCount": 0,
+              "note": "",
+              "tone": "good"
+            },
+            {
+              "system": "Documents",
+              "coverage": "LIMITED",
+              "issueCount": 0,
+              "note": "Only sale deed seen",
+              "tone": "blue"
+            }
+          ],
+          "findings": [
+            {
+              "id": "F-PLB-01",
+              "title": "Bathroom seepage",
+              "system": "Plumbing",
+              "location": "Bedroom 2",
+              "summary": "Hairline crack 1 mm wide",
+              "severity": "HIGH",
+              "confidence": {
+                "band": "LOW",
+                "basis": "Observed with 2 photos"
+              },
+              "verification": "INSPECTOR_OBSERVED",
+              "issue": "ISSUE_IDENTIFIED",
+              "estimate": null,
+              "professionalReview": "REQUIRED",
+              "recommendation": "Waterproofing specialist review",
+              "evidence": [
+                {
+                  "id": "EV-3",
+                  "kind": "PHOTO",
+                  "caption": "EV-3.jpg",
+                  "capturedAt": "2026-01-18T11:00:00+05:30",
+                  "capturedBy": "INS-01",
+                  "verification": "EVIDENCE_RECORDED",
+                  "contentPath": "/v1/evidence/EV-3/content"
+                }
+              ],
+              "conclusionChain": [
+                {
+                  "label": "Observation",
+                  "text": "Hairline crack 1 mm wide"
+                },
+                {
+                  "label": "Finding",
+                  "text": "Bathroom seepage"
+                },
+                {
+                  "label": "Source",
+                  "text": "Inspection on 2026-01-18, QA-approved report version 4"
+                }
+              ]
+            },
+            {
+              "id": "F-STR-01",
+              "title": "Wall crack",
+              "system": "Structure",
+              "location": "Bedroom 2",
+              "summary": "Hairline crack 1 mm wide",
+              "severity": "MEDIUM",
+              "confidence": {
+                "band": "MEDIUM",
+                "basis": "Observed with 2 photos"
+              },
+              "verification": "INSPECTOR_OBSERVED",
+              "issue": "ISSUE_IDENTIFIED",
+              "estimate": {
+                "min": 5000,
+                "max": 12000
+              },
+              "professionalReview": "NOT_REQUIRED",
+              "recommendation": "Fill and monitor",
+              "evidence": [
+                {
+                  "id": "EV-1",
+                  "kind": "PHOTO",
+                  "caption": "EV-1.jpg",
+                  "capturedAt": "2026-01-18T11:00:00+05:30",
+                  "capturedBy": "INS-01",
+                  "verification": "EVIDENCE_RECORDED",
+                  "contentPath": "/v1/evidence/EV-1/content"
+                },
+                {
+                  "id": "EV-2",
+                  "kind": "PHOTO",
+                  "caption": "EV-2.jpg",
+                  "capturedAt": "2026-01-18T11:00:00+05:30",
+                  "capturedBy": "INS-01",
+                  "verification": "EVIDENCE_RECORDED",
+                  "contentPath": "/v1/evidence/EV-2/content"
+                }
+              ],
+              "conclusionChain": [
+                {
+                  "label": "Observation",
+                  "text": "Hairline crack 1 mm wide"
+                },
+                {
+                  "label": "Finding",
+                  "text": "Wall crack"
+                },
+                {
+                  "label": "Source",
+                  "text": "Inspection on 2026-01-18, QA-approved report version 4"
+                }
+              ]
+            },
+            {
+              "id": "F-ELE-01",
+              "title": "Board labels missing",
+              "system": "Electrical",
+              "location": "Bedroom 2",
+              "summary": "Hairline crack 1 mm wide",
+              "severity": "LOW",
+              "confidence": {
+                "band": "MEDIUM",
+                "basis": "Observed with 2 photos"
+              },
+              "verification": "INSPECTOR_OBSERVED",
+              "issue": "ISSUE_IDENTIFIED",
+              "estimate": {
+                "min": 500,
+                "max": 1500
+              },
+              "professionalReview": "NOT_REQUIRED",
+              "recommendation": "Label the circuits",
+              "evidence": [],
+              "conclusionChain": [
+                {
+                  "label": "Observation",
+                  "text": "Hairline crack 1 mm wide"
+                },
+                {
+                  "label": "Finding",
+                  "text": "Board labels missing"
+                },
+                {
+                  "label": "Source",
+                  "text": "Inspection on 2026-01-18, QA-approved report version 4"
+                }
+              ]
+            },
+            {
+              "id": "F-INT-01",
+              "title": "Door alignment",
+              "system": "Interior",
+              "location": "Bedroom 2",
+              "summary": "Hairline crack 1 mm wide",
+              "severity": "LOW",
+              "confidence": {
+                "band": "MEDIUM",
+                "basis": "Observed with 2 photos"
+              },
+              "verification": "INSPECTOR_OBSERVED",
+              "issue": "ISSUE_IDENTIFIED",
+              "estimate": {
+                "min": 5000,
+                "max": 12000
+              },
+              "professionalReview": "NOT_REQUIRED",
+              "recommendation": " ",
+              "evidence": [],
+              "conclusionChain": [
+                {
+                  "label": "Observation",
+                  "text": "Hairline crack 1 mm wide"
+                },
+                {
+                  "label": "Finding",
+                  "text": "Door alignment"
+                },
+                {
+                  "label": "Source",
+                  "text": "Inspection on 2026-01-18, QA-approved report version 4"
+                }
+              ]
+            }
+          ],
+          "actions": [
+            {
+              "order": 1,
+              "title": "Waterproofing specialist review",
+              "timing": "Before commitment",
+              "type": "Recommendation"
+            },
+            {
+              "order": 2,
+              "title": "Fill and monitor",
+              "timing": "Plan",
+              "type": "Recommendation"
+            },
+            {
+              "order": 3,
+              "title": "Label the circuits",
+              "timing": "Plan",
+              "type": "Recommendation"
+            }
+          ],
+          "basis": "Visual inspection."
+        },
+        "records": {
+          "evidence": [
+            {
+              "id": "EV-1",
+              "kind": "PHOTO",
+              "caption": "EV-1.jpg",
+              "capturedAt": "2026-01-18T11:00:00+05:30",
+              "capturedBy": "INS-01",
+              "verification": "EVIDENCE_RECORDED",
+              "location": "Checklist item STR-01",
+              "relatedFindingId": "F-STR-01",
+              "contentPath": "/v1/evidence/EV-1/content"
+            },
+            {
+              "id": "EV-2",
+              "kind": "PHOTO",
+              "caption": "EV-2.jpg",
+              "capturedAt": "2026-01-18T11:00:00+05:30",
+              "capturedBy": "INS-01",
+              "verification": "EVIDENCE_RECORDED",
+              "location": "Checklist item STR-01",
+              "relatedFindingId": "F-STR-01",
+              "contentPath": "/v1/evidence/EV-2/content"
+            },
+            {
+              "id": "EV-3",
+              "kind": "PHOTO",
+              "caption": "EV-3.jpg",
+              "capturedAt": "2026-01-18T11:00:00+05:30",
+              "capturedBy": "INS-01",
+              "verification": "EVIDENCE_RECORDED",
+              "location": "Checklist item PLB-01",
+              "relatedFindingId": "F-PLB-01",
+              "contentPath": "/v1/evidence/EV-3/content"
+            },
+            {
+              "id": "EV-4",
+              "kind": "PHOTO",
+              "caption": "EV-4.jpg",
+              "capturedAt": "2026-01-18T11:00:00+05:30",
+              "capturedBy": "INS-01",
+              "verification": "EVIDENCE_RECORDED",
+              "location": "Checklist item EXT-02",
+              "relatedFindingId": null,
+              "contentPath": "/v1/evidence/EV-4/content"
+            }
+          ],
+          "documents": [],
+          "missingDocuments": [],
+          "costs": {
+            "lines": [
+              {
+                "label": "Board labels missing",
+                "range": {
+                  "min": 500,
+                  "max": 1500
+                },
+                "source": "PLATFORM_ESTIMATE",
+                "findingId": "F-ELE-01",
+                "timing": "Within 6 months"
+              },
+              {
+                "label": "Wall crack",
+                "range": {
+                  "min": 5000,
+                  "max": 12000
+                },
+                "source": "PLATFORM_ESTIMATE",
+                "findingId": "F-STR-01",
+                "timing": "Before occupancy"
+              },
+              {
+                "label": "Door alignment",
+                "range": {
+                  "min": 5000,
+                  "max": 12000
+                },
+                "source": "PLATFORM_ESTIMATE",
+                "findingId": "F-INT-01",
+                "timing": "Within 6 months"
+              }
+            ],
+            "ownership": [],
+            "excluded": [
+              "Concealed conditions not visible during inspection",
+              "Taxes and scope changes",
+              "Items needing a vendor quote"
+            ],
+            "negotiation": {
+              "askingPrice": null,
+              "remediation": {
+                "min": 10500,
+                "max": 25500
+              },
+              "comparableCount": null,
+              "comparableRange": null,
+              "indicativeRange": null,
+              "confidence": {
+                "band": "LOW",
+                "basis": "No asking price or comparable sales provided"
+              },
+              "discussionPoints": [
+                "Wall crack (F-STR-01)",
+                "Board labels missing (F-ELE-01)",
+                "Door alignment (F-INT-01)"
+              ]
+            },
+            "estimateDate": "2026-01-20"
+          },
+          "passport": [
+            {
+              "id": "PE-JOB-1-I",
+              "date": "2026-01-18",
+              "title": "Pre-purchase inspection",
+              "kind": "Inspection",
+              "verification": "INSPECTOR_OBSERVED",
+              "provider": "INS-01",
+              "actualCost": null,
+              "documents": [],
+              "evidenceCount": 4,
+              "warranty": null
+            },
+            {
+              "id": "PE-JOB-1-R",
+              "date": "2026-01-20",
+              "title": "Property Health Report delivered",
+              "kind": "Report",
+              "verification": "INSPECTOR_OBSERVED",
+              "provider": "Property Intelligence",
+              "actualCost": null,
+              "documents": [],
+              "evidenceCount": 4,
+              "warranty": null
+            }
+          ],
+          "transformations": [],
+          "assistant": []
+        }
+      }
+    },
+    {
+      "name": "no findings, a system not assessed, no inspection date",
+      "input": {
+        "draft": {
+          "jobId": "JOB-1",
+          "propertyId": "PI-IND-2026-000001",
+          "propertyTitle": "2 BHK Apartment",
+          "location": "Indore",
+          "inspectedOn": null,
+          "decisionSignal": "Proceed with repairs priced in",
+          "summary": "Sound structure with seepage in one bathroom.",
+          "nextSteps": "Get a plumber's quote.",
+          "basis": "Visual inspection.",
+          "systems": [
+            {
+              "system": "Structure",
+              "coverage": "ASSESSED",
+              "note": ""
+            },
+            {
+              "system": "Electrical",
+              "coverage": "ASSESSED",
+              "note": ""
+            },
+            {
+              "system": "Plumbing",
+              "coverage": "ASSESSED",
+              "note": ""
+            },
+            {
+              "system": "Interior",
+              "coverage": "ASSESSED",
+              "note": ""
+            },
+            {
+              "system": "Exterior",
+              "coverage": "NOT_ACCESSIBLE",
+              "note": ""
+            },
+            {
+              "system": "Documents",
+              "coverage": null,
+              "note": ""
+            }
+          ],
+          "findings": [],
+          "version": 4,
+          "updatedAt": "2026-01-19T10:00:00+05:30",
+          "updatedBy": "QA"
+        },
+        "property": {
+          "id": "PI-IND-2026-000001",
+          "title": "2 BHK Apartment",
+          "location": "Indore",
+          "type": "Apartment"
+        },
+        "evidence": [],
+        "deliveredAt": "2026-01-20T09:30:00+05:30",
+        "inspectorLabel": "Inspector"
+      },
+      "expected": {
+        "property": {
+          "id": "PI-IND-2026-000001",
+          "title": "2 BHK Apartment",
+          "location": "Indore",
+          "type": "Apartment"
+        },
+        "isSample": false,
+        "lastUpdated": "2026-01-20T09:30:00+05:30",
+        "report": {
+          "issuedAt": "2026-01-20",
+          "reviewerLabel": "Inspected on site · reviewed by QA",
+          "confidence": {
+            "band": "LOW",
+            "basis": "4 of 6 systems fully assessed. Reviewed by QA."
+          },
+          "evidenceCount": 0,
+          "documentCount": 0,
+          "sourceCount": 0,
+          "decisionSignal": "Proceed with repairs priced in",
+          "decisionDetail": "Sound structure with seepage in one bathroom.",
+          "decisionPoints": [],
+          "whatWeKnow": "Sound structure with seepage in one bathroom.",
+          "nextSteps": "Get a plumber's quote.",
+          "remediation": {
+            "min": 0,
+            "max": 0
+          },
+          "remediationNote": "Sum of platform estimates for 0 findings. An estimate is not a quote.",
+          "aiSynthesis": null,
+          "systems": [
+            {
+              "system": "Structure",
+              "coverage": "ASSESSED",
+              "issueCount": 0,
+              "note": "",
+              "tone": "good"
+            },
+            {
+              "system": "Electrical",
+              "coverage": "ASSESSED",
+              "issueCount": 0,
+              "note": "",
+              "tone": "good"
+            },
+            {
+              "system": "Plumbing",
+              "coverage": "ASSESSED",
+              "issueCount": 0,
+              "note": "",
+              "tone": "good"
+            },
+            {
+              "system": "Interior",
+              "coverage": "ASSESSED",
+              "issueCount": 0,
+              "note": "",
+              "tone": "good"
+            },
+            {
+              "system": "Exterior",
+              "coverage": "NOT_ACCESSIBLE",
+              "issueCount": 0,
+              "note": "",
+              "tone": "blue"
+            },
+            {
+              "system": "Documents",
+              "coverage": "NOT_ASSESSED",
+              "issueCount": 0,
+              "note": "",
+              "tone": "blue"
+            }
+          ],
+          "findings": [],
+          "actions": [],
+          "basis": "Visual inspection."
+        },
+        "records": {
+          "evidence": [],
+          "documents": [],
+          "missingDocuments": [],
+          "costs": {
+            "lines": [],
+            "ownership": [],
+            "excluded": [
+              "Concealed conditions not visible during inspection",
+              "Taxes and scope changes",
+              "Items needing a vendor quote"
+            ],
+            "negotiation": {
+              "askingPrice": null,
+              "remediation": {
+                "min": 0,
+                "max": 0
+              },
+              "comparableCount": null,
+              "comparableRange": null,
+              "indicativeRange": null,
+              "confidence": {
+                "band": "LOW",
+                "basis": "No asking price or comparable sales provided"
+              },
+              "discussionPoints": []
+            },
+            "estimateDate": "2026-01-20"
+          },
+          "passport": [
+            {
+              "id": "PE-JOB-1-R",
+              "date": "2026-01-20",
+              "title": "Property Health Report delivered",
+              "kind": "Report",
+              "verification": "INSPECTOR_OBSERVED",
+              "provider": "Property Intelligence",
+              "actualCost": null,
+              "documents": [],
+              "evidenceCount": 0,
+              "warranty": null
+            }
+          ],
+          "transformations": [],
+          "assistant": []
+        }
+      }
+    },
+    {
+      "name": "one priced finding (singular wording) and one quote",
+      "input": {
+        "draft": {
+          "jobId": "JOB-1",
+          "propertyId": "PI-IND-2026-000001",
+          "propertyTitle": "2 BHK Apartment",
+          "location": "Indore",
+          "inspectedOn": "2026-01-18",
+          "decisionSignal": "Proceed with repairs priced in",
+          "summary": "Sound structure with seepage in one bathroom.",
+          "nextSteps": "Get a plumber's quote.",
+          "basis": "Visual inspection.",
+          "systems": [
+            {
+              "system": "Structure",
+              "coverage": "ASSESSED",
+              "note": ""
+            },
+            {
+              "system": "Electrical",
+              "coverage": "ASSESSED",
+              "note": ""
+            },
+            {
+              "system": "Plumbing",
+              "coverage": "ASSESSED",
+              "note": ""
+            },
+            {
+              "system": "Interior",
+              "coverage": "ASSESSED",
+              "note": ""
+            },
+            {
+              "system": "Exterior",
+              "coverage": "ASSESSED",
+              "note": ""
+            },
+            {
+              "system": "Documents",
+              "coverage": "ASSESSED",
+              "note": ""
+            }
+          ],
+          "findings": [
+            {
+              "id": "F-STR-01",
+              "title": "Wall crack",
+              "system": "Structure",
+              "location": "Bedroom 2",
+              "summary": "Hairline crack 1 mm wide",
+              "severity": "MEDIUM",
+              "confidenceBand": "MEDIUM",
+              "confidenceBasis": "Observed with 2 photos",
+              "verification": "INSPECTOR_OBSERVED",
+              "needsQuote": false,
+              "estimateMin": 5000,
+              "estimateMax": 12000,
+              "recommendation": "Fill and monitor",
+              "professionalReview": "NOT_REQUIRED"
+            },
+            {
+              "id": "F-B",
+              "title": "Wall crack",
+              "system": "Structure",
+              "location": "Bedroom 2",
+              "summary": "Hairline crack 1 mm wide",
+              "severity": "MEDIUM",
+              "confidenceBand": "MEDIUM",
+              "confidenceBasis": "Observed with 2 photos",
+              "verification": "INSPECTOR_OBSERVED",
+              "needsQuote": true,
+              "estimateMin": null,
+              "estimateMax": null,
+              "recommendation": "Fill and monitor",
+              "professionalReview": "NOT_REQUIRED"
+            }
+          ],
+          "version": 4,
+          "updatedAt": "2026-01-19T10:00:00+05:30",
+          "updatedBy": "QA"
+        },
+        "property": {
+          "id": "PI-IND-2026-000001",
+          "title": "2 BHK Apartment",
+          "location": "Indore",
+          "type": "Apartment"
+        },
+        "evidence": [],
+        "deliveredAt": "2026-01-20T09:30:00+05:30",
+        "inspectorLabel": "INS-02"
+      },
+      "expected": {
+        "property": {
+          "id": "PI-IND-2026-000001",
+          "title": "2 BHK Apartment",
+          "location": "Indore",
+          "type": "Apartment"
+        },
+        "isSample": false,
+        "lastUpdated": "2026-01-20T09:30:00+05:30",
+        "report": {
+          "issuedAt": "2026-01-20",
+          "reviewerLabel": "Inspected on site · reviewed by QA",
+          "confidence": {
+            "band": "MEDIUM",
+            "basis": "6 of 6 systems fully assessed; lowest finding confidence medium. Reviewed by QA."
+          },
+          "evidenceCount": 0,
+          "documentCount": 0,
+          "sourceCount": 0,
+          "decisionSignal": "Proceed with repairs priced in",
+          "decisionDetail": "Sound structure with seepage in one bathroom.",
+          "decisionPoints": [],
+          "whatWeKnow": "Sound structure with seepage in one bathroom.",
+          "nextSteps": "Get a plumber's quote.",
+          "remediation": {
+            "min": 5000,
+            "max": 12000
+          },
+          "remediationNote": "Sum of platform estimates for 1 finding; 1 needs a vendor quote and is not included. An estimate is not a quote.",
+          "aiSynthesis": null,
+          "systems": [
+            {
+              "system": "Structure",
+              "coverage": "ASSESSED",
+              "issueCount": 2,
+              "note": "",
+              "tone": "warn"
+            },
+            {
+              "system": "Electrical",
+              "coverage": "ASSESSED",
+              "issueCount": 0,
+              "note": "",
+              "tone": "good"
+            },
+            {
+              "system": "Plumbing",
+              "coverage": "ASSESSED",
+              "issueCount": 0,
+              "note": "",
+              "tone": "good"
+            },
+            {
+              "system": "Interior",
+              "coverage": "ASSESSED",
+              "issueCount": 0,
+              "note": "",
+              "tone": "good"
+            },
+            {
+              "system": "Exterior",
+              "coverage": "ASSESSED",
+              "issueCount": 0,
+              "note": "",
+              "tone": "good"
+            },
+            {
+              "system": "Documents",
+              "coverage": "ASSESSED",
+              "issueCount": 0,
+              "note": "",
+              "tone": "good"
+            }
+          ],
+          "findings": [
+            {
+              "id": "F-STR-01",
+              "title": "Wall crack",
+              "system": "Structure",
+              "location": "Bedroom 2",
+              "summary": "Hairline crack 1 mm wide",
+              "severity": "MEDIUM",
+              "confidence": {
+                "band": "MEDIUM",
+                "basis": "Observed with 2 photos"
+              },
+              "verification": "INSPECTOR_OBSERVED",
+              "issue": "ISSUE_IDENTIFIED",
+              "estimate": {
+                "min": 5000,
+                "max": 12000
+              },
+              "professionalReview": "NOT_REQUIRED",
+              "recommendation": "Fill and monitor",
+              "evidence": [],
+              "conclusionChain": [
+                {
+                  "label": "Observation",
+                  "text": "Hairline crack 1 mm wide"
+                },
+                {
+                  "label": "Finding",
+                  "text": "Wall crack"
+                },
+                {
+                  "label": "Source",
+                  "text": "Inspection on 2026-01-18, QA-approved report version 4"
+                }
+              ]
+            },
+            {
+              "id": "F-B",
+              "title": "Wall crack",
+              "system": "Structure",
+              "location": "Bedroom 2",
+              "summary": "Hairline crack 1 mm wide",
+              "severity": "MEDIUM",
+              "confidence": {
+                "band": "MEDIUM",
+                "basis": "Observed with 2 photos"
+              },
+              "verification": "INSPECTOR_OBSERVED",
+              "issue": "ISSUE_IDENTIFIED",
+              "estimate": null,
+              "professionalReview": "NOT_REQUIRED",
+              "recommendation": "Fill and monitor",
+              "evidence": [],
+              "conclusionChain": [
+                {
+                  "label": "Observation",
+                  "text": "Hairline crack 1 mm wide"
+                },
+                {
+                  "label": "Finding",
+                  "text": "Wall crack"
+                },
+                {
+                  "label": "Source",
+                  "text": "Inspection on 2026-01-18, QA-approved report version 4"
+                }
+              ]
+            }
+          ],
+          "actions": [
+            {
+              "order": 1,
+              "title": "Fill and monitor",
+              "timing": "Plan",
+              "type": "Recommendation"
+            },
+            {
+              "order": 2,
+              "title": "Fill and monitor",
+              "timing": "Plan",
+              "type": "Recommendation"
+            }
+          ],
+          "basis": "Visual inspection."
+        },
+        "records": {
+          "evidence": [],
+          "documents": [],
+          "missingDocuments": [],
+          "costs": {
+            "lines": [
+              {
+                "label": "Wall crack",
+                "range": {
+                  "min": 5000,
+                  "max": 12000
+                },
+                "source": "PLATFORM_ESTIMATE",
+                "findingId": "F-STR-01",
+                "timing": "Before occupancy"
+              }
+            ],
+            "ownership": [],
+            "excluded": [
+              "Concealed conditions not visible during inspection",
+              "Taxes and scope changes",
+              "Items needing a vendor quote"
+            ],
+            "negotiation": {
+              "askingPrice": null,
+              "remediation": {
+                "min": 5000,
+                "max": 12000
+              },
+              "comparableCount": null,
+              "comparableRange": null,
+              "indicativeRange": null,
+              "confidence": {
+                "band": "LOW",
+                "basis": "No asking price or comparable sales provided"
+              },
+              "discussionPoints": [
+                "Wall crack (F-STR-01)"
+              ]
+            },
+            "estimateDate": "2026-01-20"
+          },
+          "passport": [
+            {
+              "id": "PE-JOB-1-I",
+              "date": "2026-01-18",
+              "title": "Pre-purchase inspection",
+              "kind": "Inspection",
+              "verification": "INSPECTOR_OBSERVED",
+              "provider": "INS-02",
+              "actualCost": null,
+              "documents": [],
+              "evidenceCount": 0,
+              "warranty": null
+            },
+            {
+              "id": "PE-JOB-1-R",
+              "date": "2026-01-20",
+              "title": "Property Health Report delivered",
+              "kind": "Report",
+              "verification": "INSPECTOR_OBSERVED",
+              "provider": "Property Intelligence",
+              "actualCost": null,
+              "documents": [],
+              "evidenceCount": 0,
+              "warranty": null
+            }
+          ],
+          "transformations": [],
+          "assistant": []
+        }
+      }
+    }
+  ]
+}

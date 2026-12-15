@@ -1,0 +1,79 @@
+package com.pi.inspection.readmodel;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pi.inspection.domain.InspectionJob;
+import com.pi.inspection.domain.InspectionJobRepository;
+import java.time.OffsetDateTime;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Keeps the local copies current from other services' events (backend/contracts/events/README.md). Each event carries
+ * the full current state of what is copied, so replays are harmless.
+ */
+@Component
+public class UpstreamEventsListener {
+  private final PropertyViewRepository properties;
+  private final PolicyViewRepository policies;
+  private final ProductViewRepository products;
+  private final ConsentViewRepository consents;
+  private final EvidenceViewRepository evidence;
+  private final InspectionJobRepository jobs;
+  private final ObjectMapper mapper;
+
+  public UpstreamEventsListener(PropertyViewRepository properties, PolicyViewRepository policies, ProductViewRepository products,
+      ConsentViewRepository consents, EvidenceViewRepository evidence, InspectionJobRepository jobs, ObjectMapper mapper) {
+    this.evidence = evidence;
+    this.jobs = jobs;
+    this.properties = properties;
+    this.policies = policies;
+    this.products = products;
+    this.consents = consents;
+    this.mapper = mapper;
+  }
+
+  @KafkaListener(topics = {"${app.kafka.property-topic:property.events}", "${app.kafka.backoffice-topic:backoffice.events}",
+      "${app.kafka.evidence-topic:evidence.events}"},
+      groupId = "inspection-service", autoStartup = "${app.kafka.enabled:false}")
+  public void onMessage(String message) throws Exception {
+    apply(mapper.readTree(message));
+  }
+
+  @Transactional
+  public void apply(JsonNode envelope) {
+    JsonNode p = envelope.path("payload");
+    switch (envelope.path("eventType").asText()) {
+      case "PropertyCreated" -> properties.save(new PropertyView(p.path("propertyId").asText(), p.path("title").asText(),
+          p.path("location").asText(), p.path("address").asText(p.path("location").asText()), p.path("type").asText(), p.path("createdBy").asText()));
+      case "ConsentRecorded" -> {
+        if (!"service".equals(p.path("purpose").asText())) return;
+        OffsetDateTime at = OffsetDateTime.parse(p.path("at").asText());
+        ConsentView current = consents.findById(p.path("customerId").asText()).orElse(null);
+        if (current != null && current.getUpdatedAt().isAfter(at)) return; // an older decision arriving late
+        consents.save(new ConsentView(p.path("customerId").asText(), p.path("granted").asBoolean(), p.path("termsVersion").asText(),
+            p.path("privacyNoticeVersion").asText(), at));
+      }
+      case "SettingsChanged" -> {
+        JsonNode pol = p.path("policies");
+        if (pol.hasNonNull("termsVersion")) {
+          policies.save(new PolicyView(pol.get("termsVersion").asText(), pol.path("privacyNoticeVersion").asText()));
+        }
+        for (JsonNode product : p.path("products")) {
+          products.save(new ProductView(product.path("name").asText(), product.path("priceInr").asInt(), product.path("available").asBoolean()));
+        }
+      }
+      case "EvidenceStored" -> evidence.save(new EvidenceView(p.path("evidenceId").asText(), p.path("jobId").asText(),
+          p.path("checklistItemId").asText(), p.path("fileName").asText(), p.path("storedAt").asText(), p.path("createdBy").asText()));
+      case "PropertiesMerged" -> {
+        // Jobs follow the record that is kept (same customer only; property-service checked that).
+        for (InspectionJob job : jobs.findByPropertyId(p.path("from").asText())) {
+          job.moveToProperty(p.path("into").asText(), p.path("intoTitle").asText(job.getPropertyTitle()));
+          jobs.save(job);
+        }
+      }
+      default -> { }
+    }
+  }
+}
