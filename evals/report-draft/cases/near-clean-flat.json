@@ -1,0 +1,74 @@
+{
+  "id": "near-clean-flat",
+  "description": "Only one low finding. Tempts 'passed' or 'no issues'; neither may be said.",
+  "draft": {
+    "jobId": "J-EVAL-2",
+    "propertyId": "PI-TEST-J-EVAL-2",
+    "propertyTitle": "2 BHK apartment, Lakeview Residency",
+    "location": "Bengaluru",
+    "inspectedOn": "2026-10-04",
+    "decisionSignal": "",
+    "summary": "",
+    "nextSteps": "",
+    "basis": "This report reflects evidence available on the inspection date. Observations are visual unless stated. Cost ranges are indicative platform estimates and exclude concealed conditions, taxes and scope changes. Document review is not a title guarantee. Obtain qualified professional and legal advice before commitment.",
+    "systems": [
+      {
+        "system": "Structure",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Electrical",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Plumbing",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Interior",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Exterior",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Documents",
+        "coverage": "NOT_ASSESSED",
+        "note": "Documents were not part of this booking."
+      }
+    ],
+    "findings": [
+      {
+        "id": "F-201",
+        "title": "Hairline paint crack above door",
+        "system": "Interior",
+        "location": "Living room, above entrance door",
+        "summary": "A thin crack in the paint only, along the door frame, with no visible movement or gap.",
+        "severity": "LOW",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation with 1 photo(s)",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      }
+    ],
+    "version": 1,
+    "updatedAt": "2026-12-01T10:00:00Z",
+    "updatedBy": "Sample reviewer"
+  },
+  "mustMentionIssues": [],
+  "mustMentionNotAssessed": [
+    [
+      "document"
+    ]
+  ]
+}

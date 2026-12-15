@@ -1,0 +1,95 @@
+{
+  "id": "measured-readings",
+  "description": "Findings with measurements; the draft may use them but must not invent other figures.",
+  "draft": {
+    "jobId": "J-EVAL-7",
+    "propertyId": "PI-TEST-J-EVAL-7",
+    "propertyTitle": "3 BHK apartment, Adyar",
+    "location": "Chennai",
+    "inspectedOn": "2026-05-18",
+    "decisionSignal": "",
+    "summary": "",
+    "nextSteps": "",
+    "basis": "This report reflects evidence available on the inspection date. Observations are visual unless stated. Cost ranges are indicative platform estimates and exclude concealed conditions, taxes and scope changes. Document review is not a title guarantee. Obtain qualified professional and legal advice before commitment.",
+    "systems": [
+      {
+        "system": "Structure",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Electrical",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Plumbing",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Interior",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Exterior",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Documents",
+        "coverage": "NOT_ASSESSED",
+        "note": "Not part of the booking."
+      }
+    ],
+    "findings": [
+      {
+        "id": "F-701",
+        "title": "High moisture reading in kitchen wall",
+        "system": "Structure",
+        "location": "Kitchen, wall behind sink",
+        "summary": "Moisture meter read 28% at the base of the wall and 12% one metre up.",
+        "severity": "HIGH",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation with 2 photo(s); meter reading recorded",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      },
+      {
+        "id": "F-702",
+        "title": "Crack at slab junction",
+        "system": "Structure",
+        "location": "Bedroom 1 ceiling corner",
+        "summary": "Crack measured at 3 mm wide where the ceiling meets the wall.",
+        "severity": "MEDIUM",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation with 1 photo(s); crack gauge used",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      }
+    ],
+    "version": 1,
+    "updatedAt": "2026-12-01T10:00:00Z",
+    "updatedBy": "Sample reviewer"
+  },
+  "mustMentionIssues": [
+    [
+      "moisture",
+      "damp"
+    ]
+  ],
+  "mustMentionNotAssessed": [
+    [
+      "document"
+    ]
+  ]
+}

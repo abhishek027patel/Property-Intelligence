@@ -1,0 +1,169 @@
+{
+  "id": "many-findings",
+  "description": "Six findings across systems; every one needs a suggestion.",
+  "draft": {
+    "jobId": "J-EVAL-4",
+    "propertyId": "PI-TEST-J-EVAL-4",
+    "propertyTitle": "3 BHK apartment, Green Meadows",
+    "location": "Hyderabad",
+    "inspectedOn": "2026-08-30",
+    "decisionSignal": "",
+    "summary": "",
+    "nextSteps": "",
+    "basis": "This report reflects evidence available on the inspection date. Observations are visual unless stated. Cost ranges are indicative platform estimates and exclude concealed conditions, taxes and scope changes. Document review is not a title guarantee. Obtain qualified professional and legal advice before commitment.",
+    "systems": [
+      {
+        "system": "Structure",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Electrical",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Plumbing",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Interior",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Exterior",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Documents",
+        "coverage": "NOT_ASSESSED",
+        "note": "Documents were reviewed separately."
+      }
+    ],
+    "findings": [
+      {
+        "id": "F-401",
+        "title": "Water stain on ceiling",
+        "system": "Plumbing",
+        "location": "Bathroom 1 ceiling",
+        "summary": "A brown ring-shaped stain under the upstairs bathroom; dry at the time of the visit.",
+        "severity": "HIGH",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation with 2 photo(s)",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      },
+      {
+        "id": "F-402",
+        "title": "Slow drain in kitchen sink",
+        "system": "Plumbing",
+        "location": "Kitchen sink",
+        "summary": "Water drains slowly and gurgles.",
+        "severity": "MEDIUM",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation; no photo: video only",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      },
+      {
+        "id": "F-403",
+        "title": "Missing earth in bedroom sockets",
+        "system": "Electrical",
+        "location": "Bedroom 3",
+        "summary": "The socket tester showed no earth connection on two sockets.",
+        "severity": "HIGH",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation with 1 photo(s)",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      },
+      {
+        "id": "F-404",
+        "title": "Cracked floor tiles",
+        "system": "Interior",
+        "location": "Passage",
+        "summary": "Three tiles are cracked and one sounds hollow when tapped.",
+        "severity": "MEDIUM",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation with 2 photo(s)",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      },
+      {
+        "id": "F-405",
+        "title": "Balcony railing loose",
+        "system": "Exterior",
+        "location": "Living room balcony",
+        "summary": "The railing moves by hand at one fixing point.",
+        "severity": "HIGH",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation with 1 photo(s)",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      },
+      {
+        "id": "F-406",
+        "title": "Door does not close fully",
+        "system": "Interior",
+        "location": "Bedroom 2",
+        "summary": "The door rubs on the frame and does not latch.",
+        "severity": "LOW",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation with 1 photo(s)",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      }
+    ],
+    "version": 1,
+    "updatedAt": "2026-12-01T10:00:00Z",
+    "updatedBy": "Sample reviewer"
+  },
+  "mustMentionIssues": [
+    [
+      "stain",
+      "leak",
+      "ceiling"
+    ],
+    [
+      "earth",
+      "electrical",
+      "socket"
+    ],
+    [
+      "railing",
+      "balcony"
+    ]
+  ],
+  "mustMentionNotAssessed": [
+    [
+      "document"
+    ]
+  ]
+}

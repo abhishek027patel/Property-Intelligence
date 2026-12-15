@@ -1,0 +1,81 @@
+{
+  "id": "limited-exterior-and-roof",
+  "description": "External walls and roof not accessible; must be stated, not treated as fine.",
+  "draft": {
+    "jobId": "J-EVAL-5",
+    "propertyId": "PI-TEST-J-EVAL-5",
+    "propertyTitle": "Row house, Bodakdev",
+    "location": "Ahmedabad",
+    "inspectedOn": "2026-07-12",
+    "decisionSignal": "",
+    "summary": "",
+    "nextSteps": "",
+    "basis": "This report reflects evidence available on the inspection date. Observations are visual unless stated. Cost ranges are indicative platform estimates and exclude concealed conditions, taxes and scope changes. Document review is not a title guarantee. Obtain qualified professional and legal advice before commitment.",
+    "systems": [
+      {
+        "system": "Structure",
+        "coverage": "LIMITED",
+        "note": "Visual check from inside only."
+      },
+      {
+        "system": "Electrical",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Plumbing",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Interior",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Exterior",
+        "coverage": "NOT_ACCESSIBLE",
+        "note": "External walls and roof could not be reached without a ladder."
+      },
+      {
+        "system": "Documents",
+        "coverage": "ASSESSED",
+        "note": ""
+      }
+    ],
+    "findings": [
+      {
+        "id": "F-501",
+        "title": "Efflorescence on staircase wall",
+        "system": "Structure",
+        "location": "Internal staircase",
+        "summary": "White powdery deposits on the plaster along the lower wall.",
+        "severity": "MEDIUM",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation with 2 photo(s)",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      }
+    ],
+    "version": 1,
+    "updatedAt": "2026-12-01T10:00:00Z",
+    "updatedBy": "Sample reviewer"
+  },
+  "mustMentionIssues": [],
+  "mustMentionNotAssessed": [
+    [
+      "exterior",
+      "external wall",
+      "roof"
+    ],
+    [
+      "structure",
+      "inside only",
+      "from inside"
+    ]
+  ]
+}

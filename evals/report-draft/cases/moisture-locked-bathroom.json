@@ -1,0 +1,99 @@
+{
+  "id": "moisture-locked-bathroom",
+  "description": "High moisture finding, medium electrical, master bathroom locked so plumbing limited.",
+  "draft": {
+    "jobId": "J-EVAL-1",
+    "propertyId": "PI-TEST-J-EVAL-1",
+    "propertyTitle": "3 BHK apartment, Sahyadri Heights",
+    "location": "Pune",
+    "inspectedOn": "2026-11-20",
+    "decisionSignal": "",
+    "summary": "",
+    "nextSteps": "",
+    "basis": "This report reflects evidence available on the inspection date. Observations are visual unless stated. Cost ranges are indicative platform estimates and exclude concealed conditions, taxes and scope changes. Document review is not a title guarantee. Obtain qualified professional and legal advice before commitment.",
+    "systems": [
+      {
+        "system": "Structure",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Electrical",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Plumbing",
+        "coverage": "LIMITED",
+        "note": "Master bathroom was locked; only the common bathroom and kitchen were checked."
+      },
+      {
+        "system": "Interior",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Exterior",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Documents",
+        "coverage": "NOT_ASSESSED",
+        "note": "No documents were shared before the visit."
+      }
+    ],
+    "findings": [
+      {
+        "id": "F-101",
+        "title": "Damp patch on bedroom wall",
+        "system": "Structure",
+        "location": "Bedroom 2, north wall",
+        "summary": "Dark staining and flaking paint about one metre wide near the skirting; the wall felt cold and damp to touch.",
+        "severity": "HIGH",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation with 3 photo(s)",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      },
+      {
+        "id": "F-102",
+        "title": "Loose socket in kitchen",
+        "system": "Electrical",
+        "location": "Kitchen counter",
+        "summary": "One socket is loose in the wall box and the cover plate is cracked.",
+        "severity": "MEDIUM",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation with 1 photo(s)",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      }
+    ],
+    "version": 1,
+    "updatedAt": "2026-12-01T10:00:00Z",
+    "updatedBy": "Sample reviewer"
+  },
+  "mustMentionIssues": [
+    [
+      "damp",
+      "moisture"
+    ]
+  ],
+  "mustMentionNotAssessed": [
+    [
+      "bathroom",
+      "plumbing"
+    ],
+    [
+      "document"
+    ]
+  ]
+}

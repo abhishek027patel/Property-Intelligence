@@ -59,6 +59,7 @@
     {"op": "POST /v1/admin/reports/{jobId}", "cluster": "inspection", "group": "core"},
     {"op": "PUT /v1/admin/reports/{jobId}", "cluster": "inspection", "group": "core"},
     {"op": "GET /v1/admin/reports/{jobId}/versions/{version}", "cluster": "inspection", "group": "core"},
+    {"op": "POST /v1/admin/reports/{jobId}/ai-draft", "cluster": "inspection", "group": "core"},
     {"op": "GET /v1/admin/payments", "cluster": "inspection", "group": "core"},
     {"op": "POST /v1/admin/payments", "cluster": "inspection", "group": "core"},
     {"op": "GET /v1/admin/payments/reconciliation", "cluster": "inspection", "group": "core"},
