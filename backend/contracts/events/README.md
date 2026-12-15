@@ -26,6 +26,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 |---|---|---|
 | `InspectionRequested`, `PaymentCaptured`, `InspectionScheduled`, `InspectionStarted`, `InspectionSubmitted`, `QaReviewStarted`, `FindingReviewed`, `InspectionReturned`, `ReportApproved`, `ReportDelivered`, `InspectionCancelled`, `RefundCompleted` | `jobId`, `propertyId`, `customerId`, `inspectorId`, `product`, `priceInr`, `status`, `payment`, `requestedAt`, `scheduledAt` | property-service (`job_view`: the customer's jobs), evidence-service (who may see a job's files), notification-service |
 | `InspectorChanged` | `inspectorId`, `userId` (linked Keycloak user, or null), `active` | evidence-service (an inspector sees only their jobs' files) |
+| `PaymentRecorded` | `recordId`, `jobId`, `kind` (PAYMENT or REFUND), `amountInr`, `method`, `recordedBy` (never card or account details) | notification-service (receipts), audit log |
 | `InternalNotesChanged` | `jobId` (the notes stay in inspection-service) | audit log |
 | `ReportPublished` | `propertyId`, `jobId`, `reportVersion`, `workspace` (the customer workspace exactly as the API returns it, built by `publishWorkspace`) | property-service (stores it as the property's workspace; never replaces the public sample), ai-service (the assistant answers from it) |
 | `PoliciesAccepted` | `customerId`, `termsVersion`, `privacyNoticeVersion`, `source` ("account"), `at` | backoffice privacy (records the consent and publishes `ConsentRecorded`) |

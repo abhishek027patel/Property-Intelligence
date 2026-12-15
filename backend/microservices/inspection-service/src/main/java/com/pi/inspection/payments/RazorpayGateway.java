@@ -1,0 +1,109 @@
+package com.pi.inspection.payments;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.InvalidKeyException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Base64;
+import java.util.HexFormat;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
+/**
+ * Razorpay Payment Links (India: UPI, cards, net banking, wallets), plain HTTPS without an SDK — the same calls as the
+ * monolith's razorpay.ts. Create: POST /v1/payment_links (paise, reference_id = job id). Confirm: webhook
+ * payment_link.paid, HMAC-SHA256 of the raw body in X-Razorpay-Signature. Keys come only from the environment and never
+ * appear in errors.
+ */
+public class RazorpayGateway implements PaymentGateway {
+  private final String keyId;
+  private final String keySecret;
+  private final String webhookSecret;
+  private final String baseUrl;
+  private final HttpClient http;
+  private final ObjectMapper mapper;
+
+  public RazorpayGateway(String keyId, String keySecret, String webhookSecret, String baseUrl, HttpClient http, ObjectMapper mapper) {
+    this.keyId = keyId;
+    this.keySecret = keySecret;
+    this.webhookSecret = webhookSecret;
+    this.baseUrl = (baseUrl == null || baseUrl.isBlank() ? "https://api.razorpay.com" : baseUrl).replaceAll("/$", "");
+    this.http = http;
+    this.mapper = mapper;
+  }
+
+  public String provider() { return "razorpay"; }
+
+  public PaymentLink createPaymentLink(LinkRequest in) {
+    ObjectNode body = mapper.createObjectNode().put("amount", (long) in.amountInr() * 100).put("currency", "INR").put("accept_partial", false)
+        .put("reference_id", in.jobId()).put("description", in.description().substring(0, Math.min(2048, in.description().length())));
+    ObjectNode customer = body.putObject("customer").put("name", in.customerName().substring(0, Math.min(100, in.customerName().length())));
+    if (in.customerEmail() != null) customer.put("email", in.customerEmail());
+    body.putObject("notify").put("sms", false).put("email", false);
+    body.put("reminder_enable", false).put("expire_by", Instant.now().getEpochSecond() + 7 * 24 * 3600)
+        .put("callback_url", in.callbackUrl()).put("callback_method", "get");
+    HttpResponse<String> res;
+    try {
+      res = http.send(HttpRequest.newBuilder(URI.create(baseUrl + "/v1/payment_links")).timeout(Duration.ofSeconds(20))
+          .header("content-type", "application/json")
+          .header("authorization", "Basic " + Base64.getEncoder().encodeToString((keyId + ":" + keySecret).getBytes(StandardCharsets.UTF_8)))
+          .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))).build(), HttpResponse.BodyHandlers.ofString());
+    } catch (IOException e) {
+      throw new GatewayError(504, "payment-provider-unreachable", "Payment provider did not respond", null);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new GatewayError(504, "payment-provider-unreachable", "Payment provider did not respond", null);
+    }
+    if (res.statusCode() / 100 != 2) {
+      throw new GatewayError(502, "payment-provider-error", "Payment provider error",
+          res.statusCode() == 401 ? "The payment provider rejected the API keys." : "The payment provider returned " + res.statusCode() + ".");
+    }
+    try {
+      JsonNode data = mapper.readTree(res.body());
+      if (!data.hasNonNull("id") || !data.hasNonNull("short_url")) throw new GatewayError(502, "payment-provider-error", "Payment provider error", "Unexpected response.");
+      OffsetDateTime expires = data.hasNonNull("expire_by") ? OffsetDateTime.ofInstant(Instant.ofEpochSecond(data.get("expire_by").asLong()), ZoneOffset.UTC) : null;
+      return new PaymentLink(data.get("id").asText(), data.get("short_url").asText(), expires);
+    } catch (IOException e) {
+      throw new GatewayError(502, "payment-provider-error", "Payment provider error", "Unexpected response.");
+    }
+  }
+
+  public boolean verifyWebhook(byte[] rawBody, String signature) {
+    if (signature == null || signature.isEmpty()) return false;
+    try {
+      Mac mac = Mac.getInstance("HmacSHA256");
+      mac.init(new SecretKeySpec(webhookSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+      byte[] expected = HexFormat.of().formatHex(mac.doFinal(rawBody)).getBytes(StandardCharsets.UTF_8);
+      return MessageDigest.isEqual(expected, signature.getBytes(StandardCharsets.UTF_8));
+    } catch (NoSuchAlgorithmException | InvalidKeyException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  public WebhookEvent parseWebhook(byte[] rawBody) {
+    JsonNode b;
+    try {
+      b = mapper.readTree(rawBody);
+    } catch (IOException e) {
+      return null;
+    }
+    if (!"payment_link.paid".equals(b.path("event").asText())) return null;
+    JsonNode link = b.path("payload").path("payment_link").path("entity");
+    if (!link.hasNonNull("id") || !link.hasNonNull("reference_id")) return null;
+    JsonNode payment = b.path("payload").path("payment").path("entity");
+    return new WebhookEvent(link.get("id").asText(), link.get("reference_id").asText(), (int) Math.round(link.path("amount_paid").asDouble(0) / 100),
+        payment.hasNonNull("id") ? payment.get("id").asText() : link.get("id").asText(), payment.hasNonNull("method") ? payment.get("method").asText() : null);
+  }
+}

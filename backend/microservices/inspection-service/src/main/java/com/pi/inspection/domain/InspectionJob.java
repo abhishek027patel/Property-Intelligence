@@ -14,6 +14,7 @@ import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -43,6 +44,9 @@ public class InspectionJob {
   /** Set at scheduling: where the inspector goes, and the checklist version pinned for this job. */
   private String address;
   @Column(name = "checklist_id") private String checklistId;
+  @Column(name = "payment_link_id") private String paymentLinkId;
+  @Column(name = "payment_link_url") private String paymentLinkUrl;
+  @Column(name = "payment_link_expires_at") private OffsetDateTime paymentLinkExpiresAt;
   @JdbcTypeCode(SqlTypes.JSON) @Column(nullable = false, columnDefinition = "jsonb") private List<QaFindingReview> qa = new ArrayList<>();
   @JdbcTypeCode(SqlTypes.JSON) @Column(nullable = false, columnDefinition = "jsonb") private List<AuditEntry> audit = new ArrayList<>();
   @Version private long version;
@@ -84,6 +88,22 @@ public class InspectionJob {
   public void moveToProperty(String propertyId, String propertyTitle) {
     this.propertyId = propertyId;
     this.propertyTitle = propertyTitle;
+  }
+
+  public void setPaymentLink(String id, String url, OffsetDateTime expiresAt) {
+    this.paymentLinkId = id;
+    this.paymentLinkUrl = url;
+    this.paymentLinkExpiresAt = expiresAt;
+  }
+
+  /** The current online payment link, or null (paymentLink in the monolith's OpsJob). */
+  public Map<String, Object> getPaymentLink() {
+    if (paymentLinkId == null) return null;
+    Map<String, Object> link = new java.util.LinkedHashMap<>();
+    link.put("id", paymentLinkId);
+    link.put("url", paymentLinkUrl);
+    link.put("expiresAt", paymentLinkExpiresAt);
+    return link;
   }
 
   public void setQa(List<QaFindingReview> qa) {
