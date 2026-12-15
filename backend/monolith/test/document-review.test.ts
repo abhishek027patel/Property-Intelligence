@@ -10,6 +10,7 @@ import { createApp, memoryStores, seedSampleData } from "../src/app.ts";
 import type { Config } from "../src/config.ts";
 import { createIntegrations, type LlmProvider, type LlmRequest } from "../src/platform/integrations.ts";
 import { DOCUMENT_REVIEW_PROMPT_VERSION } from "../src/modules/intelligence/document-review.ts";
+import { GATED_AI_FEATURES } from "../src/modules/intelligence/ai-features.ts";
 import type { ReleaseRecord } from "../src/domain/ai-evaluation.ts";
 import { datasetHash } from "../scripts/ai-dataset.ts";
 
@@ -157,10 +158,44 @@ test("unusable model output is refused and logged, and a rejected review stays h
 
 test("recorded evaluations match the current prompt and dataset (stale results fail CI)", () => {
   const records = JSON.parse(readFileSync(join(import.meta.dirname, "../../../packages/domain/src/ai-release.json"), "utf8")) as Record<string, ReleaseRecord>;
-  const current: Record<string, string> = { "document-review": DOCUMENT_REVIEW_PROMPT_VERSION };
+  const current = GATED_AI_FEATURES;
+  for (const feature of Object.keys(current)) assert.ok(datasetHash(feature).length === 64, `${feature} has a golden dataset`);
   for (const [feature, record] of Object.entries(records)) {
     assert.ok(current[feature], `${feature}: unknown feature in ai-release.json`);
     assert.equal(record.datasetHash, datasetHash(feature), `${feature}: the dataset changed since the recorded evaluation; run eval:ai again`);
     assert.equal(record.promptVersion, current[feature], `${feature}: the prompt version changed since the recorded evaluation; run eval:ai again`);
   }
+});
+
+test("AI report drafting: gated without an evaluation; suggestions name real findings only and never save themselves", async () => {
+  assert.equal((await call(gated, "POST", "/v1/admin/reports/JOB-2041", "qa")).status, 201);
+  const blocked = await call(gated, "POST", "/v1/admin/reports/JOB-2041/ai-draft", "qa");
+  assert.equal(blocked.status, 503);
+
+  const started = await call(open, "POST", "/v1/admin/reports/JOB-2041", "qa");
+  assert.equal(started.status, 201);
+  const ids: string[] = started.body.report.findings.map((f: { id: string }) => f.id);
+  assert.ok(ids.length > 0);
+  assert.equal((await call(open, "POST", "/v1/admin/reports/JOB-2041/ai-draft", "operations")).status, 403, "only report editors");
+
+  open.model.replies.push(JSON.stringify({
+    decisionSignal: "Proceed after the recorded findings are addressed.",
+    summary: "The inspector recorded the findings listed below during a visual inspection. Each needs follow-up before commitment.",
+    nextSteps: "Get quotes for the recorded findings before negotiating.",
+    findings: [...ids.map((id) => ({ id, summary: "Seen during the visit.", recommendation: "Ask a qualified professional to quote.", confidenceBasis: "Inspector observation" })), { id: "F-INVENTED", summary: "x", recommendation: "x", confidenceBasis: "x" }],
+  }));
+  const drafted = await call(open, "POST", "/v1/admin/reports/JOB-2041/ai-draft", "qa");
+  assert.equal(drafted.status, 200);
+  assert.deepEqual(drafted.body.suggestion.findings.map((f: { id: string }) => f.id), ids);
+  assert.match(drafted.body.suggestion.warnings.join(" "), /unknown finding/);
+  assert.equal(drafted.body.basedOnVersion, 1);
+  const sent = open.model.requests.at(-1)!;
+  assert.match(sent.messages[1]!.content, new RegExp(ids[0]!));
+
+  const report = await call(open, "GET", "/v1/admin/reports/JOB-2041", "qa");
+  assert.equal(report.body.report.version, 1, "a suggestion never saves itself");
+  assert.equal(report.body.report.summary, "");
+
+  open.model.replies.push(JSON.stringify({ decisionSignal: "Passed.", summary: "The flat passed inspection and is structurally safe for the buyer to proceed.", nextSteps: "None.", findings: [] }));
+  assert.equal((await call(open, "POST", "/v1/admin/reports/JOB-2041/ai-draft", "qa")).status, 502, "certification claims are refused");
 });

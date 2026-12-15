@@ -385,6 +385,8 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/ReportSummary" } }
 
+  /v1/admin/reports/{jobId}/ai-draft:
+    post: { tags: [Workforce], summary: "Suggest report wording from the current draft (reports.edit): decision signal, summary, next steps, and per finding an observation, recommendation and confidence basis. Never sets severity, verification, coverage or estimates, and is never saved by itself. Runs only with a passing evaluation (SSOT 25); 503 ai-not-released otherwise", operationId: draftReportWithAi, parameters: [{ name: jobId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/reports/{jobId}:
     get:
       tags: [Workforce]

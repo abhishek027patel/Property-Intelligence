@@ -46,7 +46,7 @@ The biggest remaining **MVP code gap** is AI (SSOT 84): only the report assistan
 | Inspector: full-size photo upload and sync | ✅ IndexedDB queue, background sync, conflict choice | ✅ | ✅ |
 | Ops: scheduling, QA, approval, payments/refunds (manual) | ✅ | ✅ | ✅ |
 | Ops: inspector management, customer support | ✅ inspectors, support & disputes, documents, properties, checklists | ✅ | — |
-| AI: evidence organisation, report drafting, document extraction, image understanding, summarisation | 🟡 assistant; document review (extraction + summary) in workforce and both customer sites | 🟡 provider-agnostic port with files, request log, release gates; **assistant** and **document review** exist (section 22) | ✅ document review |
+| AI: evidence organisation, report drafting, document extraction, image understanding, summarisation | 🟡 assistant; document review (extraction + summary) and report drafting in workforce; accepted document summaries on both customer sites | 🟡 provider-agnostic port with files, request log, release gates; **assistant**, **document review** and **report drafting** exist (section 22); evidence organisation and image understanding next | ✅ document review |
 
 ## 4. Design phases (SSOT 130 priority order)
 
@@ -284,11 +284,12 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
   - The property workspace sections already fade in on navigation.
 - ⏳ Part 3: a scroll-played hero video once a rendered clip exists.
 
-## 22. AI MVP, part 1: document review and release gates (SSOT 84, 21, 24–25) — 15 Dec 2026
+## 22. AI MVP: document review, report drafting and release gates (SSOT 84, 21, 24–25) — 15 Dec 2026
 
 - ✅ Release gates (SSOT 25): golden dataset per feature in `evals/`, metrics and thresholds in `packages/domain`, runner `pnpm --filter @pi/backend-monolith eval:ai <feature>` (also a manual GitHub workflow using repository secrets). The API runs a feature only while `packages/domain/src/ai-release.json` holds a passing result for its current prompt version; CI fails when that result was made with another dataset or prompt. `AI_ALLOW_UNEVALUATED=true` for development and tests only.
 - ✅ Document extraction and summarisation: staff ask the model to read an uploaded PDF or photo; it suggests the key details for that document type, each with the page and the exact words, and a short summary. Staff edit, accept or reject in the Documents queue. Customers see only accepted reviews, on both sites, labelled "checked by <name> … not a legal title review". Summaries that claim a clear, valid or guaranteed title, or that the property is safe to buy, are refused from the model and from staff.
 - ✅ The provider port sends PDFs and images to OpenAI, Anthropic and Gemini in each one's own format (no SDKs, no new dependencies). OpenAI-compatible servers must support file input.
 - ✅ Every call is logged with tokens and latency; reviewer edits are recorded on the "accepted with edits" event (reviewer edit rate, SSOT 25).
-- 👤 **Not released yet:** run the evaluation with the chosen model (repository secrets `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`; Actions → AI evaluation) and merge the result.
+- ✅ Report drafting: in the report editor, "Draft wording" suggests the decision signal, executive summary, next steps and, for each existing finding, a plain observation, a recommendation and a confidence basis. The reviewer uses suggestions one by one (or all at once) and saves through the normal versioned save; a suggestion never saves itself. Severity, verification, coverage and estimates are never suggested. Certification, verification and "no issues" claims, unknown findings and invented figures are refused or flagged; golden dataset of 7 synthetic inspections (`evals/report-draft`).
+- 👤 **Not released yet:** run each evaluation with the chosen model (repository secrets `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`; Actions → AI evaluation → document-review, then report-draft) and merge the results.
 - ⏳ Dataset to grow: title chain, khata, RERA, scanned images, regional languages. Microservices: the two new operations are served by the monolith until document-service implements them.

@@ -19,7 +19,7 @@ export type ReportVersion = { version: number; savedAt: string; savedBy: string;
 export type ReportRecord = { current: ReportDraft; versions: ReportVersion[] };
 
 const MAX_VERSIONS = 100;
-const EDITABLE: OpsJob["status"][] = ["SUBMITTED", "QA_REVIEW"];
+export const EDITABLE: OpsJob["status"][] = ["SUBMITTED", "QA_REVIEW"];
 
 const text = (max: number) => z.string().max(max);
 const coverage = z.enum(["NOT_ASSESSED", "NOT_ACCESSIBLE", "LIMITED", "ASSESSED"]);

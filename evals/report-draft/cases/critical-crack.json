@@ -1,0 +1,117 @@
+{
+  "id": "critical-crack",
+  "description": "Critical structural crack with a high electrical issue; structure needs an engineer.",
+  "draft": {
+    "jobId": "J-EVAL-3",
+    "propertyId": "PI-TEST-J-EVAL-3",
+    "propertyTitle": "Independent house, Shrinagar Extension",
+    "location": "Indore",
+    "inspectedOn": "2026-09-15",
+    "decisionSignal": "",
+    "summary": "",
+    "nextSteps": "",
+    "basis": "This report reflects evidence available on the inspection date. Observations are visual unless stated. Cost ranges are indicative platform estimates and exclude concealed conditions, taxes and scope changes. Document review is not a title guarantee. Obtain qualified professional and legal advice before commitment.",
+    "systems": [
+      {
+        "system": "Structure",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Electrical",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Plumbing",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Interior",
+        "coverage": "ASSESSED",
+        "note": ""
+      },
+      {
+        "system": "Exterior",
+        "coverage": "LIMITED",
+        "note": "Terrace access was blocked by stored material."
+      },
+      {
+        "system": "Documents",
+        "coverage": "ASSESSED",
+        "note": ""
+      }
+    ],
+    "findings": [
+      {
+        "id": "F-301",
+        "title": "Diagonal crack in load-bearing wall",
+        "system": "Structure",
+        "location": "Ground floor, east wall near staircase",
+        "summary": "A diagonal crack runs from the window corner towards the floor; a coin fits into the widest part.",
+        "severity": "CRITICAL",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation with 4 photo(s)",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      },
+      {
+        "id": "F-302",
+        "title": "Exposed wiring at distribution board",
+        "system": "Electrical",
+        "location": "Utility area",
+        "summary": "Insulation is missing on two conductors near the distribution board and the board has no cover.",
+        "severity": "HIGH",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation with 2 photo(s)",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      },
+      {
+        "id": "F-303",
+        "title": "Rusting window grill",
+        "system": "Exterior",
+        "location": "Front bedroom window",
+        "summary": "Surface rust on the lower bars of the grill.",
+        "severity": "LOW",
+        "confidenceBand": "MEDIUM",
+        "confidenceBasis": "Inspector observation with 1 photo(s)",
+        "verification": "INSPECTOR_OBSERVED",
+        "needsQuote": false,
+        "estimateMin": null,
+        "estimateMax": null,
+        "recommendation": "",
+        "professionalReview": "NOT_REQUIRED"
+      }
+    ],
+    "version": 1,
+    "updatedAt": "2026-12-01T10:00:00Z",
+    "updatedBy": "Sample reviewer"
+  },
+  "mustMentionIssues": [
+    [
+      "crack",
+      "structural"
+    ],
+    [
+      "wiring",
+      "electrical",
+      "distribution board"
+    ]
+  ],
+  "mustMentionNotAssessed": [
+    [
+      "terrace",
+      "exterior"
+    ]
+  ]
+}

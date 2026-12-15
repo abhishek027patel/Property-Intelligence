@@ -5,9 +5,11 @@ situations written for testing, with fictional names. Never add real customer do
 
 ## How a feature is released
 
-1. The feature's metrics and thresholds live in `packages/domain` (for document review: `DOCUMENT_REVIEW_GATES`
-   in `src/ai-document-review.ts`): critical-detail recall, precision, citation accuracy, hallucination rate,
-   summary coverage, title or safety claims, unusable outputs.
+1. The feature's metrics and thresholds live in `packages/domain`: `DOCUMENT_REVIEW_GATES` in
+   `src/ai-document-review.ts` (critical-detail recall, precision, citation accuracy, hallucination rate, summary
+   coverage, title or safety claims, unusable outputs) and `REPORT_DRAFT_GATES` in `src/ai-report-draft.ts`
+   (high and critical findings mentioned, unassessed systems stated, findings covered, invented figures,
+   certification or verification claims, unusable outputs).
 2. Run the dataset against a real model, locally or with the **AI evaluation** workflow (Actions, manual):
 
    ```bash
@@ -36,5 +38,7 @@ dataset hash, so the feature needs a fresh evaluation.
 |---|---|---|
 | `document-review` | 9 | sale deed, occupancy certificate, Nil encumbrance certificate (must not claim a clear title), tax receipt, society NOC, electricity bill, building sanction, an illegible scan (must not fill gaps), and a document that tries to instruct the model |
 
-Still to add: previous title chain, khata or mutation records, RERA registration, scanned images and
+| `report-draft` | 7 | moisture with a locked bathroom, a near-clean flat (must not say "passed" or "no issues"), a critical crack, six findings, roof and walls not accessible, an observation that tries to instruct the model, measured readings (no invented figures) |
+
+Still to add (document review): previous title chain, khata or mutation records, RERA registration, scanned images and
 regional-language documents (with real, anonymised samples once the pilot has them and consent allows).

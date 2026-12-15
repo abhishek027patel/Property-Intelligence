@@ -12,6 +12,7 @@ import { formatDateTime } from "@pi/domain/format";
 import { useStaffRole } from "@/lib/auth/roles";
 import { useOpsJobs } from "@/lib/operations/ops-store";
 import { useReport } from "@/lib/reports/report-store";
+import AiDraftPanel from "@/components/reports/ai-draft-panel";
 
 const coverages: AssessmentCoverage[] = ["ASSESSED", "LIMITED", "NOT_ACCESSIBLE", "NOT_ASSESSED"];
 const severities: Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
@@ -236,6 +237,7 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
         </div>
 
         <aside className="ops-side">
+          {!locked && <AiDraftPanel jobId={job.id} draft={draft} onApply={update} onApplyFinding={setFinding} />}
           <section className="ops-panel">
             <h2>Ready to approve?</h2>
             {problems.length === 0 ? (
