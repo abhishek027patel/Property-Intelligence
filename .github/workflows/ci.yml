@@ -32,10 +32,10 @@ jobs:
       identity: ${{ steps.pick.outputs.identity }}
       kubernetes: ${{ steps.pick.outputs.kubernetes }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Self-test of the selection rules
