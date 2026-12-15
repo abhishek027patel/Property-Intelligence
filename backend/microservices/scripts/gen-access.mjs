@@ -70,6 +70,11 @@ def can(roles: list[str], permission: str) -> bool:
   const policyVersions = /DRAFT_POLICIES[^{]*\{\s*termsVersion:\s*"([^"]+)",\s*privacyNoticeVersion:\s*"([^"]+)"/.exec(
     readFileSync(join(root, "..", "..", "packages", "domain", "src", "privacy.ts"), "utf8"));
   if (!policyVersions) throw new Error("privacy.ts: DRAFT_POLICIES not found");
+  const opsSrc = readFileSync(join(root, "..", "..", "packages", "domain", "src", "operations.ts"), "utf8");
+  const productBlock = opsSrc.slice(opsSrc.indexOf("export const PRODUCTS"), opsSrc.indexOf("\n};", opsSrc.indexOf("export const PRODUCTS")));
+  const productDefaults = [...productBlock.matchAll(/"([^"]+)":\s*\{\s*priceInr:\s*([\d_]+),\s*description:\s*"([^"]+)"/g)]
+    .map((m) => [m[1], Number(m[2].replace(/_/g, "")), m[3]]);
+  if (productDefaults.length < 2) throw new Error("operations.ts: PRODUCTS not found");
   const typesSrc = docs.slice(docs.indexOf("DOCUMENT_TYPES = ["), docs.indexOf("] as const"));
   const types = [...typesSrc.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   const expectedSrc = docs.slice(docs.indexOf("EXPECTED_FOR_RESALE"), docs.indexOf("];", docs.indexOf("EXPECTED_FOR_RESALE")));
@@ -103,6 +108,11 @@ ${expected.map(([t, w]) => `    (${q(t)}, ${q(w)}),`).join("\n")}
 
 # DRAFT_POLICIES in packages/domain/src/privacy.ts, until configuration sets the versions (SettingsChanged).
 POLICIES: dict = {"termsVersion": ${q(policyVersions[1])}, "privacyNoticeVersion": ${q(policyVersions[2])}, "reviewedByCounsel": False}
+
+# PRODUCTS in packages/domain/src/operations.ts: the default products and prices until an admin changes them.
+PRODUCTS: tuple[dict, ...] = (
+${productDefaults.map(([n, p, d]) => `    {"name": ${q(n)}, "priceInr": ${p}, "description": ${q(d)}},`).join("\n")}
+)
 `);
 }
 

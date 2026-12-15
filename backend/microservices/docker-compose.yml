@@ -101,9 +101,11 @@ services:
   document-service:
     build: { context: document-service }
     environment: &document-env
+      # Shown on the integrations page; the gateway is what enforces it (keep the two the same).
+      AUTH_MODE: dev-header
       # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
-      PRIVACY_PEERS: property=http://property-service:8081,inspection=http://inspection-service:8082,evidence=http://evidence-service:8084,ai=http://ai-service:8085
+      SERVICE_URLS: property=http://property-service:8081,inspection=http://inspection-service:8082,evidence=http://evidence-service:8084,ai=http://ai-service:8085
       <<: *db
       POSTGRES_HOST: postgres
       POSTGRES_DB: documents

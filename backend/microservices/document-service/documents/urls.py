@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import privacy_views, support_views, views
+from . import privacy_views, settings_views, support_views, views
 
 urlpatterns = [
     path("v1/properties/<str:property_id>/documents", views.property_documents),
@@ -32,4 +32,10 @@ urlpatterns += [
     path("v1/admin/privacy/requests", privacy_views.requests_list),
     path("v1/admin/privacy/requests/<str:request_id>", privacy_views.request_detail),
     path("v1/admin/privacy/requests/<str:request_id>/complete", privacy_views.request_complete),
+]
+
+urlpatterns += [
+    path("v1/products", settings_views.products),
+    path("v1/admin/settings", settings_views.admin_settings),
+    path("v1/admin/integrations", settings_views.admin_integrations),
 ]

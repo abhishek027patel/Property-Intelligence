@@ -26,3 +26,9 @@ EXPECTED_FOR_RESALE: tuple[tuple[str, str], ...] = (
 
 # DRAFT_POLICIES in packages/domain/src/privacy.ts, until configuration sets the versions (SettingsChanged).
 POLICIES: dict = {"termsVersion": "draft-2026-12", "privacyNoticeVersion": "draft-2026-12", "reviewedByCounsel": False}
+
+# PRODUCTS in packages/domain/src/operations.ts: the default products and prices until an admin changes them.
+PRODUCTS: tuple[dict, ...] = (
+    {"name": "Inspection + Report", "priceInr": 14900, "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report."},
+    {"name": "Digital Review", "priceInr": 4900, "description": "Review of the documents and photos you provide. No site visit."},
+)
