@@ -293,3 +293,160 @@ html :is(input, textarea, select):focus-visible {
   .finding a:hover svg,
   :is(.nav-cta, .button, .text-link, .finding a):focus-visible svg { translate: 2px -2px; }
 }
+
+/* =====================================================================================
+   Part 2: signature scenes (CSS scroll-driven; content shown as-is without support or
+   with reduced motion; normal scrolling throughout).
+   ===================================================================================== */
+/* Pinned scenes use position: sticky, which overflow: hidden on an ancestor breaks (it creates a scroll
+   container). overflow: clip cuts off the same overflow without that, so the page looks the same. */
+html, body { overflow-x: clip; }
+.platform-shell { overflow: clip; }
+
+.next-link { display: inline-flex; align-self: flex-start; align-items: center; gap: 8px; margin-top: 44px; padding: 11px 14px; border: 1px solid #333; color: var(--soft); font-size: 12px; transition: color 0.2s ease, border-color 0.2s ease; }
+.next-link:hover { color: #fff; border-color: #777; }
+
+@supports (animation-timeline: view()) and (animation-range: entry 0% cover 50%) {
+  @media screen and (prefers-reduced-motion: no-preference) {
+
+    /* Intelligence panel: the score bar and system rows fill in turn. */
+    .intel-interface { view-timeline: --pi-intel block; }
+    .score-ring div,
+    .intel-row i span {
+      transform-origin: 0 50%;
+      animation: pi-grow-x linear both;
+      animation-timeline: --pi-intel;
+      animation-range: cover calc(var(--at, 16) * 1%) cover calc((var(--at, 16) + 14) * 1%);
+    }
+    .intel-row:nth-child(2) i span { --at: 19; }
+    .intel-row:nth-child(3) i span { --at: 22; }
+    .intel-row:nth-child(4) i span { --at: 25; }
+    .intel-row:nth-child(5) i span { --at: 28; }
+    .intel-row:nth-child(n + 6) i span { --at: 31; }
+    .finding {
+      animation: pi-from-right linear both;
+      animation-timeline: --pi-intel;
+      animation-range: cover 22% cover 38%;
+    }
+
+    /* Evidence: the photo settles from a close-up, then the markers and the finding card arrive. */
+    .evidence-visual { view-timeline: --pi-evidence block; }
+    .evidence-visual img {
+      animation: pi-zoom-out linear both;
+      animation-timeline: --pi-evidence;
+      animation-range: cover 0% cover 45%;
+    }
+    .evidence-marker {
+      animation: pi-pop linear both;
+      animation-timeline: --pi-evidence;
+      animation-range: cover 28% cover 36%;
+    }
+    .marker-two { animation-range: cover 32% cover 40%; }
+    .evidence-detail {
+      animation: pi-rise linear both;
+      animation-timeline: --pi-evidence;
+      animation-range: cover 34% cover 46%;
+    }
+
+    /* Report: the trend bars grow left to right, then the totals appear. */
+    .report-paper { view-timeline: --pi-report block; }
+    .chart-bars span {
+      transform-origin: 50% 100%;
+      animation: pi-grow-y linear both;
+      animation-timeline: --pi-report;
+      animation-range: cover calc(14% + var(--bar, 0) * 1.5%) cover calc(24% + var(--bar, 0) * 1.5%);
+    }
+    .chart-bars span:nth-child(2) { --bar: 1; } .chart-bars span:nth-child(3) { --bar: 2; } .chart-bars span:nth-child(4) { --bar: 3; }
+    .chart-bars span:nth-child(5) { --bar: 4; } .chart-bars span:nth-child(6) { --bar: 5; } .chart-bars span:nth-child(7) { --bar: 6; }
+    .chart-bars span:nth-child(8) { --bar: 7; } .chart-bars span:nth-child(9) { --bar: 8; } .chart-bars span:nth-child(10) { --bar: 9; }
+    .chart-bars span:nth-child(11) { --bar: 10; } .chart-bars span:nth-child(12) { --bar: 11; }
+    .report-columns > div {
+      animation: pi-rise linear both;
+      animation-timeline: --pi-report;
+      animation-range: cover 28% cover 40%;
+    }
+    .report-columns > div:nth-child(2) { animation-range: cover 31% cover 43%; }
+    .report-columns > div:nth-child(3) { animation-range: cover 34% cover 46%; }
+
+    /* Cost: each line's share grows in turn; the figures themselves never animate. */
+    .cost-visual { view-timeline: --pi-cost block; }
+    .cost-row i span {
+      transform-origin: 0 50%;
+      animation: pi-grow-x linear both;
+      animation-timeline: --pi-cost;
+      animation-range: cover calc(var(--at, 16) * 1%) cover calc((var(--at, 16) + 14) * 1%);
+    }
+    .cost-row:nth-child(2) i span { --at: 20; }
+    .cost-row:nth-child(3) i span { --at: 24; }
+    .cost-row:nth-child(n + 4) i span { --at: 28; }
+
+    /* Negotiation: the three readings slide in from the side, one after another. */
+    .negotiation-board { view-timeline: --pi-nego block; }
+    .board-grid > div {
+      animation: pi-from-right linear both;
+      animation-timeline: --pi-nego;
+      animation-range: cover 18% cover 32%;
+    }
+    .board-grid > div:nth-child(2) { animation-range: cover 22% cover 36%; }
+    .board-grid > div:nth-child(3) { animation-range: cover 26% cover 40%; }
+
+    /* Passport: the timeline line draws itself, then each event arrives. */
+    .timeline { position: relative; view-timeline: --pi-timeline block; }
+    .timeline::before {
+      content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 1px; background: #35d08a;
+      transform-origin: 0 50%;
+      animation: pi-grow-x linear both;
+      animation-timeline: --pi-timeline;
+      animation-range: cover 10% cover 40%;
+    }
+    .timeline-event {
+      animation: pi-rise linear both;
+      animation-timeline: --pi-timeline;
+      animation-range: cover calc(12% + var(--ev, 0) * 4%) cover calc(22% + var(--ev, 0) * 4%);
+    }
+    .timeline-event:nth-child(2) { --ev: 1; } .timeline-event:nth-child(3) { --ev: 2; }
+    .timeline-event:nth-child(4) { --ev: 3; } .timeline-event:nth-child(5) { --ev: 4; } .timeline-event:nth-child(6) { --ev: 5; }
+
+    /* Parallax (not on phones): the hero photo drifts slower than the page as it leaves. */
+    @media (min-width: 768px) {
+      .hero-visual { overflow: clip; }
+      .hero-visual img {
+        scale: 1.15;
+        animation: pi-drift linear both;
+        animation-timeline: view();
+        animation-range: exit 0% exit 100%;
+      }
+    }
+
+    /* Sideways lifecycle (large screens): the section becomes a tall track, its stage stays on
+       screen and vertical scrolling moves the seven stages horizontally. "Next: get started"
+       skips it; gentle snapping settles the scene only when the reader stops close to it. */
+    @media (min-width: 1024px) and (min-height: 700px) {
+      html:has(.lifecycle-stage) { scroll-snap-type: y proximity; }
+      .lifecycle-section { height: 300vh; padding-top: 0; padding-bottom: 0; view-timeline: --pi-life block; scroll-snap-align: start; }
+      .lifecycle-stage { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; justify-content: center; padding-top: 70px; }
+      .lifecycle-section h2 { margin-bottom: 56px; }
+      .lifecycle-window { overflow: clip; }
+      .lifecycle {
+        display: flex; width: max-content;
+        animation: pi-travel linear both;
+        animation-timeline: --pi-life;
+        animation-range: contain 5% contain 95%;
+      }
+      .lifecycle div { flex: none; width: clamp(300px, 27vw, 420px); min-height: 260px; }
+      .lifecycle strong { margin-top: 110px; font-size: 28px; }
+      .lifecycle svg { top: 22px; }
+    }
+  }
+}
+
+/* Start-only keyframes: each element ends at its own style. */
+@keyframes pi-grow-x { from { transform: scaleX(0); } }
+@keyframes pi-grow-y { from { transform: scaleY(0); } }
+@keyframes pi-from-right { from { opacity: 0; translate: 40px 0; } }
+@keyframes pi-rise { from { opacity: 0; translate: 0 24px; } }
+@keyframes pi-pop { from { opacity: 0; scale: 0.4; } }
+@keyframes pi-zoom-out { from { scale: 1.35; } }
+@keyframes pi-drift { from { translate: 0 -30px; } to { translate: 0 30px; } }
+/* Moves the track until its last card meets the right edge of the window (section width minus padding). */
+@keyframes pi-travel { to { translate: calc(-100% + min(1440px, 100vw) - 56px) 0; } }

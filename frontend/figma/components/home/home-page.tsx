@@ -127,27 +127,32 @@ export default function HomePage() {
         </section>
 
         <section className="home-section home-how" id="how-it-works">
-          <header>
-            <Eyebrow>How it works</Eyebrow>
-            <h2>
-              Clarity in
-              <br />
-              four movements.
-            </h2>
-          </header>
-          <div>
-            {howItWorks.map((item) => (
-              <article key={item.step}>
-                <span>{item.step}</span>
-                <div className="home-diagram" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                </div>
-                <h3>{item.title}</h3>
-                <p>{item.text}</p>
-              </article>
-            ))}
+          <div className="how-stage">
+            <header>
+              <Eyebrow>How it works</Eyebrow>
+              <h2>
+                Clarity in
+                <br />
+                four movements.
+              </h2>
+            </header>
+            <div className="how-steps">
+              {howItWorks.map((item) => (
+                <article key={item.step}>
+                  <span>{item.step}</span>
+                  <div className="home-diagram" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </div>
+                  <h3>{item.title}</h3>
+                  <p>{item.text}</p>
+                </article>
+              ))}
+            </div>
+            <a className="next-arrow" href="#report">
+              Next: the report <i aria-hidden="true">↓</i>
+            </a>
           </div>
         </section>
 
