@@ -92,7 +92,7 @@ class PaymentsTest {
   @Test
   void eachKindNeedsItsOwnPermissionAndNoMoreThanThePrice() {
     var refund = new PaymentsController.RecordRequest("JOB-1", "REFUND", 14900, "UPI", "UTR123", "");
-    assertThat(outcome(() -> staff.record(refund, as("o1", "operations")))).isEqualTo("403 forbidden");
+    assertThat(outcome(() -> staff.record(refund, as("q1", "qa")))).isEqualTo("403 forbidden");
     var tooMuch = new PaymentsController.RecordRequest("JOB-1", "PAYMENT", 20000, "UPI", "UTR123", "");
     assertThat(outcome(() -> staff.record(tooMuch, as("o1", "operations")))).isEqualTo("422 amount-too-high");
     verify(jobService, never()).apply(anyString(), any(), anyString());
