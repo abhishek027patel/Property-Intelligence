@@ -347,3 +347,6 @@ to { opacity:1; transform:none }
 .passport-add__own li { display: flex; justify-content: space-between; gap: 12px; color: var(--text); font-size: 13px }
 .passport-add__own button { border: 1px solid var(--line2); background: transparent; color: #fff; padding: 4px 10px; font-size: 12px; cursor: pointer }
 @media (max-width: 900px) { .passport-add__grid { grid-template-columns: 1fr } }
+/* Documents: the timeline moves under the cards before they run out of room (tablet widths). */
+.document-intelligence-grid > *, .document-cards > article { min-width: 0 }
+@media (max-width: 1000px) { .document-intelligence-grid { grid-template-columns: 1fr } }

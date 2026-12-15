@@ -2,7 +2,7 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 
-:root { --bg:#000; --panel:#0a0a0a; --line:#242424; --muted:#71717a; --soft:#a1a1aa; --blue:#35d08a; --cyan:#35d08a; }
+:root { --bg:#000; --panel:#0a0a0a; --line:#242424; --muted:#82828b; --soft:#a1a1aa; --blue:#35d08a; --cyan:#35d08a; }
 * { box-sizing:border-box; }
 html { scroll-behavior:smooth; background:#000; }
 body { margin:0; background:#000; color:#fff; font-family:Arial, Helvetica, sans-serif; }
@@ -251,8 +251,8 @@ button, a, input, select, textarea { min-height:40px; }
 .search-filters { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
 .search-filters button { border:1px solid #333; background:transparent; color:#a1a1aa; padding:8px 12px; font-size:12px; cursor:pointer; }
 .search-filters button.active { border-color:#35d08a; color:#fff; }
-.compare-note { display:block; margin-top:4px; color:#71717a; font-size:12px; }
-.compare-value.is-missing { color:#71717a; font-style:italic; }
+.compare-note { display:block; margin-top:4px; color:#82828b; font-size:12px; }
+.compare-value.is-missing { color:#82828b; font-style:italic; }
 .setting-meta { margin:6px 0 0; color:#7c8780; font-size:12px; }
 .setting-actions { display:flex; gap:8px; }
 .account-button--danger { border-color:#c2410c !important; color:#9a3412 !important; }

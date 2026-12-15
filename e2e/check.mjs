@@ -81,6 +81,12 @@ for (const path of target.pages) {
           if (r.right <= window.innerWidth + 1 || r.width === 0) continue;
           const parent = el.parentElement?.getBoundingClientRect();
           if (parent && parent.right > window.innerWidth + 1) continue;
+          // Content inside a scrolling or clipping container does not widen the page.
+          let clipped = false;
+          for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+            if (getComputedStyle(a).overflowX !== "visible") { clipped = true; break; }
+          }
+          if (clipped) continue;
           const cls = typeof el.className === "string" && el.className ? `.${el.className.trim().split(/\s+/).join(".")}` : "";
           wide.push(`<${el.tagName.toLowerCase()}${cls}> right edge ${Math.round(r.right)}px, width ${Math.round(r.width)}px`);
         }

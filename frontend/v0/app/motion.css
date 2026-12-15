@@ -260,7 +260,7 @@ html :is(input, textarea, select):focus-visible {
 /* Closing statement: words light up in reading order as it crosses the screen.
    globals.css colours every span in .final-cta h2 grey; only the muted lines should be. */
 .final-cta .pi-word-fill span { color: inherit; }
-.final-cta .pi-word-fill .pi-muted { color: #71717a; }
+.final-cta .pi-word-fill .pi-muted { color: #82828b; }
 @supports (animation-timeline: view()) and (animation-range: entry 0% cover 50%) {
   @media screen and (prefers-reduced-motion: no-preference) {
     .pi-word-fill { view-timeline: --pi-word-fill block; }
