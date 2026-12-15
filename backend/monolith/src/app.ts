@@ -47,6 +47,8 @@ import { MemoryOutbox, MemoryStore, PgOutbox, PgStore, type AggregateStore, type
 import inspectionFixture from "./fixtures/sample-inspection.json" with { type: "json" };
 import operationsFixture from "./fixtures/sample-operations.json" with { type: "json" };
 import workspaceFixture from "./fixtures/sample-workspace.json" with { type: "json" };
+import type { CostItem } from "./domain/cost-library.ts";
+import { costLibraryRouter } from "./modules/costs/cost-library-module.ts";
 
 type DraftData = Parameters<typeof inspectionRouter>[0]["drafts"] extends AggregateStore<infer D> ? D : never;
 
@@ -69,6 +71,7 @@ export type Stores = {
   /** AI request log for usage and cost (W3). */
   aiCalls: () => Promise<AiCall[]>;
   settings: AggregateStore<PlatformSettings>;
+  costLibrary: AggregateStore<CostItem>;
   consents: AggregateStore<ConsentRecord>;
   deletionRequests: AggregateStore<DeletionRequest>;
 };
@@ -90,6 +93,7 @@ export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryA
     documents: new MemoryStore(outbox),
     checklists: new MemoryStore(outbox),
     settings: new MemoryStore(outbox),
+    costLibrary: new MemoryStore(outbox),
     consents: new MemoryStore(outbox),
     deletionRequests: new MemoryStore(outbox),
     aiCalls: async () => aiLog.map((e) => ({ feature: e.feature, provider: e.provider, model: e.model, inputTokens: e.inputTokens, outputTokens: e.outputTokens, latencyMs: e.latencyMs, status: e.status, at: e.at ?? new Date().toISOString() })),
@@ -117,6 +121,7 @@ export function postgresStores(pool: pg.Pool): Stores {
     documents: new PgStore(pool, "documents.items"),
     checklists: new PgStore(pool, "inspection.checklists"),
     settings: new PgStore(pool, "platform.settings"),
+    costLibrary: new PgStore(pool, "costs.library"),
     consents: new PgStore(pool, "privacy.consents"),
     deletionRequests: new PgStore(pool, "privacy.deletion_requests"),
     aiCalls: async () => {
@@ -160,7 +165,28 @@ export async function seedSampleData(stores: Stores): Promise<void> {
   for (const job of (inspectionFixture as unknown as { jobs: InspectionJob[] }).jobs) {
     if (!(await stores.inspectionJobs.get(job.id))) await stores.inspectionJobs.save(job.id, job, 0);
   }
+  // Starter cost items for development and demos only: low confidence, marked unvalidated. A real deployment
+  // starts with an empty library that admins fill from Phase 0 vendor quotes (SSOT 78).
+  for (const item of STARTER_COST_ITEMS) {
+    if (!(await stores.costLibrary.get(item.id))) await stores.costLibrary.save(item.id, item, 0);
+  }
 }
+
+const starter = (id: string, title: string, system: CostItem["system"], unit: CostItem["unit"], minPerUnit: number, maxPerUnit: number, assumptions: string, exclusions: string): CostItem => ({
+  id, title, system, unit, minPerUnit, maxPerUnit, cities: [], assumptions, exclusions, confidence: "LOW",
+  source: "Sample starter range, not yet checked against local vendor quotes", active: true, updatedAt: "2026-12-15T00:00:00+05:30", updatedBy: "sample",
+});
+
+const STARTER_COST_ITEMS: CostItem[] = [
+  starter("COST-SAMPLE-01", "Internal wall damp treatment and repainting", "Structure", "sq ft", 45, 90, "surface preparation, damp-proof coating and two coats of paint on accessible internal walls", "finding and fixing the water source, plaster replacement, external facade work"),
+  starter("COST-SAMPLE-02", "Crack filling and repainting (non-structural)", "Structure", "running ft", 60, 140, "hairline to fine cracks in plaster, filler and touch-up paint", "structural assessment, crack monitoring, any structural repair"),
+  starter("COST-SAMPLE-03", "Socket or switch replacement", "Electrical", "point", 350, 900, "standard modular fitting, labour and testing at one point", "rewiring, new circuits, distribution board work"),
+  starter("COST-SAMPLE-04", "Distribution board labelling and check", "Electrical", "job", 2500, 7000, "a licensed electrician labels circuits and checks breakers and earthing at the board", "replacement of the board, rewiring, faults found during the check"),
+  starter("COST-SAMPLE-05", "Bathroom fitting leak repair", "Plumbing", "fixture", 800, 2500, "replacing washers, connectors or seals at one visible fitting", "concealed pipe leaks, tile removal, waterproofing"),
+  starter("COST-SAMPLE-06", "Bathroom waterproofing", "Plumbing", "room", 18000, 45000, "removing and relaying floor tiles with a waterproof membrane in one standard bathroom", "wall tiles, sanitary ware, concealed plumbing changes"),
+  starter("COST-SAMPLE-07", "Balcony or window sealant renewal", "Exterior", "running ft", 40, 110, "removing old sealant and applying weather-grade sealant where reachable from inside", "scaffolding or rope access, glazing replacement"),
+  starter("COST-SAMPLE-08", "Cracked floor tile replacement", "Interior", "sq ft", 120, 260, "matching tiles available, removing and relaying the affected tiles only", "whole-room retiling if no match is available, screed repairs"),
+];
 
 export const checklist = (inspectionFixture as unknown as { checklist: ChecklistItem[] }).checklist;
 
@@ -247,6 +273,7 @@ export function createApp(
   app.use(documentsRouter({ documents: stores.documents, properties: stores.properties, storage: integrations.storage, features }));
   app.use(documentReviewRouter({ documents: stores.documents, storage: integrations.storage, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(reportDraftRouter({ reports: stores.reports, jobs: stores.opsJobs, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
+  app.use(costLibraryRouter({ items: stores.costLibrary }));
   app.use(propertiesAdminRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, documents: stores.documents, cases: stores.cases }));
   app.use(checklistsRouter({ checklists: stores.checklists }));
   app.use(

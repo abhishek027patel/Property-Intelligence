@@ -304,3 +304,11 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 - ✅ Dependency-free PDF writer in the monolith (`platform/pdf.ts`): A4, built-in Helvetica, wrapping, page breaks that keep headings with what follows, numbered footers. The built-in fonts have no rupee sign, so amounts read "INR 18k–INR 34k"; non-Latin text prints as "?" (embedding a Unicode font is the upgrade path if regional-language content is needed).
 - ✅ "Download PDF" on customers' own reports in both customer sites. The Figma report cover no longer says "SAMPLE" on real reports.
 - ⏳ Staff print view stays as it was; the microservices serve this from the monolith until property-service has it.
+
+## 24. Cost library (SSOT 14, 78, 130.10) — 15 Dec 2026
+
+- ✅ Admin → Cost library (settings.manage): unit rate ranges per kind of work, with system, unit, cities (empty = all), assumptions, exclusions, confidence and source. A single figure is refused (estimates are never precise); items are retired, never deleted. Every change is audited.
+- ✅ Report editor: "From the cost library" per finding (items for the finding's system and the report's city, the city's own rates first) fills the range, rounded outward to ₹500, and an **estimate basis**: item, quantity, city, confidence, source, rate date, assumptions, exclusions, "Not a quote". Changing the numbers by hand clears the basis; authors can write their own.
+- ✅ The basis is published with priced findings and shown in both customer report views and the PDF.
+- ✅ `costs.library` table (migration 006). Development and demo seeding adds 8 starter items marked low confidence and "not yet checked against local vendor quotes"; a real deployment starts empty.
+- 👤 Fill the library from Phase 0 vendor quotes (SSOT 78).

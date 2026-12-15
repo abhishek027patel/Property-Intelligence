@@ -300,3 +300,4 @@ to { opacity:1; transform:none }
 .pi-download-report:disabled { color:var(--muted); cursor:progress }
 .pi-download-report i { font-style:normal }
 .pi-download-report__error { max-width:240px; color:#fca5a5; font-size:12px; text-align:right }
+.estimate-basis { display:block; margin-top:6px; color:var(--muted); font-size:12px; line-height:1.5; font-weight:400 }

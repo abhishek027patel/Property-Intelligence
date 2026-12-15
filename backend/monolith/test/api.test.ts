@@ -817,3 +817,28 @@ test("the published report downloads as a PDF with the workspace's access rules"
   assert.ok(bytes.toString("latin1").includes("SAMPLE DATA"));
   assert.equal((await call("GET", "/v1/properties/PI-NOT-THERE/report.pdf", "customer")).status, 404);
 });
+
+test("cost library: editors read it, admins keep it, ranges must be real ranges, retired items stay", async () => {
+  const list = await call("GET", "/v1/admin/cost-library", "qa");
+  assert.equal(list.status, 200);
+  assert.ok(list.body.items.length >= 8, "sample starter items");
+  assert.ok(list.body.items.every((i: { confidence: string }) => i.confidence === "LOW"), "starter items are low confidence");
+  assert.equal((await call("GET", "/v1/admin/cost-library", "customer")).status, 403);
+
+  const item = { title: "Socket replacement", system: "Electrical", unit: "point", minPerUnit: 400, maxPerUnit: 900, cities: ["Indore"], assumptions: "standard modular fitting and testing", exclusions: "rewiring", confidence: "MEDIUM", source: "3 vendor quotes, Indore, Nov 2026", active: true };
+  assert.equal((await call("POST", "/v1/admin/cost-library", "qa", item)).status, 403, "only platform admins change it");
+  const single = await call("POST", "/v1/admin/cost-library", "platform_admin", { ...item, maxPerUnit: 400 });
+  assert.equal(single.status, 422);
+  assert.match(single.body.detail, /range, not one figure/);
+  const made = await call("POST", "/v1/admin/cost-library", "platform_admin", item);
+  assert.equal(made.status, 201);
+  assert.equal(made.body.version, 1);
+
+  const retire = (version: string) => call("PUT", `/v1/admin/cost-library/${made.body.id}`, "platform_admin", { ...item, active: false }, randomUUID(), { "if-match": version });
+  assert.equal((await retire('"9"')).status, 412);
+  const retired = await retire('"1"');
+  assert.equal(retired.status, 200);
+  assert.equal(retired.body.active, false);
+  const again = await call("GET", "/v1/admin/cost-library", "qa");
+  assert.equal(again.body.items.find((i: { id: string }) => i.id === made.body.id).active, false, "retired, not deleted");
+});

@@ -13,6 +13,7 @@ import { useStaffRole } from "@/lib/auth/roles";
 import { useOpsJobs } from "@/lib/operations/ops-store";
 import { useReport } from "@/lib/reports/report-store";
 import AiDraftPanel from "@/components/reports/ai-draft-panel";
+import EstimateFromLibrary, { useCostLibrary } from "@/components/reports/estimate-from-library";
 
 const coverages: AssessmentCoverage[] = ["ASSESSED", "LIMITED", "NOT_ACCESSIBLE", "NOT_ASSESSED"];
 const severities: Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
@@ -32,6 +33,7 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
   const { jobs, ready } = useOpsJobs();
   const { report, versions, save, start, ready: reportReady, error: reportError, reload } = useReport(jobId);
   const { name, can } = useStaffRole();
+  const library = useCostLibrary();
   const [draft, setDraft] = useState<ReportDraft | null>(report);
   const [saved, setSaved] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -214,10 +216,16 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
                   </label>
                 </div>
                 <div className="ops-grid-3">
-                  <label className="ops-field"><span>Estimate from (₹)</span><input className="ops-input" inputMode="numeric" value={f.estimateMin ?? ""} disabled={f.needsQuote} onChange={(e) => setFinding(f.id, { estimateMin: toNumber(e.target.value) })} /></label>
-                  <label className="ops-field"><span>Estimate to (₹)</span><input className="ops-input" inputMode="numeric" value={f.estimateMax ?? ""} disabled={f.needsQuote} onChange={(e) => setFinding(f.id, { estimateMax: toNumber(e.target.value) })} /></label>
-                  <label className="ops-check"><input type="checkbox" checked={f.needsQuote} onChange={(e) => setFinding(f.id, { needsQuote: e.target.checked, ...(e.target.checked ? { estimateMin: null, estimateMax: null } : {}) })} /> Needs a vendor quote</label>
+                  <label className="ops-field"><span>Estimate from (₹)</span><input className="ops-input" inputMode="numeric" value={f.estimateMin ?? ""} disabled={f.needsQuote} onChange={(e) => setFinding(f.id, { estimateMin: toNumber(e.target.value), estimateBasis: "" })} /></label>
+                  <label className="ops-field"><span>Estimate to (₹)</span><input className="ops-input" inputMode="numeric" value={f.estimateMax ?? ""} disabled={f.needsQuote} onChange={(e) => setFinding(f.id, { estimateMax: toNumber(e.target.value), estimateBasis: "" })} /></label>
+                  <label className="ops-check"><input type="checkbox" checked={f.needsQuote} onChange={(e) => setFinding(f.id, { needsQuote: e.target.checked, ...(e.target.checked ? { estimateMin: null, estimateMax: null, estimateBasis: "" } : {}) })} /> Needs a vendor quote</label>
                 </div>
+                {!f.needsQuote && !locked && <EstimateFromLibrary finding={f} location={draft.location} library={library} onApply={(patch) => setFinding(f.id, patch)} />}
+                {!f.needsQuote && (
+                  <label className="ops-field"><span>Estimate basis (shown to the customer: assumptions, exclusions, source, date)</span>
+                    <textarea className="ops-input" rows={2} value={f.estimateBasis ?? ""} maxLength={1200} disabled={locked} onChange={(e) => setFinding(f.id, { estimateBasis: e.target.value })} />
+                  </label>
+                )}
                 <label className="ops-field"><span>Recommendation</span><input className="ops-input" value={f.recommendation} onChange={(e) => setFinding(f.id, { recommendation: e.target.value })} /></label>
               </article>
             ))}

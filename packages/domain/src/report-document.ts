@@ -82,6 +82,7 @@ export function reportDocument(ws: PropertyWorkspace, generatedAt: string): Repo
         ["Issue status", issueLabel[f.issue]],
         ["Confidence", `${confidenceLabel[f.confidence.band]}. ${f.confidence.basis}`],
         ["Estimate", f.estimate ? `${formatInrRange(f.estimate)} (platform estimate, not a quote)` : "Needs a vendor quote"],
+        ...(f.estimate && f.estimateBasis ? ([["Estimate basis", f.estimateBasis]] as [string, string][]) : []),
         ["Professional review", reviewText[f.professionalReview]],
         ["Evidence", f.evidence.length ? `${f.evidence.length} item${f.evidence.length === 1 ? "" : "s"}: ${f.evidence.map((e) => e.id).join(", ")}` : "None attached"],
       ],
