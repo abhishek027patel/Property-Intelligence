@@ -540,6 +540,10 @@ paths:
     get: { tags: [Platform], summary: "Liveness probe", operationId: healthz, security: [], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /readyz:
     get: { tags: [Platform], summary: "Readiness probe (database reachable when STORAGE=postgres)", operationId: readyz, security: [], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/site:
+    get: { tags: [Customer], summary: "Before sign-in: the announcement banner, feature switches, cities served and products with base and city prices (no personal data)", operationId: getSite, security: [], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/properties/{propertyId}/quote:
+    get: { tags: [Customer], summary: "The price for a product at the customer's property: city price, any offer, an optional coupon and why a coupon was not applied", operationId: quoteInspection, parameters: [{ $ref: "#/components/parameters/PropertyId" }, { name: product, in: query, required: true, schema: { type: string } }, { name: coupon, in: query, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/products:
     get: { tags: [Customer], summary: "Products available to book, with INR prices from platform settings", operationId: listProducts, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/me/cases/{caseId}:

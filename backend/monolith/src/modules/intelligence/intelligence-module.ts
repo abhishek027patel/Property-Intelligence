@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requireFeature, type FeatureSource } from "../../http/features.ts";
 import { z } from "zod";
 import type { AssistantAnswer, PropertyWorkspace } from "../../domain/property.ts";
 import { param, parse, type Actor } from "../../http/middleware.ts";
@@ -62,10 +63,13 @@ export function intelligenceRouter(deps: {
   properties?: AggregateStore<PropertyRecord>;
   llm: LlmProvider;
   log: (entry: AiRequestLog) => Promise<void>;
+  /** Feature switches from Settings; the assistant answers only while "assistant" is on. */
+  features?: FeatureSource;
 }) {
   const router = Router();
 
   router.post("/v1/properties/:propertyId/assistant", async (req, res) => {
+    await requireFeature(deps.features, "assistant");
     const { question } = parse(questionSchema, req.body);
     const id = param(req, "propertyId");
     const [stored, property] = await Promise.all([deps.workspaces.get(id), deps.properties ? deps.properties.get(id) : Promise.resolve(null)]);

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
+import { requireFeature, type FeatureSource } from "../../http/features.ts";
 import { z } from "zod";
 import { DOCUMENT_TYPES, missingDocuments, statusChangeProblem, type StoredDocument } from "../../domain/documents.ts";
 import type { PropertyDocument } from "../../domain/property.ts";
@@ -46,7 +47,7 @@ export function toPropertyDocument(d: StoredDocument): PropertyDocument {
   };
 }
 
-export function documentsRouter(deps: { documents: AggregateStore<StoredDocument>; properties: AggregateStore<PropertyRecord>; storage: ObjectStorage }) {
+export function documentsRouter(deps: { documents: AggregateStore<StoredDocument>; properties: AggregateStore<PropertyRecord>; storage: ObjectStorage; features?: FeatureSource }) {
   const router = Router();
   const reviewer = requirePermission("documents.review");
 
@@ -64,6 +65,8 @@ export function documentsRouter(deps: { documents: AggregateStore<StoredDocument
 
   router.post("/v1/properties/:propertyId/documents/uploads", async (req, res) => {
     const actor = res.locals.actor as Actor;
+    // The switch pauses customer uploads; staff can still add documents for a customer.
+    if (actor.roles.includes("customer")) await requireFeature(deps.features, "documentUploads");
     const property = await propertyFor(actor, param(req, "propertyId"));
     const body = parse(uploadSchema, req.body);
     const id = `DOC-${randomUUID()}`;

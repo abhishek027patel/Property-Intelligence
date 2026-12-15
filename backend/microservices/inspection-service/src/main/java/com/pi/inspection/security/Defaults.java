@@ -9,8 +9,8 @@ public final class Defaults {
 
   /** Product name to price in INR. */
   public static final Map<String, Integer> PRODUCT_PRICES = Map.ofEntries(
-      Map.entry("Inspection + Report", 14900),
-      Map.entry("Digital Review", 4900));
+      Map.entry("Inspection + Report", 8999),
+      Map.entry("Digital Review", 2499));
 
   public static final String TERMS_VERSION = "draft-2026-12";
   public static final String PRIVACY_NOTICE_VERSION = "draft-2026-12";

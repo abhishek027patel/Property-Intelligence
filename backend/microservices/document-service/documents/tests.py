@@ -338,7 +338,7 @@ class SettingsApiTests(TestCase):
     def test_defaults_until_an_admin_saves(self):
         res = self.client.get("/v1/admin/settings", **ADMIN)
         self.assertEqual(res["ETag"], '"0"')
-        self.assertEqual(res.json()["products"][0]["priceInr"], 14900)
+        self.assertEqual(res.json()["products"][0]["priceInr"], 8999)
         self.assertEqual(len(self.client.get("/v1/products", **ALICE).json()), 2)
         self.assertEqual(self.client.get("/v1/products").status_code, 401)
         self.assertEqual(self.client.get("/v1/admin/settings", **OPS).status_code, 403)

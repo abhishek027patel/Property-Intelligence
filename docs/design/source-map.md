@@ -85,5 +85,5 @@ Decision (ADR-001): both directions continue as separate frontends, `frontend/fi
 - v0 trust fixes applied (6 Dec 2026): health scores → systems assessed (x/6), percentage confidence → Low/Medium/High, blanket "Verified" → inspector observed / source checked / on record, "LIVE" → "SAMPLE", document completeness % → documents received.
 - v0 still differs from SSOT 129 visually: green accent `#35d08a` instead of blue/cyan, light warm-grey login/account pages, Arial font. **Open question for the product owner** — keep v0's own look or align it to the SSOT palette.
 - v0: `ignoreBuildErrors` removed; typecheck passes and is enforced in CI.
-- Pricing (₹4,900 / ₹14,900 / ₹6,900 per year) is a Phase 0 hypothesis.
+- Launch prices ₹2,499 / ₹8,999 / ₹1,999 per year (defaults; admins change them in Settings). Price points remain a Phase 0 test.
 - Figma: `intake-flow.tsx` is one large file. Split into components with a typed intake service.

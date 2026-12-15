@@ -99,25 +99,26 @@ export const trustPrinciples = [
 ] as const;
 
 /**
- * Phase 0 pricing hypotheses (SSOT 138.2) — to be validated in paid pilots, not final prices.
+ * Launch prices (the defaults in packages/domain; admins change them in Settings). Owner Passport cannot be booked yet.
+ * Price points remain a Phase 0 test (SSOT 138.2).
  */
 export const pricingPlans = [
   {
     title: "Digital Review",
-    price: "₹4,900",
+    price: "₹2,499",
     text: "Property context, document organisation and early risk signals. No site visit.",
     cta: "Get started",
   },
   {
     title: "Inspection + Report",
-    price: "₹14,900",
+    price: "₹8,999",
     text: "Independent site inspection, evidence, cost ranges and a decision brief.",
     cta: "Get Health Report",
     featured: true,
   },
   {
     title: "Owner Passport",
-    price: "₹6,900 / year",
+    price: "₹1,999 / year",
     text: "Living record for documents, repairs, maintenance and warranties.",
     cta: "Get started",
   },

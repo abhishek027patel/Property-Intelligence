@@ -21,7 +21,7 @@ The biggest remaining **MVP code gap** is AI (SSOT 84): only the report assistan
 | Item | Status |
 |---|---|
 | City and localities, target customer | 👤 Open |
-| Price points (homepage shows hypotheses ₹4,900 / ₹14,900 / ₹6,900) | 👤 Open — to test |
+| Price points: launch defaults ₹2,499 (Digital Review) / ₹8,999 (Inspection + Report) / ₹1,999 a year (Owner Passport, not bookable yet), changeable in Settings | 👤 To test in the pilot |
 | Inspection checklist and defect taxonomy reviewed by an engineer (SSOT 23) | 👤 Open — app uses a 16-item **sample** checklist |
 | Report template signed off | 👤 Open |
 | Inspector profile, qualification, structural sign-off arrangement | 👤 Open |

@@ -29,6 +29,6 @@ POLICIES: dict = {"termsVersion": "draft-2026-12", "privacyNoticeVersion": "draf
 
 # PRODUCTS in packages/domain/src/operations.ts: the default products and prices until an admin changes them.
 PRODUCTS: tuple[dict, ...] = (
-    {"name": "Inspection + Report", "priceInr": 14900, "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.", "siteVisit": True},
-    {"name": "Digital Review", "priceInr": 4900, "description": "Review of the documents and photos you provide. No site visit.", "siteVisit": False},
+    {"name": "Inspection + Report", "priceInr": 8999, "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.", "siteVisit": True},
+    {"name": "Digital Review", "priceInr": 2499, "description": "Review of the documents and photos you provide. No site visit.", "siteVisit": False},
 )

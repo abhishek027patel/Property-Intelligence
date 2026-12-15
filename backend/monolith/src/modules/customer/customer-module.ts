@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
-import { PRODUCTS, type OpsJob } from "../../domain/operations.ts";
+import type { OpsJob } from "../../domain/operations.ts";
 import type { InspectionJob } from "../../domain/inspection.ts";
 import type { PropertyWorkspace } from "../../domain/property.ts";
 import { publishWorkspace } from "../../domain/publish.ts";
@@ -14,7 +14,10 @@ import type { EvidenceRecord } from "../evidence/evidence-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 import type { ReportRecord } from "../reports/reports-module.ts";
 import type { PaymentGateway } from "../../platform/integrations.ts";
-import type { ProductSetting } from "../../domain/settings.ts";
+import { defaultSettings, type PlatformSettings } from "../../domain/settings.ts";
+import { quote, type Quote } from "../../domain/pricing.ts";
+import { cityServed } from "../../domain/site.ts";
+import { requireFeature } from "../../http/features.ts";
 
 /**
  * Customer side (SSOT 33, 84): my properties, booking an inspection, and the delivered report.
@@ -27,8 +30,8 @@ type Deps = {
   jobs: AggregateStore<OpsJob>;
   payments: PaymentGateway;
   customerAppUrl: string;
-  /** Current product prices from Settings (W3); falls back to the defaults. */
-  prices?: () => Promise<ProductSetting[]>;
+  /** Current platform settings (products, prices, offers, cities, switches); falls back to the defaults. */
+  settings?: () => Promise<PlatformSettings>;
   /** Terms and privacy notice acceptance (SSOT 59). Without it, bookings need no acceptance (tests, older setups). */
   consent?: { required(customerId: string): Promise<boolean>; accept(customerId: string, source: "intake" | "account"): Promise<unknown> };
 };
@@ -36,7 +39,9 @@ type Deps = {
 const OPEN: OpsJob["status"][] = ["REQUESTED", "SCHEDULED", "IN_PROGRESS", "SUBMITTED", "QA_REVIEW", "APPROVED"];
 
 const bookingSchema = z.object({
-  product: z.enum(["Inspection + Report", "Digital Review"]),
+  product: z.string().trim().min(1).max(60),
+  /** A coupon code, if the customer has one. An offer without a code applies by itself. */
+  coupon: z.string().trim().max(20).optional(),
   notes: z.string().trim().max(1000).default(""),
   accessContact: z.string().trim().max(200).default(""),
   preferredDates: z.array(z.string().date()).max(3).default([]),
@@ -51,6 +56,10 @@ function e164(phone: string | undefined): string | null {
   if (!phone) return null;
   const digits = phone.replace(/[^\d]/g, "");
   return `+91${digits.slice(-10)}`;
+}
+
+function notServed(city: string, cities: string[]): ProblemError {
+  return new ProblemError(422, "city-not-served", "We do not inspect in this city yet", `We do not inspect in ${city.trim()} yet. We currently serve ${cities.join(", ")}.`);
 }
 
 export function canSeeProperty(actor: Actor, property: PropertyRecord | null, workspace: PropertyWorkspace | null): boolean {
@@ -69,13 +78,27 @@ async function newJobId(jobs: AggregateStore<OpsJob>): Promise<string> {
 
 export function customerRouter(deps: Deps) {
   const router = Router();
+  const settings = async () => (deps.settings ? deps.settings() : defaultSettings());
+
+  /** Each offer's bookings so far (cancelled ones do not count), for limits on uses. */
+  async function priceFor(current: PlatformSettings, product: string, city: string, coupon: string | null): Promise<Quote | { problem: string }> {
+    const uses: Record<string, number> = {};
+    for (const j of await deps.jobs.list()) {
+      const offer = j.data.offer;
+      if (offer && j.data.status !== "CANCELLED") uses[offer.id] = (uses[offer.id] ?? 0) + 1;
+    }
+    return quote({ products: current.products, offers: current.offers, uses, product, city, coupon, at: new Date().toISOString() });
+  }
   const onlinePayments = deps.payments.provider !== "none";
 
   /** What the customer sees about a job: status and payment, not internal notes, QA or audit. */
-  const customerJob = (j: OpsJob) => ({
-    id: j.id, product: j.product, priceInr: j.priceInr, status: j.status, payment: j.payment, requestedAt: j.requestedAt, scheduledAt: j.scheduledAt,
-    payOnline: onlinePayments && j.payment === "PENDING" && j.status !== "CANCELLED",
+  /** A booking as its customer sees it; `online` is whether online payment is configured and switched on. */
+  const customerJob = (j: OpsJob, online: boolean) => ({
+    id: j.id, product: j.product, priceInr: j.priceInr, listPriceInr: j.listPriceInr ?? j.priceInr, discountInr: j.discountInr ?? 0, offer: j.offer?.label ?? null,
+    status: j.status, payment: j.payment, requestedAt: j.requestedAt, scheduledAt: j.scheduledAt,
+    payOnline: online && j.payment === "PENDING" && j.status !== "CANCELLED",
   });
+  const payOnline = async () => onlinePayments && (await settings()).features.onlinePayments;
 
   /** Online payment link (Razorpay) for the customer's own unpaid job. Reuses an unexpired link. */
   router.post("/v1/me/jobs/:jobId/payment-link", requireRole("customer"), async (req, res) => {
@@ -85,6 +108,7 @@ export function customerRouter(deps: Deps) {
     if (!stored || stored.data.customerId !== actor.id) throw notFound(`Job ${jobId}`);
     const job = stored.data;
     if (job.payment !== "PENDING" || job.status === "CANCELLED") throw conflict("This job has nothing to pay.");
+    await requireFeature(async () => (await settings()).features, "onlinePayments");
     const link = job.paymentLink;
     if (link && (!link.expiresAt || Date.parse(link.expiresAt) - Date.now() > 10 * 60 * 1000)) {
       res.json({ url: link.url });
@@ -104,7 +128,7 @@ export function customerRouter(deps: Deps) {
 
   router.get("/v1/me/properties", requireRole("customer"), async (_req, res) => {
     const actor = res.locals.actor as Actor;
-    const [properties, jobs, workspaces] = await Promise.all([deps.properties.list(), deps.jobs.list(), deps.workspaces.list()]);
+    const [properties, jobs, workspaces, online] = await Promise.all([deps.properties.list(), deps.jobs.list(), deps.workspaces.list(), payOnline()]);
     const mine = properties.map((p) => p.data).filter((p) => p.createdBy === actor.id && !p.mergedInto);
     res.json(
       mine
@@ -112,17 +136,31 @@ export function customerRouter(deps: Deps) {
         .map((p) => ({
           id: p.id, title: p.title, location: p.location, type: p.type, createdAt: p.createdAt,
           reportAvailable: workspaces.some((w) => w.id === p.id),
-          jobs: jobs.map((j) => j.data).filter((j) => j.propertyId === p.id).map(customerJob),
+          jobs: jobs.map((j) => j.data).filter((j) => j.propertyId === p.id).map((j) => customerJob(j, online)),
         })),
     );
   });
 
   router.get("/v1/properties/:propertyId", async (req, res) => {
     const id = param(req, "propertyId");
-    const [property, workspace, jobs] = await Promise.all([deps.properties.get(id), deps.workspaces.get(id), deps.jobs.list()]);
+    const [property, workspace, jobs, online] = await Promise.all([deps.properties.get(id), deps.workspaces.get(id), deps.jobs.list(), payOnline()]);
     if (!property || !canSeeProperty(res.locals.actor as Actor, property.data, workspace?.data ?? null)) throw notFound(`Property ${id}`);
     const { createdBy: _c, consentAcceptedAt: _a, ...visible } = property.data;
-    res.json({ ...visible, reportAvailable: workspace !== null, jobs: jobs.map((j) => j.data).filter((j) => j.propertyId === id).map(customerJob) });
+    res.json({ ...visible, reportAvailable: workspace !== null, jobs: jobs.map((j) => j.data).filter((j) => j.propertyId === id).map((j) => customerJob(j, online)) });
+  });
+
+  /** The price this customer would pay for a product at this property, with any offer or coupon (dynamic pricing). */
+  router.get("/v1/properties/:propertyId/quote", requireRole("customer"), async (req, res) => {
+    const actor = res.locals.actor as Actor;
+    const id = param(req, "propertyId");
+    const property = await deps.properties.get(id);
+    if (!property || property.data.createdBy !== actor.id) throw notFound(`Property ${id}`);
+    const product = typeof req.query.product === "string" ? req.query.product.slice(0, 60) : "";
+    const coupon = typeof req.query.coupon === "string" && req.query.coupon.trim() ? req.query.coupon.slice(0, 20) : null;
+    const current = await settings();
+    const price = await priceFor(current, product, property.data.location, coupon);
+    if ("problem" in price) throw new ProblemError(422, "product-unavailable", "This product is not available right now", price.problem);
+    res.json({ ...price, cityServed: cityServed(current.cities, property.data.location), bookingsOpen: current.features.bookings });
   });
 
   /** Book an inspection. Payment is recorded by operations until a payment gateway is chosen. */
@@ -132,15 +170,18 @@ export function customerRouter(deps: Deps) {
     const property = await deps.properties.get(id);
     if (!property || property.data.createdBy !== actor.id) throw notFound(`Property ${id}`);
     const body = parse(bookingSchema, req.body);
+    const current = await settings();
+    await requireFeature(async () => current.features, "bookings");
+    if (!cityServed(current.cities, property.data.location)) throw notServed(property.data.location, current.cities);
     if (deps.consent && (await deps.consent.required(actor.id))) {
       if (!body.acceptPolicies) throw new ProblemError(422, "policies-not-accepted", "Accept the terms and privacy notice", "Please accept the current terms and privacy notice to book an inspection.");
       await deps.consent.accept(actor.id, "account");
     }
     const open = (await deps.jobs.list()).find((j) => j.data.propertyId === id && OPEN.includes(j.data.status));
     if (open) throw conflict(`An inspection is already in progress for this property (${open.id}).`);
-    const fallback = PRODUCTS[body.product];
-    const product = deps.prices ? (await deps.prices()).find((p) => p.name === body.product) : fallback ? { priceInr: fallback.priceInr, available: true } : undefined;
-    if (!product || !product.available) throw new ProblemError(422, "product-unavailable", "This product is not available right now");
+    const price = await priceFor(current, body.product, property.data.location, body.coupon ?? null);
+    if ("problem" in price) throw new ProblemError(422, "product-unavailable", "This product is not available right now", price.problem);
+    if (price.couponProblem) throw new ProblemError(422, "coupon-not-applied", "The code was not applied", `${price.couponProblem} Remove it to book at ₹${price.priceInr.toLocaleString("en-IN")}.`);
     const now = new Date().toISOString();
     const jobId = await newJobId(deps.jobs);
     const dates = body.preferredDates ?? [];
@@ -156,8 +197,11 @@ export function customerRouter(deps: Deps) {
       customerPhone: e164(body.phone),
       whatsappOptIn: Boolean(body.phone) && body.whatsappOptIn === true,
       accessContact: body.accessContact ?? "",
-      product: body.product,
-      priceInr: product.priceInr,
+      product: price.product,
+      priceInr: price.priceInr,
+      listPriceInr: price.listPriceInr,
+      discountInr: price.discountInr,
+      offer: price.offer,
       payment: "PENDING",
       status: "REQUESTED",
       requestedAt: now,
@@ -166,11 +210,12 @@ export function customerRouter(deps: Deps) {
       customerNotes: notes,
       internalNotes: "",
       qa: [],
-      audit: [{ at: now, actor: "Customer", action: `${body.product} requested` }],
+      audit: [{ at: now, actor: "Customer", action: `${price.product} requested` }],
     };
-    await deps.jobs.save(jobId, job, 0, [newEvent("InspectionRequested", "operations", jobId, { jobId, propertyId: id, product: body.product }, res.locals.correlationId)]);
-    auditDetail(res, { action: "Inspection requested", entityType: "job", entityId: jobId, after: { propertyId: id, product: body.product } });
-    res.status(201).json(customerJob(job));
+    await deps.jobs.save(jobId, job, 0, [newEvent("InspectionRequested", "operations", jobId, { jobId, propertyId: id, product: price.product }, res.locals.correlationId)]);
+    auditDetail(res, { action: "Inspection requested", entityType: "job", entityId: jobId,
+      after: { propertyId: id, product: price.product, priceInr: price.priceInr, listPriceInr: price.listPriceInr, offer: price.offer?.code ?? price.offer?.label ?? null } });
+    res.status(201).json(customerJob(job, await payOnline()));
   });
 
   return router;
