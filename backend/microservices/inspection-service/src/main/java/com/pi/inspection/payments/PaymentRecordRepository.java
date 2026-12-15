@@ -1,0 +1,10 @@
+package com.pi.inspection.payments;
+
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface PaymentRecordRepository extends JpaRepository<PaymentRecord, String> {
+  List<PaymentRecord> findAllByOrderByRecordedAtDesc();
+
+  List<PaymentRecord> findByJobIdOrderByRecordedAtDesc(String jobId);
+}

@@ -13,7 +13,7 @@ take over from monolith modules one at a time.
 | `document-service` | Django 5 + DRF (SSOT 45) | 8083 | Documents, SSOT 21 statuses, missing-documents list | Built |
 | `evidence-service` | FastAPI (SSOT 46) | 8084 | Evidence metadata, upload slots, integrity check | Built |
 | `ai-service` | FastAPI (SSOT 46) | 8085 | Property assistant, model routing, citation grounding, AI request log | Built |
-| `notification-service` | Node.js + kafkajs (SSOT 47) | 8086 | Consumes events, sends notifications | Built |
+| `notification-service` | Node.js + kafkajs (SSOT 47) | 8086 | Consumes events, sends notifications (payments live in inspection-service, beside the job) | Built |
 
 ## How requests are routed (strangler pattern)
 

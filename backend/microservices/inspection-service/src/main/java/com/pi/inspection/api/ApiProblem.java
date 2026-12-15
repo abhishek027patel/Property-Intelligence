@@ -40,6 +40,22 @@ public class ApiProblem extends RuntimeException {
 
   @RestControllerAdvice
   public static class Handler {
+    @ExceptionHandler(JobService.WorkflowConflict.class)
+    public ProblemDetail workflow(JobService.WorkflowConflict e) {
+      ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+      problem.setType(URI.create("https://docs.property-intelligence.local/problems/conflict"));
+      problem.setTitle("Not allowed in the current state");
+      return problem;
+    }
+
+    @ExceptionHandler(com.pi.inspection.payments.PaymentGateway.GatewayError.class)
+    public ProblemDetail gateway(com.pi.inspection.payments.PaymentGateway.GatewayError e) {
+      ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.valueOf(e.status()), e.getMessage() == null ? e.title() : e.getMessage());
+      problem.setType(URI.create("https://docs.property-intelligence.local/problems/" + e.code()));
+      problem.setTitle(e.title());
+      return problem;
+    }
+
     @ExceptionHandler(ApiProblem.class)
     public ProblemDetail handle(ApiProblem e) {
       ProblemDetail problem = ProblemDetail.forStatusAndDetail(e.status, e.getMessage());

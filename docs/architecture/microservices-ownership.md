@@ -2,21 +2,24 @@
 
 The monolith (`backend/monolith`) implements the whole API and runs the MVP. The microservices take operations over one at a time. The gateway sends an operation to a service **only** once that service implements it; everything else goes to the monolith (strangler pattern). This document is the target split. [`backend/microservices/routes.json`](../../backend/microservices/routes.json) holds the same plan in machine form, with the switch for each data group, and CI's parity check (`scripts/parity.mjs`) reports progress on every run.
 
+## Payments live with the job (changed 15 Dec 2026)
+
+The first plan put payments in notification-service. Recording a payment moves the job's payment status (`MARK_PAID`, `MARK_REFUNDED`), and the Workforce app expects the updated job in the same response. Across two services that would be eventually consistent, with only a partial job to return. Payments therefore live in inspection-service, beside the job, as in the monolith: the record and the status change are one transaction. inspection-service publishes `PaymentRecorded`; notification-service only sends messages.
+
 ## Switching over by data group
 
 Each service has its own database, and the monolith does not yet publish its events to Kafka or consume the services' events. So an operation cannot move on its own: if `POST /v1/properties` went to property-service while booking stayed on the monolith, the new property would not exist for booking. Operations therefore move in **data groups**, and a group goes live only when (a) its services implement every operation in it, (b) every group it reads is live, and (c) no group still on the monolith reads it. The parity check enforces all three.
 
 | Group | Owns | Reads |
 |---|---|---|
-| core | Properties, bookings, job workflow, inspector app, checklists, inspectors, reports | configuration, privacy, documents, evidence, payments, support |
+| core | Properties, bookings, job workflow, payments and refunds, inspector app, checklists, inspectors, reports | configuration, privacy, documents, evidence, support |
 | evidence | Photos and files, upload slots, object storage | core, documents (they share the local-storage upload endpoint) |
 | documents | Customer documents and their review | core |
 | assistant | Property assistant, AI usage | core, configuration (AI prices) |
-| payments | Payment records, Razorpay links and webhook, reconciliation | core |
-| support | Cases and disputes | core, payments |
-| privacy | Consents, export, deletion saga | core, documents, evidence, payments, support, assistant |
+| support | Cases and disputes | core |
+| privacy | Consents, export, deletion saga | core, documents, evidence, support, assistant |
 | configuration | Products, prices, policy versions, settings | — |
-| analytics | Business analytics | core, payments, support, documents |
+| analytics | Business analytics | core, support, documents |
 | platform | `/v1/me`, audit log | every group |
 
 Because these reads cross in both directions, the groups effectively go live together unless the monolith first gets a Kafka publisher (so services can keep copies of data still owned by the monolith) and a consumer (the reverse). That is the decision point for the cut-over order; until then the safe plan is to finish every group and switch over in one release, environment by environment, with the parity check green.
@@ -27,11 +30,11 @@ Because these reads cross in both directions, the groups effectively go live tog
 |---|---|---|---|---|
 | gateway (platform) | ASP.NET Core 8 + YARP (44) | Identity (verifies Keycloak tokens, passes X-Actor-*), routing, rate limits, `/v1/me`, the audit log | — | `*` (writes the audit log from every service's events) |
 | property-service | Spring Boot (43) | Properties, Property ID, intake, the customer workspace read model and Passport, duplicates and merge | `PropertyCreated`, `PropertiesMerged`, `PropertyUnlinked` | `ReportPublished` (builds the workspace), `CustomerDataDeleted` |
-| inspection-service | Spring Boot (43) | Bookings and the job workflow, scheduling, inspector app (jobs, checklists, drafts, submit), checklists, inspectors, report authoring and approval, dashboard metrics | `InspectionRequested`, `JobScheduled`, `InspectionSubmitted`, `ReportApproved`, `ReportPublished`, `JobCancelled`, `RefundStarted` | `PaymentRecorded`, `DisputeRefundDecided`, `CustomerDataDeleted` |
+| inspection-service | Spring Boot (43) | Bookings and the job workflow, payments and refunds (manual records, Razorpay links and signed webhook, reconciliation), scheduling, inspector app (jobs, checklists, drafts, submit), checklists, inspectors, report authoring and approval, dashboard metrics | `InspectionRequested`, `InspectionScheduled`, `InspectionSubmitted`, `ReportApproved`, `ReportPublished`, `InspectionCancelled`, `PaymentRecorded`, `InspectorChanged` | `PropertyCreated`, `PropertiesMerged`, `EvidenceStored`, `SettingsChanged`, `ConsentRecorded`, `DisputeRefundDecided`, `CustomerDataDeleted` |
 | document-service | Django (45) | Documents and their review; backoffice: support and disputes, privacy (consents, deletion requests), configuration (products, prices, policy versions), analytics read models | `DocumentStatusChanged`, `SupportCaseUpdated`, `DisputeRefundDecided`, `ConsentRecorded`, `DeletionApproved`, `SettingsChanged` | job, payment and property events (analytics), `CustomerDataDeleted` |
 | evidence-service | FastAPI (46) | Evidence metadata, upload slots, integrity checks, object storage (local or S3) | `EvidenceStored` | `CustomerDataDeleted` |
 | ai-service | FastAPI (46) | Property assistant, model routing (any provider), AI request log and usage | `AiRequestLogged` | `ReportPublished` (assistant context) |
-| notification-service | Node.js (47) | Integrations: email and WhatsApp, payments (manual records, Razorpay links and signed webhook, reconciliation) | `PaymentRecorded`, `RefundCompleted` | job and payment events (messages) |
+| notification-service | Node.js (47) | Integrations: email and WhatsApp messages | — | job and payment events (messages) |
 
 Event payloads are specified in [`backend/contracts/events`](../../backend/contracts/events/README.md). Rules from `packages/domain` are ported with the same test cases: shared cases live in `packages/domain/test/vectors/*.json` and both the TypeScript and the Java tests run them (the Java job workflow was ported earlier with copied cases). No service calls another in a chain (SSOT 48): each keeps a local copy of what it needs from the others' events, and cross-cutting work (account deletion) runs as a saga: `DeletionApproved` → every service erases or anonymises its own data → `CustomerDataDeleted` per service → the privacy request completes.
 
@@ -51,8 +54,8 @@ Event payloads are specified in [`backend/contracts/events`](../../backend/contr
 | `GET /v1/ops/jobs/{jobId}` | inspection-service | Spring Boot |
 | `POST /v1/ops/jobs/{jobId}/actions` | inspection-service | Spring Boot |
 | `PUT /v1/ops/jobs/{jobId}/notes` | inspection-service | Spring Boot |
-| `POST /v1/me/jobs/{jobId}/payment-link` | notification-service (integrations: payments) | Node.js |
-| `POST /v1/payments/webhooks/razorpay` | notification-service (integrations: payments) | Node.js |
+| `POST /v1/me/jobs/{jobId}/payment-link` | inspection-service (payments, beside the job workflow) | Java |
+| `POST /v1/payments/webhooks/razorpay` | inspection-service (payments, beside the job workflow) | Java |
 | `GET /v1/me/properties` | property-service | Spring Boot |
 | `GET /v1/properties/{propertyId}` | property-service | Spring Boot |
 | `POST /v1/properties/{propertyId}/inspection-requests` | inspection-service | Spring Boot |
@@ -72,9 +75,9 @@ Event payloads are specified in [`backend/contracts/events`](../../backend/contr
 | `POST /v1/admin/reports/{jobId}` | inspection-service | Spring Boot |
 | `PUT /v1/admin/reports/{jobId}` | inspection-service | Spring Boot |
 | `GET /v1/admin/reports/{jobId}/versions/{version}` | inspection-service | Spring Boot |
-| `GET /v1/admin/payments` | notification-service (integrations: payments) | Node.js |
-| `POST /v1/admin/payments` | notification-service (integrations: payments) | Node.js |
-| `GET /v1/admin/payments/reconciliation` | notification-service (integrations: payments) | Node.js |
+| `GET /v1/admin/payments` | inspection-service (payments, beside the job workflow) | Java |
+| `POST /v1/admin/payments` | inspection-service (payments, beside the job workflow) | Java |
+| `GET /v1/admin/payments/reconciliation` | inspection-service (payments, beside the job workflow) | Java |
 | `GET /v1/admin/inspectors` | inspection-service | Spring Boot |
 | `POST /v1/admin/inspectors` | inspection-service | Spring Boot |
 | `GET /v1/admin/inspectors/{inspectorId}` | inspection-service | Spring Boot |
@@ -125,6 +128,6 @@ Event payloads are specified in [`backend/contracts/events`](../../backend/contr
 
 1. **Platform**: gateway sign-in (done), route generation, cut-over groups and the parity check (done), audit log and `/v1/me`.
 2. **Customer journey**: property-service (my properties, workspace, Passport), inspection-service (booking, inspector app, reports), document-service (documents), evidence-service (content, storage).
-3. **Money**: notification-service payments and the Razorpay webhook.
+3. **Money**: payments and the Razorpay webhook, in inspection-service (done, 15 Dec 2026).
 4. **Backoffice**: document-service support, privacy, configuration and analytics; ai-service usage.
 5. **Retire the fallback**: when the parity check shows no operation on the monolith, the strangler route is removed.
