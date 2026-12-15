@@ -5,6 +5,7 @@ import { LocalDiskStorage } from "./local-storage.ts";
 import { S3Storage } from "./s3-storage.ts";
 import { RazorpayGateway } from "./razorpay.ts";
 import { EmailNotifier, MultiNotifier, WhatsAppCloudNotifier } from "./notifiers.ts";
+import { KeycloakStaffDirectory, NotConfiguredStaffDirectory, type StaffDirectory } from "./staff-directory.ts";
 import { createLlmProvider } from "./llm-providers.ts";
 
 /**
@@ -137,6 +138,8 @@ export type Integrations = {
   storage: ObjectStorage;
   payments: PaymentGateway;
   notifier: Notifier;
+  /** Staff accounts (Admin · Staff); optional so tests that do not use it need not build one. */
+  staff?: StaffDirectory;
 };
 
 export function createIntegrations(config: Config): Integrations {
@@ -151,7 +154,13 @@ export function createIntegrations(config: Config): Integrations {
     storage: createStorage(config),
     payments: createPayments(config),
     notifier: createNotifier(config),
+    staff: createStaffDirectory(config),
   };
+}
+
+function createStaffDirectory(config: Config): StaffDirectory {
+  const s = config.staffAdmin;
+  return s?.baseUrl && s.clientSecret ? new KeycloakStaffDirectory({ baseUrl: s.baseUrl, realm: s.realm, clientId: s.clientId, clientSecret: s.clientSecret }) : new NotConfiguredStaffDirectory();
 }
 
 function createStorage(config: Config): ObjectStorage {

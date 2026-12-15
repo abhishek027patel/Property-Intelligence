@@ -49,11 +49,27 @@ export type Config = {
   };
   /** Customer site address, for links back from payment pages and notifications. */
   customerAppUrl: string;
+  /**
+   * Staff accounts in Keycloak (Admin · Staff): the pi-staff-admin client's secret, copied from Keycloak into the
+   * environment. Unset = the page explains how to connect it. Optional so hand-built test configs stay short.
+   */
+  staffAdmin?: { baseUrl: string | null; realm: string; clientId: string; clientSecret: string | null };
 };
 
 function env(name: string): string | null {
   const value = process.env[name];
   return value && value.trim() !== "" ? value.trim() : null;
+}
+
+/** Keycloak's base URL and realm, from the staff issuer (…/realms/pi-staff), unless set explicitly. */
+function staffAdminConfig(staffIssuer: string | null, internalBaseUrl: string | null): NonNullable<Config["staffAdmin"]> {
+  const match = staffIssuer?.match(/^(https?:\/\/.+?)\/realms\/([^/]+)\/?$/);
+  return {
+    baseUrl: (env("STAFF_ADMIN_KEYCLOAK_URL") ?? internalBaseUrl ?? match?.[1] ?? null)?.replace(/\/$/, "") ?? null,
+    realm: env("STAFF_ADMIN_REALM") ?? match?.[2] ?? "pi-staff",
+    clientId: env("STAFF_ADMIN_CLIENT_ID") ?? "pi-staff-admin",
+    clientSecret: env("STAFF_ADMIN_CLIENT_SECRET"),
+  };
 }
 
 function llmConfig(): Config["llm"] {
@@ -137,5 +153,6 @@ export function loadConfig(): Config {
     paymentGateway: paymentConfig(),
     notifications: notificationConfig(),
     customerAppUrl: (env("CUSTOMER_APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
+    staffAdmin: staffAdminConfig(staffIssuer, env("OIDC_INTERNAL_URL")),
   };
 }

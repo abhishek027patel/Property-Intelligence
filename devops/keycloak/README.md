@@ -27,3 +27,14 @@ Then run the API with `AUTH_MODE=oidc OIDC_STAFF_ISSUER=http://localhost:8180/re
 - Restrict the staff realm admin console to the office/VPN (SSOT 140.6) and enable admin events for the audit trail.
 - Back up the Keycloak database; rotate realm keys on a schedule.
 - Keep Keycloak on a supported release (only the latest minor gets security fixes).
+
+## Admin · Staff (invite staff from the staff app)
+
+The staff app's **Admin → Staff** page invites staff, changes their roles and disables accounts through Keycloak's admin API. The API uses the `pi-staff-admin` client in the `pi-staff` realm. That client can only query and manage users of that realm (plus `view-realm`, to read its roles); it cannot change realm settings.
+
+1. In the Keycloak admin console: **pi-staff → Clients → pi-staff-admin → Credentials**, copy the client secret. Keycloak generates it on import; it is never in this repository. Use **Regenerate** to rotate it.
+2. Give it to the API as `STAFF_ADMIN_CLIENT_SECRET` (a secret manager in production).
+3. Optional: `STAFF_ADMIN_KEYCLOAK_URL` (defaults to `OIDC_INTERNAL_URL`, else the staff issuer's host), `STAFF_ADMIN_REALM` (default `pi-staff`), `STAFF_ADMIN_CLIENT_ID` (default `pi-staff-admin`).
+4. For invitation emails, set an SMTP server in **pi-staff → Realm settings → Email**. Without one, the account is still created; the page says the email was not sent, and the person can use **Forgot password** on the sign-in page once mail works, or an admin shares the sign-in link.
+
+New staff set a password and an authenticator app (MFA) at first sign-in. Nobody can remove their own platform admin role, disable themselves, or remove the last active platform admin. Disabling an account also ends its open sessions. Every change is in the audit log.

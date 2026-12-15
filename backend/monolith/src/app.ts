@@ -29,6 +29,7 @@ import type { StoredDocument } from "./domain/documents.ts";
 import { publishedVersion, type ChecklistVersion } from "./domain/checklists.ts";
 import { managementRouter, currentSettings } from "./modules/management/management-module.ts";
 import { siteRouter } from "./modules/site/site-module.ts";
+import { staffRouter } from "./modules/staff/staff-module.ts";
 import type { AiCall } from "./domain/analytics.ts";
 import type { PlatformSettings } from "./domain/settings.ts";
 import { auditWrites, MemoryAuditLog, PgAuditLog, type AuditLog } from "./platform/audit.ts";
@@ -233,6 +234,7 @@ export function createApp(
   app.use(inspectorsRouter({ inspectors: stores.inspectors, jobs: stores.opsJobs }));
   app.use(supportRouter({ cases: stores.cases, jobs: stores.opsJobs }));
   app.use(privacyRouter({ consents: stores.consents, requests: stores.deletionRequests, policies, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
+  app.use(staffRouter({ ...(integrations.staff ? { directory: integrations.staff } : {}) }));
   app.use(documentsRouter({ documents: stores.documents, properties: stores.properties, storage: integrations.storage, features }));
   app.use(propertiesAdminRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, documents: stores.documents, cases: stores.cases }));
   app.use(checklistsRouter({ checklists: stores.checklists }));

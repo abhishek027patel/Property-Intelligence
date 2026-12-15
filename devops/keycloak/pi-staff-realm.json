@@ -192,6 +192,24 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "pi-staff-admin",
+      "name": "Staff accounts (API, Admin · Staff)",
+      "description": "Used by the API to invite staff and change roles. No secret is set here: Keycloak generates one; copy it to STAFF_ADMIN_CLIENT_SECRET.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "frontchannelLogout": false,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": false,
+      "attributes": {
+        "access.token.lifespan": "300"
+      }
     }
   ],
   "defaultSignatureAlgorithm": "RS256",
@@ -283,5 +301,20 @@
         }
       }
     ]
-  }
+  },
+  "users": [
+    {
+      "username": "service-account-pi-staff-admin",
+      "enabled": true,
+      "serviceAccountClientId": "pi-staff-admin",
+      "clientRoles": {
+        "realm-management": [
+          "query-users",
+          "view-users",
+          "manage-users",
+          "view-realm"
+        ]
+      }
+    }
+  ]
 }
