@@ -7,7 +7,7 @@ import { PRODUCTS, type OpsJob } from "@pi/domain/operations";
 import { formatInr } from "@pi/domain/trust";
 import { customerApi, errorText } from "@/lib/customer/api";
 
-const fallback: ProductSetting[] = (Object.keys(PRODUCTS) as OpsJob["product"][]).map((name) => ({ name, ...PRODUCTS[name], available: true }));
+const fallback: ProductSetting[] = Object.entries(PRODUCTS).map(([name, p]) => ({ name, ...p, cityPrices: [], available: true }));
 
 /** Book an inspection for a property the customer added (SSOT 84). Payment is arranged by our team for now. */
 export default function BookInspection({ propertyId }: { propertyId: string }) {

@@ -356,7 +356,8 @@ class SettingsApiTests(TestCase):
         self.assertEqual(self.client.put("/v1/admin/settings", body, format="json", HTTP_IF_MATCH='"0"', **ADMIN).status_code, 412)
         self.assertEqual([p["name"] for p in self.client.get("/v1/products", **ALICE).json()], ["Inspection + Report"])
         event = OutboxEvent.objects.get(event_type="SettingsChanged")
-        self.assertEqual(event.payload["products"][0], {"name": "Inspection + Report", "priceInr": 15900, "available": True})
+        self.assertEqual({k: event.payload["products"][0][k] for k in ("name", "priceInr", "available", "siteVisit")},
+                         {"name": "Inspection + Report", "priceInr": 15900, "available": True, "siteVisit": True})
 
     def test_invalid_settings_are_explained(self):
         products = self.body()["products"]
@@ -364,7 +365,28 @@ class SettingsApiTests(TestCase):
         res = self.client.put("/v1/admin/settings", bad, format="json", HTTP_IF_MATCH='"0"', **ADMIN)
         self.assertEqual(res.status_code, 422)
         self.assertEqual(res.json()["detail"], "At least one product must be available.")
-        self.assertEqual(self.client.put("/v1/admin/settings", self.body(products=products[:1]), format="json", HTTP_IF_MATCH='"0"', **ADMIN).status_code, 400)
+        empty = self.client.put("/v1/admin/settings", self.body(products=[]), format="json", HTTP_IF_MATCH='"0"', **ADMIN)
+        self.assertEqual((empty.status_code, empty.json()["detail"]), (422, "Add at least one product."))
+
+    def test_products_offers_cities_and_switches_are_saved_and_older_bodies_still_work(self):
+        body = self.body()
+        body["products"].append({"name": "Pre-handover check", "description": "A visit before you take possession.", "priceInr": 9900, "available": True,
+                                 "siteVisit": True, "cityPrices": [{"city": " Pune ", "priceInr": 10900}]})
+        body.update(offers=[{"id": "O1", "label": "Launch offer", "code": " launch10 ", "kind": "PERCENT", "value": 10, "products": [], "cities": [],
+                             "validFrom": "2026-12-01", "validTo": None, "maxUses": 50, "active": True}],
+                    cities=["Indore", "Pune"], announcement={"text": "Now in Pune.", "tone": "info", "active": True, "startsAt": None, "endsAt": None},
+                    features={"assistant": False})
+        res = self.client.put("/v1/admin/settings", body, format="json", HTTP_IF_MATCH='"0"', **ADMIN)
+        self.assertEqual(res.status_code, 200, res.content)
+        saved = res.json()
+        self.assertEqual(saved["products"][2]["cityPrices"], [{"city": "Pune", "priceInr": 10900}])
+        self.assertEqual((saved["offers"][0]["code"], saved["offers"][0]["validFrom"]), ("LAUNCH10", "2026-12-01T00:00:00.000Z"))
+        self.assertEqual(saved["features"], {"bookings": True, "onlinePayments": True, "assistant": False, "documentUploads": True})
+        # A client that only knows products, AI prices and policies leaves the rest as it was.
+        older = {"products": [{k: p[k] for k in ("name", "priceInr", "description", "available")} for p in saved["products"]], "aiPrices": []}
+        again = self.client.put("/v1/admin/settings", older, format="json", HTTP_IF_MATCH='"1"', **ADMIN).json()
+        self.assertEqual((again["cities"], again["offers"][0]["id"], again["products"][2]["cityPrices"][0]["priceInr"]), (["Indore", "Pune"], "O1", 10900))
+        self.assertEqual(len(self.client.get("/v1/products", **ALICE).json()), 3)
 
     def test_new_policy_versions_ask_customers_to_accept_again(self):
         self.client.post("/v1/me/consents", {"purpose": "service", "granted": True}, format="json", **ALICE)

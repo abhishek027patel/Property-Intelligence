@@ -712,3 +712,34 @@ test("privacy: consent at booking, data export, deletion waits for open work, th
   const audit = (await call("GET", `/v1/admin/audit?entityId=${rid}`, "security_admin")).body as { action: string }[];
   assert.ok(audit.some((a) => a.action === "Customer data deleted"));
 });
+
+test("Admin: products, city prices, offers, cities, the banner and switches are saved; older bodies keep them", async () => {
+  const admin = (method: string, path: string, body?: unknown, extra: Record<string, string> = {}) => call(method, path, "platform_admin", body, randomUUID(), extra);
+  const start = await admin("GET", "/v1/admin/settings");
+  type P = { name: string; priceInr: number; description: string; available: boolean; siteVisit: boolean; cityPrices: { city: string; priceInr: number }[] };
+  const products = [...(start.body.products as P[]), { name: "Pre-handover check", description: "A visit before you take possession.", priceInr: 9900, available: true, siteVisit: true, cityPrices: [{ city: " Pune ", priceInr: 10900 }] }];
+  const offers = [{ id: "O1", label: "Launch offer", code: " launch10 ", kind: "PERCENT", value: 10, products: [], cities: [], validFrom: "2026-12-01", validTo: null, maxUses: 50, active: true }];
+  const saved = await admin("PUT", "/v1/admin/settings", {
+    products, aiPrices: start.body.aiPrices, offers, cities: ["Indore", "Pune"], features: { assistant: false },
+    announcement: { text: "Now in Pune.", tone: "info", active: true, startsAt: null, endsAt: null },
+  }, { "if-match": start.headers.get("etag") ?? "" });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.deepEqual(saved.body.products[products.length - 1].cityPrices, [{ city: "Pune", priceInr: 10900 }]);
+  assert.deepEqual([saved.body.offers[0].code, saved.body.offers[0].validFrom], ["LAUNCH10", "2026-12-01T00:00:00.000Z"]);
+  assert.deepEqual(saved.body.features, { bookings: true, onlinePayments: true, assistant: false, documentUploads: true });
+
+  // A client that only knows products and AI prices (the older settings page) leaves the rest as it was.
+  const older = { products: (saved.body.products as P[]).map(({ name, priceInr, description, available }) => ({ name, priceInr, description, available })), aiPrices: [] };
+  const again = await admin("PUT", "/v1/admin/settings", older, { "if-match": saved.headers.get("etag") ?? "" });
+  assert.equal(again.status, 200);
+  assert.deepEqual([again.body.cities, again.body.offers.length, again.body.products[products.length - 1].cityPrices[0].priceInr], [["Indore", "Pune"], 1, 10900]);
+
+  const bad = await admin("PUT", "/v1/admin/settings", { ...older, offers: [{ ...offers[0], value: 95 }] }, { "if-match": again.headers.get("etag") ?? "" });
+  assert.equal(bad.status, 422);
+  assert.equal(bad.body.detail, "Launch offer: percent off must be a whole number from 1 to 90.");
+
+  // Put the settings back for the other tests.
+  const restored = await admin("PUT", "/v1/admin/settings", { products: start.body.products, aiPrices: start.body.aiPrices, offers: [], cities: [], announcement: null, features: start.body.features },
+    { "if-match": again.headers.get("etag") ?? "" });
+  assert.equal(restored.status, 200);
+});

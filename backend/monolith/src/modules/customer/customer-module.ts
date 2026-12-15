@@ -138,7 +138,8 @@ export function customerRouter(deps: Deps) {
     }
     const open = (await deps.jobs.list()).find((j) => j.data.propertyId === id && OPEN.includes(j.data.status));
     if (open) throw conflict(`An inspection is already in progress for this property (${open.id}).`);
-    const product = deps.prices ? (await deps.prices()).find((p) => p.name === body.product) : { priceInr: PRODUCTS[body.product].priceInr, available: true };
+    const fallback = PRODUCTS[body.product];
+    const product = deps.prices ? (await deps.prices()).find((p) => p.name === body.product) : fallback ? { priceInr: fallback.priceInr, available: true } : undefined;
     if (!product || !product.available) throw new ProblemError(422, "product-unavailable", "This product is not available right now");
     const now = new Date().toISOString();
     const jobId = await newJobId(deps.jobs);

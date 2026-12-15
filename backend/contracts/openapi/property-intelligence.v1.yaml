@@ -588,8 +588,8 @@ paths:
   /v1/admin/checklists/{checklistId}/approve:
     post: { tags: [Workforce], summary: "Approve and publish (checklists.approve; not the author)", operationId: approveChecklist, parameters: [{ name: checklistId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/settings:
-    get: { tags: [Workforce], summary: "Platform settings: products, prices, AI prices (settings.manage)", operationId: getSettings, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
-    put: { tags: [Workforce], summary: "Update platform settings (If-Match)", operationId: updateSettings, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+    get: { tags: [Workforce], summary: "Platform settings: products with city prices, offers and coupons, cities served, announcement, feature switches, AI prices, policy versions (settings.manage)", operationId: getSettings, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+    put: { tags: [Workforce], summary: "Update platform settings (If-Match); fields left out keep their current values", operationId: updateSettings, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/analytics:
     get: { tags: [Workforce], summary: "Funnel, money, turnaround, quality, disputes and cities for a date range (analytics.view)", operationId: getAnalytics, parameters: [{ name: from, in: query, schema: { type: string, format: date } }, { name: to, in: query, schema: { type: string, format: date } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/ai-usage:

@@ -1,20 +1,33 @@
 {
-  "$comment": "Shared rule cases for settings.ts and document-service (configuration). Generated once from the TypeScript rules, then reviewed.",
+  "$comment": "Shared rule cases for settings.ts (with pricing.ts and site.ts) and document-service (configuration). Generated once from the TypeScript rules, then reviewed.",
   "defaultSettings": {
     "products": [
       {
         "name": "Inspection + Report",
-        "priceInr": 14900,
         "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+        "siteVisit": true,
+        "priceInr": 14900,
+        "cityPrices": [],
         "available": true
       },
       {
         "name": "Digital Review",
-        "priceInr": 4900,
         "description": "Review of the documents and photos you provide. No site visit.",
+        "siteVisit": false,
+        "priceInr": 4900,
+        "cityPrices": [],
         "available": true
       }
     ],
+    "offers": [],
+    "cities": [],
+    "announcement": null,
+    "features": {
+      "bookings": true,
+      "onlinePayments": true,
+      "assistant": true,
+      "documentUploads": true
+    },
     "aiPrices": [],
     "policies": {
       "termsVersion": "draft-2026-12",
@@ -31,17 +44,30 @@
         "products": [
           {
             "name": "Inspection + Report",
-            "priceInr": 14900,
             "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "siteVisit": true,
+            "priceInr": 14900,
+            "cityPrices": [],
             "available": true
           },
           {
             "name": "Digital Review",
-            "priceInr": 4900,
             "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900,
+            "cityPrices": [],
             "available": true
           }
         ],
+        "offers": [],
+        "cities": [],
+        "announcement": null,
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": true,
+          "documentUploads": true
+        },
         "aiPrices": [],
         "policies": {
           "termsVersion": "draft-2026-12",
@@ -59,17 +85,30 @@
         "products": [
           {
             "name": "Inspection + Report",
-            "priceInr": 14900,
             "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "siteVisit": true,
+            "priceInr": 14900,
+            "cityPrices": [],
             "available": false
           },
           {
             "name": "Digital Review",
-            "priceInr": 4900,
             "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900,
+            "cityPrices": [],
             "available": false
           }
         ],
+        "offers": [],
+        "cities": [],
+        "announcement": null,
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": true,
+          "documentUploads": true
+        },
         "aiPrices": [],
         "policies": {
           "termsVersion": "draft-2026-12",
@@ -89,17 +128,30 @@
         "products": [
           {
             "name": "Inspection + Report",
-            "priceInr": 99,
             "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "siteVisit": true,
+            "priceInr": 99,
+            "cityPrices": [],
             "available": true
           },
           {
             "name": "Digital Review",
-            "priceInr": 4900.5,
             "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900.5,
+            "cityPrices": [],
             "available": true
           }
         ],
+        "offers": [],
+        "cities": [],
+        "announcement": null,
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": true,
+          "documentUploads": true
+        },
         "aiPrices": [],
         "policies": {
           "termsVersion": "draft-2026-12",
@@ -120,17 +172,30 @@
         "products": [
           {
             "name": "Inspection + Report",
-            "priceInr": 1000001,
             "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "siteVisit": true,
+            "priceInr": 1000001,
+            "cityPrices": [],
             "available": true
           },
           {
             "name": "Digital Review",
-            "priceInr": 4900,
             "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900,
+            "cityPrices": [],
             "available": true
           }
         ],
+        "offers": [],
+        "cities": [],
+        "announcement": null,
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": true,
+          "documentUploads": true
+        },
         "aiPrices": [],
         "policies": {
           "termsVersion": "draft-2026-12",
@@ -150,17 +215,30 @@
         "products": [
           {
             "name": "Inspection + Report",
-            "priceInr": 100,
             "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "siteVisit": true,
+            "priceInr": 100,
+            "cityPrices": [],
             "available": true
           },
           {
             "name": "Digital Review",
-            "priceInr": 1000000,
             "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 1000000,
+            "cityPrices": [],
             "available": true
           }
         ],
+        "offers": [],
+        "cities": [],
+        "announcement": null,
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": true,
+          "documentUploads": true
+        },
         "aiPrices": [],
         "policies": {
           "termsVersion": "draft-2026-12",
@@ -178,17 +256,30 @@
         "products": [
           {
             "name": "Inspection + Report",
-            "priceInr": 14900,
             "description": "  short   ",
+            "siteVisit": true,
+            "priceInr": 14900,
+            "cityPrices": [],
             "available": true
           },
           {
             "name": "Digital Review",
-            "priceInr": 4900,
             "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900,
+            "cityPrices": [],
             "available": true
           }
         ],
+        "offers": [],
+        "cities": [],
+        "announcement": null,
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": true,
+          "documentUploads": true
+        },
         "aiPrices": [],
         "policies": {
           "termsVersion": "draft-2026-12",
@@ -208,17 +299,30 @@
         "products": [
           {
             "name": "Inspection + Report",
-            "priceInr": 14900,
             "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "siteVisit": true,
+            "priceInr": 14900,
+            "cityPrices": [],
             "available": true
           },
           {
             "name": "Digital Review",
-            "priceInr": 4900,
             "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900,
+            "cityPrices": [],
             "available": true
           }
         ],
+        "offers": [],
+        "cities": [],
+        "announcement": null,
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": true,
+          "documentUploads": true
+        },
         "aiPrices": [
           {
             "provider": "openai",
@@ -258,17 +362,30 @@
         "products": [
           {
             "name": "Inspection + Report",
-            "priceInr": 14900,
             "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "siteVisit": true,
+            "priceInr": 14900,
+            "cityPrices": [],
             "available": true
           },
           {
             "name": "Digital Review",
-            "priceInr": 4900,
             "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900,
+            "cityPrices": [],
             "available": true
           }
         ],
+        "offers": [],
+        "cities": [],
+        "announcement": null,
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": true,
+          "documentUploads": true
+        },
         "aiPrices": [],
         "policies": {
           "termsVersion": "v 1",
@@ -282,6 +399,196 @@
         "Terms version: 1–40 letters, digits, dots, dashes or underscores.",
         "Privacy notice version: 1–40 letters, digits, dots, dashes or underscores."
       ]
+    },
+    {
+      "name": "a city price, a coupon and cities",
+      "settings": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "siteVisit": true,
+            "priceInr": 14900,
+            "cityPrices": [
+              {
+                "city": "Pune",
+                "priceInr": 16900
+              }
+            ],
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900,
+            "cityPrices": [],
+            "available": true
+          }
+        ],
+        "offers": [
+          {
+            "id": "O1",
+            "label": "Launch offer",
+            "code": "LAUNCH10",
+            "kind": "PERCENT",
+            "value": 10,
+            "products": [
+              "Digital Review"
+            ],
+            "cities": [],
+            "validFrom": null,
+            "validTo": null,
+            "maxUses": 100,
+            "active": true
+          }
+        ],
+        "cities": [
+          "Indore",
+          "Pune"
+        ],
+        "announcement": null,
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": true,
+          "documentUploads": true
+        },
+        "aiPrices": [],
+        "policies": {
+          "termsVersion": "draft-2026-12",
+          "privacyNoticeVersion": "draft-2026-12",
+          "reviewedByCounsel": false
+        },
+        "updatedAt": "2026-12-15T08:00:00.000Z",
+        "updatedBy": "Admin One"
+      },
+      "expected": []
+    },
+    {
+      "name": "bad offer, city and banner",
+      "settings": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "siteVisit": true,
+            "priceInr": 14900,
+            "cityPrices": [],
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900,
+            "cityPrices": [],
+            "available": true
+          }
+        ],
+        "offers": [
+          {
+            "id": "O1",
+            "label": "X",
+            "code": "no",
+            "kind": "FLAT",
+            "value": 0,
+            "products": [
+              "Valuation"
+            ],
+            "cities": [],
+            "validFrom": null,
+            "validTo": null,
+            "maxUses": 0,
+            "active": true
+          }
+        ],
+        "cities": [
+          "Indore",
+          " indore"
+        ],
+        "announcement": {
+          "text": "Hi",
+          "tone": "info",
+          "active": true,
+          "startsAt": null,
+          "endsAt": null
+        },
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": true,
+          "documentUploads": true
+        },
+        "aiPrices": [],
+        "policies": {
+          "termsVersion": "draft-2026-12",
+          "privacyNoticeVersion": "draft-2026-12",
+          "reviewedByCounsel": false
+        },
+        "updatedAt": "2026-12-15T08:00:00.000Z",
+        "updatedBy": "Admin One"
+      },
+      "expected": [
+        "X: the label needs 3–60 characters.",
+        "X: a code is 4–20 capital letters or digits.",
+        "X: rupees off must be a whole number of at least ₹1.",
+        "X: the number of uses must be at least 1.",
+        "X: there is no product called Valuation.",
+        "Announcement: write at least 5 characters, or turn it off.",
+        "indore: listed twice."
+      ]
+    },
+    {
+      "name": "a third product, listed twice",
+      "settings": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "siteVisit": true,
+            "priceInr": 14900,
+            "cityPrices": [],
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900,
+            "cityPrices": [],
+            "available": true
+          },
+          {
+            "name": "digital review",
+            "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900,
+            "cityPrices": [],
+            "available": true
+          }
+        ],
+        "offers": [],
+        "cities": [],
+        "announcement": null,
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": true,
+          "documentUploads": true
+        },
+        "aiPrices": [],
+        "policies": {
+          "termsVersion": "draft-2026-12",
+          "privacyNoticeVersion": "draft-2026-12",
+          "reviewedByCounsel": false
+        },
+        "updatedAt": "2026-12-15T08:00:00.000Z",
+        "updatedBy": "Admin One"
+      },
+      "expected": [
+        "digital review: listed twice."
+      ]
     }
   ],
   "withDefaults": [
@@ -291,14 +598,18 @@
         "products": [
           {
             "name": "Inspection + Report",
-            "priceInr": 14900,
             "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "siteVisit": true,
+            "priceInr": 14900,
+            "cityPrices": [],
             "available": true
           },
           {
             "name": "Digital Review",
-            "priceInr": 4900,
             "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900,
+            "cityPrices": [],
             "available": true
           }
         ],
@@ -310,17 +621,30 @@
         "products": [
           {
             "name": "Inspection + Report",
-            "priceInr": 14900,
             "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "siteVisit": true,
+            "priceInr": 14900,
+            "cityPrices": [],
             "available": true
           },
           {
             "name": "Digital Review",
-            "priceInr": 4900,
             "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900,
+            "cityPrices": [],
             "available": true
           }
         ],
+        "offers": [],
+        "cities": [],
+        "announcement": null,
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": true,
+          "documentUploads": true
+        },
         "aiPrices": [],
         "policies": {
           "termsVersion": "draft-2026-12",
@@ -332,22 +656,95 @@
       }
     },
     {
+      "name": "products saved before dynamic pricing",
+      "saved": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "priceInr": 15900,
+            "description": "Older description text.",
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "priceInr": 3900,
+            "description": "Older description text.",
+            "available": false
+          }
+        ],
+        "aiPrices": [],
+        "features": {
+          "assistant": false
+        }
+      },
+      "expected": {
+        "products": [
+          {
+            "name": "Inspection + Report",
+            "description": "Older description text.",
+            "siteVisit": true,
+            "priceInr": 15900,
+            "cityPrices": [],
+            "available": true
+          },
+          {
+            "name": "Digital Review",
+            "description": "Older description text.",
+            "siteVisit": false,
+            "priceInr": 3900,
+            "cityPrices": [],
+            "available": false
+          }
+        ],
+        "offers": [],
+        "cities": [],
+        "announcement": null,
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": false,
+          "documentUploads": true
+        },
+        "aiPrices": [],
+        "policies": {
+          "termsVersion": "draft-2026-12",
+          "privacyNoticeVersion": "draft-2026-12",
+          "reviewedByCounsel": false
+        },
+        "updatedAt": null,
+        "updatedBy": null
+      }
+    },
+    {
       "name": "a partial policy object",
       "saved": {
         "products": [
           {
             "name": "Inspection + Report",
-            "priceInr": 14900,
             "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "siteVisit": true,
+            "priceInr": 14900,
+            "cityPrices": [],
             "available": true
           },
           {
             "name": "Digital Review",
-            "priceInr": 4900,
             "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900,
+            "cityPrices": [],
             "available": true
           }
         ],
+        "offers": [],
+        "cities": [],
+        "announcement": null,
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": true,
+          "documentUploads": true
+        },
         "aiPrices": [],
         "policies": {
           "termsVersion": "2027-01"
@@ -359,17 +756,30 @@
         "products": [
           {
             "name": "Inspection + Report",
-            "priceInr": 14900,
             "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.",
+            "siteVisit": true,
+            "priceInr": 14900,
+            "cityPrices": [],
             "available": true
           },
           {
             "name": "Digital Review",
-            "priceInr": 4900,
             "description": "Review of the documents and photos you provide. No site visit.",
+            "siteVisit": false,
+            "priceInr": 4900,
+            "cityPrices": [],
             "available": true
           }
         ],
+        "offers": [],
+        "cities": [],
+        "announcement": null,
+        "features": {
+          "bookings": true,
+          "onlinePayments": true,
+          "assistant": true,
+          "documentUploads": true
+        },
         "aiPrices": [],
         "policies": {
           "termsVersion": "2027-01",
