@@ -110,3 +110,14 @@ def site_problems(s: dict) -> list[str]:
 
 def city_served(cities: list[str], city: str) -> bool:
     return not cities or any(same_city(c, city) for c in cities)
+
+
+def visible_announcement(a: dict | None, at: str) -> dict | None:
+    """The banner customers see now, or None (site.ts visibleAnnouncement)."""
+    if not a or not a.get("active") or not a.get("text", "").strip():
+        return None
+    if a.get("startsAt") and at < a["startsAt"]:
+        return None
+    if a.get("endsAt") and at > a["endsAt"]:
+        return None
+    return {"text": a["text"].strip(), "tone": a["tone"]}

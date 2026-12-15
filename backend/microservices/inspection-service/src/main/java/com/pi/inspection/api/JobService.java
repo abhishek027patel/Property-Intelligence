@@ -163,6 +163,9 @@ public class JobService {
     payload.put("inspectorId", job.getInspectorId());
     payload.put("product", job.getProduct());
     payload.put("priceInr", job.getPriceInr());
+    payload.put("listPriceInr", job.getListPriceInr());
+    payload.put("discountInr", job.getDiscountInr());
+    payload.put("offer", job.getOfferLabel());
     payload.put("status", job.getStatus().name());
     payload.put("payment", job.getPayment().name());
     payload.put("requestedAt", job.getRequestedAt().toString());

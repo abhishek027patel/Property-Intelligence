@@ -37,6 +37,13 @@ public class OnlinePaymentController {
   private final PaymentRecordRepository payments;
   private final PaymentEvents events;
   private final String customerAppUrl;
+  private com.pi.inspection.domain.PricingSettings pricing;
+
+  /** The online payment switch (Admin · Site); set by Spring, absent in older unit tests. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setPricing(com.pi.inspection.domain.PricingSettings pricing) {
+    this.pricing = pricing;
+  }
 
   public OnlinePaymentController(PaymentGateway gateway, InspectionJobRepository jobs, JobService jobService, PaymentRecordRepository payments,
       PaymentEvents events, @Value("${CUSTOMER_APP_URL:http://localhost:3000}") String customerAppUrl) {
@@ -56,6 +63,10 @@ public class OnlinePaymentController {
     InspectionJob job = jobs.findById(jobId).filter(j -> actor.id().equals(j.getCustomerId())).orElseThrow(() -> ApiProblem.notFound("Job " + jobId));
     if (job.getPayment() != PaymentStatus.PENDING || job.getStatus() == JobStatus.CANCELLED) {
       throw new ApiProblem(HttpStatus.CONFLICT, "conflict", "Conflict", "This job has nothing to pay.");
+    }
+    if (pricing != null && !pricing.current().features().onlinePayments()) {
+      throw new ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "feature-off", "Online payment is switched off",
+          "Online payment is not available right now. Our team will share other ways to pay.");
     }
     Map<String, Object> link = job.getPaymentLink();
     if (link != null) {

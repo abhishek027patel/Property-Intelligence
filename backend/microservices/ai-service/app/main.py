@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from . import kafka
 from .actor import Actor, current_actor
-from .db import AiPriceRow, AiRequest, PropertyOwner, WorkspaceView, make_sessionmaker
+from .db import AiPriceRow, AiRequest, PropertyOwner, WorkspaceView, feature_on, make_sessionmaker
 from .grounding import PROMPT_VERSION, SYSTEM_PROMPT, build_context, valid_citations
 from .internal import internal_only, pseudonym
 from .llm import TIER_MODEL_ENV, LLMProvider, Message, ProviderNotConfigured, get_provider, route
@@ -114,6 +114,8 @@ def records_of(workspace: dict) -> list[dict]:
 @app.post("/v1/properties/{property_id}/assistant")
 def assistant(property_id: str, body: AssistantRequest, actor: Actor = Depends(current_actor), session: Session = Depends(get_session),
               provider: LLMProvider = Depends(get_provider)):
+    if not feature_on(session, "assistant"):
+        return problem(503, "feature-off", "AI assistant is switched off", "The assistant is not available right now.")
     stored = session.get(WorkspaceView, property_id)
     # Same rule as the report itself: other customers' properties are not found (SSOT 57).
     if stored is None or not can_see(session, actor, stored):

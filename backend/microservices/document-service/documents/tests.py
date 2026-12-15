@@ -498,3 +498,24 @@ class AuditDetailTests(TestCase):
         client = APIClient()
         self.assertNotIn("X-Audit-Detail", client.get("/v1/admin/settings", **ADMIN).headers)
         self.assertNotIn("X-Audit-Detail", client.put("/v1/admin/settings", {}, format="json", **OPS).headers)
+
+
+class SiteAndSwitchTests(TestCase):
+    """GET /v1/site before sign-in, and the document upload switch (Admin · Site)."""
+
+    def test_site_is_public_and_shows_the_banner_in_its_window(self):
+        client = APIClient()
+        site = client.get("/v1/site")
+        self.assertEqual(site.status_code, 200)
+        self.assertEqual((site.json()["announcement"], site.json()["cities"]), (None, []))
+        data = client.get("/v1/admin/settings", **ADMIN).json()
+        body = {"products": data["products"], "aiPrices": [], "cities": ["Indore"],
+                "announcement": {"text": "Now in Indore.", "tone": "info", "active": True, "startsAt": None, "endsAt": None}, "features": {"documentUploads": False}}
+        self.assertEqual(client.put("/v1/admin/settings", body, format="json", HTTP_IF_MATCH='"0"', **ADMIN).status_code, 200)
+        site = client.get("/v1/site").json()
+        self.assertEqual((site["announcement"], site["cities"], site["features"]["documentUploads"]), ({"text": "Now in Indore.", "tone": "info"}, ["Indore"], False))
+        self.assertNotIn("offers", site)
+
+        events.apply({"eventType": "PropertyCreated", "payload": {"propertyId": "P1", "title": "2 BHK", "location": "Indore", "createdBy": "alice"}})
+        paused = client.post("/v1/properties/P1/documents/uploads", BODY, format="json", **OWNER)
+        self.assertEqual((paused.status_code, paused.json()["detail"]), (503, "Document uploads are paused for now. Please try again later."))

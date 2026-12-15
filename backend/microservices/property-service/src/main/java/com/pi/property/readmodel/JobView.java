@@ -14,6 +14,9 @@ public class JobView {
   @Column(name = "property_id", nullable = false) private String propertyId;
   @Column(nullable = false) private String product;
   @Column(name = "price_inr", nullable = false) private int priceInr;
+  @Column(name = "list_price_inr") private Integer listPriceInr;
+  @Column(name = "discount_inr", nullable = false) private int discountInr;
+  @Column(name = "offer_label") private String offerLabel;
   @Column(nullable = false) private String status;
   @Column(nullable = false) private String payment;
   @Column(name = "requested_at", nullable = false) private OffsetDateTime requestedAt;
@@ -38,7 +41,17 @@ public class JobView {
     this.updatedAt = updatedAt;
   }
 
+  /** The price breakdown the booking was quoted (older events carry none: list price = price, no discount). */
+  public void price(Integer listPriceInr, int discountInr, String offerLabel) {
+    this.listPriceInr = listPriceInr;
+    this.discountInr = discountInr;
+    this.offerLabel = offerLabel;
+  }
+
   public void moveTo(String keptId) { this.propertyId = keptId; }
+  public int getListPriceInr() { return listPriceInr == null ? priceInr : listPriceInr; }
+  public int getDiscountInr() { return discountInr; }
+  public String getOfferLabel() { return offerLabel; }
   public String getJobId() { return jobId; }
   public String getPropertyId() { return propertyId; }
   public String getProduct() { return product; }

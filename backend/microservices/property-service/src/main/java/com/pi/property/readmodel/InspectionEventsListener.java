@@ -49,6 +49,8 @@ public class InspectionEventsListener {
     view.update(p.get("propertyId").asText(), p.path("product").asText(""), p.path("priceInr").asInt(0), p.get("status").asText(),
         p.path("payment").asText("PENDING"), OffsetDateTime.parse(p.get("requestedAt").asText()),
         p.hasNonNull("scheduledAt") ? OffsetDateTime.parse(p.get("scheduledAt").asText()) : null, OffsetDateTime.now());
+    view.price(p.hasNonNull("listPriceInr") ? p.get("listPriceInr").asInt() : null, p.path("discountInr").asInt(0),
+        p.hasNonNull("offer") ? p.get("offer").asText() : null);
     jobs.save(view);
   }
 

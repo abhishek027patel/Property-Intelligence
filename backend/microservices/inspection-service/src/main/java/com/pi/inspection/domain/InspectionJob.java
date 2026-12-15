@@ -29,6 +29,12 @@ public class InspectionJob {
   @Column(name = "customer_name", nullable = false) private String customerName;
   @Column(nullable = false) private String product;
   @Column(name = "price_inr", nullable = false) private int priceInr;
+  /** Price before discount, the discount and the offer used (dynamic pricing; null list price on older jobs). */
+  @Column(name = "list_price_inr") private Integer listPriceInr;
+  @Column(name = "discount_inr", nullable = false) private int discountInr;
+  @Column(name = "offer_id") private String offerId;
+  @Column(name = "offer_label") private String offerLabel;
+  @Column(name = "offer_code") private String offerCode;
   @Enumerated(EnumType.STRING) @Column(nullable = false) private PaymentStatus payment;
   @Enumerated(EnumType.STRING) @Column(nullable = false) private JobStatus status;
   @Column(name = "requested_at", nullable = false) private OffsetDateTime requestedAt;
@@ -156,6 +162,20 @@ public class InspectionJob {
   public String getChecklistId() { return checklistId; }
   public String getProduct() { return product; }
   public int getPriceInr() { return priceInr; }
+  public int getListPriceInr() { return listPriceInr == null ? priceInr : listPriceInr; }
+  public int getDiscountInr() { return discountInr; }
+  public String getOfferId() { return offerId; }
+  public String getOfferLabel() { return offerLabel; }
+  public String getOfferCode() { return offerCode; }
+
+  /** Keeps what the booking was quoted, so later price changes never alter it. */
+  public void applyQuote(int listPriceInr, int discountInr, Pricing.AppliedOffer offer) {
+    this.listPriceInr = listPriceInr;
+    this.discountInr = discountInr;
+    this.offerId = offer == null ? null : offer.id();
+    this.offerLabel = offer == null ? null : offer.label();
+    this.offerCode = offer == null ? null : offer.code();
+  }
   public PaymentStatus getPayment() { return payment; }
   public JobStatus getStatus() { return status; }
   public OffsetDateTime getRequestedAt() { return requestedAt; }

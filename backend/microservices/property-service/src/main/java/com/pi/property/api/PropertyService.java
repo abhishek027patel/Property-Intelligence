@@ -37,6 +37,17 @@ public class PropertyService {
   private final ObjectMapper mapper;
   /** Online payment links exist (PAYMENT_PROVIDER=razorpay); otherwise operations record payments. */
   private final boolean onlinePayments;
+  private com.pi.property.readmodel.FeatureViewRepository features;
+
+  /** The online payment switch; set by Spring, absent in older unit tests (then on). */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setFeatures(com.pi.property.readmodel.FeatureViewRepository features) {
+    this.features = features;
+  }
+
+  private boolean payOnline() {
+    return onlinePayments && (features == null || features.isOn("onlinePayments"));
+  }
 
   public PropertyService(PropertyRepository properties, OutboxRepository outbox, WorkspaceRepository workspaces, JobViewRepository jobs,
       DocumentViewRepository documents, ObjectMapper mapper, @Value("${app.payments.provider:}") String paymentProvider) {
@@ -120,7 +131,7 @@ public class PropertyService {
 
   public CustomerViews.PropertyDetail detail(Property p) {
     List<CustomerViews.CustomerJob> mine = jobs.findByPropertyIdOrderByRequestedAtDesc(p.getId()).stream()
-        .map(j -> CustomerViews.CustomerJob.from(j, onlinePayments)).toList();
+        .map(j -> CustomerViews.CustomerJob.from(j, payOnline())).toList();
     return CustomerViews.PropertyDetail.from(p, workspaces.existsById(p.getId()), mine);
   }
 
@@ -131,9 +142,10 @@ public class PropertyService {
     Map<String, List<JobView>> byProperty = jobs.findByPropertyIdInOrderByRequestedAtDesc(ids).stream()
         .collect(Collectors.groupingBy(JobView::getPropertyId));
     var delivered = workspaces.findAllById(ids).stream().map(Workspace::getPropertyId).collect(Collectors.toSet());
+    boolean online = payOnline();
     return own.stream().map(p -> new CustomerViews.MyProperty(p.getId(), p.getTitle(), p.getLocation(), p.getType(), p.getCreatedAt(),
         delivered.contains(p.getId()),
-        byProperty.getOrDefault(p.getId(), List.of()).stream().map(j -> CustomerViews.CustomerJob.from(j, onlinePayments)).toList()))
+        byProperty.getOrDefault(p.getId(), List.of()).stream().map(j -> CustomerViews.CustomerJob.from(j, online)).toList()))
         .toList();
   }
 

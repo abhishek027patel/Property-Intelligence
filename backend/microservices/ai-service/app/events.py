@@ -3,7 +3,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from .db import AiPriceRow, PropertyOwner, WorkspaceView
+from .db import AiPriceRow, FeatureRow, PropertyOwner, WorkspaceView
 
 
 def apply(session: Session, envelope: dict[str, Any]) -> None:
@@ -21,6 +21,9 @@ def apply(session: Session, envelope: dict[str, Any]) -> None:
         for p in payload["aiPrices"]:
             session.add(AiPriceRow(provider=p["provider"], model=p["model"], input_per_million_inr=p["inputPerMillionInr"],
                                    output_per_million_inr=p["outputPerMillionInr"]))
+        # The assistant switch (Admin · Site): refused here while off.
+        if isinstance(payload.get("features"), dict) and "assistant" in payload["features"]:
+            session.merge(FeatureRow(name="assistant", enabled=bool(payload["features"]["assistant"])))
     else:
         return
     session.commit()

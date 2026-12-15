@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.InspectionJob;
 import com.pi.inspection.domain.InspectionJobRepository;
+import com.pi.inspection.domain.Pricing;
+import com.pi.inspection.domain.PricingSettings;
 import com.pi.inspection.domain.JobState.JobStatus;
 import com.pi.inspection.outbox.OutboxEvent;
 import com.pi.inspection.outbox.OutboxRepository;
@@ -11,8 +13,6 @@ import com.pi.inspection.readmodel.ConsentView;
 import com.pi.inspection.readmodel.ConsentViewRepository;
 import com.pi.inspection.readmodel.PolicyView;
 import com.pi.inspection.readmodel.PolicyViewRepository;
-import com.pi.inspection.readmodel.ProductView;
-import com.pi.inspection.readmodel.ProductViewRepository;
 import com.pi.inspection.readmodel.PropertyView;
 import com.pi.inspection.readmodel.PropertyViewRepository;
 import com.pi.inspection.security.Actor;
@@ -33,21 +33,24 @@ public class BookingService {
   static final EnumSet<JobStatus> OPEN = EnumSet.of(JobStatus.REQUESTED, JobStatus.SCHEDULED, JobStatus.IN_PROGRESS, JobStatus.SUBMITTED,
       JobStatus.QA_REVIEW, JobStatus.APPROVED);
   private static final SecureRandom RANDOM = new SecureRandom();
+  /** Offer dates are compared as text in this one UTC form (JavaScript's toISOString). */
+  private static final java.time.format.DateTimeFormatter ISO_UTC =
+      java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(java.time.ZoneOffset.UTC);
 
   private final InspectionJobRepository jobs;
   private final PropertyViewRepository properties;
   private final PolicyViewRepository policies;
-  private final ProductViewRepository products;
+  private final PricingSettings pricing;
   private final ConsentViewRepository consents;
   private final OutboxRepository outbox;
   private final ObjectMapper mapper;
 
   public BookingService(InspectionJobRepository jobs, PropertyViewRepository properties, PolicyViewRepository policies,
-      ProductViewRepository products, ConsentViewRepository consents, OutboxRepository outbox, ObjectMapper mapper) {
+      PricingSettings pricing, ConsentViewRepository consents, OutboxRepository outbox, ObjectMapper mapper) {
     this.jobs = jobs;
     this.properties = properties;
     this.policies = policies;
-    this.products = products;
+    this.pricing = pricing;
     this.consents = consents;
     this.outbox = outbox;
     this.mapper = mapper;
@@ -58,6 +61,14 @@ public class BookingService {
     PropertyView property = properties.findById(propertyId).filter(p -> p.getCreatedBy().equals(customer.id()))
         .orElseThrow(() -> ApiProblem.notFound("Property " + propertyId));
     OffsetDateTime now = OffsetDateTime.now();
+    Pricing.Settings settings = pricing.current();
+    if (!settings.features().bookings()) {
+      throw new ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "feature-off", "New bookings is switched off", "New bookings are paused for now. Please try again later.");
+    }
+    if (!Pricing.cityServed(settings.cities(), property.getLocation())) {
+      throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "city-not-served", "We do not inspect in this city yet",
+          "We do not inspect in " + property.getLocation().trim() + " yet. We currently serve " + String.join(", ", settings.cities()) + ".");
+    }
 
     PolicyView current = policies.findById(PolicyView.ID).orElseThrow(() -> new IllegalStateException("Policy versions are not loaded"));
     if (ConsentView.needsAcceptance(consents.findById(customer.id()).orElse(null), current)) {
@@ -80,18 +91,50 @@ public class BookingService {
       throw new ApiProblem(HttpStatus.CONFLICT, "conflict", "Conflict",
           "An inspection is already in progress for this property (" + open.getId() + ").");
     });
-    ProductView product = products.findById(body.product()).filter(ProductView::isAvailable)
-        .orElseThrow(() -> new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "product-unavailable", "This product is not available right now", null));
+    Pricing.Quote price = quote(settings, body.product(), property.getLocation(), body.coupon());
+    if (price.problem() != null) throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "product-unavailable", "This product is not available right now", price.problem());
+    if (price.couponProblem() != null) {
+      throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "coupon-not-applied", "The code was not applied",
+          price.couponProblem() + " Remove it to book at ₹" + inr(price.priceInr()) + ".");
+    }
 
     String dates = body.dates().stream().map(LocalDate::toString).collect(Collectors.joining(", "));
     String notes = java.util.stream.Stream.of(body.notesOrEmpty(), dates.isEmpty() ? "" : "Preferred dates: " + dates)
         .filter(s -> !s.isEmpty()).collect(Collectors.joining("\n"));
     InspectionJob job = InspectionJob.requested(newJobId(), propertyId, property.getTitle(), property.getLocation(), customer.id(),
-        customer.name(), customer.email(), body.e164(), body.whatsapp(), body.accessContactOrEmpty(), product.getName(),
-        product.getPriceInr(), notes, now);
+        customer.name(), customer.email(), body.e164(), body.whatsapp(), body.accessContactOrEmpty(), price.product(),
+        price.priceInr(), notes, now);
+    job.applyQuote(price.listPriceInr(), price.discountInr(), price.offer());
     jobs.save(job);
     outbox.save(new OutboxEvent("InspectionRequested", job.getId(), json(JobService.eventPayload(job))));
     return job;
+  }
+
+  /** The price at this property for a product, with any offer and the coupon (cancelled bookings do not use up offers). */
+  public Pricing.Quote quote(Pricing.Settings settings, String product, String city, String coupon) {
+    Map<String, Integer> uses = new java.util.HashMap<>();
+    for (Pricing.Offer o : settings.offers()) {
+      if (o.maxUses() != null) uses.put(o.id(), (int) jobs.countByOfferIdAndStatusNot(o.id(), JobStatus.CANCELLED));
+    }
+    return Pricing.quote(settings, uses, product, city, coupon, ISO_UTC.format(java.time.Instant.now()));
+  }
+
+  /** The quote for the customer's own property, and whether it can be booked now. */
+  public Map<String, Object> quoteFor(String propertyId, String product, String coupon, Actor customer) {
+    PropertyView property = properties.findById(propertyId).filter(p -> p.getCreatedBy().equals(customer.id()))
+        .orElseThrow(() -> ApiProblem.notFound("Property " + propertyId));
+    Pricing.Settings settings = pricing.current();
+    Pricing.Quote price = quote(settings, product, property.getLocation(), coupon);
+    if (price.problem() != null) throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "product-unavailable", "This product is not available right now", price.problem());
+    Map<String, Object> view = Pricing.view(price);
+    view.put("cityServed", Pricing.cityServed(settings.cities(), property.getLocation()));
+    view.put("bookingsOpen", settings.features().bookings());
+    return view;
+  }
+
+  /** Indian digit grouping, as the monolith's toLocaleString("en-IN"). */
+  static String inr(int amount) {
+    return java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("en-IN")).format(amount);
   }
 
   private String newJobId() {

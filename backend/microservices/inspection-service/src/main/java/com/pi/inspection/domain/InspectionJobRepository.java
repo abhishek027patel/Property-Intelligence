@@ -10,4 +10,7 @@ public interface InspectionJobRepository extends JpaRepository<InspectionJob, St
   List<InspectionJob> findByPropertyId(String propertyId);
   List<InspectionJob> findByCustomerIdOrderByRequestedAtAsc(String customerId);
   List<InspectionJob> findByPropertyIdAndStatusIn(String propertyId, java.util.Collection<JobStatus> statuses);
+
+  /** Bookings that used an offer, for limits on uses (cancelled bookings do not count). */
+  long countByOfferIdAndStatusNot(String offerId, com.pi.inspection.domain.JobState.JobStatus status);
 }

@@ -18,6 +18,7 @@ from .actor import Actor
 from .analytics_rules import iso_param
 from .audit import describe
 from .models import OutboxEvent, PlatformSettingsRow
+from .pricing_rules import visible_announcement
 from .support_views import now, require
 from .views import Problem, handled, parsed
 
@@ -147,6 +148,20 @@ def current_policies() -> dict:
 
 def etag(response: Response, version: int) -> Response:
     response["ETag"] = f'"{version}"'
+    return response
+
+
+@api_view(["GET"])
+def site(request):
+    """Before sign-in (no personal data): the banner, switches, cities served and products with prices (GET /v1/site)."""
+    s = current()[0]
+    response = Response({
+        "announcement": visible_announcement(s["announcement"], now()),
+        "features": s["features"],
+        "cities": s["cities"],
+        "products": [{k: p[k] for k in ("name", "description", "siteVisit", "priceInr", "cityPrices")} for p in s["products"] if p["available"]],
+    })
+    response["Cache-Control"] = "public, max-age=60"
     return response
 
 

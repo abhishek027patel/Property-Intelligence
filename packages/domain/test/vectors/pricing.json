@@ -1,0 +1,513 @@
+{
+  "$comment": "Shared rule cases for pricing.ts (quote) and site.ts, for inspection-service and document-service. Generated once from the TypeScript rules, then reviewed.",
+  "products": [
+    {
+      "name": "Inspection + Report",
+      "description": "On-site inspection and report.",
+      "siteVisit": true,
+      "priceInr": 8999,
+      "cityPrices": [
+        {
+          "city": "Pune",
+          "priceInr": 10999
+        }
+      ],
+      "available": true
+    },
+    {
+      "name": "Digital Review",
+      "description": "Review of your documents.",
+      "siteVisit": false,
+      "priceInr": 2499,
+      "cityPrices": [],
+      "available": true
+    },
+    {
+      "name": "Valuation",
+      "description": "Not offered yet.",
+      "siteVisit": true,
+      "priceInr": 5000,
+      "cityPrices": [],
+      "available": false
+    }
+  ],
+  "offers": [
+    {
+      "id": "O1",
+      "label": "Launch offer",
+      "code": null,
+      "kind": "PERCENT",
+      "value": 10,
+      "products": [
+        "Inspection + Report"
+      ],
+      "cities": [],
+      "validFrom": null,
+      "validTo": null,
+      "maxUses": null,
+      "active": true
+    },
+    {
+      "id": "C1",
+      "label": "Friends and family",
+      "code": "FRIEND2000",
+      "kind": "FLAT",
+      "value": 2000,
+      "products": [],
+      "cities": [],
+      "validFrom": null,
+      "validTo": null,
+      "maxUses": 1,
+      "active": true
+    },
+    {
+      "id": "C2",
+      "label": "Pune launch",
+      "code": "PUNE15",
+      "kind": "PERCENT",
+      "value": 15,
+      "products": [],
+      "cities": [
+        "pune"
+      ],
+      "validFrom": null,
+      "validTo": null,
+      "maxUses": null,
+      "active": true
+    },
+    {
+      "id": "C3",
+      "label": "Old",
+      "code": "OLD",
+      "kind": "PERCENT",
+      "value": 10,
+      "products": [],
+      "cities": [],
+      "validFrom": null,
+      "validTo": "2026-01-01T00:00:00.000Z",
+      "maxUses": null,
+      "active": true
+    },
+    {
+      "id": "C4",
+      "label": "Later",
+      "code": "LATER",
+      "kind": "PERCENT",
+      "value": 10,
+      "products": [],
+      "cities": [],
+      "validFrom": "2027-01-01T00:00:00.000Z",
+      "validTo": null,
+      "maxUses": null,
+      "active": true
+    },
+    {
+      "id": "C5",
+      "label": "Off",
+      "code": "OFFCODE",
+      "kind": "PERCENT",
+      "value": 10,
+      "products": [],
+      "cities": [],
+      "validFrom": null,
+      "validTo": null,
+      "maxUses": null,
+      "active": false
+    },
+    {
+      "id": "C6",
+      "label": "Review only",
+      "code": "REVIEW5",
+      "kind": "PERCENT",
+      "value": 5,
+      "products": [
+        "Digital Review"
+      ],
+      "cities": [],
+      "validFrom": null,
+      "validTo": null,
+      "maxUses": null,
+      "active": true
+    },
+    {
+      "id": "C7",
+      "label": "Floor",
+      "code": "BIGFLAT",
+      "kind": "FLAT",
+      "value": 100000,
+      "products": [],
+      "cities": [],
+      "validFrom": null,
+      "validTo": null,
+      "maxUses": null,
+      "active": true
+    },
+    {
+      "id": "C8",
+      "label": "Small",
+      "code": "SMALL5",
+      "kind": "PERCENT",
+      "value": 5,
+      "products": [],
+      "cities": [],
+      "validFrom": null,
+      "validTo": null,
+      "maxUses": null,
+      "active": true
+    }
+  ],
+  "at": "2026-12-15T10:00:00.000Z",
+  "quote": [
+    {
+      "name": "offer applies by itself",
+      "product": "Inspection + Report",
+      "city": "Indore",
+      "coupon": null,
+      "uses": {},
+      "expected": {
+        "product": "Inspection + Report",
+        "city": "Indore",
+        "listPriceInr": 8999,
+        "discountInr": 900,
+        "priceInr": 8099,
+        "offer": {
+          "id": "O1",
+          "label": "Launch offer",
+          "code": null
+        },
+        "couponProblem": null
+      }
+    },
+    {
+      "name": "city price and offer",
+      "product": "Inspection + Report",
+      "city": " pune ",
+      "coupon": null,
+      "uses": {},
+      "expected": {
+        "product": "Inspection + Report",
+        "city": "pune",
+        "listPriceInr": 10999,
+        "discountInr": 1100,
+        "priceInr": 9899,
+        "offer": {
+          "id": "O1",
+          "label": "Launch offer",
+          "code": null
+        },
+        "couponProblem": null
+      }
+    },
+    {
+      "name": "a bigger coupon wins",
+      "product": "Inspection + Report",
+      "city": "Indore",
+      "coupon": "friend2000",
+      "uses": {},
+      "expected": {
+        "product": "Inspection + Report",
+        "city": "Indore",
+        "listPriceInr": 8999,
+        "discountInr": 2000,
+        "priceInr": 6999,
+        "offer": {
+          "id": "C1",
+          "label": "Friends and family",
+          "code": "FRIEND2000"
+        },
+        "couponProblem": null
+      }
+    },
+    {
+      "name": "a used-up coupon",
+      "product": "Inspection + Report",
+      "city": "Indore",
+      "coupon": "FRIEND2000",
+      "uses": {
+        "C1": 1
+      },
+      "expected": {
+        "product": "Inspection + Report",
+        "city": "Indore",
+        "listPriceInr": 8999,
+        "discountInr": 900,
+        "priceInr": 8099,
+        "offer": {
+          "id": "O1",
+          "label": "Launch offer",
+          "code": null
+        },
+        "couponProblem": "This code has been used up."
+      }
+    },
+    {
+      "name": "a city coupon in its city",
+      "product": "Inspection + Report",
+      "city": "Pune",
+      "coupon": "PUNE15",
+      "uses": {},
+      "expected": {
+        "product": "Inspection + Report",
+        "city": "Pune",
+        "listPriceInr": 10999,
+        "discountInr": 1650,
+        "priceInr": 9349,
+        "offer": {
+          "id": "C2",
+          "label": "Pune launch",
+          "code": "PUNE15"
+        },
+        "couponProblem": null
+      }
+    },
+    {
+      "name": "a city coupon elsewhere",
+      "product": "Inspection + Report",
+      "city": "Indore",
+      "coupon": "PUNE15",
+      "uses": {},
+      "expected": {
+        "product": "Inspection + Report",
+        "city": "Indore",
+        "listPriceInr": 8999,
+        "discountInr": 900,
+        "priceInr": 8099,
+        "offer": {
+          "id": "O1",
+          "label": "Launch offer",
+          "code": null
+        },
+        "couponProblem": "This code does not apply in Indore."
+      }
+    },
+    {
+      "name": "expired",
+      "product": "Digital Review",
+      "city": "Indore",
+      "coupon": "OLD",
+      "uses": {},
+      "expected": {
+        "product": "Digital Review",
+        "city": "Indore",
+        "listPriceInr": 2499,
+        "discountInr": 0,
+        "priceInr": 2499,
+        "offer": null,
+        "couponProblem": "This code has expired."
+      }
+    },
+    {
+      "name": "not yet valid",
+      "product": "Digital Review",
+      "city": "Indore",
+      "coupon": "LATER",
+      "uses": {},
+      "expected": {
+        "product": "Digital Review",
+        "city": "Indore",
+        "listPriceInr": 2499,
+        "discountInr": 0,
+        "priceInr": 2499,
+        "offer": null,
+        "couponProblem": "This code is not valid yet."
+      }
+    },
+    {
+      "name": "inactive",
+      "product": "Digital Review",
+      "city": "Indore",
+      "coupon": "OFFCODE",
+      "uses": {},
+      "expected": {
+        "product": "Digital Review",
+        "city": "Indore",
+        "listPriceInr": 2499,
+        "discountInr": 0,
+        "priceInr": 2499,
+        "offer": null,
+        "couponProblem": "This code is not active."
+      }
+    },
+    {
+      "name": "another product's coupon",
+      "product": "Inspection + Report",
+      "city": "Indore",
+      "coupon": "REVIEW5",
+      "uses": {},
+      "expected": {
+        "product": "Inspection + Report",
+        "city": "Indore",
+        "listPriceInr": 8999,
+        "discountInr": 900,
+        "priceInr": 8099,
+        "offer": {
+          "id": "O1",
+          "label": "Launch offer",
+          "code": null
+        },
+        "couponProblem": "This code does not apply to Inspection + Report."
+      }
+    },
+    {
+      "name": "a smaller coupon than the offer",
+      "product": "Inspection + Report",
+      "city": "Indore",
+      "coupon": "SMALL5",
+      "uses": {},
+      "expected": {
+        "product": "Inspection + Report",
+        "city": "Indore",
+        "listPriceInr": 8999,
+        "discountInr": 900,
+        "priceInr": 8099,
+        "offer": {
+          "id": "O1",
+          "label": "Launch offer",
+          "code": null
+        },
+        "couponProblem": "A better offer already applies."
+      }
+    },
+    {
+      "name": "a review coupon on a review",
+      "product": "Digital Review",
+      "city": "Indore",
+      "coupon": "review5",
+      "uses": {},
+      "expected": {
+        "product": "Digital Review",
+        "city": "Indore",
+        "listPriceInr": 2499,
+        "discountInr": 125,
+        "priceInr": 2374,
+        "offer": {
+          "id": "C6",
+          "label": "Review only",
+          "code": "REVIEW5"
+        },
+        "couponProblem": null
+      }
+    },
+    {
+      "name": "never below ₹100",
+      "product": "Digital Review",
+      "city": "Indore",
+      "coupon": "BIGFLAT",
+      "uses": {},
+      "expected": {
+        "product": "Digital Review",
+        "city": "Indore",
+        "listPriceInr": 2499,
+        "discountInr": 2399,
+        "priceInr": 100,
+        "offer": {
+          "id": "C7",
+          "label": "Floor",
+          "code": "BIGFLAT"
+        },
+        "couponProblem": null
+      }
+    },
+    {
+      "name": "unknown code",
+      "product": "Digital Review",
+      "city": "Indore",
+      "coupon": "NOPE",
+      "uses": {},
+      "expected": {
+        "product": "Digital Review",
+        "city": "Indore",
+        "listPriceInr": 2499,
+        "discountInr": 0,
+        "priceInr": 2499,
+        "offer": null,
+        "couponProblem": "This code is not valid."
+      }
+    },
+    {
+      "name": "unavailable product",
+      "product": "Valuation",
+      "city": "Indore",
+      "coupon": null,
+      "uses": {},
+      "expected": {
+        "problem": "This product is not available right now."
+      }
+    },
+    {
+      "name": "unknown product",
+      "product": "Home loan",
+      "city": "Indore",
+      "coupon": null,
+      "uses": {},
+      "expected": {
+        "problem": "This product is not available right now."
+      }
+    }
+  ],
+  "cityServed": [
+    {
+      "cities": [],
+      "city": "Anywhere",
+      "expected": true
+    },
+    {
+      "cities": [
+        "Indore",
+        "Pune"
+      ],
+      "city": " indore",
+      "expected": true
+    },
+    {
+      "cities": [
+        "Indore"
+      ],
+      "city": "Nagpur",
+      "expected": false
+    }
+  ],
+  "visibleAnnouncement": [
+    {
+      "a": {
+        "text": " Now in Pune. ",
+        "tone": "info",
+        "active": true,
+        "startsAt": null,
+        "endsAt": null
+      },
+      "at": "2026-12-15T10:00:00.000Z",
+      "expected": {
+        "text": "Now in Pune.",
+        "tone": "info"
+      }
+    },
+    {
+      "a": {
+        "text": "Later",
+        "tone": "warning",
+        "active": true,
+        "startsAt": "2027-01-01T00:00:00.000Z",
+        "endsAt": null
+      },
+      "at": "2026-12-15T10:00:00.000Z",
+      "expected": null
+    },
+    {
+      "a": {
+        "text": "Off",
+        "tone": "info",
+        "active": false,
+        "startsAt": null,
+        "endsAt": null
+      },
+      "at": "2026-12-15T10:00:00.000Z",
+      "expected": null
+    },
+    {
+      "a": null,
+      "at": "2026-12-15T10:00:00.000Z",
+      "expected": null
+    }
+  ]
+}

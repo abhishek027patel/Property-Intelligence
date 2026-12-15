@@ -74,3 +74,16 @@ def make_sessionmaker(url: str) -> sessionmaker[Session]:
     with sessions() as session:
         seed_sample(session)
     return sessions
+
+
+class FeatureRow(Base):
+    """A feature switch from the platform settings (SettingsChanged); a switch with no row is on."""
+
+    __tablename__ = "feature_switch"
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean)
+
+
+def feature_on(session: Session, name: str) -> bool:
+    row = session.get(FeatureRow, name)
+    return True if row is None else row.enabled

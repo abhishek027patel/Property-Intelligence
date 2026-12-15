@@ -144,3 +144,14 @@ def test_internal_integrations_report_the_model_without_the_key(client, monkeypa
     res = client.get("/internal/integrations", headers={"X-Internal-Token": "secret"})
     assert "sk-should-never-appear" not in res.text
     assert res.json() == [{"area": "AI model", "provider": "openai-compatible", "configured": True, "detail": "Model small-1 at llm.example.test"}]
+
+
+def test_the_assistant_switch_from_settings_refuses_questions(client, sessions):
+    assert ask(client, SAMPLE_ID, "Is this property worth buying?", ALICE).status_code == 200
+    with sessions() as s:
+        events.apply(s, {"eventType": "SettingsChanged", "payload": {"aiPrices": [], "features": {"assistant": False}}})
+    off = ask(client, SAMPLE_ID, "Is this property worth buying?", ALICE)
+    assert (off.status_code, off.json()["detail"]) == (503, "The assistant is not available right now.")
+    with sessions() as s:
+        events.apply(s, {"eventType": "SettingsChanged", "payload": {"aiPrices": [], "features": {"assistant": True}}})
+    assert ask(client, SAMPLE_ID, "Is this property worth buying?", ALICE).status_code == 200

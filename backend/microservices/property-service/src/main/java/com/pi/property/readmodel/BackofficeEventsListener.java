@@ -17,6 +17,14 @@ public class BackofficeEventsListener {
   private final CaseViewRepository cases;
   private final ObjectMapper mapper;
 
+  private FeatureViewRepository features;
+
+  /** The online payment switch; set by Spring, absent in older unit tests. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setFeatures(FeatureViewRepository features) {
+    this.features = features;
+  }
+
   public BackofficeEventsListener(DocumentViewRepository documents, CaseViewRepository cases, ObjectMapper mapper) {
     this.documents = documents;
     this.cases = cases;
@@ -43,6 +51,12 @@ public class BackofficeEventsListener {
         if (p.path("propertyId").isNull() || p.path("propertyId").asText().isEmpty()) return;
         cases.save(new CaseView(p.path("caseId").asText(), p.path("propertyId").asText(), p.path("subject").asText(), p.path("kind").asText(),
             p.path("status").asText(), OffsetDateTime.now()));
+      }
+      case "SettingsChanged" -> {
+        JsonNode features = p.path("features");
+        if (features.isObject() && features.has("onlinePayments") && this.features != null) {
+          this.features.save(new FeatureView("onlinePayments", features.get("onlinePayments").asBoolean(true)));
+        }
       }
       default -> { }
     }
