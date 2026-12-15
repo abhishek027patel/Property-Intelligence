@@ -26,6 +26,7 @@
     "./settings": "./src/settings.ts",
     "./pricing": "./src/pricing.ts",
     "./site": "./src/site.ts",
+    "./staff": "./src/staff.ts",
     "./privacy": "./src/privacy.ts",
     "./customer-views": "./src/customer-views.ts",
     "./sample": "./src/sample/sample-property.ts"

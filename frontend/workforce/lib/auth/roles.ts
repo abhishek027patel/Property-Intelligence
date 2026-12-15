@@ -45,6 +45,8 @@ export type Staff = {
   /** True while the sign-in is being checked with the server. */
   loading: boolean;
   signedIn: boolean;
+  /** The account's id (the token's subject; the sample id in development). */
+  id: string;
   name: string;
   roles: Role[];
   /** First role, for labels. */
@@ -68,7 +70,7 @@ export function useStaffRole(): Staff {
   if (SIGN_IN_ENABLED) {
     const roles = session?.roles ?? [];
     const primary = (roles.find((r) => r !== "customer") ?? "inspector") as StaffRole;
-    return { mode: "sign-in", loading: session === undefined, signedIn: Boolean(session), name: session?.name ?? "", roles, role: primary, can: (p) => rolesCan(roles, p), setRole };
+    return { mode: "sign-in", loading: session === undefined, signedIn: Boolean(session), id: session?.subject ?? "", name: session?.name ?? "", roles, role: primary, can: (p) => rolesCan(roles, p), setRole };
   }
-  return { mode: "development", loading: false, signedIn: true, name: devActor(devRole).name, roles: [devRole], role: devRole, can: (p) => rolesCan([devRole], p), setRole };
+  return { mode: "development", loading: false, signedIn: true, id: devActor(devRole).id, name: devActor(devRole).name, roles: [devRole], role: devRole, can: (p) => rolesCan([devRole], p), setRole };
 }

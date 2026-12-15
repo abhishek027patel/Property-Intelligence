@@ -10,7 +10,7 @@ public static class Access
         ["qa"] = ["jobs.view", "qa.review", "reports.edit", "reports.approve", "audit.view", "documents.review", "support.handle", "checklists.approve"],
         ["inspector_lead"] = ["jobs.view", "jobs.schedule", "inspectors.view", "inspectors.manage", "inspector_app.use", "checklists.approve"],
         ["inspector"] = ["inspector_app.use"],
-        ["platform_admin"] = ["jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view", "privacy.manage"],
+        ["platform_admin"] = ["jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view", "privacy.manage", "staff.manage"],
         ["security_admin"] = ["audit.view", "audit.export", "integrations.view", "privacy.manage"],
         ["customer"] = [],
     };

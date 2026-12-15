@@ -14,7 +14,7 @@ public final class Access {
       Map.entry("qa", Set.of("jobs.view", "qa.review", "reports.edit", "reports.approve", "audit.view", "documents.review", "support.handle", "checklists.approve")),
       Map.entry("inspector_lead", Set.of("jobs.view", "jobs.schedule", "inspectors.view", "inspectors.manage", "inspector_app.use", "checklists.approve")),
       Map.entry("inspector", Set.of("inspector_app.use")),
-      Map.entry("platform_admin", Set.of("jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view", "privacy.manage")),
+      Map.entry("platform_admin", Set.of("jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view", "privacy.manage", "staff.manage")),
       Map.entry("security_admin", Set.of("audit.view", "audit.export", "integrations.view", "privacy.manage")),
       Map.entry("customer", Set.of()));
 

@@ -11,6 +11,7 @@ export const ADMIN_TABS = [
   { href: "/admin/pricing", label: "Products & prices" },
   { href: "/admin/offers", label: "Offers & coupons" },
   { href: "/admin/ai", label: "AI & policies" },
+  { href: "/admin/staff", label: "Staff" },
 ] as const;
 
 /** The admin console's tabs, header, save button and messages (SSOT 140.4 Admin). Every save is audited. */
