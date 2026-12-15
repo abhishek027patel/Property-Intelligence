@@ -299,3 +299,17 @@ button, a, input, select, textarea { min-height:40px; }
 .v0-ai-summary dd small, .v0-ai-summary-label { color:#8a8a8a; font-size:12px; }
 .v0-download-error { color:#fca5a5; font-size:12px; }
 .pr-estimate-basis { color:#8a8a8a; font-size:12px; line-height:1.5; }
+/* Owner entries in the Passport. */
+.v0-passport-add { margin-top:36px; padding:24px; border:1px solid #222; background:#050505; }
+.v0-passport-add h3 { margin:8px 0 0; font-size:20px; }
+.v0-passport-add > p { margin:8px 0 18px; color:var(--soft); font-size:14px; }
+.v0-passport-add-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.v0-passport-add label { display:grid; gap:6px; color:var(--soft); font-size:13px; }
+.v0-passport-add input, .v0-passport-add select { min-height:40px; padding:8px 10px; border:1px solid #333; background:#000; color:#fff; font-size:14px; }
+.v0-passport-add fieldset { margin:16px 0; padding:12px; border:1px solid #222; }
+.v0-passport-add .v0-passport-check { display:flex; align-items:center; gap:8px; }
+.v0-passport-problems { color:#fdba74; font-size:13px; padding-left:18px; }
+.v0-passport-own { margin-top:20px; padding-top:14px; border-top:1px solid #222; font-size:13px; }
+.v0-passport-own ul { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:8px; }
+.v0-passport-own li { display:flex; justify-content:space-between; align-items:center; gap:12px; color:var(--soft); }
+@media (max-width: 900px) { .v0-passport-add-grid { grid-template-columns:1fr; } }

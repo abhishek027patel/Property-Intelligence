@@ -312,3 +312,11 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 - ✅ The basis is published with priced findings and shown in both customer report views and the PDF.
 - ✅ `costs.library` table (migration 006). Development and demo seeding adds 8 starter items marked low confidence and "not yet checked against local vendor quotes"; a real deployment starts empty.
 - 👤 Fill the library from Phase 0 vendor quotes (SSOT 78).
+
+## 25. Passport owner entries (SSOT 12, 130.11) — 15 Dec 2026
+
+- ✅ Owners add work done to their property after the report (repair, renovation, maintenance, warranty) with date, provider, amount paid, warranty and documents already uploaded to the property. Future dates, empty descriptions and other people's documents are refused. Entries appear in the Passport timeline at once, labelled **owner reported** (amounts "owner reported", not "per document"), and the owner can withdraw them.
+- ✅ Staff check entries on the Documents page and mark one **document recorded** only when an attached document supports it, with a note. This checks the record, not the quality of the work. Every step is audited.
+- ✅ Privacy: entries are in the customer's data export (without staff names or notes), listed in the deletion plan, and erased on account deletion. Shared privacy vectors unchanged (the count appears only when there are entries).
+- ✅ Both customer sites: "Add work done to the property" form and "Your entries" with Withdraw on customers' own reports; the sample stays read-only. `passport.entries` table (migration 007).
+- ⏳ Sharing the Passport with others (consent-based access, SSOT 130.11) and correction requests for published events.

@@ -191,13 +191,15 @@ export type PassportEvent = {
   id: string;
   date: string; // ISO date
   title: string;
-  kind: "Construction" | "Transaction" | "Renovation" | "Repair" | "Inspection" | "Report";
+  kind: "Construction" | "Transaction" | "Renovation" | "Repair" | "Inspection" | "Report" | "Maintenance" | "Warranty";
   verification: RecordVerification;
   provider: string | null;
   actualCost: number | null;
   documents: string[];
   evidenceCount: number;
   warranty: string | null;
+  /** Added by the owner (shown as owner reported until staff check it); the owner may withdraw it. */
+  ownerEntry?: boolean;
 };
 
 /* ---------------- Transformation (SSOT 17, Phase 9) ---------------- */

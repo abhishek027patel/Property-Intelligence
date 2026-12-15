@@ -29,6 +29,7 @@ import type { ObjectStorage } from "../../platform/integrations.ts";
 import type { AggregateStore } from "../../platform/store.ts";
 import type { PaymentRecord } from "../payments/payments-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
+import { eraseEntry, type PassportEntry } from "../../domain/passport-entries.ts";
 
 /**
  * Privacy (SSOT 57, 59; DPDP Act): consent per purpose, the customer's data export, account deletion.
@@ -43,6 +44,8 @@ export type PrivacyDeps = {
   jobs: AggregateStore<OpsJob>;
   cases: AggregateStore<SupportCase>;
   documents: AggregateStore<StoredDocument>;
+  /** Owner entries in the Passport; optional so older wiring keeps working. */
+  passportEntries?: AggregateStore<PassportEntry>;
   payments: AggregateStore<PaymentRecord>;
   storage: ObjectStorage;
 };
@@ -72,7 +75,8 @@ export function privacyRouter(deps: PrivacyDeps) {
 
   async function planFor(customerId: string) {
     const [jobs, cases, documents, consents, propertyIds] = await Promise.all([deps.jobs.list(), deps.cases.list(), deps.documents.list(), deps.consents.list(), ownPropertyIds(customerId)]);
-    return deletionPlan({ customerId, jobs: jobs.map((j) => j.data), cases: cases.map((c) => c.data), documents: documents.map((d) => d.data), propertyIds, consents: consents.map((c) => c.data) });
+    const entries = deps.passportEntries ? (await deps.passportEntries.list()).filter((e) => e.data.ownerId === customerId && e.data.status !== "ERASED").length : 0;
+    return deletionPlan({ customerId, jobs: jobs.map((j) => j.data), cases: cases.map((c) => c.data), documents: documents.map((d) => d.data), propertyIds, consents: consents.map((c) => c.data), passportEntries: entries });
   }
 
   /* ---------- customer ---------- */
@@ -127,6 +131,9 @@ export function privacyRouter(deps: PrivacyDeps) {
       documents: documents.map((d) => d.data).filter((d) => propertyIds.has(d.propertyId) && d.objectKey !== "").map((d) => ({ id: d.id, propertyId: d.propertyId, type: d.type, fileName: d.fileName, status: d.status, uploadedAt: d.uploadedAt })),
       consents: consents.map((c) => c.data).filter((c) => c.customerId === actor.id).sort((a, b) => a.at.localeCompare(b.at)),
       deletionRequests: requests.map((r) => r.data).filter((r) => r.customerId === actor.id),
+      passportEntries: deps.passportEntries
+        ? (await deps.passportEntries.list()).map((e) => e.data).filter((e) => e.ownerId === actor.id && e.status !== "ERASED").map(({ verifiedBy: _staff, verificationNote: _note, ...mine }) => mine)
+        : [],
     });
   });
 
@@ -190,6 +197,9 @@ export function privacyRouter(deps: PrivacyDeps) {
     for (const c of await deps.cases.list()) if (c.data.customerId === customerId) await deps.cases.save(c.id, anonymiseCase(c.data, id), c.version);
     for (const p of await deps.properties.list()) if (p.data.createdBy === customerId) await deps.properties.save(p.id, { ...p.data, createdBy: pseudonym(id) }, p.version);
     for (const c of await deps.consents.list()) if (c.data.customerId === customerId) await deps.consents.save(c.id, { ...c.data, customerId: pseudonym(id) }, c.version);
+    if (deps.passportEntries) {
+      for (const e of await deps.passportEntries.list()) if (e.data.ownerId === customerId && e.data.status !== "ERASED") await deps.passportEntries.save(e.id, { ...eraseEntry(e.data), ownerId: pseudonym(id) }, e.version);
+    }
 
     const next: DeletionRequest = { ...stored.data, customerName: "Deleted customer", status: "COMPLETED", closedAt: new Date().toISOString(), closedBy: actor.name, outcome: plan.counts };
     await deps.requests.save(id, next, stored.version, [newEvent("CustomerDataDeleted", "privacy", id, { requestId: id, ...plan.counts }, res.locals.correlationId)]);

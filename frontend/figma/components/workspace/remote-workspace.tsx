@@ -9,13 +9,14 @@ import { renderSection, type SectionName } from "@/lib/workspace/sections";
 import WorkspaceShell from "./workspace-shell";
 import "@/styles/account.css";
 
-const Ctx = createContext<PropertyWorkspace | null>(null);
+const Ctx = createContext<{ workspace: PropertyWorkspace; reload: () => void } | null>(null);
 
 /** A customer's own property report, loaded in the browser with their token (the API checks ownership). */
 export function RemoteWorkspace({ propertyId, children }: { propertyId: string; children: ReactNode }) {
   const { signedIn } = useCustomer();
   const [workspace, setWorkspace] = useState<PropertyWorkspace | null>(null);
   const [error, setError] = useState<{ text: string; notReady: boolean } | null>(null);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -23,7 +24,7 @@ export function RemoteWorkspace({ propertyId, children }: { propertyId: string; 
       .workspace(propertyId)
       .then(setWorkspace)
       .catch((e: unknown) => setError({ text: errorText(e), notReady: e instanceof ApiError && e.status === 404 }));
-  }, [propertyId, signedIn]);
+  }, [propertyId, signedIn, revision]);
 
   if (!signedIn) {
     return (
@@ -46,13 +47,13 @@ export function RemoteWorkspace({ propertyId, children }: { propertyId: string; 
   }
   if (!workspace) return <main className="acct-page acct-narrow"><p className="acct-muted">Loading report…</p></main>;
   return (
-    <Ctx.Provider value={workspace}>
+    <Ctx.Provider value={{ workspace, reload: () => setRevision((r) => r + 1) }}>
       <WorkspaceShell workspace={workspace}>{children}</WorkspaceShell>
     </Ctx.Provider>
   );
 }
 
 export function RemoteSection({ section }: { section: SectionName }) {
-  const workspace = useContext(Ctx);
-  return workspace ? renderSection(section, workspace) : null;
+  const ctx = useContext(Ctx);
+  return ctx ? renderSection(section, ctx.workspace, { onChanged: ctx.reload }) : null;
 }

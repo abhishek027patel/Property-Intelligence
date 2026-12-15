@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import type { PassportEvent, PropertySummary, RecordVerification } from "@pi/domain/property";
+import type { PassportEvent, PropertyDocument, PropertySummary, RecordVerification } from "@pi/domain/property";
+import PassportEntryForm from "./passport-entry-form";
 import { formatInr } from "@pi/domain/trust";
 import { formatDate, formatYear } from "@pi/domain/format";
 import SectionTitle from "./section-title";
@@ -19,11 +20,17 @@ export default function PassportView({
   events,
   stats,
   isSample,
+  documents = [],
+  onChanged,
 }: {
   property: PropertySummary;
   events: PassportEvent[];
   stats: { label: string; value: string }[];
   isSample: boolean;
+  /** The property's uploaded documents, to attach to owner entries. */
+  documents?: PropertyDocument[];
+  /** Customer reports: reloads the workspace after an owner entry changes. Absent for the sample. */
+  onChanged?: () => void;
 }) {
   const [selected, setSelected] = useState(events[events.length - 1]?.id ?? "");
 
@@ -91,7 +98,7 @@ export default function PassportView({
                     </p>
                     <p>
                       <b>Actual cost</b>
-                      {event.actualCost !== null ? `${formatInr(event.actualCost)} (per document)` : "Not recorded"}
+                      {event.actualCost !== null ? `${formatInr(event.actualCost)} (${event.verification === "OWNER_REPORTED" ? "owner reported" : "per document"})` : "Not recorded"}
                     </p>
                     <p>
                       <b>Documents</b>
@@ -112,6 +119,10 @@ export default function PassportView({
           );
         })}
       </div>
+
+      {!isSample && onChanged && (
+        <PassportEntryForm propertyId={property.id} documents={documents} ownEntries={events.filter((e) => e.ownerEntry)} onChanged={onChanged} />
+      )}
 
       <p className="layer-note">
         The Passport records what is known and how it is known. It is not a legal title certificate and does not prove that

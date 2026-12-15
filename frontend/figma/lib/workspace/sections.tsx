@@ -10,7 +10,7 @@ import ReportView from "@/components/report/report-view";
 export type SectionName = "report" | "evidence" | "documents" | "costs" | "passport" | "transform" | "assistant";
 
 /** One place that maps a workspace to each section, used for the sample (server) and customer reports (browser). */
-export function renderSection(section: SectionName, workspace: PropertyWorkspace) {
+export function renderSection(section: SectionName, workspace: PropertyWorkspace, options: { onChanged?: () => void } = {}) {
   switch (section) {
     case "report":
       return <ReportView report={workspace.report} isSample={workspace.isSample} />;
@@ -30,6 +30,8 @@ export function renderSection(section: SectionName, workspace: PropertyWorkspace
           property={workspace.property}
           events={workspace.records.passport}
           isSample={workspace.isSample}
+          documents={workspace.records.documents}
+          {...(options.onChanged ? { onChanged: options.onChanged } : {})}
           stats={[
             { label: "Systems assessed", value: `${workspace.report.systems.filter((s) => s.coverage === "ASSESSED").length} / ${workspace.report.systems.length}` },
             { label: "Evidence", value: `${workspace.report.evidenceCount} items` },

@@ -71,6 +71,10 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         default: { $ref: "#/components/responses/Error" }
 
+  /v1/properties/{propertyId}/passport/entries:
+    post: { tags: [Properties], summary: "The owner adds a Passport entry (repair, renovation, maintenance, warranty) with optional documents already uploaded to the property. Shown as owner reported until staff check it", operationId: addPassportEntry, parameters: [{ name: propertyId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "201": { description: Created }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/properties/{propertyId}/passport/entries/{entryId}/withdraw:
+    post: { tags: [Properties], summary: "The owner withdraws their entry (kept for the record, removed from the timeline)", operationId: withdrawPassportEntry, parameters: [{ name: propertyId, in: path, required: true, schema: { type: string } }, { name: entryId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/properties/{propertyId}/report.pdf:
     get: { tags: [Properties], summary: "The published Property Health Report as a PDF (same access as the workspace; the sample is public). Coverage, verification and issue status shown separately; estimates as INR ranges, never quotes", operationId: downloadReportPdf, parameters: [{ name: propertyId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: "PDF file", content: { application/pdf: { schema: { type: string, format: binary } } } }, default: { $ref: "#/components/responses/Error" } } }
   /v1/inspector/jobs:
@@ -609,6 +613,10 @@ paths:
     put: { tags: [Workforce], summary: "Disable (ends their sessions) or enable a staff account", operationId: setStaffEnabled, parameters: [{ name: staffId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/staff/{staffId}/invite:
     post: { tags: [Workforce], summary: "Send the set-up email again", operationId: resendStaffInvite, parameters: [{ name: staffId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/passport/entries:
+    get: { tags: [Workforce], summary: "Active owner Passport entries, newest first (documents.review)", operationId: listPassportEntries, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/passport/entries/{entryId}/verification:
+    put: { tags: [Workforce], summary: "Mark an owner entry as document recorded (an attached document supports it) or back to owner reported, with a note (documents.review)", operationId: verifyPassportEntry, parameters: [{ name: entryId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/cost-library:
     get: { tags: [Workforce], summary: "Cost library: unit rate ranges with assumptions, exclusions, confidence, source and cities (reports.edit or settings.manage). Retired items are listed too", operationId: listCostLibrary, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
     post: { tags: [Workforce], summary: "Add a cost item (settings.manage). A range, never one figure; assumptions, exclusions and source required", operationId: addCostItem, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "201": { description: Created }, default: { $ref: "#/components/responses/Error" } } }
