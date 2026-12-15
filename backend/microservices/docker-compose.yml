@@ -58,6 +58,8 @@ services:
     build: { context: gateway }
     environment:
       AUTH_MODE: dev-header
+      # The audit log, used once the platform group is live (Npgsql connection string). Development password.
+      AUDIT_DATABASE_URL: Host=postgres;Database=audit;Username=pi;Password=pi
       ReverseProxy__Clusters__property__Destinations__d1__Address: http://property-service:8081
       ReverseProxy__Clusters__inspection__Destinations__d1__Address: http://inspection-service:8082
       ReverseProxy__Clusters__documents__Destinations__d1__Address: http://document-service:8083

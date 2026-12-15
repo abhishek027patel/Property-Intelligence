@@ -216,6 +216,7 @@ jobs:
         with:
           dotnet-version: "8.0.x"
       - run: dotnet build backend/microservices/gateway/Gateway.csproj -c Release
+      - run: dotnet test backend/microservices/gateway-tests/GatewayTests.csproj -c Release
 
   gateway-kong:
     name: Gateway · Kong option
@@ -237,7 +238,7 @@ jobs:
           cmp backend/microservices/evidence-service/app/internal.py backend/microservices/ai-service/app/internal.py
           cmp backend/monolith/src/fixtures/sample-workspace.json backend/microservices/ai-service/app/sample-workspace.json
           node backend/microservices/scripts/gen-access.mjs
-          git diff --exit-code -- backend/microservices/property-service/src/main/java/com/pi/property/security backend/microservices/inspection-service/src/main/java/com/pi/inspection/security backend/microservices/evidence-service/app/access.py backend/microservices/document-service/documents/access.py backend/microservices/document-service/documents/domain_data.py backend/microservices/ai-service/app/access.py backend/microservices/property-service/src/main/java/com/pi/property/domain/ExpectedDocuments.java
+          git diff --exit-code -- backend/microservices/property-service/src/main/java/com/pi/property/security backend/microservices/inspection-service/src/main/java/com/pi/inspection/security backend/microservices/evidence-service/app/access.py backend/microservices/document-service/documents/access.py backend/microservices/document-service/documents/domain_data.py backend/microservices/ai-service/app/access.py backend/microservices/property-service/src/main/java/com/pi/property/domain/ExpectedDocuments.java backend/microservices/gateway/Access.cs
       - name: Microservice parity (no route may 404 or split data between the monolith and a service)
         run: node backend/microservices/scripts/parity.mjs --markdown >> "$GITHUB_STEP_SUMMARY"
       - name: Parse the declarative config
