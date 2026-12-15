@@ -6,6 +6,8 @@ import Faq from "@/components/home/faq";
 import PlanPrice from "@/components/site/plan-price";
 import PropertyModel from "@/components/home/property-model";
 import PropertySearch from "@/components/home/property-search";
+import SmartNav from "@/components/motion/smart-nav";
+import WordFill from "@/components/motion/word-fill";
 import AccountLink from "@/components/account/account-link";
 import {
   INTAKE_PATH,
@@ -29,7 +31,7 @@ function SampleTag() {
 export default function HomePage() {
   return (
     <div className="home">
-      <nav className="home-nav" aria-label="Main">
+      <SmartNav className="home-nav" label="Main">
         <Brand />
         <div>
           {navLinks.map((link) => (
@@ -42,17 +44,20 @@ export default function HomePage() {
         <Link className="nav-cta" href={INTAKE_PATH}>
           Check a property <i aria-hidden="true">→</i>
         </Link>
-      </nav>
+      </SmartNav>
 
       <main>
         <section className="home-hero">
           <div className="home-grid" />
           <div className="home-hero__copy">
             <Eyebrow>Property intelligence / India</Eyebrow>
-            <h1>
-              Know the property
-              <br />
-              before you commit.
+            <h1 className="line-reveal">
+              <span>
+                <span>Know the property</span>
+              </span>
+              <span>
+                <span>before you commit.</span>
+              </span>
             </h1>
             <p>
               Independent, evidence-backed intelligence that helps you understand condition, documents, costs, risks and
@@ -89,11 +94,9 @@ export default function HomePage() {
 
         <section className="home-statement">
           <span>01 / PURPOSE</span>
-          <h2>
-            Real estate shows you the property.
-            <br />
-            <b>We show you what it means.</b>
-          </h2>
+          <WordFill
+            lines={[{ text: "Real estate shows you the property." }, { text: "We show you what it means.", muted: true }]}
+          />
           <p>
             Not another listing portal. An independent intelligence layer for the property itself—before, during and long
             after purchase.

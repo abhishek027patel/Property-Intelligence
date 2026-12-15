@@ -262,3 +262,12 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 - ✅ The real client address: the web apps' servers pass the ingress's `X-Forwarded-For` on, and the API and gateway believe it only from trusted networks (`TRUSTED_PROXIES`). Payment webhooks and health checks are not limited. Keycloak's brute-force protection still guards sign-in.
 - ⏳ Counters are per running copy (in memory): with several copies the effective limit is that many times higher. A shared store (Redis) if that matters later. The Kong alternative has only the general per-address limit.
 
+
+## 21. Motion, part 1: foundation (customer sites) — 15 Dec 2026
+
+- ✅ Rules: motion only animates opacity and position; nothing is hidden unless motion is allowed and supported; "reduce motion" turns it all off; no scroll-jacking. Scroll-driven parts use CSS scroll-driven animations (every current browser), so they need no script and no new dependency.
+- ✅ Both customer homepages: the navigation bar hides on scroll down and returns on scroll up (never near the top, while keyboard focus is in it, or while v0's mobile menu is open) with a reading-progress line; the hero headline rises line by line; a statement heading lights up word by word as it scrolls (Figma: "Real estate shows you the property…", v0: the closing call to action); arrows nudge on hover and buttons respond to a press.
+- ✅ Figma site: every page fades in on navigation (`app/template.tsx`); section headers, demos and card grids rise into place as they scroll in, cards one after another. v0 already had page transitions and section reveals (Framer Motion).
+- ✅ Staff app: press feedback on buttons and smooth tab changes only.
+- ✅ `packages/web-motion` (`@pi/web-motion`): the navigation behaviour, shared by both sites, with tests. Styles stay in each app.
+- ⏳ Part 2: pinned "How it works", the report building itself (trust bars filling one by one), the evidence zoom, sideways negotiation cards, parallax, and gentle snapping with a "next" arrow on the big scenes. Part 3: a scroll-played hero video once a rendered clip exists.

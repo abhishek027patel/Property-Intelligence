@@ -97,6 +97,10 @@ jobs:
         run: pnpm --filter @pi/web-auth typecheck
       - name: Sign-in (BFF) tests
         run: pnpm --filter @pi/web-auth test
+      - name: Typecheck web-motion
+        run: pnpm --filter @pi/web-motion typecheck
+      - name: Motion tests
+        run: pnpm --filter @pi/web-motion test
 
   backend-monolith:
     name: Backend · monolith

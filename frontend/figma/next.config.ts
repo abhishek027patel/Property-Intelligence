@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   // Shared TypeScript source from packages/domain.
-  transpilePackages: ["@pi/domain", "@pi/web-auth"],
+  transpilePackages: ["@pi/domain", "@pi/web-auth", "@pi/web-motion"],
   // Self-contained server for the Docker image (devops/docker/frontend.Dockerfile).
   output: "standalone",
   // Monorepo: trace dependencies from the repository root.

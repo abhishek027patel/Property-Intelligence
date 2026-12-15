@@ -215,3 +215,81 @@ html :is(input, textarea, select):focus-visible {
     min-width: 44px;
   }
 }
+
+/* ---------- Homepage scroll and text motion ----------
+   Navigation: data attributes come from @pi/web-motion/nav. The bar floats 16px from the top,
+   so hiding moves it by its own height plus that gap. `translate` composes with its centring transform. */
+.site-nav { transition: translate 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease, border-color 0.3s ease; }
+.site-nav[data-nav-scrolled='true'] { background: rgba(0, 0, 0, 0.92); border-color: #333; }
+.site-nav[data-nav-hidden='true'] { translate: 0 calc(-100% - 24px); }
+@media (prefers-reduced-motion: reduce) {
+  .site-nav[data-nav-hidden='true'] { translate: none; }
+}
+
+/* Reading progress along the bar's bottom edge. */
+.pi-progress { display: none; }
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pi-progress {
+      position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; display: block;
+      background: #35d08a; transform-origin: 0 50%;
+      animation: pi-progress linear both;
+      animation-timeline: scroll(root block);
+    }
+  }
+}
+@keyframes pi-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Hero headline rises line by line (CSS, so it plays before the page's script loads). */
+.hero-lines > span { display: block; overflow: clip; padding-bottom: 0.06em; margin-bottom: -0.06em; }
+.hero-lines > span > span { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .hero-lines > span > span { animation: pi-line-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .hero-lines > span:nth-child(2) > span { animation-delay: 0.12s; }
+  .hero-copy > .label,
+  .hero-copy > p,
+  .hero-copy > .button { animation: pi-soft-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .hero-copy > p { animation-delay: 0.3s; }
+  .hero-copy > .button { animation-delay: 0.42s; }
+  .hero-visual { animation: pi-visual-in 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards; }
+}
+@keyframes pi-line-up { from { translate: 0 105%; } }
+@keyframes pi-soft-rise { from { opacity: 0; translate: 0 14px; } }
+@keyframes pi-visual-in { from { opacity: 0; scale: 0.97; } }
+
+/* Closing statement: words light up in reading order as it crosses the screen.
+   globals.css colours every span in .final-cta h2 grey; only the muted lines should be. */
+.final-cta .pi-word-fill span { color: inherit; }
+.final-cta .pi-word-fill .pi-muted { color: #71717a; }
+@supports (animation-timeline: view()) and (animation-range: entry 0% cover 50%) {
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .pi-word-fill { view-timeline: --pi-word-fill block; }
+    .pi-word {
+      animation: pi-word-on linear both;
+      animation-timeline: --pi-word-fill;
+      animation-range:
+        cover calc(15% + var(--i) * (35% / var(--n)))
+        cover calc(15% + (var(--i) + 2) * (35% / var(--n)));
+    }
+  }
+}
+@keyframes pi-word-on { from { opacity: 0.2; } to { opacity: 1; } }
+
+/* Micro-interactions on the homepage controls. */
+@media (prefers-reduced-motion: no-preference) {
+  .nav-cta,
+  .button,
+  .entry-input button { transition: scale 0.15s ease, background-color 0.2s ease, color 0.2s ease; }
+  .nav-cta:active,
+  .button:active,
+  .entry-input button:active { scale: 0.97; }
+  .nav-cta svg,
+  .button svg,
+  .text-link svg,
+  .finding a svg { transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
+  .nav-cta:hover svg,
+  .button:hover svg,
+  .text-link:hover svg,
+  .finding a:hover svg,
+  :is(.nav-cta, .button, .text-link, .finding a):focus-visible svg { translate: 2px -2px; }
+}

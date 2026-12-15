@@ -1,0 +1,104 @@
+/* Homepage motion (Figma direction). Loaded only by the homepage.
+ * Scroll-driven parts need animation-timeline support; without it, or with reduced motion,
+ * every element is simply shown in place. Layout and copy are unchanged. */
+
+/* ---------- Navigation: hides on scroll down, returns on scroll up (@pi/web-motion/nav) ---------- */
+.home-nav { transition: translate 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease, box-shadow 0.3s ease; }
+.home-nav[data-nav-scrolled="true"] { background: rgba(0, 0, 0, 0.96); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); }
+.home-nav[data-nav-hidden="true"] { translate: 0 -100%; }
+@media (prefers-reduced-motion: reduce) {
+  .home-nav[data-nav-hidden="true"] { translate: none; }
+}
+
+/* Reading progress along the bottom edge of the bar. */
+.read-progress { display: none; }
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .read-progress {
+      position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; display: block;
+      background: linear-gradient(90deg, var(--blue), var(--cyan));
+      transform-origin: 0 50%;
+      animation: progress-grow linear both;
+      animation-timeline: scroll(root block);
+    }
+  }
+}
+@keyframes progress-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* ---------- Hero: headline rises line by line, the rest follows ---------- */
+.line-reveal > span { display: block; overflow: clip; padding-bottom: 0.06em; margin-bottom: -0.06em; }
+.line-reveal > span > span { display: block; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .line-reveal > span > span { animation: line-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .line-reveal > span:nth-child(2) > span { animation-delay: 0.12s; }
+
+  .home-hero .eyebrow,
+  .home-hero__copy > p,
+  .home-hero__copy > div,
+  .home-hero__copy > footer span { animation: soft-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .home-hero .eyebrow { animation-delay: 0s; }
+  .home-hero__copy > p { animation-delay: 0.3s; }
+  .home-hero__copy > div { animation-delay: 0.42s; }
+  .home-hero__copy > footer span { animation-delay: 0.55s; }
+  .home-hero__copy > footer span:nth-child(2) { animation-delay: 0.62s; }
+  .home-hero__copy > footer span:nth-child(3) { animation-delay: 0.69s; }
+  .home-hero__model { animation: model-in 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards; }
+}
+@keyframes line-up { from { translate: 0 105%; } }
+@keyframes soft-rise { from { opacity: 0; translate: 0 14px; } }
+@keyframes model-in { from { opacity: 0; scale: 0.96; } }
+
+/* ---------- Scroll-driven: word fill and section reveals ---------- */
+@supports (animation-timeline: view()) and (animation-range: entry 0% cover 50%) {
+  @media screen and (prefers-reduced-motion: no-preference) {
+    /* Statement: words light up in reading order while the heading crosses the screen. */
+    .word-fill { view-timeline: --word-fill block; }
+    .word-fill__word {
+      animation: word-on linear both;
+      animation-timeline: --word-fill;
+      animation-range:
+        cover calc(18% + var(--i) * (32% / var(--n)))
+        cover calc(18% + (var(--i) + 2) * (32% / var(--n)));
+    }
+
+    /* Section headers and demos rise into place as they enter. */
+    .home-section > header,
+    .home-intake > div,
+    .report-demo,
+    .evidence-demo,
+    .cost-demo,
+    .home-negotiation > div,
+    .passport-demo,
+    .home-final > :not(.home-grid) {
+      animation: scroll-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+
+    /* Grids arrive one card after another. */
+    .capability-grid > article,
+    .home-how > div > article,
+    .home-trust > div > article,
+    .home-pricing > div > article {
+      animation: scroll-rise linear both;
+      animation-timeline: view();
+      animation-range: entry calc(var(--stagger, 0) * 1%) entry calc(60% + var(--stagger, 0) * 1%);
+    }
+    :is(.capability-grid, .home-how > div, .home-trust > div, .home-pricing > div) > article:nth-child(2) { --stagger: 10; }
+    :is(.capability-grid, .home-how > div, .home-trust > div, .home-pricing > div) > article:nth-child(3) { --stagger: 20; }
+    :is(.capability-grid, .home-how > div, .home-trust > div, .home-pricing > div) > article:nth-child(4) { --stagger: 30; }
+  }
+}
+@keyframes word-on { from { opacity: 0.2; } to { opacity: 1; } }
+@keyframes scroll-rise { from { opacity: 0; translate: 0 40px; } to { opacity: 1; translate: 0 0; } }
+
+/* ---------- Micro-interactions on homepage cards ---------- */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .capability-grid article,
+  .home-trust article { transition: background-color 0.3s ease; }
+  .capability-grid article:hover,
+  .home-trust article:hover { background-color: var(--s1); }
+  .capability-grid article > i { display: inline-block; transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
+  .capability-grid article:hover > i { translate: 4px 0; }
+}

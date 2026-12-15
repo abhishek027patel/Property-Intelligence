@@ -1,0 +1,28 @@
+/* Motion shared by every page of the customer site (Figma direction).
+ * Rules: animate only opacity and transforms; nothing hides content unless motion is allowed and supported;
+ * prefers-reduced-motion turns all of it off (see also the global rule in globals.css). */
+
+/* Page entrance: each route fades in (app/template.tsx). Opacity only, so fixed headers inside keep working. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  .page-enter { animation: page-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+}
+@keyframes page-in { from { opacity: 0; } }
+
+/* Micro-interactions: quick, small, and never the only signal of state. */
+@media (prefers-reduced-motion: no-preference) {
+  .button,
+  .nav-cta,
+  .text-cta {
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, scale 0.15s ease;
+  }
+  .button:active:not(:disabled),
+  .nav-cta:active,
+  .text-cta:active { scale: 0.97; }
+
+  /* Arrows nudge towards where the link goes. */
+  a i[aria-hidden="true"],
+  .button i { display: inline-block; transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
+  a:hover > i[aria-hidden="true"],
+  a:focus-visible > i[aria-hidden="true"],
+  .button:hover i { translate: 4px 0; }
+}

@@ -19,6 +19,7 @@ COPY frontend/v0/package.json frontend/v0/
 COPY frontend/workforce/package.json frontend/workforce/
 COPY packages/domain/package.json packages/domain/
 COPY packages/web-auth/package.json packages/web-auth/
+COPY packages/web-motion/package.json packages/web-motion/
 # Uses the lockfile when it exists. Commit pnpm-lock.yaml and this becomes reproducible.
 RUN if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
 

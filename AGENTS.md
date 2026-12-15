@@ -18,6 +18,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
   - The monolith compiles `packages/domain` in (its `src/domain/*.ts` files re-export it). Do not copy rules into the backend.
   - `packages/domain` (`@pi/domain`) — shared domain types and pure rules (trust, inspection, job workflow, report readiness, publishing a report to the customer, inspection → QA hand-off) with tests. Put rules here, not in an app.
   - `packages/web-auth` (`@pi/web-auth`) — sign-in through a backend-for-frontend (each app's `/bff` route; tokens only in encrypted HttpOnly cookies, never in browser storage) and the API client shared by the web apps.
+  - `packages/web-motion` (`@pi/web-motion`) — motion behaviour shared by the customer sites (the navigation bar that hides on scroll). Styles stay in each app. Motion rules: animate only opacity and transforms, never hide content when motion is off or unsupported, honour reduced motion, no scroll-jacking.
   - `devops/` — Docker, Kubernetes; CI in `.github/workflows/ci.yml`.
 - Both customer frontends are developed. Apply product rules in all frontends. Do not copy styles between them; share logic through `packages/`.
 - Original exports (read-only, do not edit or import): Figma Make in `reference/figma-make/`, v0 in `reference/v0/`.
