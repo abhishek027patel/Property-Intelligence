@@ -320,3 +320,9 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 - ✅ Privacy: entries are in the customer's data export (without staff names or notes), listed in the deletion plan, and erased on account deletion. Shared privacy vectors unchanged (the count appears only when there are entries).
 - ✅ Both customer sites: "Add work done to the property" form and "Your entries" with Withdraw on customers' own reports; the sample stays read-only. `passport.entries` table (migration 007).
 - ⏳ Sharing the Passport with others (consent-based access, SSOT 130.11) and correction requests for published events.
+
+## 26. Quality, part 1: v0 rule fixes — 15 Dec 2026
+
+- ✅ v0: every text size below 12px (263 declarations, sizes 7–11px) raised to 12px, the minimum in AGENTS.md. Layout may need a visual pass on dense labels.
+- ✅ v0 homepage: every illustrative panel (hero figures, intelligence, evidence, report, cost, negotiation, Passport timeline, transformation, assistant) carries the SAMPLE DATA tag.
+- ⚠️ Changed an approved v0 label: the hero's "PROPERTY HEALTH 5/6" read as a single health score, which the trust rules forbid; it is the count of systems assessed, so it now says "SYSTEMS ASSESSED".
