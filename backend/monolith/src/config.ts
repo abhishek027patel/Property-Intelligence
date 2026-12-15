@@ -54,6 +54,13 @@ export type Config = {
    * environment. Unset = the page explains how to connect it. Optional so hand-built test configs stay short.
    */
   staffAdmin?: { baseUrl: string | null; realm: string; clientId: string; clientSecret: string | null };
+  /**
+   * Request limits (packages/domain/src/rate-limits.json). On unless RATE_LIMITS=off. Optional so hand-built test configs
+   * run without them; loadConfig always sets it.
+   * trustedProxies: whose X-Forwarded-For to believe (Express "trust proxy"); by default the private networks an ingress
+   * and the web apps' servers run in. "none" when the API faces the internet directly.
+   */
+  rateLimits?: { enabled: boolean; trustedProxies: string };
 };
 
 function env(name: string): string | null {
@@ -154,5 +161,6 @@ export function loadConfig(): Config {
     notifications: notificationConfig(),
     customerAppUrl: (env("CUSTOMER_APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
     staffAdmin: staffAdminConfig(staffIssuer, env("OIDC_INTERNAL_URL")),
+    rateLimits: { enabled: env("RATE_LIMITS") !== "off", trustedProxies: env("TRUSTED_PROXIES") ?? "loopback, linklocal, uniquelocal" },
   };
 }

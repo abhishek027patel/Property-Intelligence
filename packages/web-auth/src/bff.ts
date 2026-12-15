@@ -276,6 +276,10 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
         const v = request.headers.get(h);
         if (v) headers.set(h, v);
       }
+      // The caller's address as the ingress reported it, so the API's per-address limits count people, not this server.
+      // The API believes it only from trusted proxies (TRUSTED_PROXIES); per-account limits do not depend on it.
+      const forwardedFor = request.headers.get("x-forwarded-for");
+      if (forwardedFor) headers.set("x-forwarded-for", forwardedFor);
       let upstream: Response;
       try {
         upstream = await fetch(target, {
@@ -288,7 +292,7 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
         return withCookies(problem(502, "The service is not reachable"), setCookies);
       }
       const out = new Headers({ "cache-control": "no-store" });
-      for (const h of ["content-type", "etag", "content-disposition", "x-correlation-id", "location"]) {
+      for (const h of ["content-type", "etag", "content-disposition", "x-correlation-id", "location", "retry-after"]) {
         const v = upstream.headers.get(h);
         if (v) out.set(h, v);
       }

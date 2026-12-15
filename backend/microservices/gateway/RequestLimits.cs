@@ -1,0 +1,107 @@
+// Request limits (SSOT 57), the same as the monolith's src/http/rate-limit.ts and the same table (RateLimits.cs,
+// generated from packages/domain/src/rate-limits.json): per client address before sign-in, per account after it.
+// Over a limit: 429 with Retry-After. Counters are in memory, per running copy of the gateway.
+using System.Net;
+using Microsoft.AspNetCore.HttpOverrides;
+
+namespace Gateway;
+
+public sealed class FixedWindowCounter
+{
+    private readonly Dictionary<string, (int Count, long ResetAt)> buckets = new(StringComparer.Ordinal);
+    private readonly object gate = new();
+
+    /// <summary>Counts one request; returns the seconds to wait when over the limit, or 0.</summary>
+    public int Hit(string key, int limit, int windowSeconds, long nowMs)
+    {
+        lock (gate)
+        {
+            if (buckets.Count > 50_000)
+            {
+                foreach (var k in buckets.Where(b => b.Value.ResetAt <= nowMs).Select(b => b.Key).ToList()) buckets.Remove(k);
+            }
+            if (!buckets.TryGetValue(key, out var b) || b.ResetAt <= nowMs)
+            {
+                buckets[key] = (1, nowMs + windowSeconds * 1000L);
+                return 0;
+            }
+            if (b.Count >= limit) return (int)Math.Max(1, Math.Ceiling((b.ResetAt - nowMs) / 1000.0));
+            buckets[key] = (b.Count + 1, b.ResetAt);
+            return 0;
+        }
+    }
+}
+
+public static class RequestLimits
+{
+    private static string Wait(int seconds) => seconds < 90 ? $"{seconds} second{(seconds == 1 ? "" : "s")}"
+        : seconds < 5400 ? $"{(int)Math.Ceiling(seconds / 60.0)} minutes" : $"{(int)Math.Ceiling(seconds / 3600.0)} hours";
+
+    /// <summary>The rules a request falls under (it must pass every one).</summary>
+    public static IEnumerable<RateLimitRule> RulesFor(string method, string path, IQueryCollection query, string per) =>
+        RateLimits.Rules.Where(r => r.Per == per && r.Methods.Contains(method) && r.Path.IsMatch(path)
+            && (r.WhenQuery is null || !string.IsNullOrWhiteSpace(query[r.WhenQuery].ToString())));
+
+    private static async Task<bool> Check(HttpContext ctx, FixedWindowCounter counter, string key, int limit, int window, string what)
+    {
+        var seconds = counter.Hit(key, limit, window, Environment.TickCount64);
+        if (seconds == 0) return true;
+        ctx.Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await Results.Problem(statusCode: 429, title: "Too many requests", detail: $"{what}: too many in a short time. Try again in {Wait(seconds)}.",
+            type: "https://docs.property-intelligence.local/problems/rate-limited").ExecuteAsync(ctx);
+        return false;
+    }
+
+    private static bool Limited(string path) => path.StartsWith("/v1/", StringComparison.Ordinal) && !path.StartsWith("/v1/payments/webhooks/", StringComparison.Ordinal);
+
+    /// <summary>Before sign-in: by client address (the real one, through trusted proxies only). Webhooks and health checks are not limited.</summary>
+    public static IApplicationBuilder UseAddressLimits(this IApplicationBuilder app, FixedWindowCounter counter) =>
+        app.Use(async (HttpContext ctx, RequestDelegate next) =>
+        {
+            var path = ctx.Request.Path.Value ?? "";
+            if (!Limited(path)) { await next(ctx); return; }
+            var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            if (!await Check(ctx, counter, $"ip:{ip}", RateLimits.PerIpLimit, RateLimits.PerIpWindowSeconds, "Requests")) return;
+            foreach (var rule in RulesFor(ctx.Request.Method, path, ctx.Request.Query, "ip"))
+            {
+                if (!await Check(ctx, counter, $"{rule.Name}:ip:{ip}", rule.Limit, rule.WindowSeconds, rule.Description)) return;
+            }
+            await next(ctx);
+        });
+
+    /// <summary>After sign-in: by account, so people behind one address (an office, a mobile network) do not share a limit.</summary>
+    public static IApplicationBuilder UseAccountLimits(this IApplicationBuilder app, FixedWindowCounter counter, Func<string, bool> isPublic) =>
+        app.Use(async (HttpContext ctx, RequestDelegate next) =>
+        {
+            var path = ctx.Request.Path.Value ?? "";
+            var actor = ctx.Request.Headers["X-Actor-Id"].ToString();
+            if (!Limited(path) || isPublic(path) || actor.Length == 0) { await next(ctx); return; }
+            if (!await Check(ctx, counter, $"user:{actor}", RateLimits.PerUserLimit, RateLimits.PerUserWindowSeconds, "Requests")) return;
+            foreach (var rule in RulesFor(ctx.Request.Method, path, ctx.Request.Query, "user"))
+            {
+                if (!await Check(ctx, counter, $"{rule.Name}:user:{actor}", rule.Limit, rule.WindowSeconds, rule.Description)) return;
+            }
+            await next(ctx);
+        });
+
+    /// <summary>
+    /// TRUSTED_PROXIES: comma-separated networks whose X-Forwarded-For is believed (by default loopback and the private
+    /// networks an ingress runs in); "none" when the gateway faces the internet directly.
+    /// </summary>
+    public static void TrustProxies(ForwardedHeadersOptions options, string? setting)
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = null;
+        options.KnownNetworks.Clear();
+        options.KnownProxies.Clear();
+        var value = string.IsNullOrWhiteSpace(setting) ? "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,fc00::/7,fe80::/10" : setting.Trim();
+        if (value == "none") return;
+        foreach (var part in value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            var slash = part.IndexOf('/', StringComparison.Ordinal);
+            var address = IPAddress.Parse(slash < 0 ? part : part[..slash]);
+            var length = slash < 0 ? (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128) : int.Parse(part[(slash + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+            options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(address, length));
+        }
+    }
+}

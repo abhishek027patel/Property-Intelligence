@@ -30,6 +30,7 @@ import { publishedVersion, type ChecklistVersion } from "./domain/checklists.ts"
 import { managementRouter, currentSettings } from "./modules/management/management-module.ts";
 import { siteRouter } from "./modules/site/site-module.ts";
 import { staffRouter } from "./modules/staff/staff-module.ts";
+import { rateLimits, trustProxy } from "./http/rate-limit.ts";
 import type { AiCall } from "./domain/analytics.ts";
 import type { PlatformSettings } from "./domain/settings.ts";
 import { auditWrites, MemoryAuditLog, PgAuditLog, type AuditLog } from "./platform/audit.ts";
@@ -173,11 +174,15 @@ export function createApp(
 
   const app = express();
   app.disable("x-powered-by");
+  // The real client address, from X-Forwarded-For, believed only from trusted proxies (the ingress, the web apps' servers).
+  app.set("trust proxy", trustProxy(config.rateLimits?.trustedProxies ?? "loopback"));
+  const limits = rateLimits(config.rateLimits?.enabled ?? false);
   app.use(correlationId);
   app.use(requestLog);
   app.use(cors(config.corsOrigins));
   // Payment provider webhooks need the raw body and carry their own signature: before JSON parsing and sign-in.
   if (integrations.payments.provider !== "none") app.use(paymentWebhookRouter({ gateway: integrations.payments, jobs: stores.opsJobs, payments: stores.payments, audit: stores.audit }));
+  app.use(limits.byIp);
   app.use(express.json({ limit: "512kb" }));
 
   app.get("/healthz", (_req, res) => {
@@ -199,6 +204,7 @@ export function createApp(
   const features = async () => (await platformSettings()).features;
   app.use(siteRouter({ settings: platformSettings }));
   app.use(authenticate(config, options.verifiers));
+  app.use(limits.byUser);
   app.use(auditWrites(stores.audit));
   app.use(idempotency());
   app.use(propertyRouter({ properties: stores.properties, workspaces: stores.workspaces, documents: stores.documents }));

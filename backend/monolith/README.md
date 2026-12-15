@@ -61,6 +61,7 @@ Permissions are per action in [`packages/domain/src/access.ts`](../../packages/d
 | Area | Variables | Unset |
 |---|---|---|
 | Server | `PORT` (8080), `CORS_ORIGINS`, `CUSTOMER_APP_URL`, `PUBLIC_API_URL`, `SEED_SAMPLE_DATA` | Local defaults |
+| Request limits | `RATE_LIMITS` (on; `off` to disable), `TRUSTED_PROXIES` (`loopback, linklocal, uniquelocal`; `none` if the API faces the internet directly) | Limits in `packages/domain/src/rate-limits.json`: per address before sign-in, per account after it, stricter for coupon checks, the assistant, bookings, exports, invitations and payment links. 429 with `Retry-After`. The gateway applies the same table. |
 | Database | `STORAGE=postgres`, `DATABASE_URL` | In memory (lost on restart) |
 | Files | `OBJECT_STORAGE_PROVIDER` = `local` · `s3`. Local: `OBJECT_STORAGE_LOCAL_DIR`, `OBJECT_STORAGE_SIGNING_KEY`. S3: `OBJECT_STORAGE_BUCKET`, `_REGION`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, optional `_ENDPOINT`, `_FORCE_PATH_STYLE=true` (MinIO) | Local disk |
 | AI model | `LLM_PROVIDER` = `openai` · `anthropic` · `gemini` · `openai-compatible`; `LLM_MODEL`, `LLM_API_KEY`, `LLM_BASE_URL` | Prepared sample answers only; other questions get 503 |

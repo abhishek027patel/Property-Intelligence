@@ -4,7 +4,6 @@
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Gateway;
 using Microsoft.IdentityModel.Tokens;
@@ -39,14 +38,9 @@ builder.Services.AddSingleton<IStaffDirectory>(sp => !string.IsNullOrWhiteSpace(
         config["STAFF_ADMIN_REALM"] ?? (string.IsNullOrEmpty(staffIssuerRealm) ? "pi-staff" : staffIssuerRealm), config["STAFF_ADMIN_CLIENT_ID"] ?? "pi-staff-admin", staffAdminSecret)
     : new NotConfiguredStaffDirectory());
 builder.Services.AddProblemDetails();
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
-});
+// The real client address from X-Forwarded-For, believed only from trusted proxies (RequestLimits.TrustProxies).
+builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o => RequestLimits.TrustProxies(o, config["TRUSTED_PROXIES"]));
+var requestCounter = new FixedWindowCounter();
 
 if (authMode == "oidc")
 {
@@ -82,7 +76,7 @@ if (authMode == "oidc")
 }
 
 var app = builder.Build();
-app.UseRateLimiter();
+app.UseForwardedHeaders();
 if (platformLive)
 {
     if (auditLog is PgAuditLog pg) await pg.Migrate();
@@ -99,6 +93,7 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
     ctx.Response.Headers["X-Correlation-Id"] = id;
     await next(ctx);
 });
+app.UseAddressLimits(requestCounter);
 
 app.MapGet("/healthz", () => Results.Json(new { status = "ok" }));
 
@@ -171,6 +166,7 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
     }
     await next(ctx);
 });
+app.UseAccountLimits(requestCounter, publicPaths.IsMatch);
 
 if (platformLive)
 {

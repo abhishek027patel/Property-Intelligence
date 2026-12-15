@@ -21,10 +21,12 @@ plugins:
       header_name: X-Correlation-Id
       generator: uuid
       echo_downstream: true
-  # Same limit as the YARP gateway: 120 requests per minute per client IP.
+  # The general per-address limit of packages/domain/src/rate-limits.json (600 a minute). The stricter per-account limits
+  # (coupon checks, assistant, invitations, exports, payment links) are only in the YARP gateway and the monolith:
+  # run YARP in production.
   - name: rate-limiting
     config:
-      minute: 120
+      minute: 600
       limit_by: ip
       policy: local
   # JSON bodies only; evidence files go straight to storage via signed links.
