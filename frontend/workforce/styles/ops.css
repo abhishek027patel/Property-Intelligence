@@ -126,7 +126,7 @@
 .ops-schedule .is-today { background: rgba(59, 130, 246, .07); }
 .ops-slot { display: grid; gap: 2px; margin-bottom: 6px; padding: 6px; border: 1px solid rgba(59, 130, 246, .5); border-radius: 4px; background: var(--s3); color: #fff; }
 .ops-slot span { color: var(--cyan); font-family: var(--mono); }
-.ops-slot small { color: var(--muted); }
+.ops-slot small { color: var(--muted); font-size: 12px; }
 
 .ops-filters { display: flex; flex-wrap: wrap; gap: 12px; }
 .ops-filters .ops-field { min-width: 240px; }
@@ -233,3 +233,7 @@
 .evidence-flags { margin: 0 0 12px; padding: 10px 12px; border: 1px solid rgba(249, 115, 22, .4); border-radius: 4px; background: rgba(249, 115, 22, .06); font-size: 13px; }
 .evidence-flags ul { margin: 6px 0 0; padding-left: 18px; color: var(--text); }
 .estimate-library { margin: 4px 0 8px; padding: 10px; border: 1px dashed var(--line2); border-radius: 4px; }
+
+/* Narrow screens: table cells wrap so wide tables fit the page (a scrolling table would need keyboard access). */
+.ops-page { min-width: 0; }
+@media (max-width: 1100px) { .ops-table th, .ops-table td { overflow-wrap: anywhere; } .ops-actions { flex-wrap: wrap; } }

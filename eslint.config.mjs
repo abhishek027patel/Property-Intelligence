@@ -47,4 +47,9 @@ export default tseslint.config(
       "jsx-a11y/no-noninteractive-tabindex": ["error", { roles: ["tabpanel", "region"], tags: [] }],
     },
   },
+  {
+    // Browser checks: code inside page.evaluate runs in the page, with browser globals and axe-core.
+    files: ["e2e/**/*.mjs"],
+    languageOptions: { globals: { ...globals.node, ...globals.browser, axe: "readonly" } },
+  },
 );

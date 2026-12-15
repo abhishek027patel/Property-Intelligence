@@ -75,6 +75,23 @@ jobs:
       - name: Build
         run: pnpm --filter "./frontend/${{ matrix.app }}" build
 
+      # Accessibility (axe, WCAG 2 A/AA), no sideways scrolling, no text below 12px, no console errors, reduced
+      # motion, at phone, tablet and desktop widths on sample pages (e2e/). Uses the runner's Chrome.
+      - name: Browser checks
+        run: |
+          pnpm --filter "./frontend/${{ matrix.app }}" start > /tmp/app.log 2>&1 &
+          cd e2e && npm install --no-audit --no-fund --no-package-lock --loglevel=error
+          node check.mjs "${{ matrix.app }}"
+
+      - name: Browser check screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-checks-${{ matrix.app }}
+          path: e2e/results/
+          if-no-files-found: ignore
+          retention-days: 14
+
   packages:
     name: Packages · domain
     needs: changes

@@ -46,7 +46,7 @@ to { opacity:1; transform:none }
 .pi-rail nav .pi-rail__item { display:grid; grid-template-columns:24px 1fr auto; align-items:center; padding:9px; color:var(--muted); border:0; border-left:1px solid transparent; background:none; text-align:left }
 .pi-rail nav .pi-rail__item>span { font:12px var(--mono) }
 .pi-rail nav .pi-rail__item strong { font-size:12px; font-weight:500 }
-.pi-rail nav .pi-rail__item i { min-width:15px; padding:2px 4px; border-radius:10px; background:var(--line); text-align:center; font-size:12px; font-style:normal }
+.pi-rail nav .pi-rail__item i { min-width:15px; padding:2px 4px; border-radius:10px; background:var(--line); color:var(--text); text-align:center; font-size:12px; font-style:normal }
 .pi-rail nav .pi-rail__item:hover { color:#fff; background:var(--s3) }
 .pi-rail nav .pi-rail__item.is-active { color:#fff; border-left-color:var(--blue); background:rgba(59,130,246,.07) }
 .pi-rail__status { position:absolute; left:15px; right:15px; bottom:18px; display:flex; gap:8px; padding-top:14px; border-top:1px solid var(--line) }
