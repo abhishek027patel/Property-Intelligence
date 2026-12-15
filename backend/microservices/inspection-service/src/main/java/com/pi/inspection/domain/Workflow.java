@@ -88,6 +88,12 @@ public final class Workflow {
         yield ok(job, actor, at, "Cancelled: " + a.reason().trim(), "InspectionCancelled", JobStatus.CANCELLED, payment, job.scheduledAt(), job.inspectorId(), job.qa());
       }
 
+      case JobAction.StartRefund a -> {
+        if (job.payment() != PaymentStatus.PAID) yield new Fail("Only paid jobs can be refunded.");
+        if (a.reason() == null || a.reason().isBlank()) yield new Fail("Add the reason for the refund.");
+        yield ok(job, actor, at, "Refund approved: " + a.reason().trim(), "RefundStarted", job.status(), PaymentStatus.REFUND_PENDING, job.scheduledAt(), job.inspectorId(), job.qa());
+      }
+
       case JobAction.MarkRefunded a -> job.payment() != PaymentStatus.REFUND_PENDING
           ? new Fail("No refund is pending.")
           : ok(job, actor, at, "Refund completed", "RefundCompleted", job.status(), PaymentStatus.REFUNDED, job.scheduledAt(), job.inspectorId(), job.qa());

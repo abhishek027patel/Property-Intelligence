@@ -1,7 +1,7 @@
 """Publishing and local copies (backend/contracts/events/README.md). Copies carry current state, so replays are harmless."""
 from typing import Any
 
-from .models import Document, OutboxEvent, PropertyView
+from .models import Document, JobView, OutboxEvent, PropertyView, SupportCase
 from .rules import to_property_document
 
 
@@ -13,6 +13,13 @@ def document_changed(doc: Document) -> None:
     })
 
 
+def case_changed(case: dict[str, Any]) -> None:
+    """property-service shows a property's cases to staff (messages stay here)."""
+    OutboxEvent.objects.create(event_type="SupportCaseChanged", aggregate_id=case["id"], payload={
+        "caseId": case["id"], "propertyId": case["propertyId"], "subject": case["subject"], "kind": case["kind"], "status": case["status"],
+        "stage": case["stage"]})
+
+
 def apply(envelope: dict[str, Any]) -> None:
     payload = envelope.get("payload") or {}
     event_type = envelope.get("eventType")
@@ -20,8 +27,18 @@ def apply(envelope: dict[str, Any]) -> None:
         PropertyView.objects.update_or_create(id=payload["propertyId"], defaults={
             "title": payload.get("title", ""), "location": payload.get("location", ""), "created_by": payload.get("createdBy", "")})
     elif event_type == "PropertiesMerged" and payload.get("from") and payload.get("into"):
-        # Documents follow the record that is kept (property-service checked both belong to one customer).
+        # Documents and cases follow the record that is kept (property-service checked both belong to one customer).
         for doc in Document.objects.filter(property_id=payload["from"]):
             doc.property_id = payload["into"]
             doc.save(update_fields=["property_id"])
             document_changed(doc)
+        for row in SupportCase.objects.all():
+            if row.body.get("propertyId") == payload["from"]:
+                row.body = {**row.body, "propertyId": payload["into"]}
+                row.save(update_fields=["body"])
+                case_changed(row.body)
+        JobView.objects.filter(property_id=payload["from"]).update(property_id=payload["into"])
+    elif payload.get("jobId") and payload.get("status") and payload.get("propertyId") and "payment" in payload:
+        # Every inspection-service job event carries the job's current state.
+        JobView.objects.update_or_create(job_id=payload["jobId"], defaults={
+            "customer_id": payload.get("customerId"), "property_id": payload["propertyId"], "payment": payload["payment"], "status": payload["status"]})

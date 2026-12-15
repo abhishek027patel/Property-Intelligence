@@ -1,7 +1,7 @@
 """python manage.py kafka — the outbox relay and the event consumer for document-service (SSOT 49, 50).
 
 Runs as its own process beside the web server (compose: document-events). Publishes outbox rows to backoffice.events
-in order (at-least-once; consumers are idempotent) and keeps the local copies from property.events.
+in order (at-least-once; consumers are idempotent) and keeps the local copies from property.events and inspection.events.
 """
 import json
 import logging
@@ -67,7 +67,7 @@ class Command(BaseCommand):
 
         threading.Thread(target=relay, name="outbox-relay", daemon=True).start()
         consumer = Consumer({"bootstrap.servers": brokers, "group.id": "document-service", "auto.offset.reset": "earliest", "enable.auto.commit": False})
-        consumer.subscribe(os.environ.get("KAFKA_CONSUME", "property.events").split(","))
+        consumer.subscribe(os.environ.get("KAFKA_CONSUME", "property.events,inspection.events").split(","))
         try:
             while True:
                 message = consumer.poll(1.0)

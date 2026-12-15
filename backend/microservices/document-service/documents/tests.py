@@ -115,3 +115,91 @@ class SharedRuleCases(TestCase):
         for c in vectors["missingDocuments"]:
             with self.subTest(c["name"]):
                 self.assertEqual(missing_documents(c["docs"]), c["expected"])
+
+
+SUPPORT_VECTORS = Path(__file__).resolve().parents[4] / "packages" / "domain" / "test" / "vectors" / "support.json"
+ALICE = {"HTTP_X_ACTOR_ID": "alice", "HTTP_X_ACTOR_ROLE": "customer", "HTTP_X_ACTOR_NAME": "Alice"}
+BOB = {"HTTP_X_ACTOR_ID": "bob", "HTTP_X_ACTOR_ROLE": "customer", "HTTP_X_ACTOR_NAME": "Bob"}
+QA = {"HTTP_X_ACTOR_ID": "qa-1", "HTTP_X_ACTOR_ROLE": "qa", "HTTP_X_ACTOR_NAME": "QA One"}
+
+
+class SupportApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        events.apply({"eventType": "InspectionScheduled", "payload": {"jobId": "JOB-1", "propertyId": "P1", "customerId": "alice", "payment": "PAID",
+                                                                       "status": "DELIVERED"}})
+
+    def open_dispute(self) -> str:
+        res = self.client.post("/v1/me/cases", {"kind": "DISPUTE", "subject": "Missed damp", "text": "The report missed damp in the kitchen.",
+                                                "jobId": "JOB-1"}, format="json", **ALICE)
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(res.json()["propertyId"], "P1")
+        return res.json()["id"]
+
+    def test_customers_see_only_their_own_cases_and_never_internal_notes(self):
+        case_id = self.open_dispute()
+        self.assertEqual(self.client.post("/v1/me/cases", {"kind": "DISPUTE", "subject": "Not mine", "text": "Someone else's inspection.", "jobId": "JOB-1"},
+                                          format="json", **BOB).status_code, 404)
+        self.assertEqual(self.client.get(f"/v1/me/cases/{case_id}", **BOB).status_code, 404)
+        self.assertEqual(self.client.get("/v1/me/cases", **OPS).status_code, 403)
+        self.client.post(f"/v1/admin/cases/{case_id}/messages", {"text": "Customer seems upset", "internal": True}, format="json", **OPS)
+        self.client.post(f"/v1/admin/cases/{case_id}/messages", {"text": "We are looking into it."}, format="json", **OPS)
+        mine = self.client.get(f"/v1/me/cases/{case_id}", **ALICE).json()
+        self.assertEqual([m["text"] for m in mine["messages"]], ["The report missed damp in the kitchen.", "We are looking into it."])
+        self.assertEqual(len(self.client.get(f"/v1/admin/cases/{case_id}", **OPS).json()["messages"]), 3)
+        self.assertEqual(OutboxEvent.objects.filter(event_type="SupportCaseChanged").count(), 3)
+
+    def test_staff_permissions(self):
+        case_id = self.open_dispute()
+        self.assertEqual(self.client.get("/v1/admin/cases", **INSPECTOR).status_code, 403)
+        self.assertEqual(self.client.get("/v1/admin/cases", **QA).status_code, 200)
+        self.assertEqual(self.client.put("/v1/admin/cases/x/stage", {"stage": "RESOLUTION"}, format="json", **QA).status_code, 403)
+        self.assertEqual(self.client.get("/v1/admin/cases?kind=DISPUTE", **OPS).json()[0]["id"], case_id)
+        self.assertEqual(self.client.get("/v1/admin/cases?kind=QUESTION", **OPS).json(), [])
+
+    def test_a_refund_decision_asks_inspection_service_to_start_the_refund(self):
+        case_id = self.open_dispute()
+        for stage in ["EVIDENCE_COLLECTION", "PROVIDER_RESPONSE", "PLATFORM_REVIEW", "RESOLUTION"]:
+            res = self.client.put(f"/v1/admin/cases/{case_id}/stage", {"stage": stage}, format="json", **OPS)
+            self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(self.client.put(f"/v1/admin/cases/{case_id}/status", {"status": "RESOLVED"}, format="json", **OPS).status_code, 409)
+        res = self.client.post(f"/v1/admin/cases/{case_id}/outcome", {"kind": "REFUND", "note": "Damp was visible on the day; refunding in full."},
+                               format="json", **OPS)
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.json()["status"], "RESOLVED")
+        decided = OutboxEvent.objects.get(event_type="DisputeRefundDecided")
+        self.assertEqual(decided.payload["jobId"], "JOB-1")
+        self.assertTrue(decided.payload["reason"].startswith(f"Dispute {case_id}:"))
+
+    def test_no_refund_for_an_unpaid_job(self):
+        case_id = self.open_dispute()
+        events.apply({"eventType": "InspectionCancelled", "payload": {"jobId": "JOB-1", "propertyId": "P1", "customerId": "alice", "payment": "REFUNDED",
+                                                                       "status": "CANCELLED"}})
+        for stage in ["EVIDENCE_COLLECTION", "PROVIDER_RESPONSE", "PLATFORM_REVIEW", "RESOLUTION"]:
+            self.client.put(f"/v1/admin/cases/{case_id}/stage", {"stage": stage}, format="json", **OPS)
+        res = self.client.post(f"/v1/admin/cases/{case_id}/outcome", {"kind": "REFUND", "note": "Damp was visible on the day; refunding in full."},
+                               format="json", **OPS)
+        self.assertEqual(res.status_code, 409)
+        self.assertIsNone(self.client.get(f"/v1/admin/cases/{case_id}", **OPS).json()["outcome"])
+        self.assertFalse(OutboxEvent.objects.filter(event_type="DisputeRefundDecided").exists())
+
+
+class SupportRuleCases(TestCase):
+    """packages/domain/test/vectors/support.json: the TypeScript rules pass the same cases."""
+
+    def test_vectors(self):
+        from . import support_rules as r
+
+        v = json.loads(SUPPORT_VECTORS.read_text())
+        checks = {
+            "newCase": lambda c: r.new_case(c["input"]),
+            "addMessage": lambda c: r.add_message(c["case"], c["message"]),
+            "setStatus": lambda c: r.set_status(c["case"], c["status"], c["at"]),
+            "advanceStage": lambda c: r.advance_stage(c["case"], c["to"], c["at"]),
+            "recordOutcome": lambda c: r.record_outcome(c["case"], c["outcome"], c["at"]),
+            "customerView": lambda c: r.customer_view(c["case"]),
+        }
+        for rule, run in checks.items():
+            for c in v[rule]:
+                with self.subTest(f"{rule}: {c['name']}"):
+                    self.assertEqual(run(c), c["expected"])
