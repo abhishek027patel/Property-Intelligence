@@ -202,3 +202,10 @@
 .ops-switch input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--blue); }
 .ops-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .ops-chips li { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border: 1px solid var(--line2); border-radius: 999px; background: var(--s1); font-size: 14px; }
+
+/* Micro-interactions: quick press feedback and smooth tab colour changes. Nothing else moves in the staff app. */
+@media (prefers-reduced-motion: no-preference) {
+  .ops-button { transition: background-color .15s ease, border-color .15s ease, scale .12s ease; }
+  .ops-button:active:not(:disabled) { scale: .97; }
+  .ops-tabs a { transition: color .15s ease, border-color .2s ease; }
+}

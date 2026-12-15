@@ -8,6 +8,7 @@ import "./globals.css";
 import SiteBanner from "@/components/site/site-banner";
 import "@/styles/workspace.css";
 import "@/styles/layers.css";
+import "@/styles/motion.css";
 
 export const metadata: Metadata = {
   title: "Property Intelligence — Know the property before you commit",

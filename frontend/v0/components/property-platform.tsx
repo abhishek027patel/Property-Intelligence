@@ -1,10 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
+import { watchNav } from '@pi/web-motion/nav'
+import { WordFill } from '@/components/motion/word-fill'
 import { ArrowDownRight, ArrowUpRight, Check, ChevronRight, Circle, Crosshair, FileText, Menu, MoveHorizontal, Search, ShieldCheck, Sparkles, X } from 'lucide-react'
 
 const metrics = [
@@ -33,22 +35,29 @@ export function PropertyPlatform() {
   const router = useRouter()
   const [address, setAddress] = useState('')
   const [slider, setSlider] = useState(52)
+  const navRef = useRef<HTMLElement>(null)
+  // Hides the bar on scroll down and brings it back on scroll up (never while the mobile menu is open).
+  useEffect(() => {
+    const element = navRef.current
+    return element ? watchNav(element) : undefined
+  }, [])
   // Reduced motion is applied by MotionProvider's MotionConfig. Branching on the hook here would render different markup on the server and client.
   const reveal = { initial: { opacity: 0, y: 24 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, amount: 0.2 }, transition: { duration: 0.7 } }
 
   return (
     <main className="platform-shell">
-      <header className="site-nav">
+      <header className="site-nav" ref={navRef} data-nav-pinned={menuOpen ? 'true' : undefined}>
         <a className="brand" href="#top" aria-label="Property Intelligence home"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></a>
         <nav className="desktop-nav" aria-label="Main navigation">
           {['Properties', 'Intelligence', 'How It Works', 'Services', 'For Sellers', 'Resources'].map((item) => <a key={item} href={`#${item.toLowerCase().replaceAll(' ', '-')}`}>{item}</a>)}
         </nav>
         <div className="nav-actions"><Link className="login" href="/login">Log in</Link><a className="nav-cta" href="#analyze">Get property report <ArrowUpRight size={14} /></a><button className="menu-button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button></div>
+        <span className="pi-progress" aria-hidden="true" />
       </header>
       {menuOpen && <div className="mobile-menu">{['Properties', 'Intelligence', 'How It Works', 'Services', 'For Sellers', 'Resources'].map(item => <a key={item} href={`#${item.toLowerCase().replaceAll(' ', '-')}`} onClick={() => setMenuOpen(false)}>{item}<ChevronRight size={16} /></a>)}</div>}
 
       <section className="hero" id="top">
-        <div className="hero-copy"><Label>PROPERTY INTELLIGENCE PLATFORM / 01</Label><h1>KNOW THE PROPERTY<br /><em>BEFORE YOU COMMIT.</em></h1><p>AI-powered clarity for every decision that starts with a property.</p><a className="button button-light" href="#analyze">Get a property report <ArrowUpRight size={16} /></a></div>
+        <div className="hero-copy"><Label>PROPERTY INTELLIGENCE PLATFORM / 01</Label><h1 className="hero-lines"><span><span>KNOW THE PROPERTY</span></span><span><span><em>BEFORE YOU COMMIT.</em></span></span></h1><p>AI-powered clarity for every decision that starts with a property.</p><a className="button button-light" href="#analyze">Get a property report <ArrowUpRight size={16} /></a></div>
         <div className="hero-visual">
           <Image src="/property-hero.png" alt="Contemporary concrete and glass residence" width={1376} height={768} priority sizes="(min-width: 1024px) 50vw, 100vw" />
           <div className="scan-line" />
@@ -83,7 +92,7 @@ export function PropertyPlatform() {
 
       <section className="lifecycle-section" id="how-it-works"><Label>THE PROPERTY LIFECYCLE / 13</Label><h2>One property.<br /><span>Every possibility.</span></h2><div className="lifecycle">{['Discover', 'Inspect', 'Understand', 'Decide', 'Transform', 'Manage', 'Verify'].map((x, i) => <div key={x}><span>0{i + 1}</span><strong>{x}</strong>{i < 6 && <ArrowDownRight size={17} />}</div>)}</div></section>
 
-      <section className="final-cta"><div><Label>PROPERTY INTELLIGENCE PLATFORM</Label><h2>Before you buy<br />the property,<br /><span>understand<br />the property.</span></h2></div><div className="final-actions"><a className="button button-light" href="#analyze">Get a property report <ArrowUpRight size={16} /></a><a className="text-link" href="#intelligence">Explore Property Intelligence <ArrowUpRight size={15} /></a></div></section>
+      <section className="final-cta"><div><Label>PROPERTY INTELLIGENCE PLATFORM</Label><WordFill lines={[{ text: 'Before you buy' }, { text: 'the property,' }, { text: 'understand', muted: true }, { text: 'the property.', muted: true }]} /></div><div className="final-actions"><a className="button button-light" href="#analyze">Get a property report <ArrowUpRight size={16} /></a><a className="text-link" href="#intelligence">Explore Property Intelligence <ArrowUpRight size={15} /></a></div></section>
       <footer><a className="brand" href="#top"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></a><div className="footer-links"><div><Label>PRODUCT</Label><a href="#buyers">For buyers</a><a href="#for-sellers">For sellers</a><a href="#intelligence">Services</a></div><div><Label>EXPLORE</Label><a href="#resources">Resources</a><a href="#passport">Property Passport</a><a href="#evidence">Evidence layer</a></div><div><Label>COMPANY</Label><a href="#about">About</a><a href="#contact">Contact</a><a href="#privacy">Privacy</a></div></div><div className="footer-bottom"><span>© 2026 Property Intelligence Platform</span><span>FROM PROPERTY TO POSSIBILITY <ArrowUpRight size={13} /></span></div></footer>
     </main>
   )
