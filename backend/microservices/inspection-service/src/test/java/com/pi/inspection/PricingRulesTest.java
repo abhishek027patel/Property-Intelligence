@@ -47,7 +47,8 @@ class PricingRulesTest {
         return;
       }
       assertThat(q.problem()).isNull();
-      assertThat(MAPPER.valueToTree(Pricing.view(q))).isEqualTo(expected);
+      JsonNode actual = MAPPER.valueToTree(Pricing.view(q));
+      assertThat(actual).isEqualTo(expected);
     }));
   }
 
