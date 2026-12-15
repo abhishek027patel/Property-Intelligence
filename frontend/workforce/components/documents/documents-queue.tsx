@@ -9,6 +9,7 @@ import { formatDateTime } from "@pi/domain/format";
 import { api } from "@/lib/api/client";
 import { act, useApi, usingApi } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
+import AiReviewPanel from "@/components/documents/ai-review-panel";
 
 type Row = StoredDocument & { propertyTitle: string };
 const statuses = Object.keys(documentStatusLabel) as DocumentStatus[];
@@ -18,6 +19,7 @@ export default function DocumentsQueue() {
   const [filter, setFilter] = useState<DocumentStatus | "">("UPLOADED");
   const { data, error, reload } = useApi<Row[]>(`/v1/admin/documents${filter ? `?status=${filter}` : ""}`);
   const [open, setOpen] = useState<string | null>(null);
+  const [aiOpen, setAiOpen] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   if (!usingApi) return <NeedsApi title="Documents queue" />;
 
@@ -53,7 +55,11 @@ export default function DocumentsQueue() {
               <td>{formatDateTime(d.uploadedAt)}</td>
               <td>
                 <button type="button" className="ops-button ops-button--small ops-button--ghost" onClick={() => void view(d)}>Open file</button>{" "}
-                <button type="button" className="ops-button ops-button--small" onClick={() => setOpen(open === d.id ? null : d.id)}>Review</button>
+                <button type="button" className="ops-button ops-button--small" onClick={() => setOpen(open === d.id ? null : d.id)}>Review</button>{" "}
+                <button type="button" className="ops-button ops-button--small ops-button--ghost" aria-expanded={aiOpen === d.id} onClick={() => setAiOpen(aiOpen === d.id ? null : d.id)}>
+                  AI summary{d.aiReview?.state === "AI_SUGGESTED" ? " · to check" : d.aiReview?.state === "REVIEWED" ? " · accepted" : ""}
+                </button>
+                {aiOpen === d.id && <AiReviewPanel key={`${d.id}-${d.aiReview?.createdAt ?? "none"}-${d.aiReview?.state ?? ""}`} doc={d} onDone={(ok, text) => { setMessage({ tone: ok ? "ok" : "bad", text }); if (ok) reload(); }} />}
                 {open === d.id && <ReviewForm doc={d} onDone={(ok, text) => { setMessage({ tone: ok ? "ok" : "bad", text }); if (ok) { setOpen(null); reload(); } }} />}
               </td>
             </tr>

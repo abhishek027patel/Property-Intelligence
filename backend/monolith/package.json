@@ -13,7 +13,8 @@
     "build": "tsc -p tsconfig.build.json && node -e \"require('node:fs').cpSync('migrations', 'dist/backend/monolith/migrations', { recursive: true })\"",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test \"test/**/*.test.ts\"",
-    "migrate": "node --experimental-strip-types src/platform/migrate-cli.ts"
+    "migrate": "node --experimental-strip-types src/platform/migrate-cli.ts",
+    "eval:ai": "node --experimental-strip-types scripts/ai-eval.ts"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.0",

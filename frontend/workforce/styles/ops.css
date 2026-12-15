@@ -209,3 +209,13 @@
   .ops-button:active:not(:disabled) { scale: .97; }
   .ops-tabs a { transition: color .15s ease, border-color .2s ease; }
 }
+
+/* AI document review: the suggestion is visibly marked as unverified until a person accepts it. */
+.ai-review { margin-top: 10px; padding: 12px; border: 1px solid var(--line2); border-radius: 4px; background: var(--s2); text-align: left; }
+.ai-review__flag { margin: 0; color: var(--violet); font: 12px var(--mono); letter-spacing: .04em; text-transform: uppercase; }
+.ai-review__warnings { margin: 0; padding-left: 18px; color: var(--orange); font-size: 13px; }
+.ai-review__fields { display: grid; gap: 10px; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 4px; }
+.ai-review__fields legend { padding: 0 6px; color: var(--text); font-size: 13px; }
+.ai-review__field { display: grid; gap: 4px; }
+.ai-review__field .ops-button { justify-self: start; }
+.ai-review__actions { display: flex; flex-wrap: wrap; gap: 8px; }

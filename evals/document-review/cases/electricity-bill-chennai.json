@@ -1,0 +1,38 @@
+{
+  "id": "electricity-bill-chennai",
+  "description": "Electricity bill used as an address and occupancy signal.",
+  "type": "Electricity and water bills",
+  "pages": [
+    "TAMIL NADU POWER DISTRIBUTION CORPORATION\nConsumer No.: 09-205-118-4471\nName: Lakshmi Narayanan S\nService address: Old No. 12, New No. 27, 3rd Street, Adyar, Chennai 600020\nBilling period: 01 Apr 2025 to 31 May 2025\nUnits consumed: 412\nAmount due: Rs. 2,318.00\nDue date: 20 Jun 2025"
+  ],
+  "expected": [
+    {
+      "key": "consumerNumber",
+      "value": "09-205-118-4471"
+    },
+    {
+      "key": "consumerName",
+      "value": "Lakshmi Narayanan S"
+    },
+    {
+      "key": "billingPeriod",
+      "value": "01 Apr 2025 to 31 May 2025"
+    },
+    {
+      "key": "amountDue",
+      "value": "Rs. 2,318.00"
+    },
+    {
+      "key": "serviceAddress",
+      "value": "Old No. 12, New No. 27, 3rd Street, Adyar, Chennai 600020"
+    }
+  ],
+  "summaryMustMention": [
+    [
+      "electricity"
+    ],
+    [
+      "Lakshmi Narayanan"
+    ]
+  ]
+}

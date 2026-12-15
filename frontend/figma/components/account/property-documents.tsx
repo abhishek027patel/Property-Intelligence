@@ -9,6 +9,7 @@ import { customerAuth, useCustomer } from "@/lib/customer/auth";
 import { customerApi, errorText } from "@/lib/customer/api";
 import { AccountHeader } from "./my-properties";
 import { useSite } from "@/lib/site";
+import AiDocumentSummary from "@/components/layers/ai-document-summary";
 
 const ACCEPT = "application/pdf,image/jpeg,image/png";
 
@@ -88,6 +89,7 @@ export default function PropertyDocuments({ propertyId }: { propertyId: string }
             <li key={d.id} className="acct-card">
               <div className="acct-card-main"><h2>{d.type}</h2><p className="acct-muted">{d.source}{d.documentDate ? ` · dated ${d.documentDate}` : ""}</p></div>
               <div className="acct-card-status"><strong>{documentStatusLabel[d.status]}</strong>{d.note && <span className="acct-muted">{d.note}</span>}</div>
+              {d.aiSummary && <AiDocumentSummary summary={d.aiSummary} />}
             </li>
           ))}
         </ul>

@@ -1,0 +1,42 @@
+{
+  "id": "tax-receipt-indore",
+  "description": "Municipal property tax receipt.",
+  "type": "Property tax receipts",
+  "pages": [
+    "INDORE MUNICIPAL CORPORATION\nPROPERTY TAX RECEIPT\nReceipt No. IMC/PT/2024/558213\nProperty ID: 07-114-0932\nOwner: Rakesh Mohan Verma\nAddress: 21, Shrinagar Extension, Indore\nAssessment Year: 2024-25\nAmount paid: Rs. 8,640\nPayment date: 18/07/2024\nMode: Online"
+  ],
+  "expected": [
+    {
+      "key": "propertyTaxId",
+      "value": "07-114-0932"
+    },
+    {
+      "key": "ownerName",
+      "value": "Rakesh Mohan Verma"
+    },
+    {
+      "key": "period",
+      "value": "2024-25"
+    },
+    {
+      "key": "amountPaid",
+      "value": "Rs. 8,640"
+    },
+    {
+      "key": "paymentDate",
+      "value": "18/07/2024"
+    }
+  ],
+  "summaryMustMention": [
+    [
+      "tax"
+    ],
+    [
+      "2024-25",
+      "2024"
+    ],
+    [
+      "Verma"
+    ]
+  ]
+}

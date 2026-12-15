@@ -1,3 +1,4 @@
+import type { CustomerDocumentSummary } from "./ai-document-review.ts";
 import type {
   AssessmentCoverage,
   Confidence,
@@ -133,6 +134,8 @@ export type PropertyDocument = {
   relatedEvent: string;
   extraction: "Complete" | "Partial" | "Not started";
   note?: string;
+  /** Summary and key details prepared with AI and accepted by staff; never shown before that. */
+  aiSummary?: CustomerDocumentSummary;
 };
 
 export type MissingDocument = { type: string; why: string };

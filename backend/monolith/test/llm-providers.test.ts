@@ -69,3 +69,38 @@ test("provider errors are clear and never echo the key or raw body", async () =>
     return /credentials/.test(e.message);
   });
 });
+
+test("files go to each provider in its own format (PDF as a document, photo as an image)", async () => {
+  const withFiles: LlmRequest = {
+    ...request,
+    messages: [
+      { role: "system", content: "Read the document." },
+      { role: "user", content: "Extract the details.", attachments: [{ mediaType: "application/pdf", base64: "UERG", name: "deed.pdf" }, { mediaType: "image/jpeg", base64: "SlBH", name: "wall.jpg" }] },
+    ],
+  };
+  const openai = recorder({ choices: [{ message: { content: "{}" } }] });
+  await createLlmProvider("openai", { model: "m", apiKey: "k", fetch: openai.f }).complete(withFiles);
+  assert.deepEqual((openai.calls[0]?.body.messages as unknown[])[1], {
+    role: "user",
+    content: [
+      { type: "file", file: { filename: "deed.pdf", file_data: "data:application/pdf;base64,UERG" } },
+      { type: "image_url", image_url: { url: "data:image/jpeg;base64,SlBH" } },
+      { type: "text", text: "Extract the details." },
+    ],
+  });
+
+  const anthropic = recorder({ content: [{ type: "text", text: "{}" }] });
+  await createLlmProvider("anthropic", { model: "c", apiKey: "k", fetch: anthropic.f }).complete(withFiles);
+  assert.deepEqual(anthropic.calls[0]?.body.messages, [{
+    role: "user",
+    content: [
+      { type: "document", source: { type: "base64", media_type: "application/pdf", data: "UERG" } },
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "SlBH" } },
+      { type: "text", text: "Extract the details." },
+    ],
+  }]);
+
+  const gemini = recorder({ candidates: [{ content: { parts: [{ text: "{}" }] } }] });
+  await createLlmProvider("gemini", { model: "g", apiKey: "k", fetch: gemini.f }).complete(withFiles);
+  assert.deepEqual(gemini.calls[0]?.body.contents, [{ role: "user", parts: [{ inlineData: { mimeType: "application/pdf", data: "UERG" } }, { inlineData: { mimeType: "image/jpeg", data: "SlBH" } }, { text: "Extract the details." }] }]);
+});

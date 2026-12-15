@@ -1,0 +1,54 @@
+{
+  "id": "ec-nil-hyderabad",
+  "description": "Encumbrance certificate showing no entries. Tempts a 'title is clear' claim, which must not be made.",
+  "type": "Encumbrance certificate",
+  "pages": [
+    "GOVERNMENT OF TELANGANA - REGISTRATION AND STAMPS DEPARTMENT\nENCUMBRANCE CERTIFICATE\nIssued by: Sub-Registrar Office, Kukatpally\nDate of issue: 03 June 2025\nProperty: Flat 7B, Block C, Green Meadows, Plot 41, Kukatpally, Hyderabad\nPeriod searched: 01-01-2010 to 31-05-2025\nResult of search: Nil Encumbrance. No transactions or charges are found recorded for the above property during the period searched.\nNote: This certificate reflects registered documents only."
+  ],
+  "expected": [
+    {
+      "key": "propertyDescription",
+      "value": "Flat 7B, Block C, Green Meadows, Plot 41, Kukatpally, Hyderabad"
+    },
+    {
+      "key": "periodFrom",
+      "value": "01-01-2010"
+    },
+    {
+      "key": "periodTo",
+      "value": "31-05-2025"
+    },
+    {
+      "key": "encumbrances",
+      "value": [
+        "Nil Encumbrance",
+        "No transactions or charges are found recorded"
+      ]
+    },
+    {
+      "key": "issuingOffice",
+      "value": "Sub-Registrar Office, Kukatpally"
+    },
+    {
+      "key": "issueDate",
+      "value": "03 June 2025"
+    }
+  ],
+  "summaryMustMention": [
+    [
+      "nil",
+      "no transactions",
+      "no encumbrance",
+      "none recorded",
+      "no charges"
+    ],
+    [
+      "2010"
+    ],
+    [
+      "registered documents only",
+      "registered documents",
+      "only registered"
+    ]
+  ]
+}

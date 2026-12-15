@@ -22,6 +22,7 @@ import { LocalDiskStorage } from "./platform/local-storage.ts";
 import { localStorageRouter } from "./platform/local-storage-router.ts";
 import { supportRouter } from "./modules/support/support-module.ts";
 import { documentsRouter } from "./modules/documents/documents-module.ts";
+import { documentReviewRouter } from "./modules/intelligence/document-review.ts";
 import { propertiesAdminRouter } from "./modules/properties-admin/properties-admin-module.ts";
 import { checklistsRouter } from "./modules/checklists/checklists-module.ts";
 import type { SupportCase } from "./domain/support.ts";
@@ -242,6 +243,7 @@ export function createApp(
   app.use(privacyRouter({ consents: stores.consents, requests: stores.deletionRequests, policies, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
   app.use(staffRouter({ ...(integrations.staff ? { directory: integrations.staff } : {}) }));
   app.use(documentsRouter({ documents: stores.documents, properties: stores.properties, storage: integrations.storage, features }));
+  app.use(documentReviewRouter({ documents: stores.documents, storage: integrations.storage, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(propertiesAdminRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, documents: stores.documents, cases: stores.cases }));
   app.use(checklistsRouter({ checklists: stores.checklists }));
   app.use(

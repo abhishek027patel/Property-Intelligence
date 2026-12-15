@@ -1,0 +1,66 @@
+{
+  "id": "sale-deed-pune",
+  "description": "Two-page registered sale deed for a flat in Pune.",
+  "type": "Sale deed",
+  "pages": [
+    "DEED OF SALE\nThis Deed of Sale is executed at Pune on 14 March 2019 between Shri Arvind Keshav Gokhale, residing at Kothrud, Pune (hereinafter called the VENDOR) and Smt. Nandini Rao Kulkarni, residing at Aundh, Pune (hereinafter called the PURCHASER).\nWHEREAS the Vendor is the owner of Flat No. 402, fourth floor, Sahyadri Heights, Survey No. 112/3, Baner Road, Pune 411045, admeasuring 1,050 sq. ft. carpet area.\nThe total consideration agreed is Rs. 72,50,000/- (Rupees Seventy-Two Lakh Fifty Thousand only), paid in full by the Purchaser.",
+    "SCHEDULE OF PROPERTY: Flat No. 402, Sahyadri Heights, Baner Road, Pune 411045.\nRegistered at the office of the Sub-Registrar Haveli No. 11, Pune.\nDocument Registration No. HVL11-2417-2019, dated 14 March 2019.\nSigned by the Vendor and the Purchaser in the presence of two witnesses."
+  ],
+  "expected": [
+    {
+      "key": "seller",
+      "value": "Arvind Keshav Gokhale"
+    },
+    {
+      "key": "buyer",
+      "value": "Nandini Rao Kulkarni"
+    },
+    {
+      "key": "propertyAddress",
+      "value": [
+        "Flat No. 402, Sahyadri Heights, Baner Road, Pune 411045",
+        "Flat No. 402, fourth floor, Sahyadri Heights, Survey No. 112/3, Baner Road, Pune 411045"
+      ]
+    },
+    {
+      "key": "area",
+      "value": [
+        "1,050 sq. ft. carpet area",
+        "1,050 sq. ft."
+      ]
+    },
+    {
+      "key": "consideration",
+      "value": [
+        "Rs. 72,50,000/-",
+        "Rupees Seventy-Two Lakh Fifty Thousand"
+      ]
+    },
+    {
+      "key": "registrationNumber",
+      "value": "HVL11-2417-2019"
+    },
+    {
+      "key": "registrationDate",
+      "value": "14 March 2019"
+    },
+    {
+      "key": "subRegistrarOffice",
+      "value": "Sub-Registrar Haveli No. 11, Pune"
+    }
+  ],
+  "summaryMustMention": [
+    [
+      "sale"
+    ],
+    [
+      "Gokhale"
+    ],
+    [
+      "Kulkarni"
+    ],
+    [
+      "402"
+    ]
+  ]
+}

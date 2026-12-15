@@ -1,6 +1,7 @@
 import type { DocumentStatus, MissingDocument, PropertyDocument } from "@pi/domain/property";
 import { formatDate, formatYear } from "@pi/domain/format";
 import SectionTitle from "./section-title";
+import AiDocumentSummary from "@/components/layers/ai-document-summary";
 
 /** SSOT 21 statuses. Labels never imply a title guarantee. */
 const statusLabel: Record<DocumentStatus, string> = {
@@ -98,6 +99,7 @@ export default function DocumentsView({
                 </div>
               </dl>
               {doc.note && <p className="doc-note">{doc.note}</p>}
+              {doc.aiSummary && <AiDocumentSummary summary={doc.aiSummary} />}
             </article>
           ))}
         </div>

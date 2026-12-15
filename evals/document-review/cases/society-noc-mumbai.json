@@ -1,0 +1,53 @@
+{
+  "id": "society-noc-mumbai",
+  "description": "Housing society no-objection certificate for a resale.",
+  "type": "Society NOC and share certificate",
+  "pages": [
+    "SHANTI KUNJ CO-OPERATIVE HOUSING SOCIETY LTD.\n(Regd. No. BOM/HSG/7734/1998) Andheri East, Mumbai 400069\nNO OBJECTION CERTIFICATE\nDate: 09 September 2025\nThis is to certify that Mr. Imran Yusuf Shaikh is a bona fide member of the Society holding Flat No. B-203 and Share Certificate No. 117.\nThe Society has no objection to the proposed sale of the said flat.\nNo dues are outstanding to the Society as on 31 August 2025.\nThis certificate is issued for the purpose of sale of the flat.\nHon. Secretary"
+  ],
+  "expected": [
+    {
+      "key": "societyName",
+      "value": [
+        "Shanti Kunj Co-operative Housing Society Ltd.",
+        "Shanti Kunj Co-operative Housing Society"
+      ]
+    },
+    {
+      "key": "flatNumber",
+      "value": "B-203"
+    },
+    {
+      "key": "memberName",
+      "value": "Imran Yusuf Shaikh"
+    },
+    {
+      "key": "duesStatement",
+      "value": "No dues are outstanding to the Society as on 31 August 2025"
+    },
+    {
+      "key": "issueDate",
+      "value": "09 September 2025"
+    },
+    {
+      "key": "purpose",
+      "value": [
+        "sale of the flat",
+        "sale"
+      ]
+    }
+  ],
+  "summaryMustMention": [
+    [
+      "no objection",
+      "NOC"
+    ],
+    [
+      "no dues",
+      "dues"
+    ],
+    [
+      "B-203"
+    ]
+  ]
+}
