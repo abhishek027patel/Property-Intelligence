@@ -1,0 +1,57 @@
+{
+  "$comment": "Which CI jobs a change needs. A job runs when any changed file matches one of its patterns (** = any folders, * = within one folder). Changes to CI itself, and every push to main, run everything. List what a job reads as well as what it builds: the Java and Python tests read packages/domain/test/vectors and monolith fixtures, so those count.",
+  "everything": [".github/workflows/ci.yml", ".github/ci/**"],
+  "groups": {
+    "js": ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig*.json", ".npmrc"],
+    "domain": ["packages/domain/**"],
+    "fixtures": ["backend/monolith/src/fixtures/**"]
+  },
+  "targets": {
+    "frontend:figma": ["@js", "packages/**", "frontend/figma/**", "devops/docker/frontend.Dockerfile"],
+    "frontend:v0": ["@js", "packages/**", "frontend/v0/**", "devops/docker/frontend.Dockerfile"],
+    "frontend:workforce": ["@js", "packages/**", "frontend/workforce/**", "devops/docker/frontend.Dockerfile"],
+    "packages": ["@js", "packages/**"],
+    "monolith": ["@js", "@domain", "backend/monolith/**", "backend/contracts/**"],
+    "java:property-service": ["@domain", "@fixtures", "backend/microservices/property-service/**"],
+    "java:inspection-service": ["@domain", "@fixtures", "backend/microservices/inspection-service/**"],
+    "python:document-service": ["@domain", "backend/microservices/document-service/**", "backend/microservices/evidence-service/app/storage.py"],
+    "python:evidence-service": ["@domain", "backend/microservices/evidence-service/**"],
+    "python:ai-service": ["@domain", "@fixtures", "backend/microservices/ai-service/**", "backend/microservices/evidence-service/app/actor.py"],
+    "node:notification-service": ["@js", "backend/microservices/notification-service/**"],
+    "dotnet:gateway": ["backend/microservices/gateway/**"],
+    "kong": ["@domain", "@fixtures", "backend/microservices/**", "backend/contracts/**"],
+    "identity": ["devops/keycloak/**"],
+    "kubernetes": ["devops/kubernetes/**", "devops/keycloak/**", "backend/contracts/**"],
+    "docker:figma": ["@js", "packages/**", "frontend/figma/**", "devops/docker/frontend.Dockerfile"],
+    "docker:v0": ["@js", "packages/**", "frontend/v0/**", "devops/docker/frontend.Dockerfile"],
+    "docker:workforce": ["@js", "packages/**", "frontend/workforce/**", "devops/docker/frontend.Dockerfile"],
+    "docker:backend-monolith": ["@js", "packages/**", "backend/monolith/**"],
+    "docker:gateway": ["backend/microservices/gateway/**"],
+    "docker:property-service": ["backend/microservices/property-service/**"],
+    "docker:inspection-service": ["backend/microservices/inspection-service/**"],
+    "docker:document-service": ["backend/microservices/document-service/**"],
+    "docker:evidence-service": ["backend/microservices/evidence-service/**"],
+    "docker:ai-service": ["backend/microservices/ai-service/**"],
+    "docker:notification-service": ["@js", "backend/microservices/notification-service/**"]
+  },
+  "matrices": {
+    "python": {
+      "document-service": { "service": "document-service", "install": "requirements.txt", "test": "python manage.py makemigrations --check --dry-run && python manage.py test" },
+      "evidence-service": { "service": "evidence-service", "install": "requirements-dev.txt", "test": "pytest -q" },
+      "ai-service": { "service": "ai-service", "install": "requirements-dev.txt", "test": "pytest -q" }
+    },
+    "docker": {
+      "figma": { "app": "figma", "file": "devops/docker/frontend.Dockerfile", "args": "APP=figma" },
+      "v0": { "app": "v0", "file": "devops/docker/frontend.Dockerfile", "args": "APP=v0" },
+      "workforce": { "app": "workforce", "file": "devops/docker/frontend.Dockerfile", "args": "APP=workforce" },
+      "backend-monolith": { "app": "backend-monolith", "file": "backend/monolith/Dockerfile", "args": "" },
+      "gateway": { "app": "gateway", "context": "backend/microservices/gateway", "file": "backend/microservices/gateway/Dockerfile", "args": "" },
+      "property-service": { "app": "property-service", "context": "backend/microservices/property-service", "file": "backend/microservices/property-service/Dockerfile", "args": "" },
+      "inspection-service": { "app": "inspection-service", "context": "backend/microservices/inspection-service", "file": "backend/microservices/inspection-service/Dockerfile", "args": "" },
+      "document-service": { "app": "document-service", "context": "backend/microservices/document-service", "file": "backend/microservices/document-service/Dockerfile", "args": "" },
+      "evidence-service": { "app": "evidence-service", "context": "backend/microservices/evidence-service", "file": "backend/microservices/evidence-service/Dockerfile", "args": "" },
+      "ai-service": { "app": "ai-service", "context": "backend/microservices/ai-service", "file": "backend/microservices/ai-service/Dockerfile", "args": "" },
+      "notification-service": { "app": "notification-service", "file": "backend/microservices/notification-service/Dockerfile", "args": "" }
+    }
+  }
+}
