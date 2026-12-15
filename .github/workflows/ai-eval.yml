@@ -41,7 +41,8 @@ jobs:
           pnpm --filter @pi/backend-monolith eval:ai "$FEATURE" | tee eval.log
           echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
       - name: Summary
-        run: { echo '```'; cat eval.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          { echo '```'; cat eval.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Push the result to chore/ai-eval
         if: steps.eval.outputs.code != '2'
         env:
