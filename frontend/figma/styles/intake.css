@@ -243,7 +243,7 @@
   .mobile-progress strong { font-size:13px }
   .mobile-progress small { color:var(--muted); font-size:12px }
   .mobile-progress__track { height:1px; margin-top:8px; background:var(--line) }
-  .mobile-progress__track i { display:block; height:100%; background:var(--blue); transition:.3s }
+  .mobile-progress__track i { display:block; height:100%; background:var(--blue); transform-origin:0 50%; transition:transform .4s cubic-bezier(.22,1,.36,1) }
   .workspace__content { min-height:calc(100vh - 181px); padding:45px 24px 100px }
   .workspace__footer { left:0; padding:0 24px }
   .document-preview { width:min(520px,100%) }

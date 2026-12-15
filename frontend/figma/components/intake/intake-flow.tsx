@@ -7,7 +7,7 @@
  * Document and photo uploads still stay in this tab (customer uploads are not connected yet).
  * Next: split into components, add per-step validation and a typed intake service.
  */
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { CUSTOMER_ACCOUNTS } from "@/lib/config";
 import { customerAuth, useCustomer } from "@/lib/customer/auth";
@@ -314,12 +314,12 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
 
       <div className="mobile-progress">
         <div><span>0{step + 1}</span><strong>{steps[step]?.label}</strong><small>{Math.round(((step + 1) / 6) * 100)}% complete</small></div>
-        <div className="mobile-progress__track"><i style={{ width: `${((step + 1) / 6) * 100}%` }} /></div>
+        <div className="mobile-progress__track"><i style={{ transform: `scaleX(${(step + 1) / 6})` }} /></div>
       </div>
 
       <aside className="stepper">
         <div className="stepper__intro"><Eyebrow>New property</Eyebrow><h2>Start with<br />a property.</h2><p>You can begin with whatever you have. Add more context as you go.</p></div>
-        <nav>
+        <nav style={{ "--progress": step / (steps.length - 1) } as CSSProperties}>
           {steps.map((item, index) => (
             <button
               key={item.number}

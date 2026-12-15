@@ -450,3 +450,28 @@ html, body { overflow-x: clip; }
 @keyframes pi-drift { from { translate: 0 -30px; } to { translate: 0 30px; } }
 /* Moves the track until its last card meets the right edge of the window (section width minus padding). */
 @keyframes pi-travel { to { translate: calc(-100% + min(1440px, 100vw) - 56px) 0; } }
+
+/* ---------- Flows: intake steps, booking, success ----------
+   Functional motion only: it shows where you are and what changed. */
+/* The progress bar grows with a transform (no layout work); it is state, so it shows without motion too. */
+.intake-progress-fill { width: 100%; transform-origin: 0 50%; transition: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .intake-progress-fill { transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+  .intake-step { animation: pi-step-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .step-list button span { transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease; }
+  .step-list button.done span { animation: pi-check 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .intake-products button { transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease; }
+  .v0-ok,
+  .v0-alert { animation: pi-rise 0.3s ease-out backwards; }
+
+  /* Success: the check lands, then the details follow. */
+  .success-orbit { animation: pi-check 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s backwards; }
+  .success-step > :not(.success-orbit) { animation: pi-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.3s backwards; }
+  .success-grid > div { animation: pi-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .success-grid > div:nth-child(1) { animation-delay: 0.45s; }
+  .success-grid > div:nth-child(2) { animation-delay: 0.52s; }
+  .success-grid > div:nth-child(3) { animation-delay: 0.59s; }
+}
+@keyframes pi-step-in { from { opacity: 0; translate: 24px 0; } }
+@keyframes pi-check { from { opacity: 0; scale: 0.5; } }
