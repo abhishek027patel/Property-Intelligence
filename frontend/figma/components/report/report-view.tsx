@@ -173,7 +173,10 @@ export default function ReportView({ report, isSample }: { report: HealthReport;
                 </div>
                 <div>
                   <dt>Estimated cost</dt>
-                  <dd>{finding.estimate ? formatInrRange(finding.estimate) : "Needs a quote"}</dd>
+                  <dd>
+                    {finding.estimate ? formatInrRange(finding.estimate) : "Needs a quote"}
+                    {finding.estimate && finding.estimateBasis && <small className="estimate-basis">{finding.estimateBasis}</small>}
+                  </dd>
                 </div>
                 <div>
                   <dt>Professional review</dt>

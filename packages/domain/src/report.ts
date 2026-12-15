@@ -25,6 +25,8 @@ export type DraftFinding = {
   needsQuote: boolean;
   estimateMin: number | null;
   estimateMax: number | null;
+  /** How the estimate was made (cost library item, quantity, assumptions, exclusions, date). */
+  estimateBasis?: string;
   recommendation: string;
   professionalReview: ReviewStatus;
 };

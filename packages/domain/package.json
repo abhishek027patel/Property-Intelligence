@@ -26,6 +26,7 @@
     "./ai-report-draft": "./src/ai-report-draft.ts",
     "./ai-photo-check": "./src/ai-photo-check.ts",
     "./report-document": "./src/report-document.ts",
+    "./cost-library": "./src/cost-library.ts",
     "./property-records": "./src/property-records.ts",
     "./checklists": "./src/checklists.ts",
     "./analytics": "./src/analytics.ts",

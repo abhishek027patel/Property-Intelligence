@@ -53,6 +53,7 @@ export function publishWorkspace(input: {
     verification: f.verification,
     issue: "ISSUE_IDENTIFIED",
     estimate: f.needsQuote || f.estimateMin === null || f.estimateMax === null ? null : { min: f.estimateMin, max: f.estimateMax },
+    ...(!f.needsQuote && f.estimateMin !== null && f.estimateMax !== null && f.estimateBasis?.trim() ? { estimateBasis: f.estimateBasis.trim() } : {}),
     professionalReview: f.professionalReview,
     recommendation: f.recommendation,
     // Photos taken for the checklist item this finding came from: the evidence behind the claim.

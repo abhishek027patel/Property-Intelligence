@@ -40,6 +40,7 @@ const findingSchema: z.ZodType<DraftFinding> = z.object({
   needsQuote: z.boolean(),
   estimateMin: money,
   estimateMax: money,
+  estimateBasis: text(1200).optional(),
   recommendation: text(2000),
   professionalReview: z.enum(["NOT_REQUIRED", "REQUIRED", "COMPLETED"]),
 });

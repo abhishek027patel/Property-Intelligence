@@ -56,6 +56,8 @@ export type Finding = {
   verification: VerificationLevel;
   issue: IssueLifecycle;
   estimate: InrRange | null;
+  /** Assumptions, exclusions, source and date behind the estimate (SSOT 14), when recorded. */
+  estimateBasis?: string;
   professionalReview: ReviewStatus;
   recommendation: string;
   evidence: EvidenceItem[];
