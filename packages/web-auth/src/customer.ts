@@ -47,6 +47,8 @@ export function createCustomerApi(api: ApiCall) {
     bookInspection: async (propertyId: string, body: { product: OpsJob["product"]; coupon?: string; notes: string; accessContact: string; preferredDates: string[]; phone?: string; whatsappOptIn: boolean; acceptPolicies?: boolean }) =>
       (await api<CustomerJob>(`/v1/properties/${encodeURIComponent(propertyId)}/inspection-requests`, { method: "POST", body })).data,
     workspace: async (propertyId: string) => (await api<PropertyWorkspace>(`/v1/properties/${encodeURIComponent(propertyId)}/workspace`)).data,
+    /** The published report as a PDF file. */
+    reportPdf: async (propertyId: string) => (await api<Blob>(`/v1/properties/${encodeURIComponent(propertyId)}/report.pdf`, { as: "blob" })).data,
     /** Online payment page for the customer's unpaid job (Razorpay). */
     paymentLink: async (jobId: string) => (await api<{ url: string }>(`/v1/me/jobs/${encodeURIComponent(jobId)}/payment-link`, { method: "POST" })).data.url,
     /** The price for a product at this property, with any offer and an optional coupon. */

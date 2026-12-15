@@ -805,3 +805,15 @@ test("Pricing: bookings use the city price, the better of an offer and a coupon,
   // Put the settings back for the other tests.
   await put({ offers: [], cities: [], announcement: null, products: start.body.products, features: start.body.features });
 });
+
+test("the published report downloads as a PDF with the workspace's access rules", async () => {
+  const res = await fetch(`${base}/v1/properties/PI-IND-2026-000184/report.pdf`, { headers: { "x-actor-role": "customer", "x-actor-id": "test-customer" } });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "application/pdf");
+  assert.match(res.headers.get("content-disposition") ?? "", /attachment; filename="Property-Health-Report-PI-IND-2026-000184\.pdf"/);
+  assert.equal(res.headers.get("cache-control"), "private, no-store");
+  const bytes = Buffer.from(await res.arrayBuffer());
+  assert.equal(bytes.subarray(0, 8).toString("latin1"), "%PDF-1.4");
+  assert.ok(bytes.toString("latin1").includes("SAMPLE DATA"));
+  assert.equal((await call("GET", "/v1/properties/PI-NOT-THERE/report.pdf", "customer")).status, 404);
+});

@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Brand from "@/components/ui/brand";
 import Eyebrow from "@/components/ui/eyebrow";
+import DownloadReport from "@/components/workspace/download-report";
 import type { PropertyWorkspace } from "@pi/domain/property";
 import { EvidenceDrawerProvider } from "./evidence-context";
 import IntelligencePanel from "./intelligence-panel";
@@ -67,6 +68,7 @@ export default function WorkspaceShell({ workspace, children }: { workspace: Pro
               <span>PROPERTY ID</span>
               <strong>{property.id}</strong>
               {isSample && <i>SAMPLE DATA</i>}
+              {!isSample && <DownloadReport propertyId={property.id} />}
             </div>
           </header>
           {children}

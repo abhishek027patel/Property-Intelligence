@@ -23,6 +23,7 @@
   "operations": [
     {"op": "POST /v1/properties", "cluster": "property", "group": "core"},
     {"op": "GET /v1/properties/{propertyId}/workspace", "cluster": "property", "group": "core"},
+    {"op": "GET /v1/properties/{propertyId}/report.pdf", "cluster": "property", "group": "core"},
     {"op": "GET /v1/inspector/jobs", "cluster": "inspection", "group": "core"},
     {"op": "GET /v1/inspector/jobs/{jobId}/checklist", "cluster": "inspection", "group": "core"},
     {"op": "GET /v1/inspector/jobs/{jobId}/draft", "cluster": "inspection", "group": "core"},

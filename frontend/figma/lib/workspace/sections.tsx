@@ -13,7 +13,7 @@ export type SectionName = "report" | "evidence" | "documents" | "costs" | "passp
 export function renderSection(section: SectionName, workspace: PropertyWorkspace) {
   switch (section) {
     case "report":
-      return <ReportView report={workspace.report} />;
+      return <ReportView report={workspace.report} isSample={workspace.isSample} />;
     case "evidence":
       return <EvidenceView evidence={workspace.records.evidence} totalCount={workspace.report.evidenceCount} />;
     case "documents":
