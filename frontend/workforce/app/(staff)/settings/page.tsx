@@ -1,6 +1,6 @@
-import RequirePermission from "@/components/shell/require-permission";
-import SettingsView from "@/components/management/settings";
+import { redirect } from "next/navigation";
 
+/** Settings moved into the admin console; old links keep working. */
 export default function Page() {
-  return <RequirePermission permission="settings.manage"><SettingsView /></RequirePermission>;
+  redirect("/admin/ai");
 }
