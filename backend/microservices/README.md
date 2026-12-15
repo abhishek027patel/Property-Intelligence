@@ -73,6 +73,7 @@ The job workflow (`inspection-service/.../Workflow.java`) is a direct port of
 | Object storage | `evidence-service/app/storage.py` (`ObjectStorage`) | `OBJECT_STORAGE_PROVIDER=s3` + bucket, region, keys, optional endpoint | S3-compatible: cloud (AWS, R2, Spaces, B2, GCS interop) or MinIO on your own servers; unset = **503** |
 | Email / SMS / WhatsApp | `notification-service/src/notifications.ts` (`Sender`) | provider credentials | Logged, not sent |
 | Identity provider | `gateway/Program.cs` | `AUTH_MODE=oidc`, `OIDC_STAFF_ISSUER`, `OIDC_CUSTOMER_ISSUER`, `OIDC_AUDIENCE`, optional `OIDC_INTERNAL_URL` | The gateway verifies Keycloak tokens and passes the caller as `X-Actor-*` (client-sent values are discarded). `dev-header` is for development only. Services must only be reachable through the gateway. |
+| Internal calls (privacy) | `document-service/documents/peers.py`, `*/InternalToken.java`, `*/app/internal.py` | `INTERNAL_TOKEN` (same secret in every service), `PRIVACY_PEERS` in document-service (`property=URL,inspection=URL,evidence=URL,ai=URL`) | Data export and account deletion call each service's `/internal/privacy/customers/{id}` directly. The gateways never route `/internal`; without the token the endpoints answer 503. |
 | Document/evidence → Kafka | outbox tables | — | Events stored, not published |
 
 ## Tests

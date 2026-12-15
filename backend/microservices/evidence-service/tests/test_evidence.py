@@ -129,3 +129,17 @@ def test_not_configured_storage_returns_503(env):
     client, _ = env
     main.app.dependency_overrides[main.get_storage] = lambda: main.storage_from_env()
     assert client.post("/v1/evidence/uploads", json=BODY, headers=INSPECTOR).status_code == 503
+
+
+def test_internal_privacy_erase_needs_the_token_and_unlinks_the_customer(env, monkeypatch):
+    client, sessions = env
+    url = "/internal/privacy/customers/cust-1/erase"
+    monkeypatch.delenv("INTERNAL_TOKEN", raising=False)
+    assert client.post(url, json={"requestId": "DEL-ABCDEF12"}).status_code == 503
+    monkeypatch.setenv("INTERNAL_TOKEN", "secret")
+    assert client.post(url, json={"requestId": "DEL-ABCDEF12"}, headers={"X-Internal-Token": "wrong"}).status_code == 403
+    assert client.post(url, json={"requestId": "bad"}, headers={"X-Internal-Token": "secret"}).status_code == 422
+    ok = {"X-Internal-Token": "secret"}
+    assert client.post(url, json={"requestId": "DEL-ABCDEF12"}, headers=ok).json() == {"unlinked": 1}
+    assert client.post(url, json={"requestId": "DEL-ABCDEF12"}, headers=ok).json() == {"unlinked": 0}
+    assert client.get("/internal/privacy/customers/cust-1", headers=ok).json() == {}

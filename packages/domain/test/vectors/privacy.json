@@ -1,0 +1,1088 @@
+{
+  "$comment": "Shared rule cases for privacy.ts, document-service and inspection-service. Generated once from the TypeScript rules, then reviewed.",
+  "pseudonym": {
+    "requestId": "DEL-1",
+    "expected": "deleted:DEL-1"
+  },
+  "currentConsents": [
+    {
+      "name": "latest per purpose, own records only",
+      "records": [
+        {
+          "id": "C1",
+          "customerId": "alice",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v1",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-01T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C2",
+          "customerId": "alice",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-12-01T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C3",
+          "customerId": "alice",
+          "purpose": "ai-training",
+          "granted": true,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-05T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C4",
+          "customerId": "alice",
+          "purpose": "ai-training",
+          "granted": false,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-20T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C5",
+          "customerId": "bob",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v1",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-12-01T10:00:00.000Z",
+          "source": "account"
+        }
+      ],
+      "customerId": "alice",
+      "expected": {
+        "service": {
+          "id": "C2",
+          "customerId": "alice",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-12-01T10:00:00.000Z",
+          "source": "account"
+        },
+        "ai-training": {
+          "id": "C4",
+          "customerId": "alice",
+          "purpose": "ai-training",
+          "granted": false,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-20T10:00:00.000Z",
+          "source": "account"
+        }
+      }
+    },
+    {
+      "name": "nobody",
+      "records": [
+        {
+          "id": "C1",
+          "customerId": "alice",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v1",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-01T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C2",
+          "customerId": "alice",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-12-01T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C3",
+          "customerId": "alice",
+          "purpose": "ai-training",
+          "granted": true,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-05T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C4",
+          "customerId": "alice",
+          "purpose": "ai-training",
+          "granted": false,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-20T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C5",
+          "customerId": "bob",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v1",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-12-01T10:00:00.000Z",
+          "source": "account"
+        }
+      ],
+      "customerId": "carol",
+      "expected": {
+        "service": null,
+        "ai-training": null
+      }
+    }
+  ],
+  "needsAcceptance": [
+    {
+      "name": "accepted the current versions",
+      "records": [
+        {
+          "id": "C1",
+          "customerId": "alice",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v1",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-01T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C2",
+          "customerId": "alice",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-12-01T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C3",
+          "customerId": "alice",
+          "purpose": "ai-training",
+          "granted": true,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-05T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C4",
+          "customerId": "alice",
+          "purpose": "ai-training",
+          "granted": false,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-20T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C5",
+          "customerId": "bob",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v1",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-12-01T10:00:00.000Z",
+          "source": "account"
+        }
+      ],
+      "customerId": "alice",
+      "policies": {
+        "termsVersion": "v2",
+        "privacyNoticeVersion": "v1",
+        "reviewedByCounsel": false
+      },
+      "expected": false
+    },
+    {
+      "name": "accepted an older terms version",
+      "records": [
+        {
+          "id": "C1",
+          "customerId": "alice",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v1",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-01T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C2",
+          "customerId": "alice",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-12-01T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C3",
+          "customerId": "alice",
+          "purpose": "ai-training",
+          "granted": true,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-05T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C4",
+          "customerId": "alice",
+          "purpose": "ai-training",
+          "granted": false,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-20T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C5",
+          "customerId": "bob",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v1",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-12-01T10:00:00.000Z",
+          "source": "account"
+        }
+      ],
+      "customerId": "bob",
+      "policies": {
+        "termsVersion": "v2",
+        "privacyNoticeVersion": "v1",
+        "reviewedByCounsel": false
+      },
+      "expected": true
+    },
+    {
+      "name": "never accepted",
+      "records": [
+        {
+          "id": "C1",
+          "customerId": "alice",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v1",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-01T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C2",
+          "customerId": "alice",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-12-01T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C3",
+          "customerId": "alice",
+          "purpose": "ai-training",
+          "granted": true,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-05T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C4",
+          "customerId": "alice",
+          "purpose": "ai-training",
+          "granted": false,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-20T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C5",
+          "customerId": "bob",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v1",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-12-01T10:00:00.000Z",
+          "source": "account"
+        }
+      ],
+      "customerId": "carol",
+      "policies": {
+        "termsVersion": "v2",
+        "privacyNoticeVersion": "v1",
+        "reviewedByCounsel": false
+      },
+      "expected": true
+    },
+    {
+      "name": "withdrew",
+      "records": [
+        {
+          "id": "C1",
+          "customerId": "alice",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v1",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-01T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C2",
+          "customerId": "alice",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-12-01T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C3",
+          "customerId": "alice",
+          "purpose": "ai-training",
+          "granted": true,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-05T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C4",
+          "customerId": "alice",
+          "purpose": "ai-training",
+          "granted": false,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-11-20T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C5",
+          "customerId": "bob",
+          "purpose": "service",
+          "granted": true,
+          "termsVersion": "v1",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-12-01T10:00:00.000Z",
+          "source": "account"
+        },
+        {
+          "id": "C6",
+          "customerId": "alice",
+          "purpose": "service",
+          "granted": false,
+          "termsVersion": "v2",
+          "privacyNoticeVersion": "v1",
+          "at": "2026-12-02T10:00:00.000Z",
+          "source": "account"
+        }
+      ],
+      "customerId": "alice",
+      "policies": {
+        "termsVersion": "v2",
+        "privacyNoticeVersion": "v1",
+        "reviewedByCounsel": false
+      },
+      "expected": true
+    }
+  ],
+  "consentChangeProblem": [
+    {
+      "purpose": "service",
+      "granted": false,
+      "expected": "The terms and privacy notice are needed to use the service. To stop using it, request deletion of your account instead."
+    },
+    {
+      "purpose": "service",
+      "granted": true,
+      "expected": null
+    },
+    {
+      "purpose": "ai-training",
+      "granted": false,
+      "expected": null
+    },
+    {
+      "purpose": "ai-training",
+      "granted": true,
+      "expected": null
+    }
+  ],
+  "deletionPlan": [
+    {
+      "name": "nothing open: counts and what happens",
+      "input": {
+        "customerId": "alice",
+        "jobs": [
+          {
+            "id": "JOB-1",
+            "propertyId": "P1",
+            "propertyTitle": "Flat",
+            "city": "Indore",
+            "customerId": "alice",
+            "customerName": "Alice",
+            "customerEmail": "a@example.test",
+            "customerPhone": "+919876543210",
+            "whatsappOptIn": true,
+            "accessContact": "Watchman",
+            "product": "Inspection + Report",
+            "priceInr": 14900,
+            "payment": "PAID",
+            "status": "DELIVERED",
+            "requestedAt": "2026-11-01T10:00:00.000Z",
+            "scheduledAt": null,
+            "inspectorId": null,
+            "customerNotes": "Gate 4",
+            "internalNotes": "",
+            "qa": [],
+            "audit": [],
+            "paymentLink": {
+              "id": "plink",
+              "url": "https://rzp.io/x",
+              "expiresAt": null
+            }
+          },
+          {
+            "id": "JOB-9",
+            "propertyId": "P1",
+            "propertyTitle": "Flat",
+            "city": "Indore",
+            "customerId": "bob",
+            "customerName": "Alice",
+            "customerEmail": "a@example.test",
+            "customerPhone": "+919876543210",
+            "whatsappOptIn": true,
+            "accessContact": "Watchman",
+            "product": "Inspection + Report",
+            "priceInr": 14900,
+            "payment": "PAID",
+            "status": "DELIVERED",
+            "requestedAt": "2026-11-01T10:00:00.000Z",
+            "scheduledAt": null,
+            "inspectorId": null,
+            "customerNotes": "Gate 4",
+            "internalNotes": "",
+            "qa": [],
+            "audit": [],
+            "paymentLink": {
+              "id": "plink",
+              "url": "https://rzp.io/x",
+              "expiresAt": null
+            }
+          }
+        ],
+        "cases": [
+          {
+            "id": "CASE-1",
+            "kind": "QUESTION",
+            "subject": "Timing",
+            "customerId": "alice",
+            "customerName": "Alice",
+            "propertyId": null,
+            "jobId": null,
+            "status": "RESOLVED",
+            "stage": null,
+            "outcome": null,
+            "messages": [
+              {
+                "at": "2026-11-02T10:00:00.000Z",
+                "from": "customer",
+                "author": "Alice",
+                "text": "When?",
+                "internal": false
+              },
+              {
+                "at": "2026-11-02T11:00:00.000Z",
+                "from": "staff",
+                "author": "Ops",
+                "text": "Tomorrow",
+                "internal": false
+              }
+            ],
+            "createdAt": "2026-11-02T10:00:00.000Z",
+            "updatedAt": "2026-11-02T11:00:00.000Z"
+          }
+        ],
+        "documents": [
+          {
+            "id": "DOC-1",
+            "propertyId": "P1",
+            "type": "Sale deed",
+            "fileName": "deed.pdf",
+            "contentType": "application/pdf",
+            "sizeBytes": 100,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "objectKey": "properties/P1/documents/DOC-1",
+            "stored": true,
+            "status": "UPLOADED",
+            "documentDate": null,
+            "uploadedBy": "alice",
+            "uploadedAt": "2026-11-01T10:00:00.000Z",
+            "reviewer": null,
+            "notes": [
+              {
+                "at": "x",
+                "author": "Ops",
+                "text": "ok",
+                "status": "UPLOADED"
+              }
+            ]
+          },
+          {
+            "id": "DOC-2",
+            "propertyId": "P1",
+            "type": "Sale deed",
+            "fileName": "deed.pdf",
+            "contentType": "application/pdf",
+            "sizeBytes": 100,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "objectKey": "",
+            "stored": true,
+            "status": "UPLOADED",
+            "documentDate": null,
+            "uploadedBy": "alice",
+            "uploadedAt": "2026-11-01T10:00:00.000Z",
+            "reviewer": null,
+            "notes": [
+              {
+                "at": "x",
+                "author": "Ops",
+                "text": "ok",
+                "status": "UPLOADED"
+              }
+            ]
+          },
+          {
+            "id": "DOC-3",
+            "propertyId": "P9",
+            "type": "Sale deed",
+            "fileName": "deed.pdf",
+            "contentType": "application/pdf",
+            "sizeBytes": 100,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "objectKey": "properties/P1/documents/DOC-1",
+            "stored": true,
+            "status": "UPLOADED",
+            "documentDate": null,
+            "uploadedBy": "alice",
+            "uploadedAt": "2026-11-01T10:00:00.000Z",
+            "reviewer": null,
+            "notes": [
+              {
+                "at": "x",
+                "author": "Ops",
+                "text": "ok",
+                "status": "UPLOADED"
+              }
+            ]
+          }
+        ],
+        "propertyIds": [
+          "P1"
+        ],
+        "consents": [
+          {
+            "id": "C1",
+            "customerId": "alice",
+            "purpose": "service",
+            "granted": true,
+            "termsVersion": "v1",
+            "privacyNoticeVersion": "v1",
+            "at": "2026-11-01T10:00:00.000Z",
+            "source": "account"
+          },
+          {
+            "id": "C2",
+            "customerId": "alice",
+            "purpose": "service",
+            "granted": true,
+            "termsVersion": "v2",
+            "privacyNoticeVersion": "v1",
+            "at": "2026-12-01T10:00:00.000Z",
+            "source": "account"
+          },
+          {
+            "id": "C3",
+            "customerId": "alice",
+            "purpose": "ai-training",
+            "granted": true,
+            "termsVersion": "v2",
+            "privacyNoticeVersion": "v1",
+            "at": "2026-11-05T10:00:00.000Z",
+            "source": "account"
+          },
+          {
+            "id": "C4",
+            "customerId": "alice",
+            "purpose": "ai-training",
+            "granted": false,
+            "termsVersion": "v2",
+            "privacyNoticeVersion": "v1",
+            "at": "2026-11-20T10:00:00.000Z",
+            "source": "account"
+          },
+          {
+            "id": "C5",
+            "customerId": "bob",
+            "purpose": "service",
+            "granted": true,
+            "termsVersion": "v1",
+            "privacyNoticeVersion": "v1",
+            "at": "2026-12-01T10:00:00.000Z",
+            "source": "account"
+          }
+        ]
+      },
+      "expected": {
+        "holds": [],
+        "erase": [
+          "1 uploaded document (files and file names)",
+          "Contact details on bookings: email, phone, access contact, notes, WhatsApp opt-in, payment links"
+        ],
+        "anonymise": [
+          "1 booking: name replaced with \"Deleted customer\", no link to the account",
+          "1 support case: customer name removed; messages kept as the record of the case",
+          "1 property: no longer linked to the account",
+          "4 consent records: kept as proof of consent, no longer linked to the account"
+        ],
+        "retain": [
+          {
+            "what": "Payment and refund records (amount, date, method, reference)",
+            "why": "Accounting and tax records. Retention period to be confirmed by counsel."
+          },
+          {
+            "what": "Property, inspection, evidence and report",
+            "why": "They describe the building, not the customer (the property is the central record). Kept without any link to the customer. To be confirmed by the product owner and counsel."
+          },
+          {
+            "what": "Audit log entries",
+            "why": "Append-only record of who did what; needed for security and disputes. Retention period to be confirmed by counsel."
+          }
+        ],
+        "counts": {
+          "jobsAnonymised": 1,
+          "casesAnonymised": 1,
+          "documentsErased": 1,
+          "propertiesUnlinked": 1,
+          "consentsUnlinked": 4
+        }
+      }
+    },
+    {
+      "name": "open jobs, a pending refund and an open dispute hold the deletion",
+      "input": {
+        "customerId": "alice",
+        "jobs": [
+          {
+            "id": "JOB-1",
+            "propertyId": "P1",
+            "propertyTitle": "Flat",
+            "city": "Indore",
+            "customerId": "alice",
+            "customerName": "Alice",
+            "customerEmail": "a@example.test",
+            "customerPhone": "+919876543210",
+            "whatsappOptIn": true,
+            "accessContact": "Watchman",
+            "product": "Inspection + Report",
+            "priceInr": 14900,
+            "payment": "PAID",
+            "status": "SCHEDULED",
+            "requestedAt": "2026-11-01T10:00:00.000Z",
+            "scheduledAt": null,
+            "inspectorId": null,
+            "customerNotes": "Gate 4",
+            "internalNotes": "",
+            "qa": [],
+            "audit": [],
+            "paymentLink": {
+              "id": "plink",
+              "url": "https://rzp.io/x",
+              "expiresAt": null
+            }
+          },
+          {
+            "id": "JOB-2",
+            "propertyId": "P1",
+            "propertyTitle": "Flat",
+            "city": "Indore",
+            "customerId": "alice",
+            "customerName": "Alice",
+            "customerEmail": "a@example.test",
+            "customerPhone": "+919876543210",
+            "whatsappOptIn": true,
+            "accessContact": "Watchman",
+            "product": "Inspection + Report",
+            "priceInr": 14900,
+            "payment": "REFUND_PENDING",
+            "status": "CANCELLED",
+            "requestedAt": "2026-11-01T10:00:00.000Z",
+            "scheduledAt": null,
+            "inspectorId": null,
+            "customerNotes": "Gate 4",
+            "internalNotes": "",
+            "qa": [],
+            "audit": [],
+            "paymentLink": {
+              "id": "plink",
+              "url": "https://rzp.io/x",
+              "expiresAt": null
+            }
+          },
+          {
+            "id": "JOB-3",
+            "propertyId": "P1",
+            "propertyTitle": "Flat",
+            "city": "Indore",
+            "customerId": "alice",
+            "customerName": "Alice",
+            "customerEmail": "a@example.test",
+            "customerPhone": "+919876543210",
+            "whatsappOptIn": true,
+            "accessContact": "Watchman",
+            "product": "Inspection + Report",
+            "priceInr": 14900,
+            "payment": "PAID",
+            "status": "QA_REVIEW",
+            "requestedAt": "2026-11-01T10:00:00.000Z",
+            "scheduledAt": null,
+            "inspectorId": null,
+            "customerNotes": "Gate 4",
+            "internalNotes": "",
+            "qa": [],
+            "audit": [],
+            "paymentLink": {
+              "id": "plink",
+              "url": "https://rzp.io/x",
+              "expiresAt": null
+            }
+          }
+        ],
+        "cases": [
+          {
+            "id": "CASE-2",
+            "kind": "DISPUTE",
+            "subject": "Timing",
+            "customerId": "alice",
+            "customerName": "Alice",
+            "propertyId": null,
+            "jobId": null,
+            "status": "IN_PROGRESS",
+            "stage": null,
+            "outcome": null,
+            "messages": [
+              {
+                "at": "2026-11-02T10:00:00.000Z",
+                "from": "customer",
+                "author": "Alice",
+                "text": "When?",
+                "internal": false
+              },
+              {
+                "at": "2026-11-02T11:00:00.000Z",
+                "from": "staff",
+                "author": "Ops",
+                "text": "Tomorrow",
+                "internal": false
+              }
+            ],
+            "createdAt": "2026-11-02T10:00:00.000Z",
+            "updatedAt": "2026-11-02T11:00:00.000Z"
+          }
+        ],
+        "documents": [],
+        "propertyIds": [
+          "P1",
+          "P2"
+        ],
+        "consents": []
+      },
+      "expected": {
+        "holds": [
+          "Job JOB-1 is still open (scheduled). Finish or cancel it first.",
+          "Job JOB-2 is still open (cancelled, refund pending). Finish or cancel it first.",
+          "Job JOB-3 is still open (qa review). Finish or cancel it first.",
+          "Dispute CASE-2 is still open. Resolve it first."
+        ],
+        "erase": [
+          "0 uploaded documents (files and file names)",
+          "Contact details on bookings: email, phone, access contact, notes, WhatsApp opt-in, payment links"
+        ],
+        "anonymise": [
+          "3 bookings: name replaced with \"Deleted customer\", no link to the account",
+          "1 support case: customer name removed; messages kept as the record of the case",
+          "2 properties: no longer linked to the account",
+          "0 consent records: kept as proof of consent, no longer linked to the account"
+        ],
+        "retain": [
+          {
+            "what": "Payment and refund records (amount, date, method, reference)",
+            "why": "Accounting and tax records. Retention period to be confirmed by counsel."
+          },
+          {
+            "what": "Property, inspection, evidence and report",
+            "why": "They describe the building, not the customer (the property is the central record). Kept without any link to the customer. To be confirmed by the product owner and counsel."
+          },
+          {
+            "what": "Audit log entries",
+            "why": "Append-only record of who did what; needed for security and disputes. Retention period to be confirmed by counsel."
+          }
+        ],
+        "counts": {
+          "jobsAnonymised": 3,
+          "casesAnonymised": 1,
+          "documentsErased": 0,
+          "propertiesUnlinked": 2,
+          "consentsUnlinked": 0
+        }
+      }
+    }
+  ],
+  "anonymiseJob": [
+    {
+      "name": "contact details go, the booking stays",
+      "job": {
+        "id": "JOB-1",
+        "propertyId": "P1",
+        "propertyTitle": "Flat",
+        "city": "Indore",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "customerEmail": "a@example.test",
+        "customerPhone": "+919876543210",
+        "whatsappOptIn": true,
+        "accessContact": "Watchman",
+        "product": "Inspection + Report",
+        "priceInr": 14900,
+        "payment": "PAID",
+        "status": "DELIVERED",
+        "requestedAt": "2026-11-01T10:00:00.000Z",
+        "scheduledAt": null,
+        "inspectorId": null,
+        "customerNotes": "Gate 4",
+        "internalNotes": "",
+        "qa": [],
+        "audit": [],
+        "paymentLink": {
+          "id": "plink",
+          "url": "https://rzp.io/x",
+          "expiresAt": null
+        }
+      },
+      "requestId": "DEL-1",
+      "expected": {
+        "id": "JOB-1",
+        "propertyId": "P1",
+        "propertyTitle": "Flat",
+        "city": "Indore",
+        "customerId": "deleted:DEL-1",
+        "customerName": "Deleted customer",
+        "customerEmail": null,
+        "customerPhone": null,
+        "whatsappOptIn": false,
+        "product": "Inspection + Report",
+        "priceInr": 14900,
+        "payment": "PAID",
+        "status": "DELIVERED",
+        "requestedAt": "2026-11-01T10:00:00.000Z",
+        "scheduledAt": null,
+        "inspectorId": null,
+        "customerNotes": "",
+        "internalNotes": "",
+        "qa": [],
+        "audit": [],
+        "paymentLink": null
+      }
+    }
+  ],
+  "anonymiseCase": [
+    {
+      "name": "the customer's name goes; messages stay",
+      "case": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "Timing",
+        "customerId": "alice",
+        "customerName": "Alice",
+        "propertyId": null,
+        "jobId": null,
+        "status": "RESOLVED",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-11-02T10:00:00.000Z",
+            "from": "customer",
+            "author": "Alice",
+            "text": "When?",
+            "internal": false
+          },
+          {
+            "at": "2026-11-02T11:00:00.000Z",
+            "from": "staff",
+            "author": "Ops",
+            "text": "Tomorrow",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-11-02T10:00:00.000Z",
+        "updatedAt": "2026-11-02T11:00:00.000Z"
+      },
+      "requestId": "DEL-1",
+      "expected": {
+        "id": "CASE-1",
+        "kind": "QUESTION",
+        "subject": "Timing",
+        "customerId": "deleted:DEL-1",
+        "customerName": "Deleted customer",
+        "propertyId": null,
+        "jobId": null,
+        "status": "RESOLVED",
+        "stage": null,
+        "outcome": null,
+        "messages": [
+          {
+            "at": "2026-11-02T10:00:00.000Z",
+            "from": "customer",
+            "author": "Deleted customer",
+            "text": "When?",
+            "internal": false
+          },
+          {
+            "at": "2026-11-02T11:00:00.000Z",
+            "from": "staff",
+            "author": "Ops",
+            "text": "Tomorrow",
+            "internal": false
+          }
+        ],
+        "createdAt": "2026-11-02T10:00:00.000Z",
+        "updatedAt": "2026-11-02T11:00:00.000Z"
+      }
+    }
+  ],
+  "eraseDocument": [
+    {
+      "name": "file and file name erased",
+      "doc": {
+        "id": "DOC-1",
+        "propertyId": "P1",
+        "type": "Sale deed",
+        "fileName": "deed.pdf",
+        "contentType": "application/pdf",
+        "sizeBytes": 100,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "objectKey": "properties/P1/documents/DOC-1",
+        "stored": true,
+        "status": "UPLOADED",
+        "documentDate": null,
+        "uploadedBy": "alice",
+        "uploadedAt": "2026-11-01T10:00:00.000Z",
+        "reviewer": null,
+        "notes": [
+          {
+            "at": "x",
+            "author": "Ops",
+            "text": "ok",
+            "status": "UPLOADED"
+          }
+        ]
+      },
+      "expected": {
+        "id": "DOC-1",
+        "propertyId": "P1",
+        "type": "Sale deed",
+        "fileName": "Erased at the customer's request",
+        "contentType": "application/pdf",
+        "sizeBytes": 0,
+        "sha256": "",
+        "objectKey": "",
+        "stored": false,
+        "status": "UPLOADED",
+        "documentDate": null,
+        "uploadedBy": "deleted",
+        "uploadedAt": "2026-11-01T10:00:00.000Z",
+        "reviewer": null,
+        "notes": []
+      }
+    }
+  ],
+  "deletionRequestProblem": [
+    {
+      "name": "already open",
+      "existing": [
+        {
+          "id": "DEL-1",
+          "customerId": "alice",
+          "customerName": "Alice",
+          "reason": "",
+          "status": "RECEIVED",
+          "requestedAt": "x",
+          "closedAt": null,
+          "closedBy": null,
+          "outcome": null
+        },
+        {
+          "id": "DEL-0",
+          "customerId": "bob",
+          "customerName": "Bob",
+          "reason": "",
+          "status": "CANCELLED",
+          "requestedAt": "x",
+          "closedAt": "y",
+          "closedBy": "Customer",
+          "outcome": null
+        }
+      ],
+      "customerId": "alice",
+      "expected": "A deletion request is already being processed."
+    },
+    {
+      "name": "only a cancelled one",
+      "existing": [
+        {
+          "id": "DEL-1",
+          "customerId": "alice",
+          "customerName": "Alice",
+          "reason": "",
+          "status": "RECEIVED",
+          "requestedAt": "x",
+          "closedAt": null,
+          "closedBy": null,
+          "outcome": null
+        },
+        {
+          "id": "DEL-0",
+          "customerId": "bob",
+          "customerName": "Bob",
+          "reason": "",
+          "status": "CANCELLED",
+          "requestedAt": "x",
+          "closedAt": "y",
+          "closedBy": "Customer",
+          "outcome": null
+        }
+      ],
+      "customerId": "bob",
+      "expected": null
+    }
+  ]
+}

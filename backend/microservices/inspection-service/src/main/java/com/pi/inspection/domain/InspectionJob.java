@@ -106,6 +106,20 @@ public class InspectionJob {
     return link;
   }
 
+  /** anonymiseJob (packages/domain/src/privacy.ts): contact details go, the booking stays without a link to the account. */
+  public void anonymise(String pseudonym) {
+    this.customerName = "Deleted customer";
+    this.customerId = pseudonym;
+    this.customerEmail = null;
+    this.customerPhone = null;
+    this.accessContact = "";
+    this.customerNotes = "";
+    this.whatsappOptIn = false;
+    this.paymentLinkId = null;
+    this.paymentLinkUrl = null;
+    this.paymentLinkExpiresAt = null;
+  }
+
   public void setQa(List<QaFindingReview> qa) {
     this.qa = new ArrayList<>(qa);
   }

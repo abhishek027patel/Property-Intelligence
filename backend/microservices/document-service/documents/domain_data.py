@@ -23,3 +23,6 @@ EXPECTED_FOR_RESALE: tuple[tuple[str, str], ...] = (
     ("Occupancy / completion certificate", "Shows the building was completed and allowed to be occupied."),
     ("Property tax receipts", "Shows taxes are paid up to date."),
 )
+
+# DRAFT_POLICIES in packages/domain/src/privacy.ts, until configuration sets the versions (SettingsChanged).
+POLICIES: dict = {"termsVersion": "draft-2026-12", "privacyNoticeVersion": "draft-2026-12", "reviewedByCounsel": False}

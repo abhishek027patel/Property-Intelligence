@@ -21,13 +21,13 @@ PROBLEMS = "https://docs.property-intelligence.local/problems/"
 
 
 class Problem(Exception):
-    def __init__(self, status: int, code: str, title: str, detail: str | None = None):
+    def __init__(self, status: int, code: str, title: str, detail: str | None = None, errors: list[dict] | None = None):
         super().__init__(detail or title)
-        self.status, self.code, self.title, self.detail = status, code, title, detail
+        self.status, self.code, self.title, self.detail, self.errors = status, code, title, detail, errors or []
 
 
-def problem(status: int, code: str, title: str, detail: str | None = None) -> Response:
-    body = {"type": PROBLEMS + code, "title": title, "status": status, **({"detail": detail} if detail else {})}
+def problem(status: int, code: str, title: str, detail: str | None = None, errors: list[dict] | None = None) -> Response:
+    body = {"type": PROBLEMS + code, "title": title, "status": status, **({"detail": detail} if detail else {}), **({"errors": errors} if errors else {})}
     return Response(body, status=status, content_type="application/problem+json")
 
 
@@ -50,7 +50,7 @@ def handled(view):
         try:
             return view(request, actor, *args, **kwargs)
         except Problem as e:
-            return problem(e.status, e.code, e.title, e.detail)
+            return problem(e.status, e.code, e.title, e.detail, e.errors)
         except StorageNotConfigured:
             return problem(503, "storage-not-configured", "Object storage is not configured")
         except StorageError as e:

@@ -10,4 +10,6 @@ public interface PropertyRepository extends JpaRepository<Property, String> {
   List<Property> findByCreatedByAndMergedIntoIsNullOrderByCreatedAtDesc(String createdBy);
 
   List<Property> findAllByOrderByCreatedAtDesc();
+
+  List<Property> findByCreatedByOrderByCreatedAtAsc(String createdBy);
 }

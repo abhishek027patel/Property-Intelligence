@@ -9,6 +9,7 @@ import { duplicateCandidates, mergeProblem, searchProperties, similarity, type P
 import { dashboardMetrics } from "../src/metrics.ts";
 import { aiUsage, type AiCall, type AiPrice } from "../src/analytics.ts";
 import * as support from "../src/support.ts";
+import * as privacy from "../src/privacy.ts";
 import { missingDocuments, statusChangeProblem, type StoredDocument } from "../src/documents.ts";
 import type { DocumentStatus } from "../src/property.ts";
 import { forbiddenWording, reportProblems, type ReportDraft } from "../src/report.ts";
@@ -134,3 +135,24 @@ for (const c of sup.recordOutcome!) {
   test(`recordOutcome: ${c.name}`, () => assert.deepEqual(support.recordOutcome(c.case as C, c.outcome as { kind: support.DisputeOutcome; note: string; decidedBy: string }, c.at as string), c.expected));
 }
 for (const c of sup.customerView!) test(`customerView: ${c.name}`, () => assert.deepEqual(support.customerView(c.case as C), c.expected));
+
+const pv = load("privacy") as {
+  pseudonym: { requestId: string; expected: string };
+  currentConsents: { name: string; records: privacy.ConsentRecord[]; customerId: string; expected: unknown }[];
+  needsAcceptance: { name: string; records: privacy.ConsentRecord[]; customerId: string; policies: privacy.PolicyVersions; expected: boolean }[];
+  consentChangeProblem: { purpose: privacy.ConsentPurpose; granted: boolean; expected: string | null }[];
+  deletionPlan: { name: string; input: privacy.DeletionInput; expected: unknown }[];
+  anonymiseJob: { name: string; job: OpsJob; requestId: string; expected: unknown }[];
+  anonymiseCase: { name: string; case: support.SupportCase; requestId: string; expected: unknown }[];
+  eraseDocument: { name: string; doc: StoredDocument; expected: unknown }[];
+  deletionRequestProblem: { name: string; existing: privacy.DeletionRequest[]; customerId: string; expected: string | null }[];
+};
+test("pseudonym", () => assert.equal(privacy.pseudonym(pv.pseudonym.requestId), pv.pseudonym.expected));
+for (const c of pv.currentConsents) test(`currentConsents: ${c.name}`, () => assert.deepEqual(privacy.currentConsents(c.records, c.customerId), c.expected));
+for (const c of pv.needsAcceptance) test(`needsAcceptance: ${c.name}`, () => assert.equal(privacy.needsAcceptance(c.records, c.customerId, c.policies), c.expected));
+for (const c of pv.consentChangeProblem) test(`consentChangeProblem: ${c.purpose} ${c.granted}`, () => assert.equal(privacy.consentChangeProblem(c.purpose, c.granted), c.expected));
+for (const c of pv.deletionPlan) test(`deletionPlan: ${c.name}`, () => assert.deepEqual(privacy.deletionPlan(c.input), c.expected));
+for (const c of pv.anonymiseJob) test(`anonymiseJob: ${c.name}`, () => assert.deepEqual(JSON.parse(JSON.stringify(privacy.anonymiseJob(c.job, c.requestId))), c.expected));
+for (const c of pv.anonymiseCase) test(`anonymiseCase: ${c.name}`, () => assert.deepEqual(privacy.anonymiseCase(c.case, c.requestId), c.expected));
+for (const c of pv.eraseDocument) test(`eraseDocument: ${c.name}`, () => assert.deepEqual(privacy.eraseDocument(c.doc), c.expected));
+for (const c of pv.deletionRequestProblem) test(`deletionRequestProblem: ${c.name}`, () => assert.equal(privacy.deletionRequestProblem(c.existing, c.customerId), c.expected));

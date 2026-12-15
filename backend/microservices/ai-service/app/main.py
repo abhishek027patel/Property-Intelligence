@@ -19,6 +19,7 @@ from . import kafka
 from .actor import Actor, current_actor
 from .db import AiPriceRow, AiRequest, PropertyOwner, WorkspaceView, make_sessionmaker
 from .grounding import PROMPT_VERSION, SYSTEM_PROMPT, build_context, valid_citations
+from .internal import internal_only, pseudonym
 from .llm import TIER_MODEL_ENV, LLMProvider, Message, ProviderNotConfigured, get_provider, route
 from .providers import ProviderError
 from .usage import ai_usage
@@ -187,3 +188,23 @@ def admin_ai_usage(start: str | None = Query(default=None, alias="from"), end: s
               for p in session.scalars(select(AiPriceRow))]
     frm, to = _iso(start), _iso(end)
     return {"from": frm, "to": to, **ai_usage(calls, prices, frm, to), "pricesSetFor": len(prices)}
+
+
+class EraseRequest(BaseModel):
+    requestId: str = Field(pattern=r"^DEL-[A-Z0-9]{8}$")
+
+
+@app.get("/internal/privacy/customers/{customer_id}", dependencies=[Depends(internal_only)])
+def privacy_export(customer_id: str):
+    """Nothing here is the customer's own data (only a copy linking records to them), so the export part is empty."""
+    return {}
+
+
+@app.post("/internal/privacy/customers/{customer_id}/erase", dependencies=[Depends(internal_only)])
+def privacy_erase(customer_id: str, body: EraseRequest, session: Session = Depends(get_session)):
+    """Account deletion: the copy that links records to the customer is unlinked. Idempotent."""
+    rows = session.scalars(select(PropertyOwner).where(PropertyOwner.created_by == customer_id)).all()
+    for row in rows:
+        row.created_by = pseudonym(body.requestId)
+    session.commit()
+    return {"unlinked": len(rows)}

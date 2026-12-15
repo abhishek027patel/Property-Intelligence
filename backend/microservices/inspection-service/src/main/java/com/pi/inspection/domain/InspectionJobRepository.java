@@ -8,5 +8,6 @@ public interface InspectionJobRepository extends JpaRepository<InspectionJob, St
   List<InspectionJob> findAllByOrderByRequestedAtDesc();
   List<InspectionJob> findByStatusOrderByRequestedAtDesc(JobStatus status);
   List<InspectionJob> findByPropertyId(String propertyId);
+  List<InspectionJob> findByCustomerIdOrderByRequestedAtAsc(String customerId);
   List<InspectionJob> findByPropertyIdAndStatusIn(String propertyId, java.util.Collection<JobStatus> statuses);
 }

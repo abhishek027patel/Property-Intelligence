@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from . import kafka
 from .actor import Actor, current_actor
 from .db import Evidence, InspectorView, JobView, OutboxEvent, make_sessionmaker, utcnow
+from .internal import internal_only, pseudonym
 from .storage import (
     InvalidUpload,
     LocalDiskStorage,
@@ -245,3 +246,23 @@ async def local_upload(key: str, request: Request, storage: ObjectStorage = Depe
     body = await request.body()
     object_key, written = storage.accept_upload(key, dict(request.query_params), request.headers.get("content-type", ""), io.BytesIO(body))
     return {"objectKey": object_key, "sizeBytes": written}
+
+
+class EraseRequest(BaseModel):
+    requestId: str = Field(pattern=r"^DEL-[A-Z0-9]{8}$")
+
+
+@app.get("/internal/privacy/customers/{customer_id}", dependencies=[Depends(internal_only)])
+def privacy_export(customer_id: str):
+    """Nothing here is the customer's own data (only a copy linking records to them), so the export part is empty."""
+    return {}
+
+
+@app.post("/internal/privacy/customers/{customer_id}/erase", dependencies=[Depends(internal_only)])
+def privacy_erase(customer_id: str, body: EraseRequest, session: Session = Depends(get_session)):
+    """Account deletion: the copy that links records to the customer is unlinked. Idempotent."""
+    rows = session.scalars(select(JobView).where(JobView.customer_id == customer_id)).all()
+    for row in rows:
+        row.customer_id = pseudonym(body.requestId)
+    session.commit()
+    return {"unlinked": len(rows)}

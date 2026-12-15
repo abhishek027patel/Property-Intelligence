@@ -37,7 +37,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 |---|---|---|
 | `EvidenceStored` | `evidenceId`, `jobId`, `checklistItemId`, `fileName`, `storedAt`, `createdBy`, `sha256` (after the stored file's size and SHA-256 were checked) | inspection-service (links photos to report findings when the report is delivered) |
 
-### `backoffice.events` (document-service: documents and support now; configuration and privacy later)
+### `backoffice.events` (document-service: documents, support and privacy now; configuration later)
 
 | Event | Payload | Consumers |
 |---|---|---|
@@ -46,5 +46,9 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 | `SupportCaseChanged` | `caseId`, `propertyId` (or null), `subject`, `kind`, `status`, `stage` (messages stay in support) | property-service (staff property page) |
 | `DisputeRefundDecided` | `caseId`, `jobId`, `reason`, `decidedBy` (a dispute decided with a refund; sent only for a paid job) | inspection-service (`START_REFUND`: the job's payment becomes refund pending) |
 | `ConsentRecorded` | `customerId`, `purpose` ("service" or "ai-training"), `granted`, `termsVersion`, `privacyNoticeVersion`, `at` | inspection-service (who still has to accept the current terms) |
+| `DeletionRequested` | `requestId` | none yet (notifications later: tell the privacy team) |
+| `CustomerDataDeleted` | `requestId`, `erase`, `anonymise`, `keep` (counts from the deletion plan; no personal data) | none yet (audit later) |
+
+Account deletion is not an event saga: document-service calls each service's `/internal/privacy/customers/{id}` (export part, and the deletion plan's jobs and property ids) and `/erase` directly, in parallel and one level deep, with `X-Internal-Token`. Every erase is idempotent, so a request that failed part way stays RECEIVED and is safe to run again. `CustomerDataDeleted` only records the outcome.
 
 Until `SettingsChanged` arrives, inspection-service starts from the defaults in `packages/domain` (generated into `Defaults.java` by `scripts/gen-access.mjs`).
