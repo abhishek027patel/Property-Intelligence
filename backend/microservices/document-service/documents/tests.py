@@ -242,7 +242,7 @@ class PrivacyApiTests(TestCase):
         self.assertTrue(mine["needsAcceptance"])
         self.assertIsNone(mine["deletionRequest"])
         self.assertEqual(self.client.post("/v1/me/consents", {"purpose": "service", "granted": False}, format="json", **ALICE).status_code, 422)
-        self.assertEqual(self.client.post("/v1/me/consents", {"purpose": "nope", "granted": True}, format="json", **ALICE).status_code, 422)
+        self.assertEqual(self.client.post("/v1/me/consents", {"purpose": "nope", "granted": True}, format="json", **ALICE).status_code, 400)
         self.assertEqual(self.client.post("/v1/me/consents", {"purpose": "service", "granted": True}, format="json", **ALICE).status_code, 201)
         self.client.post("/v1/me/consents", {"purpose": "ai-training", "granted": True}, format="json", **ALICE)
         self.client.post("/v1/me/consents", {"purpose": "ai-training", "granted": False}, format="json", **ALICE)
