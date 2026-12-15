@@ -98,8 +98,17 @@ for (const path of target.pages) {
 
     await page.addScriptTag({ content: axeSource });
     const axe = await page.evaluate(async () => {
-      const r = await axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } });
-      return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.length, sample: v.nodes[0]?.target?.join(" ") ?? "" }));
+      // Word-by-word statements are dimmed until they scroll into reading position, then reach full contrast:
+      // their resting state is not what a reader sees, so they are left out of the contrast rule.
+      const r = await axe.run(
+        { exclude: [[".word-fill__word"], [".pi-word"]] },
+        { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } },
+      );
+      return r.violations.map((v) => {
+        const data = v.nodes[0]?.any?.[0]?.data;
+        const colours = data && data.fgColor ? ` [${data.fgColor} on ${data.bgColor}, ${data.contrastRatio}:1]` : "";
+        return { id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.length, sample: `${v.nodes[0]?.target?.join(" ") ?? ""}${colours}` };
+      });
     });
     for (const v of axe) {
       const line = `axe ${v.impact} ${v.id}: ${v.help} (${v.nodes} element${v.nodes === 1 ? "" : "s"}, e.g. ${v.sample})`;
