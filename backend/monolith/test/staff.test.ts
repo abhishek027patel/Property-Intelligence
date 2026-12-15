@@ -93,9 +93,10 @@ test("The Keycloak directory uses client credentials, lists by role and ends ses
       assert.match(String(init?.body), /grant_type=client_credentials/);
       return json({ access_token: "t", expires_in: 300 });
     }
-    if (url.includes("/users?max=")) return json([{ id: "u1", username: "a@x.test", email: "a@x.test", enabled: true, requiredActions: ["CONFIGURE_TOTP"] }, { id: "sa", username: "service-account-pi-staff-admin", enabled: true }]);
+    // Role members first: their URLs also contain "/users?max=".
     if (url.includes("/roles/qa/users")) return json([{ id: "u1" }]);
     if (url.includes("/roles/") && url.includes("/users")) return json([]);
+    if (url.includes("/users?max=")) return json([{ id: "u1", username: "a@x.test", email: "a@x.test", enabled: true, requiredActions: ["CONFIGURE_TOTP"] }, { id: "sa", username: "service-account-pi-staff-admin", enabled: true }]);
     if (url.endsWith("/logout") || init?.method === "PUT") return new Response(null, { status: 204 });
     return json([]);
   };
