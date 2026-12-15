@@ -49,6 +49,8 @@ import operationsFixture from "./fixtures/sample-operations.json" with { type: "
 import workspaceFixture from "./fixtures/sample-workspace.json" with { type: "json" };
 import type { CostItem } from "./domain/cost-library.ts";
 import { costLibraryRouter } from "./modules/costs/cost-library-module.ts";
+import type { PassportEntry } from "./domain/passport-entries.ts";
+import { passportRouter } from "./modules/passport/passport-module.ts";
 
 type DraftData = Parameters<typeof inspectionRouter>[0]["drafts"] extends AggregateStore<infer D> ? D : never;
 
@@ -72,6 +74,7 @@ export type Stores = {
   aiCalls: () => Promise<AiCall[]>;
   settings: AggregateStore<PlatformSettings>;
   costLibrary: AggregateStore<CostItem>;
+  passportEntries: AggregateStore<PassportEntry>;
   consents: AggregateStore<ConsentRecord>;
   deletionRequests: AggregateStore<DeletionRequest>;
 };
@@ -94,6 +97,7 @@ export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryA
     checklists: new MemoryStore(outbox),
     settings: new MemoryStore(outbox),
     costLibrary: new MemoryStore(outbox),
+    passportEntries: new MemoryStore(outbox),
     consents: new MemoryStore(outbox),
     deletionRequests: new MemoryStore(outbox),
     aiCalls: async () => aiLog.map((e) => ({ feature: e.feature, provider: e.provider, model: e.model, inputTokens: e.inputTokens, outputTokens: e.outputTokens, latencyMs: e.latencyMs, status: e.status, at: e.at ?? new Date().toISOString() })),
@@ -122,6 +126,7 @@ export function postgresStores(pool: pg.Pool): Stores {
     checklists: new PgStore(pool, "inspection.checklists"),
     settings: new PgStore(pool, "platform.settings"),
     costLibrary: new PgStore(pool, "costs.library"),
+    passportEntries: new PgStore(pool, "passport.entries"),
     consents: new PgStore(pool, "privacy.consents"),
     deletionRequests: new PgStore(pool, "privacy.deletion_requests"),
     aiCalls: async () => {
@@ -236,7 +241,7 @@ export function createApp(
   app.use(limits.byUser);
   app.use(auditWrites(stores.audit));
   app.use(idempotency());
-  app.use(propertyRouter({ properties: stores.properties, workspaces: stores.workspaces, documents: stores.documents }));
+  app.use(propertyRouter({ properties: stores.properties, workspaces: stores.workspaces, documents: stores.documents, passportEntries: stores.passportEntries }));
   const checklistFor = async (jobId: string) => {
     const job = await stores.inspectionJobs.get(jobId);
     const version = job ? await stores.checklists.get(job.data.checklistId) : null;
@@ -268,12 +273,13 @@ export function createApp(
   app.use(paymentsRouter({ payments: stores.payments, jobs: stores.opsJobs }));
   app.use(inspectorsRouter({ inspectors: stores.inspectors, jobs: stores.opsJobs }));
   app.use(supportRouter({ cases: stores.cases, jobs: stores.opsJobs }));
-  app.use(privacyRouter({ consents: stores.consents, requests: stores.deletionRequests, policies, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
+  app.use(privacyRouter({ consents: stores.consents, requests: stores.deletionRequests, policies, passportEntries: stores.passportEntries, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
   app.use(staffRouter({ ...(integrations.staff ? { directory: integrations.staff } : {}) }));
   app.use(documentsRouter({ documents: stores.documents, properties: stores.properties, storage: integrations.storage, features }));
   app.use(documentReviewRouter({ documents: stores.documents, storage: integrations.storage, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(reportDraftRouter({ reports: stores.reports, jobs: stores.opsJobs, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(costLibraryRouter({ items: stores.costLibrary }));
+  app.use(passportRouter({ entries: stores.passportEntries, properties: stores.properties, documents: stores.documents }));
   app.use(propertiesAdminRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, documents: stores.documents, cases: stores.cases }));
   app.use(checklistsRouter({ checklists: stores.checklists }));
   app.use(

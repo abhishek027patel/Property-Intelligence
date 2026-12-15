@@ -11,6 +11,7 @@ import { newEvent } from "../../platform/events.ts";
 import type { AggregateStore } from "../../platform/store.ts";
 import { reportDocument } from "../../domain/report-document.ts";
 import { renderReportPdf } from "../../platform/pdf.ts";
+import { mergePassport, type PassportEntry } from "../../domain/passport-entries.ts";
 
 /** Property context (SSOT A.8): canonical Property ID and intake. Workspace is a read model (A.36). */
 
@@ -49,6 +50,7 @@ export function propertyRouter(deps: {
   properties: AggregateStore<PropertyRecord>;
   workspaces: AggregateStore<PropertyWorkspace>;
   documents?: AggregateStore<StoredDocument>;
+  passportEntries?: AggregateStore<PassportEntry>;
 }) {
   const router = Router();
 
@@ -92,10 +94,12 @@ export function propertyRouter(deps: {
     }
     // Documents keep moving after delivery (uploads, professional review): show their current state.
     const docs = (await deps.documents.list()).map((d) => d.data).filter((d) => d.propertyId === id && d.stored);
+    // Owner entries join the Passport as they are added (SSOT 12): shown as owner reported until staff check them.
+    const entries = deps.passportEntries ? (await deps.passportEntries.list()).map((e) => e.data).filter((e) => e.propertyId === id) : [];
     res.json({
       ...workspace.data,
       report: { ...workspace.data.report, documentCount: docs.length },
-      records: { ...workspace.data.records, documents: docs.map(toPropertyDocument), missingDocuments: missingDocuments(docs) },
+      records: { ...workspace.data.records, documents: docs.map(toPropertyDocument), missingDocuments: missingDocuments(docs), passport: mergePassport(workspace.data.records.passport, entries) },
     });
   });
 

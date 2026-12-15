@@ -102,6 +102,8 @@ export type DeletionOutcome = {
   documentsErased: number;
   propertiesUnlinked: number;
   consentsUnlinked: number;
+  /** Present only when the customer had added Passport entries. */
+  passportEntriesErased?: number;
 };
 
 export type DeletionRequest = {
@@ -125,6 +127,8 @@ export type DeletionInput = {
   /** Properties the customer created. */
   propertyIds: readonly string[];
   consents: readonly ConsentRecord[];
+  /** Active owner entries in the Passports of the customer's properties (optional; only the monolith keeps them). */
+  passportEntries?: number;
 };
 
 export type DeletionPlan = {
@@ -157,6 +161,7 @@ export function deletionPlan(input: DeletionInput): DeletionPlan {
     erase: [
       `${documents.length} uploaded document${documents.length === 1 ? "" : "s"} (files and file names)`,
       "Contact details on bookings: email, phone, access contact, notes, WhatsApp opt-in, payment links",
+      ...(input.passportEntries ? [`${input.passportEntries} Passport entr${input.passportEntries === 1 ? "y" : "ies"} you added (what was done, provider, amount, warranty)`] : []),
     ],
     anonymise: [
       `${jobs.length} booking${jobs.length === 1 ? "" : "s"}: name replaced with "Deleted customer", no link to the account`,
@@ -175,6 +180,7 @@ export function deletionPlan(input: DeletionInput): DeletionPlan {
       documentsErased: documents.length,
       propertiesUnlinked: props.size,
       consentsUnlinked: consents.length,
+      ...(input.passportEntries ? { passportEntriesErased: input.passportEntries } : {}),
     },
   };
 }

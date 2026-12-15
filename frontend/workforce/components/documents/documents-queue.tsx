@@ -10,6 +10,7 @@ import { api } from "@/lib/api/client";
 import { act, useApi, usingApi } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
 import AiReviewPanel from "@/components/documents/ai-review-panel";
+import PassportEntriesQueue from "@/components/documents/passport-entries-queue";
 
 type Row = StoredDocument & { propertyTitle: string };
 const statuses = Object.keys(documentStatusLabel) as DocumentStatus[];
@@ -66,6 +67,7 @@ export default function DocumentsQueue() {
           ))}
         </tbody>
       </table>
+      <PassportEntriesQueue />
     </main>
   );
 }

@@ -325,3 +325,25 @@ to { opacity:1; transform:none }
 .ai-doc-summary dd { margin: 0; color: #fff; font-size: 13px }
 .ai-doc-summary dd small { color: var(--muted); font-size: 12px }
 .ai-doc-summary__label { color: var(--muted) !important; font-size: 12px }
+
+/* Owner entries in the Passport (customer reports). */
+.passport-add { margin-top: 32px; padding: 24px; border: 1px solid var(--line); background: var(--s1) }
+.passport-add h3 { margin: 0; font-size: 18px }
+.passport-add > p { margin: 8px 0 18px; color: var(--text); font-size: 14px }
+.passport-add__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px }
+.passport-add label { display: grid; gap: 6px; color: var(--text); font-size: 13px }
+.passport-add input, .passport-add select { min-height: 40px; padding: 8px 10px; border: 1px solid var(--line2); background: #000; color: #fff; font-size: 14px }
+.passport-add fieldset { margin: 16px 0 0; padding: 12px; border: 1px solid var(--line) }
+.passport-add legend { padding: 0 6px; color: var(--text); font-size: 13px }
+.passport-add .passport-add__check { display: flex; align-items: center; gap: 8px }
+.passport-add__problems { margin: 12px 0 0; padding-left: 18px; color: #fdba74; font-size: 13px }
+.passport-add__ok { color: #86efac; font-size: 13px }
+.passport-add__bad { color: #fca5a5; font-size: 13px }
+.passport-add__submit { margin-top: 16px; padding: 10px 16px; border: 0; background: var(--blue); color: #fff; font-size: 14px; cursor: pointer }
+.passport-add__submit:disabled { background: var(--s3); color: var(--muted); cursor: not-allowed }
+.passport-add__own { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line) }
+.passport-add__own h4 { margin: 0 0 8px; font-size: 14px }
+.passport-add__own ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px }
+.passport-add__own li { display: flex; justify-content: space-between; gap: 12px; color: var(--text); font-size: 13px }
+.passport-add__own button { border: 1px solid var(--line2); background: transparent; color: #fff; padding: 4px 10px; font-size: 12px; cursor: pointer }
+@media (max-width: 900px) { .passport-add__grid { grid-template-columns: 1fr } }

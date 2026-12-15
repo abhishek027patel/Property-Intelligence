@@ -10,6 +10,7 @@ import type { ProductSetting } from "@pi/domain/settings";
 import type { Quote } from "@pi/domain/pricing";
 import type { ConsentPurpose, ConsentRecord, DeletionRequest, PolicyVersions } from "@pi/domain/privacy";
 import { ApiError, type ApiCall } from "./api.ts";
+import type { OwnerEntryInput, PassportEntry } from "@pi/domain/passport-entries";
 
 export type CustomerJob = {
   id: string; product: OpsJob["product"]; priceInr: number;
@@ -47,6 +48,10 @@ export function createCustomerApi(api: ApiCall) {
     bookInspection: async (propertyId: string, body: { product: OpsJob["product"]; coupon?: string; notes: string; accessContact: string; preferredDates: string[]; phone?: string; whatsappOptIn: boolean; acceptPolicies?: boolean }) =>
       (await api<CustomerJob>(`/v1/properties/${encodeURIComponent(propertyId)}/inspection-requests`, { method: "POST", body })).data,
     workspace: async (propertyId: string) => (await api<PropertyWorkspace>(`/v1/properties/${encodeURIComponent(propertyId)}/workspace`)).data,
+    /** Adds an owner entry to the property's Passport (shown as owner reported until staff check it). */
+    addPassportEntry: async (propertyId: string, entry: OwnerEntryInput) => (await api<PassportEntry>(`/v1/properties/${encodeURIComponent(propertyId)}/passport/entries`, { method: "POST", body: entry })).data,
+    withdrawPassportEntry: async (propertyId: string, entryId: string) =>
+      (await api<PassportEntry>(`/v1/properties/${encodeURIComponent(propertyId)}/passport/entries/${encodeURIComponent(entryId)}/withdraw`, { method: "POST" })).data,
     /** The published report as a PDF file. */
     reportPdf: async (propertyId: string) => (await api<Blob>(`/v1/properties/${encodeURIComponent(propertyId)}/report.pdf`, { as: "blob" })).data,
     /** Online payment page for the customer's unpaid job (Razorpay). */
