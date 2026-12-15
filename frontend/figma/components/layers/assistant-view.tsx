@@ -1,5 +1,6 @@
 "use client";
 
+import { useSite } from "@/lib/site";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useEvidenceDrawer } from "@/components/workspace/evidence-context";
 import type { AnswerState, AssistantAnswer } from "@pi/domain/property";
@@ -35,6 +36,8 @@ export default function AssistantView({ propertyId, answers }: { propertyId: str
   const [input, setInput] = useState("");
   const timer = useRef<number | undefined>(undefined);
   const { openFinding } = useEvidenceDrawer();
+  // Admin · Site can switch the assistant off; the prepared answers above stay readable.
+  const assistantOn = useSite()?.features.assistant ?? true;
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -132,7 +135,8 @@ export default function AssistantView({ propertyId, answers }: { propertyId: str
         ))}
       </div>
 
-      <form className="ai-input" onSubmit={submit}>
+      {!assistantOn && <p className="ai-input" role="status">The assistant is not available right now.</p>}
+      {assistantOn && <form className="ai-input" onSubmit={submit}>
         <input
           aria-label="Ask about this property"
           value={input}
@@ -141,7 +145,7 @@ export default function AssistantView({ propertyId, answers }: { propertyId: str
           maxLength={500}
         />
         <button type="submit">Ask →</button>
-      </form>
+      </form>}
     </section>
   );
 }

@@ -7,7 +7,8 @@
     "./session": "./src/session.ts",
     "./bff": "./src/bff.ts",
     "./api": "./src/api.ts",
-    "./customer": "./src/customer.ts"
+    "./customer": "./src/customer.ts",
+    "./site": "./src/site.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

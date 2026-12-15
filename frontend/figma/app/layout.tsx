@@ -5,6 +5,7 @@ import "@fontsource-variable/inter";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/500.css";
 import "./globals.css";
+import SiteBanner from "@/components/site/site-banner";
 import "@/styles/workspace.css";
 import "@/styles/layers.css";
 
@@ -25,7 +26,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en-IN">
-      <body>{children}</body>
+      <body>
+        <SiteBanner />
+        {children}
+      </body>
     </html>
   );
 }

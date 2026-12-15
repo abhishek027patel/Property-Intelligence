@@ -3,6 +3,7 @@ import Brand from "@/components/ui/brand";
 import ButtonLink from "@/components/ui/button-link";
 import Eyebrow from "@/components/ui/eyebrow";
 import Faq from "@/components/home/faq";
+import PlanPrice from "@/components/site/plan-price";
 import PropertyModel from "@/components/home/property-model";
 import PropertySearch from "@/components/home/property-search";
 import AccountLink from "@/components/account/account-link";
@@ -414,7 +415,7 @@ export default function HomePage() {
               <br />
               your decision needs.
             </h2>
-            <p>Introductory prices. Final scope and price depend on property size and location.</p>
+            <p>Introductory prices, including taxes. The price for your property&apos;s city is shown before you book.</p>
           </header>
           <div>
             {pricingPlans.map((plan, index) => {
@@ -425,7 +426,7 @@ export default function HomePage() {
                   <span>PROPERTY / 0{index + 1}</span>
                   <h3>{plan.title}</h3>
                   <p>{plan.text}</p>
-                  <strong>{plan.price}</strong>
+                  <strong><PlanPrice product={plan.title} fallback={plan.price} /></strong>
                   <ButtonLink href={INTAKE_PATH}>{plan.cta}</ButtonLink>
                 </article>
               );

@@ -100,3 +100,10 @@
 .acct-profile dt { color: var(--muted); }
 .acct-profile dd { margin: 0; color: #fff; }
 @media (max-width: 760px) { .acct-top { flex-wrap: wrap; height: auto; padding: 12px 4vw; gap: 10px; } .acct-nav { order: 3; width: 100%; margin: 0; } }
+
+/* Booking: coupon and total (prices from the admin's settings) */
+.acct-coupon { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.acct-coupon label { flex: 1 1 200px; }
+.acct-link { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.acct-total { margin: 0; font-size: 15px; }
+.acct-product s { color: var(--muted); }

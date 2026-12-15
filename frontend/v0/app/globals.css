@@ -276,3 +276,14 @@ button, a, input, select, textarea { min-height:40px; }
 .intake-products strong { font-size:20px; font-weight:500; }
 .review-check input { accent-color:#35d08a; margin-right:10px; }
 .file-row select { min-height:34px; border:1px solid #333; background:#000; color:#fff; font-size:12px; }
+
+/* Booking: coupon (prices from the admin's settings) */
+.intake-coupon-actions { display:flex; align-items:end; gap:12px; }
+.intake-secondary { display:inline-flex; align-items:center; min-height:53px; padding:0 16px; border:1px solid #404040; background:transparent; color:#fff; font-size:12px; cursor:pointer; }
+.intake-secondary:disabled { opacity:.3; cursor:not-allowed; }
+.intake-products s { color:#707070; }
+
+/* Announcement banner (Admin · Site) */
+.site-banner { padding:10px 24px; border-bottom:1px solid #242424; background:#0a0a0a; color:#fff; font-size:13px; line-height:1.5; text-align:center; }
+.site-banner--info { border-bottom-color:rgba(59,130,246,.45); background:rgba(59,130,246,.08); }
+.site-banner--warning { border-bottom-color:rgba(249,115,22,.5); background:rgba(249,115,22,.08); }

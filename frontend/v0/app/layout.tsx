@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import './motion.css'
 import { MotionProvider } from '@/components/motion/motion-provider'
+import SiteBanner from '@/components/site-banner'
 
 export const metadata: Metadata = {
   title: 'Property Intelligence — Know the property before you commit',
@@ -22,6 +23,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="antialiased">
+        <SiteBanner />
         <MotionProvider>{children}</MotionProvider>
       </body>
     </html>
