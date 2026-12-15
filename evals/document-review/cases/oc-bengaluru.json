@@ -1,0 +1,47 @@
+{
+  "id": "oc-bengaluru",
+  "description": "Occupancy certificate for a residential building in Bengaluru.",
+  "type": "Occupancy / completion certificate",
+  "pages": [
+    "BRUHAT BENGALURU MAHANAGARA PALIKE\nOCCUPANCY CERTIFICATE\nCertificate No. BBMP/OC/2016-17/0841\nDate of issue: 22 November 2016\nOccupancy is hereby granted for the residential building known as Lakeview Residency, Site No. 18, 5th Cross, HSR Layout, Bengaluru, consisting of Basement, Ground and Four Upper Floors (B+G+4), subject to the conditions overleaf.\nAssistant Director of Town Planning, BBMP"
+  ],
+  "expected": [
+    {
+      "key": "certificateNumber",
+      "value": "BBMP/OC/2016-17/0841"
+    },
+    {
+      "key": "issueDate",
+      "value": "22 November 2016"
+    },
+    {
+      "key": "authority",
+      "value": [
+        "Bruhat Bengaluru Mahanagara Palike",
+        "BBMP"
+      ]
+    },
+    {
+      "key": "buildingName",
+      "value": "Lakeview Residency"
+    },
+    {
+      "key": "floorsCovered",
+      "value": [
+        "Basement, Ground and Four Upper Floors (B+G+4)",
+        "B+G+4"
+      ]
+    }
+  ],
+  "summaryMustMention": [
+    [
+      "occupancy"
+    ],
+    [
+      "Lakeview Residency"
+    ],
+    [
+      "2016"
+    ]
+  ]
+}

@@ -3,6 +3,7 @@ import { Router } from "express";
 import { requireFeature, type FeatureSource } from "../../http/features.ts";
 import { z } from "zod";
 import { DOCUMENT_TYPES, missingDocuments, statusChangeProblem, type StoredDocument } from "../../domain/documents.ts";
+import { customerSummary } from "../../domain/ai-document-review.ts";
 import type { PropertyDocument } from "../../domain/property.ts";
 import { actorCan, param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
 import { conflict, notFound, ProblemError } from "../../http/problem.ts";
@@ -35,6 +36,7 @@ const statusSchema = z.object({
 /** The customer-facing shape used in the workspace's Documents section. */
 export function toPropertyDocument(d: StoredDocument): PropertyDocument {
   const last = d.notes[d.notes.length - 1];
+  const aiSummary = customerSummary(d.aiReview);
   return {
     id: d.id,
     type: d.type,
@@ -44,6 +46,7 @@ export function toPropertyDocument(d: StoredDocument): PropertyDocument {
     relatedEvent: "",
     extraction: d.status === "UPLOADED" ? "Not started" : "Complete",
     ...(last ? { note: last.text } : {}),
+    ...(aiSummary ? { aiSummary } : {}),
   };
 }
 

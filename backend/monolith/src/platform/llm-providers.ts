@@ -1,5 +1,5 @@
 import { ProblemError } from "../http/problem.ts";
-import type { LlmMessage, LlmProvider, LlmRequest, LlmResponse } from "./integrations.ts";
+import type { LlmAttachment, LlmMessage, LlmProvider, LlmRequest, LlmResponse } from "./integrations.ts";
 
 /**
  * AI model adapters (SSOT 24–26, 5049: never hard-code one model provider). Plain HTTPS calls, no SDKs.
@@ -45,6 +45,32 @@ function splitSystem(messages: LlmMessage[]): { system: string; rest: LlmMessage
   return { system: messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n"), rest: messages.filter((m) => m.role !== "system") };
 }
 
+/* Files sent with a message, in each provider's own format. Plain text stays a plain string. */
+
+function openAiContent(m: LlmMessage): unknown {
+  if (!m.attachments?.length) return m.content;
+  return [
+    ...m.attachments.map((a: LlmAttachment) =>
+      a.mediaType === "application/pdf"
+        ? { type: "file", file: { filename: a.name, file_data: `data:${a.mediaType};base64,${a.base64}` } }
+        : { type: "image_url", image_url: { url: `data:${a.mediaType};base64,${a.base64}` } },
+    ),
+    { type: "text", text: m.content },
+  ];
+}
+
+function anthropicContent(m: LlmMessage): unknown {
+  if (!m.attachments?.length) return m.content;
+  return [
+    ...m.attachments.map((a: LlmAttachment) => ({ type: a.mediaType === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: a.mediaType, data: a.base64 } })),
+    { type: "text", text: m.content },
+  ];
+}
+
+function geminiParts(m: LlmMessage): unknown[] {
+  return [...(m.attachments ?? []).map((a: LlmAttachment) => ({ inlineData: { mimeType: a.mediaType, data: a.base64 } })), { text: m.content }];
+}
+
 /** OpenAI and every OpenAI-compatible server. */
 export class OpenAiCompatibleProvider implements LlmProvider {
   readonly name: string;
@@ -63,7 +89,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     const limit = this.name === "openai" ? { max_completion_tokens: request.maxOutputTokens } : { max_tokens: request.maxOutputTokens };
     const data = (await post(this.o.fetch, this.name, `${this.o.baseUrl}/chat/completions`, this.o.apiKey ? { authorization: `Bearer ${this.o.apiKey}` } : {}, {
       model: this.o.model,
-      messages: request.messages,
+      messages: request.messages.map((m) => ({ role: m.role, content: openAiContent(m) })),
       ...limit,
     }, this.o.timeoutMs)) as { model?: string; choices?: { message?: { content?: string | null } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
     return {
@@ -94,7 +120,7 @@ export class AnthropicProvider implements LlmProvider {
       model: this.o.model,
       max_tokens: request.maxOutputTokens,
       ...(system ? { system } : {}),
-      messages: rest.map((m) => ({ role: m.role, content: m.content })),
+      messages: rest.map((m) => ({ role: m.role, content: anthropicContent(m) })),
     }, this.o.timeoutMs)) as { model?: string; content?: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };
     return {
       text: (data.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join(""),
@@ -122,7 +148,7 @@ export class GeminiProvider implements LlmProvider {
     const { system, rest } = splitSystem(request.messages);
     const data = (await post(this.o.fetch, this.name, `${this.o.baseUrl}/models/${encodeURIComponent(this.o.model)}:generateContent`, { "x-goog-api-key": this.o.apiKey }, {
       ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
-      contents: rest.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+      contents: rest.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: geminiParts(m) })),
       generationConfig: { maxOutputTokens: request.maxOutputTokens },
     }, this.o.timeoutMs)) as { modelVersion?: string; candidates?: { content?: { parts?: { text?: string }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } };
     return {

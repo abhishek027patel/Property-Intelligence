@@ -287,3 +287,13 @@ button, a, input, select, textarea { min-height:40px; }
 .site-banner { padding:10px 24px; border-bottom:1px solid #242424; background:#0a0a0a; color:#fff; font-size:13px; line-height:1.5; text-align:center; }
 .site-banner--info { border-bottom-color:rgba(59,130,246,.45); background:rgba(59,130,246,.08); }
 .site-banner--warning { border-bottom-color:rgba(249,115,22,.5); background:rgba(249,115,22,.08); }
+/* Document summary prepared with AI and checked by staff. */
+.v0-ai-summary { margin-top:14px; padding-top:12px; border-top:1px solid #222; font-size:13px; line-height:1.55; }
+.v0-ai-summary > summary { cursor:pointer; color:#fff; font-size:13px; }
+.v0-ai-summary > summary::marker { color:#35d08a; }
+.v0-ai-summary > p { margin:10px 0 0; color:var(--soft); }
+.v0-ai-summary dl { display:grid; gap:6px; margin:10px 0 0; }
+.v0-ai-summary dl div { display:grid; grid-template-columns:minmax(110px,35%) 1fr; gap:10px; }
+.v0-ai-summary dt { color:#8a8a8a; font-size:12px; }
+.v0-ai-summary dd { margin:0; color:#fff; font-size:13px; }
+.v0-ai-summary dd small, .v0-ai-summary-label { color:#8a8a8a; font-size:12px; }

@@ -1,0 +1,58 @@
+# Runs an AI feature's golden dataset against a real model and records the result (SSOT 25). Manual only:
+# Actions → "AI evaluation" → Run workflow. Needs repository secrets LLM_PROVIDER, LLM_MODEL and LLM_API_KEY
+# (LLM_BASE_URL for an OpenAI-compatible server). The result (pass or fail) is pushed to the branch
+# "chore/ai-eval" for review; merging it releases the feature if every gate passed.
+name: AI evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      feature:
+        description: Feature to evaluate
+        required: true
+        default: document-review
+        type: choice
+        options: [document-review]
+
+permissions:
+  contents: write # only to push the chore/ai-eval branch
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Evaluate
+        id: eval
+        env:
+          LLM_PROVIDER: ${{ secrets.LLM_PROVIDER }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          FEATURE: ${{ inputs.feature }}
+        run: |
+          set +e
+          pnpm --filter @pi/backend-monolith eval:ai "$FEATURE" | tee eval.log
+          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      - name: Summary
+        run: { echo '```'; cat eval.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Push the result to chore/ai-eval
+        if: steps.eval.outputs.code != '2'
+        env:
+          FEATURE: ${{ inputs.feature }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B chore/ai-eval
+          git add packages/domain/src/ai-release.json
+          git commit -m "AI evaluation: $FEATURE" || { echo "Result unchanged"; exit 0; }
+          git push --force origin chore/ai-eval
+      - name: Fail when a gate failed
+        if: steps.eval.outputs.code != '0'
+        run: exit 1

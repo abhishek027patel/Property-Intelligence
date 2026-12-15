@@ -16,7 +16,10 @@ import { createLlmProvider } from "./llm-providers.ts";
 
 /* ---------------- LLM (SSOT 24–28) ---------------- */
 
-export type LlmMessage = { role: "system" | "user" | "assistant"; content: string };
+/** A file sent with a message (document review, photo understanding). Every supported provider reads PDFs and images. */
+export type LlmAttachment = { mediaType: "application/pdf" | "image/jpeg" | "image/png"; base64: string; name: string };
+
+export type LlmMessage = { role: "system" | "user" | "assistant"; content: string; attachments?: LlmAttachment[] };
 
 export type LlmRequest = {
   feature: string; // e.g. "assistant", "report-draft"

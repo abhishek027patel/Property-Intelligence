@@ -3,6 +3,7 @@
  * Document review is evidence intelligence, not a title guarantee (SSOT 21, 22).
  */
 import type { DocumentStatus, MissingDocument } from "./property.ts";
+import type { AiDocumentReview } from "./ai-document-review.ts";
 
 export const DOCUMENT_TYPES = [
   "Sale deed",
@@ -56,6 +57,8 @@ export type StoredDocument = {
   uploadedAt: string;
   reviewer: string | null;
   notes: { at: string; author: string; text: string; status: DocumentStatus }[];
+  /** The latest AI review (suggested, accepted or rejected by staff). */
+  aiReview?: AiDocumentReview;
 };
 
 /** Which status changes are allowed and what they need. */

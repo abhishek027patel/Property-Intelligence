@@ -65,6 +65,7 @@ Permissions are per action in [`packages/domain/src/access.ts`](../../packages/d
 | Database | `STORAGE=postgres`, `DATABASE_URL` | In memory (lost on restart) |
 | Files | `OBJECT_STORAGE_PROVIDER` = `local` · `s3`. Local: `OBJECT_STORAGE_LOCAL_DIR`, `OBJECT_STORAGE_SIGNING_KEY`. S3: `OBJECT_STORAGE_BUCKET`, `_REGION`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, optional `_ENDPOINT`, `_FORCE_PATH_STYLE=true` (MinIO) | Local disk |
 | AI model | `LLM_PROVIDER` = `openai` · `anthropic` · `gemini` · `openai-compatible`; `LLM_MODEL`, `LLM_API_KEY`, `LLM_BASE_URL` | Prepared sample answers only; other questions get 503 |
+| AI release gates (SSOT 25) | `AI_ALLOW_UNEVALUATED=true` runs AI features without a passing evaluation: development and tests only (see `evals/README.md`) | Features run only with a passing evaluation for their current prompt version; otherwise 503 `ai-not-released` |
 | Payments | `PAYMENT_PROVIDER=razorpay`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Staff record payments manually |
 | Email | `NOTIFY_EMAIL_PROVIDER` = `resend` · `sendgrid` · `postmark`, `NOTIFY_EMAIL_API_KEY`, `NOTIFY_EMAIL_FROM` | Logged, not sent |
 | WhatsApp | `NOTIFY_WHATSAPP_PROVIDER=whatsapp-cloud`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, optional `WHATSAPP_API_VERSION`, `WHATSAPP_TEMPLATE_LANGUAGE` | Logged, not sent. Needs approved templates `pi_payment_received`, `pi_inspection_scheduled`, `pi_report_ready`, `pi_inspection_cancelled`, `pi_refund_completed` |

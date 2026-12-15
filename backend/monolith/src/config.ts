@@ -61,6 +61,11 @@ export type Config = {
    * and the web apps' servers run in. "none" when the API faces the internet directly.
    */
   rateLimits?: { enabled: boolean; trustedProxies: string };
+  /**
+   * AI release gates (SSOT 25). Features run only with a passing evaluation (packages/domain/src/ai-release.json)
+   * unless AI_ALLOW_UNEVALUATED=true, which is for development and tests only, never production.
+   */
+  ai?: { allowUnevaluated: boolean };
 };
 
 function env(name: string): string | null {
@@ -162,5 +167,6 @@ export function loadConfig(): Config {
     customerAppUrl: (env("CUSTOMER_APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
     staffAdmin: staffAdminConfig(staffIssuer, env("OIDC_INTERNAL_URL")),
     rateLimits: { enabled: env("RATE_LIMITS") !== "off", trustedProxies: env("TRUSTED_PROXIES") ?? "loopback, linklocal, uniquelocal" },
+    ai: { allowUnevaluated: env("AI_ALLOW_UNEVALUATED") === "true" },
   };
 }

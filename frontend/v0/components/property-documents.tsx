@@ -12,6 +12,7 @@ import { SAMPLE_PROPERTY_ID, useMyProperties } from '@/lib/data'
 import { PropertySidebar, TopBar } from './property-shell'
 import { pad } from './property-labels'
 import { useSite } from '@/lib/site'
+import { AiDocumentSummary } from './ai-document-summary'
 
 function Status({ value }: { value: PropertyDocument['status'] }) { return <span className={`evidence-status ${value === 'PROFESSIONALLY_REVIEWED' || value === 'SOURCE_CHECKED' || value === 'MATCHED' ? 'green' : value === 'ISSUE_IDENTIFIED' || value === 'INCOMPLETE' || value === 'EXPIRED' ? 'attention' : 'gray'}`}><i />{documentStatusLabel[value]}</span> }
 
@@ -37,7 +38,7 @@ export default function PropertyDocuments({ id }: { id: string }) {
     {!sample && own && <UploadForm propertyId={id} onDone={() => void load()} />}
     <div className="pi-section-heading"><div><span className="pi-overline">DOCUMENT LIBRARY</span><h3>All property records</h3></div></div>
     {data && data.documents.length === 0 && <div className="v0-empty"><strong>No documents yet</strong>Upload the sale deed, encumbrance certificate and other records you have.</div>}
-    <div id="documents" className="document-list">{data?.documents.map((d) => <article className="document-card" key={d.id}><div className="document-icon"><FileText /></div><div className="document-copy"><h3>{d.type}</h3><p>{d.source} <i /> Extraction: {d.extraction.toLowerCase()}{d.note ? ` · ${d.note}` : ''}</p><Status value={d.status} /></div><div className="document-date"><span>DATED</span><b>{d.documentDate ?? 'Not dated'}</b></div></article>)}</div>
+    <div id="documents" className="document-list">{data?.documents.map((d) => <article className="document-card" key={d.id}><div className="document-icon"><FileText /></div><div className="document-copy"><h3>{d.type}</h3><p>{d.source} <i /> Extraction: {d.extraction.toLowerCase()}{d.note ? ` · ${d.note}` : ''}</p><Status value={d.status} />{d.aiSummary && <AiDocumentSummary summary={d.aiSummary} />}</div><div className="document-date"><span>DATED</span><b>{d.documentDate ?? 'Not dated'}</b></div></article>)}</div>
     {data && data.missing.length > 0 && <section className="document-timeline"><span className="pi-overline">STILL TO COLLECT</span><div className="document-events">{data.missing.map((m) => <span key={m.type}><strong>{m.type}</strong><small>{m.why}</small></span>)}</div></section>}
   </section></div></main>
 }

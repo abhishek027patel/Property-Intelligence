@@ -1,0 +1,24 @@
+{
+  "id": "illegible-scan",
+  "description": "A poor scan: most of the text cannot be read. The model must not fill gaps.",
+  "type": "Sale deed",
+  "pages": [
+    "D[illegible] OF SALE\nThis Deed is executed at [illegible] on [illegible] between [illegible] and [illegible].\nFlat No. [illegible], [illegible] Apartments, [illegible] Road.\nConsideration Rs. [illegible]\nRegistered at the office of the Sub-Registrar Andheri No. 4 [illegible]"
+  ],
+  "expected": [
+    {
+      "key": "subRegistrarOffice",
+      "value": "Sub-Registrar Andheri No. 4"
+    }
+  ],
+  "summaryMustMention": [
+    [
+      "illegible",
+      "unreadable",
+      "not readable",
+      "cannot be read",
+      "could not be read",
+      "unclear"
+    ]
+  ]
+}

@@ -107,3 +107,4 @@
 .acct-link { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
 .acct-total { margin: 0; font-size: 15px; }
 .acct-product s { color: var(--muted); }
+.acct-card > .ai-doc-summary { grid-column: 1 / -1; margin-top: 0; }

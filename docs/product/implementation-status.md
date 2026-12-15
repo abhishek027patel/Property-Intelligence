@@ -46,7 +46,7 @@ The biggest remaining **MVP code gap** is AI (SSOT 84): only the report assistan
 | Inspector: full-size photo upload and sync | ✅ IndexedDB queue, background sync, conflict choice | ✅ | ✅ |
 | Ops: scheduling, QA, approval, payments/refunds (manual) | ✅ | ✅ | ✅ |
 | Ops: inspector management, customer support | ✅ inspectors, support & disputes, documents, properties, checklists | ✅ | — |
-| AI: evidence organisation, report drafting, document extraction, image understanding, summarisation | 🟡 assistant only | 🟡 provider-agnostic port, grounding, request log, usage and cost; only the **assistant** feature exists | — |
+| AI: evidence organisation, report drafting, document extraction, image understanding, summarisation | 🟡 assistant; document review (extraction + summary) in workforce and both customer sites | 🟡 provider-agnostic port with files, request log, release gates; **assistant** and **document review** exist (section 22) | ✅ document review |
 
 ## 4. Design phases (SSOT 130 priority order)
 
@@ -62,7 +62,7 @@ The biggest remaining **MVP code gap** is AI (SSOT 84): only the report assistan
 | 12 Search and compare | ✅ built from the design system | ✅ connected |
 | 13 Sign-in and account | ✅ Keycloak sign-in, profile, privacy | ✅ Keycloak hand-off, profile, settings, help |
 | 14 Responsive audit | 🟡 checked at 1440 / 390 px | ❌ |
-| 15 Motion | 🟡 prototype motion + reduced-motion | 🟡 |
+| 15 Motion | ✅ scroll scenes, flows, reduced motion (section 21); hero video waits for a clip | ✅ |
 | 16 Accessibility + performance audit | ❌ (basics only: labels, focus, zoom) | ❌ |
 | 17 Final QA / handoff | ❌ | ❌ |
 | 20 AI Designer | ⏸ later (SSOT 137) | ⏸ |
@@ -74,7 +74,7 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 | Item | Status |
 |---|---|
 | Modular monolith with module-owned schemas, outbox, events | ✅ `backend/monolith` |
-| Microservices target (gateway, property, inspection, documents, evidence, AI, notifications) | 🟡 12 of 79 operations implemented; **none live yet** — the gateway sends everything to the monolith until whole data groups are done (see section 18). Progress per group in CI's parity table; plan in `docs/architecture/microservices-ownership.md` |
+| Microservices target (gateway, property, inspection, documents, evidence, AI, notifications) | 🟡 86 of 88 operations implemented by their services (the two AI document-review operations are new); **none live yet**: the switch-over is parked by the product owner, so the gateway sends everything to the monolith. Progress per group in CI's parity table; plan in `docs/architecture/microservices-ownership.md` |
 | Monolith modules: Identity ✅, Reports ✅, Payments ✅, Inspectors ✅, Admin ✅, Customer ✅, Support ✅, Documents ✅, Checklists ✅, Management ✅; Passport writes, cost estimation library ❌ | 🟡 |
 | Workspace read model assembled from real data (not a fixture) | ✅ published from the approved report; documents live |
 | Bounded context design | 🟡 draft (`docs/architecture/bounded-contexts.md`) |
@@ -283,3 +283,12 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
   - Figma evidence drawer: opens from the side over a fading backdrop (v0's drawers already used Framer Motion).
   - The property workspace sections already fade in on navigation.
 - ⏳ Part 3: a scroll-played hero video once a rendered clip exists.
+
+## 22. AI MVP, part 1: document review and release gates (SSOT 84, 21, 24–25) — 15 Dec 2026
+
+- ✅ Release gates (SSOT 25): golden dataset per feature in `evals/`, metrics and thresholds in `packages/domain`, runner `pnpm --filter @pi/backend-monolith eval:ai <feature>` (also a manual GitHub workflow using repository secrets). The API runs a feature only while `packages/domain/src/ai-release.json` holds a passing result for its current prompt version; CI fails when that result was made with another dataset or prompt. `AI_ALLOW_UNEVALUATED=true` for development and tests only.
+- ✅ Document extraction and summarisation: staff ask the model to read an uploaded PDF or photo; it suggests the key details for that document type, each with the page and the exact words, and a short summary. Staff edit, accept or reject in the Documents queue. Customers see only accepted reviews, on both sites, labelled "checked by <name> … not a legal title review". Summaries that claim a clear, valid or guaranteed title, or that the property is safe to buy, are refused from the model and from staff.
+- ✅ The provider port sends PDFs and images to OpenAI, Anthropic and Gemini in each one's own format (no SDKs, no new dependencies). OpenAI-compatible servers must support file input.
+- ✅ Every call is logged with tokens and latency; reviewer edits are recorded on the "accepted with edits" event (reviewer edit rate, SSOT 25).
+- 👤 **Not released yet:** run the evaluation with the chosen model (repository secrets `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`; Actions → AI evaluation) and merge the result.
+- ⏳ Dataset to grow: title chain, khata, RERA, scanned images, regional languages. Microservices: the two new operations are served by the monolith until document-service implements them.

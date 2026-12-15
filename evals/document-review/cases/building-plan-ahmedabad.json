@@ -1,0 +1,45 @@
+{
+  "id": "building-plan-ahmedabad",
+  "description": "Approved building plan sanction letter.",
+  "type": "Approved building plan",
+  "pages": [
+    "AHMEDABAD MUNICIPAL CORPORATION - TOWN DEVELOPMENT DEPARTMENT\nDEVELOPMENT PERMISSION\nSanction No. AMC/TDD/BP/2014/3391\nDate: 17 February 2014\nPermission is granted for construction of a residential building, Stilt + 7 floors, on F.P. No. 88, T.P. Scheme 21, Bodakdev, Ahmedabad, as per the approved plans.\nPermitted use: Residential\nValid for three years from the date of issue."
+  ],
+  "expected": [
+    {
+      "key": "sanctionNumber",
+      "value": "AMC/TDD/BP/2014/3391"
+    },
+    {
+      "key": "sanctionDate",
+      "value": "17 February 2014"
+    },
+    {
+      "key": "authority",
+      "value": [
+        "Ahmedabad Municipal Corporation",
+        "AMC"
+      ]
+    },
+    {
+      "key": "permittedFloors",
+      "value": "Stilt + 7 floors"
+    },
+    {
+      "key": "permittedUse",
+      "value": "Residential"
+    }
+  ],
+  "summaryMustMention": [
+    [
+      "sanction",
+      "permission",
+      "approved"
+    ],
+    [
+      "7 floors",
+      "seven floors",
+      "Stilt + 7"
+    ]
+  ]
+}
