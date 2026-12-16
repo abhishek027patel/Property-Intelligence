@@ -329,3 +329,4 @@ span.count-up.count-up { display:inline; margin:0; color:inherit; font:inherit; 
 .evidence-visual > img { position:absolute; inset:0; }
 .transform-visual:has(.v0-sample-tag--overlay) .transform-under { top:54px; }
 @media (max-width:560px) { .marker-one { top:16%; left:8%; } .marker-two { top:33%; left:38%; } }
+.report-paper:has(.v0-sample-tag--overlay) .report-side > span:first-child { margin-top:34px; }
