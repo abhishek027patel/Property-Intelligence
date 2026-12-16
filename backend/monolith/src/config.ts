@@ -1,10 +1,13 @@
 /** Runtime configuration from environment variables. No secrets have defaults. */
 import { LLM_PROVIDERS, type LlmProviderName } from "./platform/llm-providers.ts";
+import { databaseUrls, envName, type DatabaseUrls } from "./platform/databases.ts";
 
 export type Config = {
   port: number;
   storage: "memory" | "postgres";
   databaseUrl: string | null;
+  /** One URL per business area (ADR-005): DATABASE_URL_<AREA>, else DATABASE_URL. Null unless STORAGE=postgres. */
+  databases?: DatabaseUrls | null;
   /** dev-header: trust X-Actor-* headers (development only). oidc: verify Keycloak access tokens (ADR-004). */
   authMode: "dev-header" | "oidc" | "disabled";
   oidc: {
@@ -64,9 +67,10 @@ export type Config = {
    */
   rateLimits?: { enabled: boolean; trustedProxies: string; store?: "memory" | "postgres" };
   /**
-   * Database connections per copy of the API (DB_POOL_MAX, default 20) and the longest a statement may run
-   * (DB_STATEMENT_TIMEOUT_MS, default 15 s). Copies × pool must stay under the database's max_connections
-   * (or put PgBouncer in front). Optional so hand-built test configs run without them.
+   * Database connections per database per copy of the API (DB_POOL_MAX; default 20 with one shared database, 5 per
+   * database when each area has its own) and the longest a statement may run (DB_STATEMENT_TIMEOUT_MS, default 15 s).
+   * Copies × pool × databases on one server must stay under its max_connections (or put PgBouncer in front).
+   * Optional so hand-built test configs run without them.
    */
   database?: { poolMax: number; statementTimeoutMs: number };
   /**
@@ -152,7 +156,12 @@ export function loadConfig(): Config {
   const storage = env("STORAGE") ?? "memory";
   if (storage !== "memory" && storage !== "postgres") throw new Error(`STORAGE must be "memory" or "postgres", got "${storage}"`);
   const databaseUrl = env("DATABASE_URL");
-  if (storage === "postgres" && !databaseUrl) throw new Error("STORAGE=postgres needs DATABASE_URL");
+  const areaUrls = databaseUrls(env, databaseUrl);
+  if (storage === "postgres" && !areaUrls.urls) throw new Error(`STORAGE=postgres needs DATABASE_URL, or a URL per area: ${areaUrls.missing.map(envName).join(", ")}`);
+  // Production keeps each business area in its own database with its own login (ADR-005).
+  if (storage === "postgres" && process.env.NODE_ENV === "production" && areaUrls.shared.length && env("ALLOW_SHARED_DATABASE") !== "true") {
+    throw new Error(`In production each area needs its own database: set ${areaUrls.shared.map(envName).join(", ")} (or ALLOW_SHARED_DATABASE=true for a demo).`);
+  }
   const authMode = env("AUTH_MODE") ?? "dev-header";
   if (authMode !== "dev-header" && authMode !== "oidc" && authMode !== "disabled") throw new Error(`AUTH_MODE must be "dev-header", "oidc" or "disabled"`);
   const staffIssuer = env("OIDC_STAFF_ISSUER");
@@ -166,6 +175,7 @@ export function loadConfig(): Config {
     port: Number(env("PORT") ?? 8080),
     storage,
     databaseUrl,
+    databases: storage === "postgres" ? areaUrls.urls : null,
     authMode,
     oidc: { staffIssuer, customerIssuer, audience: env("OIDC_AUDIENCE") ?? "pi-api", internalBaseUrl: env("OIDC_INTERNAL_URL") },
     corsOrigins: (env("CORS_ORIGINS") ?? "http://localhost:3000,http://localhost:3001,http://localhost:3002").split(",").map((o) => o.trim()).filter(Boolean),
@@ -190,7 +200,8 @@ export function loadConfig(): Config {
     customerAppUrl: (env("CUSTOMER_APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
     staffAdmin: staffAdminConfig(staffIssuer, env("OIDC_INTERNAL_URL")),
     rateLimits: { enabled: env("RATE_LIMITS") !== "off", trustedProxies: env("TRUSTED_PROXIES") ?? "loopback, linklocal, uniquelocal", store: rateLimitStore(storage) },
-    database: { poolMax: positiveInt("DB_POOL_MAX", 20), statementTimeoutMs: positiveInt("DB_STATEMENT_TIMEOUT_MS", 15_000) },
+    // Connections per database: 20 with one shared database, 5 per database when areas have their own.
+    database: { poolMax: positiveInt("DB_POOL_MAX", areaUrls.urls && new Set(Object.values(areaUrls.urls)).size > 1 ? 5 : 20), statementTimeoutMs: positiveInt("DB_STATEMENT_TIMEOUT_MS", 15_000) },
     ai: { allowUnevaluated: env("AI_ALLOW_UNEVALUATED") === "true" },
   };
 }

@@ -1,12 +1,18 @@
 #!/bin/sh
-# Restores a pg_dump custom-format backup into an EMPTY database, then checks it (docs/operations/backups.md).
-#   devops/backup/restore.sh <file.dump> <target database URL>
+# Restores one area's pg_dump custom-format backup into an EMPTY database, then checks it (docs/operations/backups.md).
+#   devops/backup/restore.sh <area>.dump <target database URL>
+# Each business area has its own database and its own file (ADR-005): restore each one into its own new database.
 # Never point it at the live database: restore next to it, check, then switch the API's DATABASE_URL.
 set -eu
 dump="${1:?usage: restore.sh <file.dump> <target database URL>}"
 target="${2:?usage: restore.sh <file.dump> <target database URL>}"
 
-if [ -f "$dump.sha256" ]; then
+# The nightly job writes one file per business area and a SHA256SUMS list next to them (ADR-005).
+sums="$(dirname "$dump")/SHA256SUMS"
+if [ -f "$sums" ]; then
+  echo "Checking the file's checksum"
+  (cd "$(dirname "$dump")" && grep " ./$(basename "$dump")\$" SHA256SUMS | sha256sum -c -)
+elif [ -f "$dump.sha256" ]; then
   echo "Checking the file's checksum"
   (cd "$(dirname "$dump")" && sha256sum -c "$(basename "$dump").sha256")
 fi
