@@ -8,6 +8,11 @@ import { actualCostInr, CATEGORIES_FOR_SYSTEM, formatRupees, MAX_SHARED_PHOTOS, 
 import { sampleQuoteRequest } from '@pi/domain/sample-quotes'
 import { customerApi, errorText } from '@/lib/api'
 
+const paidText = (p: Project) => {
+  const paid = actualCostInr(p)
+  return paid === null ? 'nothing yet' : formatRupees(paid)
+}
+
 type Say = (text: string, ok: boolean) => void
 
 const AGAINST: Record<NonNullable<CustomerQuote['againstEstimate']>, string> = { below: 'Below the platform estimate', within: 'Within the platform estimate', above: 'Above the platform estimate' }
@@ -92,7 +97,7 @@ function ProjectPanel({ p, say }: { p: Project; say: Say }) {
   const canDispute = p.status === 'IN_PROGRESS' || p.status === 'COMPLETED'
   return <article className="cost-panel vq-panel">
     <div className="panel-title"><div><span className="pi-overline">{p.id} · {p.vendorName}</span><h3>{p.title}</h3></div><span className="panel-count">{PROJECT_STATUS_LABELS[p.status]}</span></div>
-    <p className="panel-text">Agreed price {formatRupees(p.contractInr)} (the accepted quote) · paid so far {formatRupees(actualCostInr(p))} with GST, from invoices you marked paid. Payments go directly to the vendor.</p>
+    <p className="panel-text">Agreed price {formatRupees(p.contractInr)} (the accepted quote) · paid so far {paidText(p)} with GST, from invoices you marked paid. Payments go directly to the vendor.</p>
     {p.milestones.map((m) => <div className="ownership-row vq-line" key={m.id}><span className="ownership-index">{m.status === 'CONFIRMED' ? '✓' : '·'}</span><div><strong>{m.title}</strong><small>{formatRupees(m.amountInr)} · due {formatDate(m.dueOn)} · {m.status === 'PLANNED' ? 'planned' : m.status === 'DONE' ? 'vendor says done' : 'you confirmed'}</small></div>{m.status === 'DONE' ? <button type="button" className="pi-outline-button" onClick={() => void run({ type: 'CONFIRM_MILESTONE', milestoneId: m.id }, `${m.title}: confirmed.`)}>Confirm</button> : <span />}</div>)}
     {p.invoices.map((i) => <div className="ownership-row vq-line" key={i.id}><span className="ownership-index">₹</span><div><strong>Invoice {i.number}</strong><small>{formatRupees(i.amountInr)} + GST {formatRupees(i.gstInr)} · {i.status === 'PAID' ? 'paid' : i.status === 'DISPUTED' ? 'disputed' : 'not paid yet'}{i.fileId ? ' · file attached' : ''}</small></div><span className="vq-actions">{i.fileId && <button type="button" className="pi-outline-button" onClick={() => void openFile(i.fileId ?? '')}>Open</button>}{i.status === 'ISSUED' && <><button type="button" className="pi-outline-button" onClick={() => void run({ type: 'MARK_INVOICE_PAID', invoiceId: i.id, paidOn: today() }, `Invoice ${i.number} marked paid.`)}>I paid this</button><button type="button" className="pi-outline-button" disabled={reason.trim().length < 5} onClick={() => void run({ type: 'DISPUTE_INVOICE', invoiceId: i.id, reason }, `Invoice ${i.number} disputed.`)}>Dispute</button></>}</span></div>)}
     {p.completion.map((c) => <div className="ownership-row vq-line" key={c.fileId}><span className="ownership-index">▣</span><div><strong>Completion evidence</strong><small>{c.note || c.fileName}</small></div><button type="button" className="pi-outline-button" onClick={() => void openFile(c.fileId)}>Open</button></div>)}

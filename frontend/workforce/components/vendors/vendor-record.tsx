@@ -65,7 +65,7 @@ export default function VendorRecord({ vendorId }: { vendorId: string }) {
   };
 
   const available: Kind[] = v.suspended ? ["REINSTATE"] : ["VERIFY_BUSINESS", "ADD_LICENCE", ...(v.platformApproved ? [] : (["APPROVE"] as Kind[])), "SUSPEND"];
-  const chosen = available.includes(kind) ? kind : available[0];
+  const chosen: Kind = available.includes(kind) ? kind : (available[0] ?? "REINSTATE");
 
   return (
     <main className="ops-page">

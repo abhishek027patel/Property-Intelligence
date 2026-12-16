@@ -9,6 +9,11 @@ import { useStaffRole } from "@/lib/auth/roles";
 import NeedsApi from "@/components/shell/needs-api";
 import { TableScroll } from "@/components/shell/table-scroll";
 
+const paidText = (p: Project) => {
+  const paid = actualCostInr(p);
+  return paid === null ? "nothing yet" : formatRupees(paid);
+};
+
 type Tab = "projects" | "requests";
 type Outcome = "CONTINUE" | "CONFIRM_COMPLETION" | "CANCEL";
 
@@ -70,7 +75,7 @@ function Projects() {
               <td>{p.vendorName}</td>
               <td>{PROJECT_STATUS_LABELS[p.status]}{p.disputeReason ? <><br /><small>{p.disputeReason}</small></> : null}</td>
               <td>{formatRupees(p.contractInr)}</td>
-              <td>{formatRupees(actualCostInr(p))}</td>
+              <td>{paidText(p)}</td>
               <td>{formatDate(p.createdAt)}</td>
               <td><button type="button" className="ops-button ops-button--small ops-button--ghost" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>{open === p.id ? "Hide" : "Details"}</button></td>
             </tr>

@@ -24,6 +24,11 @@ import { customerApi, errorText } from "@/lib/customer/api";
 import "@/styles/account.css";
 import "@/styles/quotes.css";
 
+const paidText = (p: Project) => {
+  const paid = actualCostInr(p);
+  return paid === null ? "nothing yet" : formatRupees(paid);
+};
+
 const AGAINST: Record<NonNullable<CustomerQuote["againstEstimate"]>, string> = {
   below: "Below the platform estimate",
   within: "Within the platform estimate",
@@ -232,7 +237,7 @@ function ProjectCard({ p, onChanged }: { p: Project; onChanged: (text: string, o
         <div>
           <p className="acct-kicker">{p.id} · {p.vendorName.toUpperCase()}</p>
           <h3>{p.title}</h3>
-          <p className="acct-muted">{PROJECT_STATUS_LABELS[p.status]} · agreed price {formatRupees(p.contractInr)} · paid so far {formatRupees(actualCostInr(p))}</p>
+          <p className="acct-muted">{PROJECT_STATUS_LABELS[p.status]} · agreed price {formatRupees(p.contractInr)} · paid so far {paidText(p)}</p>
         </div>
       </header>
       <p className="vq-disclosure">The agreed price is the accepted quote. Paid so far counts the invoices you marked paid, with GST. Payments are made directly to the vendor.</p>

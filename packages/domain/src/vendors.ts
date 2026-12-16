@@ -643,6 +643,3 @@ export type CustomerQuote = Quote & { againstEstimate: ReturnType<typeof against
 
 /** A quote request as the customer sees it: which vendors were invited stays private; only how many. */
 export type CustomerQuoteRequest = Omit<QuoteRequest, "invitedVendorIds"> & { invitedCount: number; disclosure: string; quotes: CustomerQuote[] };
-
-/** What the customer sends to ask for quotes on a finding. Consent must be true: the scope and chosen photos go to vendors. */
-export type QuoteRequestInput = { findingId: string | null; category: ServiceCategory; title: string; scope: string; sharedEvidenceIds: string[]; consent: boolean };
