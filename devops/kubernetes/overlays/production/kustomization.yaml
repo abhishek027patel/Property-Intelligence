@@ -8,10 +8,13 @@ resources:
   - ingress.yaml
   # Nightly database backup to S3-compatible storage (needs the pi-backup-secrets secret).
   - backup.yaml
+  # Automatic scaling of the API and the web apps (needs metrics-server).
+  - autoscaling.yaml
 images:
   - { name: ghcr.io/abhishek027patel/pi-backend-monolith, newTag: "0.1.0" }
   - { name: ghcr.io/abhishek027patel/pi-frontend-figma, newTag: "0.1.0" }
   - { name: ghcr.io/abhishek027patel/pi-frontend-workforce, newTag: "0.1.0" }
+# Starting sizes; the autoscalers (autoscaling.yaml) take over from here.
 replicas:
   - { name: backend-api, count: 2 }
   - { name: frontend-figma, count: 2 }

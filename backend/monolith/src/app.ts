@@ -34,6 +34,7 @@ import { managementRouter, currentSettings } from "./modules/management/manageme
 import { siteRouter } from "./modules/site/site-module.ts";
 import { staffRouter } from "./modules/staff/staff-module.ts";
 import { rateLimits, trustProxy } from "./http/rate-limit.ts";
+import type { RateLimitStore } from "./http/rate-limit-store.ts";
 import type { AiCall } from "./domain/analytics.ts";
 import type { PlatformSettings } from "./domain/settings.ts";
 import { auditWrites, MemoryAuditLog, PgAuditLog, type AuditLog } from "./platform/audit.ts";
@@ -199,7 +200,7 @@ export function createApp(
   config: Config,
   stores: Stores,
   integrations: Integrations,
-  options: { verifiers?: Parameters<typeof authenticate>[1] } = {},
+  options: { verifiers?: Parameters<typeof authenticate>[1]; rateLimitStore?: RateLimitStore } = {},
 ): { app: Express; relay: OutboxRelay; bus: EventBus } {
   const bus = new EventBus(config.eventBroker.brokers ? new KafkaPublisherNotConfigured() : new NoopPublisher());
   registerNotifications(bus, integrations.notifier, { jobs: stores.opsJobs, customerAppUrl: config.customerAppUrl });
@@ -210,7 +211,7 @@ export function createApp(
   app.disable("x-powered-by");
   // The real client address, from X-Forwarded-For, believed only from trusted proxies (the ingress, the web apps' servers).
   app.set("trust proxy", trustProxy(config.rateLimits?.trustedProxies ?? "loopback"));
-  const limits = rateLimits(config.rateLimits?.enabled ?? false);
+  const limits = rateLimits(config.rateLimits?.enabled ?? false, options.rateLimitStore);
   app.use(securityHeaders);
   app.use(correlationId);
   app.use(requestLog);

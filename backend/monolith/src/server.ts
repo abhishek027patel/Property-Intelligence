@@ -1,17 +1,20 @@
 import { createApp, memoryStores, postgresStores, seedSampleData, type Stores } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { createPool, migrate } from "./platform/db.ts";
+import { MemoryRateLimitStore, PostgresRateLimitStore, type RateLimitStore } from "./http/rate-limit-store.ts";
 import { createIntegrations } from "./platform/integrations.ts";
 
 const config = loadConfig();
 let stores: Stores;
 let closeDb = async () => {};
+let rateLimitStore: RateLimitStore = new MemoryRateLimitStore();
 
 if (config.storage === "postgres" && config.databaseUrl) {
-  const pool = createPool(config.databaseUrl);
+  const pool = createPool(config.databaseUrl, config.database);
   const applied = await migrate(pool);
   if (applied.length) console.log(JSON.stringify({ level: "info", msg: "migrations applied", applied }));
   stores = postgresStores(pool);
+  if (config.rateLimits?.store === "postgres") rateLimitStore = new PostgresRateLimitStore(pool);
   closeDb = () => pool.end();
 } else {
   stores = memoryStores();
@@ -20,7 +23,7 @@ if (config.storage === "postgres" && config.databaseUrl) {
 
 if (config.seedSampleData) await seedSampleData(stores);
 
-const { app, relay } = createApp(config, stores, createIntegrations(config));
+const { app, relay } = createApp(config, stores, createIntegrations(config), { rateLimitStore });
 relay.start();
 const server = app.listen(config.port, () => {
   console.log(JSON.stringify({ level: "info", msg: "listening", port: config.port, storage: config.storage }));

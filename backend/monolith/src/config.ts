@@ -59,8 +59,16 @@ export type Config = {
    * run without them; loadConfig always sets it.
    * trustedProxies: whose X-Forwarded-For to believe (Express "trust proxy"); by default the private networks an ingress
    * and the web apps' servers run in. "none" when the API faces the internet directly.
+   * store: where counters live. "postgres" shares them between copies of the API (default with STORAGE=postgres);
+   * "memory" keeps them per copy.
    */
-  rateLimits?: { enabled: boolean; trustedProxies: string };
+  rateLimits?: { enabled: boolean; trustedProxies: string; store?: "memory" | "postgres" };
+  /**
+   * Database connections per copy of the API (DB_POOL_MAX, default 20) and the longest a statement may run
+   * (DB_STATEMENT_TIMEOUT_MS, default 15 s). Copies × pool must stay under the database's max_connections
+   * (or put PgBouncer in front). Optional so hand-built test configs run without them.
+   */
+  database?: { poolMax: number; statementTimeoutMs: number };
   /**
    * AI release gates (SSOT 25). Features run only with a passing evaluation (packages/domain/src/ai-release.json)
    * unless AI_ALLOW_UNEVALUATED=true, which is for development and tests only, never production.
@@ -125,6 +133,21 @@ function storageProvider(value: string): "local" | "s3" | "none" {
   return value;
 }
 
+function positiveInt(name: string, fallback: number): number {
+  const raw = env(name);
+  if (raw === null) return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive whole number, got "${raw}"`);
+  return value;
+}
+
+function rateLimitStore(storage: string): "memory" | "postgres" {
+  const value = env("RATE_LIMIT_STORE") ?? (storage === "postgres" ? "postgres" : "memory");
+  if (value !== "memory" && value !== "postgres") throw new Error(`RATE_LIMIT_STORE must be "memory" or "postgres", got "${value}"`);
+  if (value === "postgres" && storage !== "postgres") throw new Error("RATE_LIMIT_STORE=postgres needs STORAGE=postgres");
+  return value;
+}
+
 export function loadConfig(): Config {
   const storage = env("STORAGE") ?? "memory";
   if (storage !== "memory" && storage !== "postgres") throw new Error(`STORAGE must be "memory" or "postgres", got "${storage}"`);
@@ -166,7 +189,8 @@ export function loadConfig(): Config {
     notifications: notificationConfig(),
     customerAppUrl: (env("CUSTOMER_APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
     staffAdmin: staffAdminConfig(staffIssuer, env("OIDC_INTERNAL_URL")),
-    rateLimits: { enabled: env("RATE_LIMITS") !== "off", trustedProxies: env("TRUSTED_PROXIES") ?? "loopback, linklocal, uniquelocal" },
+    rateLimits: { enabled: env("RATE_LIMITS") !== "off", trustedProxies: env("TRUSTED_PROXIES") ?? "loopback, linklocal, uniquelocal", store: rateLimitStore(storage) },
+    database: { poolMax: positiveInt("DB_POOL_MAX", 20), statementTimeoutMs: positiveInt("DB_STATEMENT_TIMEOUT_MS", 15_000) },
     ai: { allowUnevaluated: env("AI_ALLOW_UNEVALUATED") === "true" },
   };
 }
