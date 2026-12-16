@@ -82,7 +82,7 @@ jobs:
             const s = require("./load/summary.json").metrics;
             const row = (name, m) => m ? `| ${name} | ${Math.round(m.med)} | ${Math.round(m["p(95)"])} | ${Math.round(m.max)} |` : "";
             const out = [
-              "### Load test · ${process.env.VUS} users · ${process.env.DURATION} · ${process.env.STORAGE} · ${process.env.STORAGE === "postgres" ? process.env.SEED_PROPERTIES : 0} seeded properties",
+              `### Load test · ${process.env.VUS} users · ${process.env.DURATION} · ${process.env.STORAGE} · ${process.env.STORAGE === `postgres` ? process.env.SEED_PROPERTIES : 0} seeded properties`,
               "",
               `Requests: ${s.http_reqs.count} (${s.http_reqs.rate.toFixed(1)}/s). Failed: ${(s.http_req_failed.value * 100).toFixed(2)}%.`,
               "",
