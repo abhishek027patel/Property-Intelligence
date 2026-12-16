@@ -351,6 +351,7 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 
 ## 28. Enterprise readiness (16 Dec 2026) — from the code review that graded the platform B− against enterprise sites
 
+- ✅ **Load test at volume** (#92): 100,000 properties, 200 users, one API copy: 974 requests/s, p95 90 ms for reads, 81 ms for the report PDF, 170 ms for writes, no errors. The first run failed at 125 requests/s, because staff list pages were too large and the dashboard read too many jobs; #92 fixed both.
 - ✅ **Database reads that scale** (#85). Request paths read only matching rows (`store.find`, a GIN index per table) instead of whole tables. Staff lists page with `x-next-cursor`. The load test seeds large synthetic data first (100,000 properties by default).
   - Still whole-table (staff-only, infrequent): admin property search, analytics, the all-payments list and reconciliation. These want SQL aggregates or a search index next.
 - ✅ **Security headers** (#86): CSP, HSTS, frame, nosniff, referrer and permissions on all three apps; locked-down headers and no-store on every API response.

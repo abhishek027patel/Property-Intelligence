@@ -665,7 +665,7 @@ components:
     PageLimit:
       name: limit
       in: query
-      description: Rows per page (1–1000, default 1000). When more may follow, the response has an x-next-cursor header.
+      description: Rows per page (1–1000, default 100). When more may follow, the response has an x-next-cursor header.
       schema: { type: integer, minimum: 1, maximum: 1000 }
     PageCursor:
       name: cursor

@@ -23,24 +23,36 @@ export function adminRouter(deps: { jobs: AggregateStore<OpsJob>; inspectors: Ag
     res.json({ id: actor.id, name: actor.name, roles: actor.roles, permissions: permissionsFor(actor.roles) });
   });
 
+  /**
+   * The operations dashboard. Live jobs are read (up to 1,000 per status), finished ones only where the dashboard
+   * lists them (payments, refunds) plus a sample of 200 delivered jobs for turnaround (job ids are random, so the
+   * sample is unbiased). Every total per status is an exact count. The result is the same for every staff member,
+   * so it is computed at most every 15 seconds per API copy.
+   */
+  let cached: { at: number; body: unknown } | null = null;
   router.get("/v1/admin/metrics", requirePermission("jobs.view"), async (_req, res) => {
-    // Live jobs in full; finished jobs only where the dashboard lists them (payments, refunds) and as a sample of up
-    // to 1,000 delivered jobs for turnaround (job ids are random, so the sample is unbiased). Totals are exact counts.
-    const live = ["REQUESTED", "SCHEDULED", "IN_PROGRESS", "SUBMITTED", "QA_REVIEW", "APPROVED"] as const;
-    const [groups, inspectors, delivered, cancelled] = await Promise.all([
+    if (cached && Date.now() - cached.at < 15_000) {
+      res.json(cached.body);
+      return;
+    }
+    const statuses = ["REQUESTED", "SCHEDULED", "IN_PROGRESS", "SUBMITTED", "QA_REVIEW", "APPROVED", "DELIVERED", "CANCELLED"] as const;
+    const live = statuses.slice(0, 6);
+    const [groups, inspectors, counts] = await Promise.all([
       Promise.all([
         ...live.map((status) => deps.jobs.find({ status })),
-        deps.jobs.find({ status: "DELIVERED" }),
+        deps.jobs.find({ status: "DELIVERED" }, { limit: 200 }),
         deps.jobs.find({ status: "DELIVERED", payment: "PENDING" }),
         deps.jobs.find({ payment: "REFUND_PENDING" }),
       ]),
       deps.inspectors.find({}),
-      deps.jobs.count({ status: "DELIVERED" }),
-      deps.jobs.count({ status: "CANCELLED" }),
+      Promise.all(statuses.map((status) => deps.jobs.count({ status }))),
     ]);
     const jobs = [...new Map(groups.flat().map((j) => [j.id, j.data])).values()];
     const metrics = dashboardMetrics(jobs, inspectors.map((i) => i.id));
-    res.json({ ...metrics, byStatus: { ...metrics.byStatus, DELIVERED: delivered, CANCELLED: cancelled } });
+    const byStatus = Object.fromEntries(statuses.map((status, n) => [status, counts[n]!])) as typeof metrics.byStatus;
+    const body = { ...metrics, byStatus, openJobs: live.reduce((n, status) => n + byStatus[status], 0) };
+    cached = { at: Date.now(), body };
+    res.json(body);
   });
 
   router.get("/v1/admin/audit", requirePermission("audit.view"), async (req, res) => {
