@@ -91,6 +91,16 @@ test("workspace read model for the sample property has no numeric health score",
   assert.equal(res.body.report.findings.length, 3);
 });
 
+test("browser error reports are accepted without sign-in, and junk is ignored", async () => {
+  const report = { app: "figma", kind: "render", name: "TypeError", message: "x is undefined", digest: null, path: "/properties/PI-1" };
+  const ok = await fetch(`${base}/v1/client-errors`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(report) });
+  assert.equal(ok.status, 202);
+  const junk = await fetch(`${base}/v1/client-errors`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ app: "x" }) });
+  assert.equal(junk.status, 204);
+  const withQuery = await fetch(`${base}/v1/client-errors`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...report, path: "/a?token=1" }) });
+  assert.equal(withQuery.status, 204);
+});
+
 test("staff lists page with a cursor", async () => {
   const first = await call("GET", "/v1/ops/jobs?limit=1", "operations");
   assert.equal(first.status, 200);

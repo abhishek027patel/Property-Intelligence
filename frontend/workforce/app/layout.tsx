@@ -5,6 +5,7 @@ import "@fontsource-variable/inter";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/500.css";
 import "./globals.css";
+import ErrorReporter from "@/components/shell/error-reporter";
 
 export const metadata: Metadata = {
   title: "PI Workforce",
@@ -19,7 +20,10 @@ export const viewport: Viewport = { colorScheme: "dark", themeColor: "#000000" }
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en-IN">
-      <body>{children}</body>
+      <body>
+        <ErrorReporter />
+        {children}
+      </body>
     </html>
   );
 }

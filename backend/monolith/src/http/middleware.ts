@@ -5,7 +5,7 @@ import { ProblemError } from "./problem.ts";
 import type { Config } from "../config.ts";
 import { can, knownRoles, type Permission, type Role } from "../domain/access.ts";
 import { OidcVerifier, TokenError } from "../modules/identity/oidc.ts";
-import { currentTraceId } from "../platform/metrics.ts";
+import { currentTraceId, recordServerError } from "../platform/metrics.ts";
 
 /** Every request gets a correlation id (SSOT 41, 100); echoed back and logged. */
 export function correlationId(req: Request, res: Response, next: NextFunction) {
@@ -223,6 +223,7 @@ export function errorHandler(error: unknown, _req: Request, res: Response, _next
     res.status(400).type("application/problem+json").json(new ProblemError(400, "invalid-json", "Body is not valid JSON").toProblem(correlation));
     return;
   }
+  recordServerError();
   console.error(JSON.stringify({ level: "error", msg: "unhandled", correlationId: correlation, traceId: currentTraceId() ?? undefined, error: error instanceof Error ? error.stack : String(error) }));
   res.status(500).type("application/problem+json").json({ type: "about:blank", title: "Internal error", status: 500, correlationId: correlation });
 }

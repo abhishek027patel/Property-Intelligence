@@ -1,0 +1,89 @@
+# Alert rules (Prometheus rule-file format; also works as the spec.groups of a PrometheusRule in Kubernetes).
+# Enterprise readiness, 16 Dec 2026. The SLOs these protect are in docs/operations/slo.md.
+#
+# Where the numbers come from:
+#   - API metrics are OpenTelemetry, exported over OTLP (OTEL_EXPORTER_OTLP_ENDPOINT) to a collector that writes them to
+#     Prometheus. OTLP names become Prometheus names with dots as underscores and a unit or _total suffix:
+#     pi.http.server_errors -> pi_http_server_errors_total, http.server.duration (ms) -> http_server_duration_milliseconds.
+#     Check the names in your Prometheus once telemetry is on; some collectors add a service_name label instead of job.
+#   - Uptime comes from a blackbox exporter probing the public URLs (probe_success), see the "uptime" group.
+#   - Pod restarts come from kube-state-metrics.
+# Routing (who is paged, where) belongs in Alertmanager or your on-call tool, not here. severity: page = wake someone;
+# severity: ticket = next working day.
+groups:
+  - name: uptime
+    rules:
+      - alert: SiteDown
+        expr: probe_success{job="blackbox", target=~".*(propertyintelligence|pi).*"} == 0
+        for: 3m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.target }} is not answering"
+          description: "The uptime probe has failed for 3 minutes. Check the ingress, the pods (kubectl -n property-intelligence get pods) and recent deploys."
+      - alert: ApiNotReady
+        expr: probe_success{job="blackbox", target=~".*/readyz"} == 0
+        for: 3m
+        labels: { severity: page }
+        annotations:
+          summary: "The API reports not ready (database unreachable?)"
+          description: "/readyz has failed for 3 minutes. Check PostgreSQL first."
+
+  - name: api
+    rules:
+      - alert: ApiServerErrors
+        expr: sum(rate(pi_http_server_errors_total[5m])) / clamp_min(sum(rate(http_server_duration_milliseconds_count[5m])), 1) > 0.02
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: "More than 2% of API requests fail with a server error"
+          description: "Look for 'msg\":\"unhandled' in the API logs; each line has a correlationId and traceId."
+      - alert: ApiSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_server_duration_milliseconds_bucket[10m]))) > 1000
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: "API p95 latency above 1 s for 15 minutes (target: under 500 ms)"
+          description: "Compare with the last load test (Actions -> Load test). Check database CPU and slow queries."
+      - alert: ApiErrorBudgetBurn
+        # 99.5% monthly availability: burning 14.4x the budget for an hour spends 2% of the month's budget.
+        expr: (sum(rate(pi_http_server_errors_total[1h])) / clamp_min(sum(rate(http_server_duration_milliseconds_count[1h])), 1)) > (14.4 * 0.005)
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "Error budget burning fast (14x)"
+          description: "At this rate the month's error budget is gone in about two days."
+
+  - name: web
+    rules:
+      - alert: BrowserErrorsSpike
+        expr: sum by (app) (increase(pi_client_errors_total[15m])) > 25
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.app }}: more than 25 browser errors in 15 minutes"
+          description: "Search the API logs for 'msg\":\"client error' and app={{ $labels.app }}; the digest matches the app server's log line."
+
+  - name: ai
+    rules:
+      - alert: AiFailures
+        expr: sum by (feature) (rate(pi_ai_requests_total{outcome="error"}[15m])) / clamp_min(sum by (feature) (rate(pi_ai_requests_total{outcome=~"ok|error"}[15m])), 0.001) > 0.2
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.feature }}: more than 20% of AI calls failing"
+          description: "Staff can still work without AI suggestions. Check the provider's status and LLM_* settings."
+
+  - name: platform
+    rules:
+      - alert: PodRestartingRepeatedly
+        expr: increase(kube_pod_container_status_restarts_total{namespace="property-intelligence"}[30m]) > 3
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.pod }} restarted more than 3 times in 30 minutes"
+          description: "kubectl -n property-intelligence logs {{ $labels.pod }} --previous"
+      - alert: BackupMissing
+        expr: time() - max(kube_cronjob_status_last_successful_time{namespace="property-intelligence", cronjob="postgres-backup"}) > 26 * 3600
+        labels: { severity: page }
+        annotations:
+          summary: "No successful database backup in 26 hours"
+          description: "See docs/operations/backups.md."

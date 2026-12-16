@@ -75,6 +75,7 @@
     {"op": "GET /v1/admin/audit", "cluster": "gateway", "group": "platform"},
     {"op": "POST /v1/admin/audit/export", "cluster": "gateway", "group": "platform"},
     {"op": "GET /v1/site", "cluster": "documents", "group": "configuration"},
+    {"op": "POST /v1/client-errors", "cluster": "documents", "group": "configuration"},
     {"op": "GET /v1/properties/{propertyId}/quote", "cluster": "inspection", "group": "core"},
     {"op": "GET /v1/products", "cluster": "documents", "group": "configuration"},
     {"op": "GET /v1/me/cases/{caseId}", "cluster": "documents", "group": "support"},

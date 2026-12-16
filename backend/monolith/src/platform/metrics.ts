@@ -13,6 +13,17 @@ const domainEvents = meter.createCounter("pi.domain.events", {
   description: "Business events delivered from the outbox (bookings, payments, inspections, reports, disputes)",
 });
 
+const serverErrors = meter.createCounter("pi.http.server_errors", { description: "Requests that failed with an unexpected server error (500)" });
+const clientErrors = meter.createCounter("pi.client.errors", { description: "Errors reported by the web apps' browsers, by app and kind" });
+
+export function recordServerError(): void {
+  serverErrors.add(1);
+}
+
+export function recordClientError(app: string, kind: string): void {
+  clientErrors.add(1, { app, kind });
+}
+
 export function recordAiCall(entry: AiRequestLog): void {
   const attributes = { feature: entry.feature, provider: entry.provider, model: entry.model ?? "none", outcome: entry.status };
   aiRequests.add(1, attributes);

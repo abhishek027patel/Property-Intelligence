@@ -8,7 +8,8 @@
     "./bff": "./src/bff.ts",
     "./api": "./src/api.ts",
     "./customer": "./src/customer.ts",
-    "./site": "./src/site.ts"
+    "./site": "./src/site.ts",
+    "./client-errors": "./src/client-errors.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
