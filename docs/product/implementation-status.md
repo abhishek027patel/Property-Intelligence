@@ -119,7 +119,7 @@ v0 visual identity (green accent, light auth pages, Arial): **kept as is for now
 
 ## 8. Correctly deferred by the plan (SSOT 85, 115) — ⏸
 
-National marketplace, lending, insurance, contractor workforce, digital twin / scanning hardware, autonomous structural diagnosis, title certification, property management, vendor / professional / enterprise portals, customer mobile app, AI Designer studio, custom-trained models.
+National marketplace, lending, insurance, contractor workforce, digital twin / scanning hardware, autonomous structural diagnosis, title certification, property management, professional / enterprise portals (the vendor portal was built early at the owner's request, section 29), customer mobile app, AI Designer studio, custom-trained models.
 
 ## 9. Recommended order for what remains (11 Dec 2026)
 
@@ -363,10 +363,25 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 - ✅ **Scaling** (#89): autoscalers for the API and web apps; request limits shared between API copies in PostgreSQL; a configurable pool with statement and connection timeouts.
 - ✅ **Data split (ADR-005, owner decision)**:
   - One database and login per business area (#90): platform, property, passport, inspection, operations, reports, evidence, documents, privacy. Production refuses a shared database.
-  - One Keycloak instance and database per audience, customers and staff (#91). Partners get theirs with the partner side.
+  - One Keycloak instance and database per audience, customers and staff (#91). Partners have their own (#95).
 - 👤 **Owner:**
   - Choose the database server, then create the databases with `devops/postgres/create-databases.sh`.
   - Point the alert rules at Prometheus and set up uptime probes.
   - Create the backup bucket (versioning, 35-day expiry, object lock).
   - Install metrics-server.
-- ⏳ **Partners (SSOT 41, A.22)**: vendor, professional and enterprise portals with a Partner BFF are not built. The plan defers them past the MVP (SSOT 85, 115).
+- 🔀 **Partners (SSOT 41, A.22)**: the vendor side is built (section 29). Professional and enterprise portals are still deferred by the plan (SSOT 85, 115).
+
+## 29. Vendors (SSOT 37, 41) — 17 Dec 2026
+
+Built ahead of the plan's Phase 3 at the owner's request. Owner decisions: everything in SSOT 37; leads come from the customer, starting from a finding; vendors sign up and staff verify them; the customer's contact goes to a vendor only after the customer picks that vendor's quote.
+
+- ✅ **Rules** (`@pi/domain/vendors`, tested):
+  - Five vendor states kept separate: registered, verified, professionally licensed, platform approved, historically verified (3 confirmed jobs). Never merged into one badge.
+  - Leads go to up to 5 eligible vendors in a neutral order that changes per request. Vendors never see the customer, the platform estimate or which other vendors were invited.
+  - Quotes are compared with the platform estimate (below, within, above). Estimate, quote and actual cost stay separate: actual cost counts only invoices the customer marked paid.
+  - Projects: milestones that add up to the agreed price, invoices, completion evidence, the customer's confirmation, warranty, disputes settled by staff. A confirmed job enters the Property Passport as owner reported.
+- ✅ **API** (#93): 29 operations under `/v1/partner`, the customer's quote requests and projects, and staff checks. A separate `partners` database. Erasure pseudonymises the customer in vendor records.
+- ✅ **Partner portal** (#95, `frontend/partners`, port 3003): registration, profile and documents, leads, quotes, projects. It signs in through its own BFF, Keycloak instance and database; partner tokens only carry the `vendor` role.
+- ✅ **Staff screens** (workforce): Vendors (states, documents, decisions: business check, licence, approve, suspend, reinstate) and Vendor work (quote requests; projects, with dispute settlement). New role `vendor_manager`.
+- ✅ **Customer screens** (Figma and v0, costs section): ask for quotes from a finding (consent, choice of photos), compare quotes against the estimate with each vendor's five states, accept or close, and follow the project (confirm milestones, mark invoices paid or dispute them, confirm completion, raise a dispute). The sample property shows a labelled sample.
+- 👤 **Owner:** create the `pi_partners` and `keycloak_partners` databases and the partner Keycloak secret; approve the first vendors; decide whether vendors pay anything (no fees are built).

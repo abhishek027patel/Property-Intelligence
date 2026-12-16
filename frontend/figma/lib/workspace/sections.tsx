@@ -5,6 +5,7 @@ import DocumentsView from "@/components/layers/documents-view";
 import EvidenceView from "@/components/layers/evidence-view";
 import PassportView from "@/components/layers/passport-view";
 import TransformView from "@/components/layers/transform-view";
+import VendorQuotes from "@/components/layers/vendor-quotes";
 import ReportView from "@/components/report/report-view";
 
 export type SectionName = "report" | "evidence" | "documents" | "costs" | "passport" | "transform" | "assistant";
@@ -19,7 +20,7 @@ export function renderSection(section: SectionName, workspace: PropertyWorkspace
     case "documents":
       return <DocumentsView documents={workspace.records.documents} missing={workspace.records.missingDocuments} totalCount={workspace.report.documentCount} />;
     case "costs":
-      return <CostsView costs={workspace.records.costs} />;
+      return <CostsView costs={workspace.records.costs} quotes={<VendorQuotes propertyId={workspace.property.id} findings={workspace.report.findings} isSample={workspace.isSample} />} />;
     case "transform":
       return <TransformView scopes={workspace.records.transformations} />;
     case "assistant":

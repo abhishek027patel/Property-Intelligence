@@ -330,3 +330,25 @@ span.count-up.count-up { display:inline; margin:0; color:inherit; font:inherit; 
 .transform-visual:has(.v0-sample-tag--overlay) .transform-under { top:54px; }
 @media (max-width:560px) { .marker-one { top:16%; left:8%; } .marker-two { top:33%; left:38%; } }
 .report-paper:has(.v0-sample-tag--overlay) .report-side > span:first-child { margin-top:34px; }
+
+/* Vendor quotes and projects in the cost view (SSOT 37). */
+.vq { display:flex; flex-direction:column; gap:14px; }
+.vq-panel { display:flex; flex-direction:column; gap:12px; }
+.vq-panel .panel-title { margin-bottom:0; }
+.vq-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:12px; }
+.vq-quote { display:flex; flex-direction:column; gap:10px; padding:18px; border:1px solid #d6ded5; background:#f4f7f3; min-width:0; }
+.vq-quote h3 { overflow-wrap:anywhere; }
+.vq-line { grid-template-columns:32px minmax(0,1fr) auto; }
+.vq-line strong { overflow-wrap:anywhere; }
+.vq-actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
+.vq-states { margin:0; border-top:1px solid #e0e6df; }
+.vq-states div { display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid #e0e6df; font-size:12px; }
+.vq-states dt { color:#5f6963; }
+.vq-states dd { margin:0; color:#294239; text-align:right; }
+.vq-form { display:flex; flex-direction:column; gap:12px; }
+.vq-form label { display:flex; flex-direction:column; gap:6px; color:#3b4a44; font-size:13px; }
+.vq-form select, .vq-form textarea { padding:10px 12px; border:1px solid #c8d0c8; background:#fff; color:#18201c; font:inherit; font-size:14px; }
+.vq-form fieldset { display:flex; flex-direction:column; gap:8px; margin:0; padding:12px; border:1px solid #d6ded5; }
+.vq-form legend { padding:0 6px; color:#3b4a44; font-size:13px; }
+.vq-form label.vq-check, .vq-check { flex-direction:row; align-items:flex-start; gap:10px; color:#3b4a44; font-size:13px; line-height:1.45; }
+.pi-outline-button:disabled { opacity:.45; cursor:not-allowed; }

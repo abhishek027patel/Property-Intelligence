@@ -11,6 +11,7 @@ import type { Quote } from "@pi/domain/pricing";
 import type { ConsentPurpose, ConsentRecord, DeletionRequest, PolicyVersions } from "@pi/domain/privacy";
 import { ApiError, type ApiCall } from "./api.ts";
 import type { OwnerEntryInput, PassportEntry } from "@pi/domain/passport-entries";
+import type { CustomerQuoteRequest, Project, ProjectAction, QuoteRequestInput } from "@pi/domain/vendors";
 
 export type CustomerJob = {
   id: string; product: OpsJob["product"]; priceInr: number;
@@ -87,9 +88,21 @@ export function createCustomerApi(api: ApiCall) {
     /** Ask the property assistant. Model answers are AI-generated and marked as needing review. */
     ask: async (propertyId: string, question: string) =>
       (await api<AssistantAnswer & { isSample: boolean }>(`/v1/properties/${encodeURIComponent(propertyId)}/assistant`, { method: "POST", body: { question } })).data,
-    /** A protected file (evidence photo) by its API path. */
+    /** Quote requests for one of the customer's properties, each with the quotes received (SSOT 37). */
+    quoteRequests: async (propertyId: string) => (await api<CustomerQuoteRequest[]>(`/v1/properties/${encodeURIComponent(propertyId)}/quote-requests`)).data,
+    /** Ask approved vendors for quotes. Nothing that identifies the customer goes to vendors until a quote is accepted. */
+    requestQuotes: async (propertyId: string, input: QuoteRequestInput) =>
+      (await api<CustomerQuoteRequest>(`/v1/properties/${encodeURIComponent(propertyId)}/quote-requests`, { method: "POST", body: input })).data,
+    /** Accept one quote: the vendor then receives the customer's name and booking contact, and a project starts. */
+    acceptQuote: async (requestId: string, quoteId: string) => (await api<Project>(`/v1/quote-requests/${encodeURIComponent(requestId)}/accept`, { method: "POST", body: { quoteId } })).data,
+    closeQuoteRequest: async (requestId: string, reason: string) =>
+      (await api<CustomerQuoteRequest>(`/v1/quote-requests/${encodeURIComponent(requestId)}/close`, { method: "POST", body: { reason } })).data,
+    myProjects: async () => (await api<Project[]>("/v1/me/projects")).data,
+    projectAction: async (projectId: string, action: ProjectAction) =>
+      (await api<Project>(`/v1/projects/${encodeURIComponent(projectId)}/actions`, { method: "POST", body: action })).data,
+    /** A protected file (evidence photo, or a vendor's invoice or completion file) by its API path. */
     file: async (path: string) => {
-      if (!/^\/v1\/evidence\/[\w-]+\/content$/.test(path)) throw new ApiError(400, "Invalid file path", []);
+      if (!/^\/v1\/(evidence|partner-files)\/[\w-]+\/content$/.test(path)) throw new ApiError(400, "Invalid file path", []);
       return (await api<Blob>(path, { as: "blob" })).data;
     },
   };
