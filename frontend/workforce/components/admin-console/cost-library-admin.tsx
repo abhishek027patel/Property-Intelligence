@@ -11,6 +11,7 @@ import { api, ApiError } from "@/lib/api/client";
 import { usingApi } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
 import { ADMIN_TABS } from "./admin-frame";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 export type LibraryItem = CostItem & { version: number };
 type Message = { tone: "ok" | "bad"; text: string };
@@ -118,7 +119,7 @@ export default function CostLibraryAdmin() {
         {!items && !loadError && <p className="ops-muted">Loading…</p>}
         {items?.length === 0 && <p className="ops-muted">No items yet. Add rates from your first vendor quotes.</p>}
         {items && items.length > 0 && (
-          <table className="ops-table">
+          <TableScroll label="Cost library"><table className="ops-table">
             <thead><tr><th>Work</th><th>Rate per unit</th><th>Where</th><th>Confidence and source</th><th>Status</th><th /></tr></thead>
             <tbody>
               {items.map((i) => (
@@ -137,7 +138,7 @@ export default function CostLibraryAdmin() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></TableScroll>
         )}
       </section>
     </main>

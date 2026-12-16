@@ -270,7 +270,9 @@ to { opacity:1; transform:none }
   .pi-rail nav .pi-rail__item { min-width:76px; display:flex; flex-direction:column; justify-content:center; gap:5px; border-left:0; border-top:1px solid transparent; text-align:center }
   .pi-rail nav .pi-rail__item.is-active { border-top-color:var(--blue); border-left-color:transparent }
   .pi-rail nav .pi-rail__item>span { display:none }
-  .pi-rail nav .pi-rail__item i { position:absolute; margin:0 0 24px 42px }
+  /* The count sits beside its label (it overlapped the label when positioned over it). */
+  .pi-rail nav .pi-rail__item:has(i) { flex-direction:row; align-items:center; gap:6px; padding:9px 12px }
+  .pi-rail nav .pi-rail__item i { position:static; margin:0 }
   .pi-workspace { padding-bottom:85px }
   .pi-intelligence { bottom:62px }
 }

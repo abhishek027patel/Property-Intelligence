@@ -7,6 +7,7 @@ import { useOpsJobs } from "@/lib/operations/ops-store";
 import { exportAuditCsv, useAuditLog, type AuditRow } from "@/lib/audit/audit-store";
 import { usingApi } from "@/lib/api/client";
 import { useStaffRole } from "@/lib/auth/roles";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 function csvCell(value: string): string {
   // Quote every cell and neutralise spreadsheet formulas.
@@ -88,7 +89,7 @@ export default function AuditLog() {
           <input className="ops-input" value={text} onChange={(e) => setText(e.target.value)} placeholder="For example JOB-2041 or refund" />
         </label>
       </div>
-      <table className="ops-table">
+      <TableScroll label="Recorded actions"><table className="ops-table">
         <thead><tr><th>Time (IST)</th><th>Record</th><th>Actor</th><th>Action</th><th>Change</th></tr></thead>
         <tbody>
           {shown.length === 0 && <tr><td colSpan={5} className="ops-muted">No entries match.</td></tr>}
@@ -108,7 +109,7 @@ export default function AuditLog() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></TableScroll>
       <p className="ops-muted">
         {usingApi
           ? "Every change made through the API is recorded with who, when and what changed. Entries cannot be edited or deleted. Exports are recorded too."

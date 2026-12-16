@@ -5,6 +5,7 @@ import { verifyProblem, type PassportEntry } from "@pi/domain/passport-entries";
 import { formatDate } from "@pi/domain/format";
 import { formatInr } from "@pi/domain/trust";
 import { api, ApiError, usingApi } from "@/lib/api/client";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 const errorText = (e: unknown) => (e instanceof ApiError ? [e.message, ...e.problems].join(" ") : "Something went wrong.");
 
@@ -42,7 +43,7 @@ export default function PassportEntriesQueue() {
       <p className="ops-muted">Open the attached documents above. Mark an entry document recorded only when a document supports what, when and who. This checks the record, not the quality of the work.</p>
       {message && <p className={`ops-message ops-message--${message.ok ? "ok" : "bad"}`} role="status">{message.text}</p>}
       {entries.length === 0 ? <p className="ops-muted">No owner entries.</p> : (
-        <table className="ops-table">
+        <TableScroll label="Passport entries"><table className="ops-table">
           <thead><tr><th>Entry</th><th>Property</th><th>Details</th><th>Status</th><th>Check</th></tr></thead>
           <tbody>
             {entries.map((e) => (
@@ -66,7 +67,7 @@ export default function PassportEntriesQueue() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableScroll>
       )}
     </section>
   );

@@ -234,6 +234,10 @@
 .evidence-flags ul { margin: 6px 0 0; padding-left: 18px; color: var(--text); }
 .estimate-library { margin: 4px 0 8px; padding: 10px; border: 1px dashed var(--line2); border-radius: 4px; }
 
-/* Narrow screens: table cells wrap so wide tables fit the page (a scrolling table would need keyboard access). */
+/* Narrow screens: wide tables scroll inside a focusable region (components/shell/table-scroll.tsx), never the page.
+   Wrapping every cell instead broke words letter by letter on phones (design QA, 16 Dec 2026). */
 .ops-page { min-width: 0; }
-@media (max-width: 1100px) { .ops-table th, .ops-table td { overflow-wrap: anywhere; } .ops-actions { flex-wrap: wrap; } }
+.ops-table-scroll { max-width: 100%; overflow-x: auto; }
+.ops-table-scroll:focus-visible { outline: 2px solid var(--blue, #3b82f6); outline-offset: 2px; }
+.ops-table-scroll > .ops-table { min-width: 640px; }
+@media (max-width: 1100px) { .ops-actions { flex-wrap: wrap; } }

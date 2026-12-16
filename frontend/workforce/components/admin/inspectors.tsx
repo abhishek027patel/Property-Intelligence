@@ -5,6 +5,7 @@ import { useInspectors } from "@/lib/inspectors/inspectors-store";
 import Link from "next/link";
 import { usingApi } from "@/lib/api/client";
 import { useStaffRole } from "@/lib/auth/roles";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 /**
  * Inspectors (SSOT 140.4): workload and quality signals from QA decisions. Signals, not a rating:
@@ -30,7 +31,7 @@ export default function Inspectors() {
           {usingApi && can("inspectors.manage") && <Link className="ops-button ops-link-button" href="/inspectors/new">Add inspector</Link>}
         </div>
       </header>
-      <table className="ops-table">
+      <TableScroll label="Inspectors"><table className="ops-table">
         <thead>
           <tr>
             <th>Inspector</th><th>Cities</th><th>Status</th><th>Upcoming</th><th>In progress</th><th>In QA</th><th>Completed</th>
@@ -53,7 +54,7 @@ export default function Inspectors() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></TableScroll>
       <p className="ops-muted">
         Changes requested come from QA decisions on each finding. Open an inspector to edit cities, absences and capacity (inspector leads and platform admins). Scheduling refuses slots that break these.
       </p>

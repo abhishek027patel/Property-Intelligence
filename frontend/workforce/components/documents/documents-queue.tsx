@@ -11,6 +11,7 @@ import { act, useApi, usingApi } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
 import AiReviewPanel from "@/components/documents/ai-review-panel";
 import PassportEntriesQueue from "@/components/documents/passport-entries-queue";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 type Row = StoredDocument & { propertyTitle: string };
 const statuses = Object.keys(documentStatusLabel) as DocumentStatus[];
@@ -43,7 +44,7 @@ export default function DocumentsQueue() {
       </div>
       {error && <p className="ops-message ops-message--bad" role="alert">{error}</p>}
       {message && <p className={`ops-message ops-message--${message.tone}`} role="status">{message.text}</p>}
-      <table className="ops-table">
+      <TableScroll label="Documents"><table className="ops-table">
         <thead><tr><th>Document</th><th>Property</th><th>Status</th><th>Reviewer</th><th>Uploaded</th><th /></tr></thead>
         <tbody>
           {data?.length === 0 && <tr><td colSpan={6} className="ops-muted">Nothing in this status.</td></tr>}
@@ -66,7 +67,7 @@ export default function DocumentsQueue() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></TableScroll>
       <PassportEntriesQueue />
     </main>
   );

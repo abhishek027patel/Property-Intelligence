@@ -7,6 +7,7 @@ import { stageLabel } from "@pi/domain/support";
 import { formatDateTime } from "@pi/domain/format";
 import { useApi, usingApi } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 const statusText: Record<SupportCase["status"], string> = { OPEN: "Open", WAITING_ON_CUSTOMER: "Waiting on customer", IN_PROGRESS: "In progress", RESOLVED: "Resolved", CLOSED: "Closed" };
 
@@ -34,7 +35,7 @@ export default function SupportList() {
         </label>
       </div>
       {error && <p className="ops-message ops-message--bad" role="alert">{error}</p>}
-      <table className="ops-table">
+      <TableScroll label="Support cases"><table className="ops-table">
         <thead><tr><th>Case</th><th>Type</th><th>Subject</th><th>Customer</th><th>Status</th><th>Updated</th></tr></thead>
         <tbody>
           {data?.length === 0 && <tr><td colSpan={6} className="ops-muted">No cases.</td></tr>}
@@ -49,7 +50,7 @@ export default function SupportList() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></TableScroll>
     </main>
   );
 }

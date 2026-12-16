@@ -5,6 +5,7 @@ import { statusLabel } from "@pi/domain/operations";
 import { formatDateTime } from "@pi/domain/format";
 import { useOpsJobs } from "@/lib/operations/ops-store";
 import { useReportSummaries } from "@/lib/reports/report-store";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 /** Reports (SSOT 140.4): every job past inspection, with draft state and open checks. */
 export default function ReportList() {
@@ -29,7 +30,7 @@ export default function ReportList() {
           )}
         </div>
       </header>
-      <table className="ops-table">
+      <TableScroll label="Report drafts"><table className="ops-table">
         <thead>
           <tr><th>Job</th><th>Property</th><th>Job status</th><th>Draft</th><th>Open checks</th><th>Last saved</th><th /></tr>
         </thead>
@@ -51,7 +52,7 @@ export default function ReportList() {
             );
           })}
         </tbody>
-      </table>
+      </table></TableScroll>
     </main>
   );
 }

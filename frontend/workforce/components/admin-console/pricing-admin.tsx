@@ -6,6 +6,7 @@ import { usingApi } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
 import AdminFrame, { Loading } from "./admin-frame";
 import { rupees, useSettings } from "./use-settings";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const NEW_PRODUCT: Product = { name: "", description: "", siteVisit: true, priceInr: 0, cityPrices: [], available: false };
@@ -49,7 +50,7 @@ export default function PricingAdmin() {
           <h3>Price by city</h3>
           <p className="ops-muted">Where a city has its own price it replaces the base price there (for example, higher travel costs).</p>
           {p.cityPrices.length > 0 && (
-            <table className="ops-table">
+            <TableScroll label="Prices"><table className="ops-table">
               <thead><tr><th>City</th><th>Price (₹)</th><th /></tr></thead>
               <tbody>
                 {p.cityPrices.map((c, k) => (
@@ -60,7 +61,7 @@ export default function PricingAdmin() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></TableScroll>
           )}
           <button type="button" className="ops-button ops-button--ghost ops-button--small" onClick={() => setProduct(i, { cityPrices: [...p.cityPrices, { city: settings.cities.find((c) => !p.cityPrices.some((x) => x.city === c)) ?? "", priceInr: p.priceInr }] })}>+ Add a city price</button>
         </section>
