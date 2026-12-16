@@ -1,0 +1,93 @@
+# API load test (SSOT 70): k6 against the monolith with sample data, on a GitHub runner.
+# Manual runs choose the size; a short smoke run (10 users, 30 s) checks changes to the test itself.
+# Measures capacity of one API copy; request limits are switched off for the run (they have their own tests).
+name: Load test
+
+on:
+  pull_request:
+    paths: ["load/**", ".github/workflows/load-test.yml"]
+  workflow_dispatch:
+    inputs:
+      vus:
+        description: Concurrent virtual users
+        default: "20"
+      duration:
+        description: Steady-state duration (k6 format, e.g. 2m)
+        default: "2m"
+      storage:
+        description: Storage for the API
+        type: choice
+        options: [postgres, memory]
+        default: postgres
+
+permissions:
+  contents: read
+
+env:
+  VUS: ${{ inputs.vus || '10' }}
+  DURATION: ${{ inputs.duration || '30s' }}
+  STORAGE: ${{ inputs.storage || 'postgres' }}
+
+jobs:
+  load:
+    name: Load test · monolith
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pi
+          POSTGRES_PASSWORD: pi
+          POSTGRES_DB: pi
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pi" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+      - name: Build
+        run: pnpm --filter @pi/backend-monolith build
+      - name: Start the API
+        env:
+          DATABASE_URL: postgres://pi:pi@localhost:5432/pi
+          PORT: 8080
+          RATE_LIMITS: "off"
+        run: |
+          nohup node backend/monolith/dist/backend/monolith/src/server.js > /tmp/api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8080/readyz > /dev/null && break; sleep 1; done
+          curl -sf http://localhost:8080/readyz
+      - name: k6
+        run: |
+          docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD/load:/load" -e BASE_URL=http://localhost:8080 -e VUS -e DURATION \
+            grafana/k6:1.7.1 run --summary-export /load/summary.json /load/api.js
+      - name: Summary
+        if: always()
+        run: |
+          [ -f load/summary.json ] || exit 0
+          node -e '
+            const s = require("./load/summary.json").metrics;
+            const row = (name, m) => m ? `| ${name} | ${Math.round(m.med)} | ${Math.round(m["p(95)"])} | ${Math.round(m.max)} |` : "";
+            const out = [
+              "### Load test · ${process.env.VUS} users · ${process.env.DURATION} · ${process.env.STORAGE}",
+              "",
+              `Requests: ${s.http_reqs.count} (${s.http_reqs.rate.toFixed(1)}/s). Failed: ${(s.http_req_failed.value * 100).toFixed(2)}%.`,
+              "",
+              "| Kind | Median (ms) | p95 (ms) | Max (ms) |",
+              "| --- | ---: | ---: | ---: |",
+              row("Reads", s["http_req_duration{kind:read}"]),
+              row("Report PDF", s["http_req_duration{kind:pdf}"]),
+              row("Writes", s["http_req_duration{kind:write}"]),
+            ].join("\n");
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, out + "\n");
+            console.log(out);
+          '
+      - name: API log
+        if: failure()
+        run: tail -n 100 /tmp/api.log

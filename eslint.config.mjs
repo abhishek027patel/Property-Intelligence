@@ -52,4 +52,9 @@ export default tseslint.config(
     files: ["e2e/**/*.mjs"],
     languageOptions: { globals: { ...globals.node, ...globals.browser, axe: "readonly" } },
   },
+  {
+    // k6 load test scripts: k6's own runtime globals.
+    files: ["load/**/*.js"],
+    languageOptions: { sourceType: "module", globals: { __ENV: "readonly", __VU: "readonly", __ITER: "readonly" } },
+  },
 );
