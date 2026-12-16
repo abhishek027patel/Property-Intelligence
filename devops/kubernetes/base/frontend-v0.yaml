@@ -28,7 +28,7 @@ spec:
           # Sign-in runs on this server (backend-for-frontend): tokens stay in an HttpOnly cookie.
           env:
             - { name: API_URL, value: "http://backend-api" }
-            - { name: OIDC_INTERNAL_URL, value: "http://keycloak:8080" }
+            - { name: OIDC_INTERNAL_URL, value: "http://keycloak-customers:8080" }
           envFrom:
             # BFF_SESSION_SECRET (32+ random characters); create it in the cluster, never commit it.
             - secretRef: { name: pi-web-secrets, optional: true }

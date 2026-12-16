@@ -110,10 +110,11 @@ export function authenticate(config: Config, verifiers: { staff: OidcVerifier | 
 }
 
 function buildVerifiers(config: Config) {
-  const { staffIssuer, customerIssuer, audience, internalBaseUrl } = config.oidc;
+  const { staffIssuer, customerIssuer, audience, internalBaseUrl, staffInternalBaseUrl, customerInternalBaseUrl } = config.oidc;
   return {
-    staff: staffIssuer ? new OidcVerifier({ issuer: staffIssuer, audience, internalBaseUrl }) : null,
-    customer: customerIssuer ? new OidcVerifier({ issuer: customerIssuer, audience, internalBaseUrl }) : null,
+    // Each audience's own Keycloak (ADR-005): staff tokens are only ever checked against the staff instance.
+    staff: staffIssuer ? new OidcVerifier({ issuer: staffIssuer, audience, internalBaseUrl: staffInternalBaseUrl ?? internalBaseUrl }) : null,
+    customer: customerIssuer ? new OidcVerifier({ issuer: customerIssuer, audience, internalBaseUrl: customerInternalBaseUrl ?? internalBaseUrl }) : null,
   };
 }
 

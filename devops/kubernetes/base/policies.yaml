@@ -8,10 +8,17 @@ spec:
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
-metadata: { name: keycloak }
+metadata: { name: keycloak-customers }
 spec:
   maxUnavailable: 1
-  selector: { matchLabels: { app.kubernetes.io/name: keycloak } }
+  selector: { matchLabels: { app.kubernetes.io/name: keycloak-customers } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: keycloak-staff }
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: keycloak-staff } }
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
@@ -48,13 +55,13 @@ spec:
         - namespaceSelector:
             matchLabels: { kubernetes.io/metadata.name: ingress-nginx }
 ---
-# The API fetches signing keys (JWKS) from Keycloak over the cluster network.
+# The API fetches signing keys (JWKS) from both audiences' Keycloak over the cluster network (and the staff admin API).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: { name: allow-api-to-keycloak }
 spec:
   podSelector:
-    matchLabels: { app.kubernetes.io/name: keycloak }
+    matchLabels: { app.kubernetes.io/component: identity }
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -63,19 +70,48 @@ spec:
       ports:
         - { port: 8080, protocol: TCP }
 ---
-# The web apps' servers call the API and Keycloak (sign-in and the API proxy run server-side).
+# The web apps' servers call the API (sign-in and the API proxy run server-side).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
-metadata: { name: allow-web-to-api-and-keycloak }
+metadata: { name: allow-web-to-api }
 spec:
   podSelector:
-    matchExpressions:
-      - { key: app.kubernetes.io/name, operator: In, values: [backend-api, keycloak] }
+    matchLabels: { app.kubernetes.io/name: backend-api }
   policyTypes: [Ingress]
   ingress:
     - from:
         - podSelector:
             matchExpressions:
               - { key: app.kubernetes.io/name, operator: In, values: [frontend-figma, frontend-v0, frontend-workforce] }
+      ports:
+        - { port: 8080, protocol: TCP }
+---
+# Each audience's web app reaches only its own Keycloak (ADR-005): customer sites → customers, staff app → staff.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-customer-web-to-customer-keycloak }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: keycloak-customers }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app.kubernetes.io/name, operator: In, values: [frontend-figma, frontend-v0] }
+      ports:
+        - { port: 8080, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-staff-web-to-staff-keycloak }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: keycloak-staff }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: frontend-workforce }
       ports:
         - { port: 8080, protocol: TCP }

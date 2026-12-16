@@ -117,7 +117,7 @@ export KEYCLOAK_ADMIN_PASSWORD='choose-one'      # never commit it
 export BFF_SESSION_SECRET="$(openssl rand -hex 32)" # encrypts the web apps' sign-in cookie
 export AUTH_MODE=oidc \
   CUSTOMER_API_URL=http://localhost:8080 CUSTOMER_OIDC_ISSUER=http://localhost:8180/realms/pi-customers \
-  WORKFORCE_API_URL=http://localhost:8080 WORKFORCE_OIDC_ISSUER=http://localhost:8180/realms/pi-staff
+  WORKFORCE_API_URL=http://localhost:8080 WORKFORCE_OIDC_ISSUER=http://localhost:8181/realms/pi-staff
 docker compose -f devops/docker/compose.yaml --profile backend --profile identity up --build
 devops/keycloak/create-staff-user.sh you@example.test operations,qa
 ```

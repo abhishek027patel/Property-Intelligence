@@ -11,7 +11,7 @@ metadata:
 spec:
   ingressClassName: nginx
   tls:
-    - hosts: [app.example.com, staff.example.com, api.example.com, auth.example.com]
+    - hosts: [app.example.com, staff.example.com, api.example.com, auth.example.com, staff-auth.example.com]
       secretName: property-intelligence-tls
   rules:
     - host: app.example.com
@@ -27,8 +27,15 @@ spec:
       http:
         paths:
           - { path: /, pathType: Prefix, backend: { service: { name: backend-api, port: { name: http } } } }
+    # Customer sign-in (its own Keycloak and database, ADR-005).
     - host: auth.example.com
       http:
         paths:
-          - { path: /realms, pathType: Prefix, backend: { service: { name: keycloak, port: { name: http } } } }
-          - { path: /resources, pathType: Prefix, backend: { service: { name: keycloak, port: { name: http } } } }
+          - { path: /realms/pi-customers, pathType: Prefix, backend: { service: { name: keycloak-customers, port: { name: http } } } }
+          - { path: /resources, pathType: Prefix, backend: { service: { name: keycloak-customers, port: { name: http } } } }
+    # Staff sign-in: a separate instance, host and database. Restrict it to the office/VPN where possible (SSOT 140.6).
+    - host: staff-auth.example.com
+      http:
+        paths:
+          - { path: /realms/pi-staff, pathType: Prefix, backend: { service: { name: keycloak-staff, port: { name: http } } } }
+          - { path: /resources, pathType: Prefix, backend: { service: { name: keycloak-staff, port: { name: http } } } }

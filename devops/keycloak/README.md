@@ -1,6 +1,6 @@
 # Keycloak (identity provider, ADR-004)
 
-Two realms, imported when Keycloak starts:
+Two realms, each in **its own Keycloak instance with its own database** (ADR-005): customer and staff accounts never share storage, hosts or admin consoles. Partners get a third instance when that side is built.
 
 | Realm | Users | Clients | Notes |
 |---|---|---|---|
@@ -13,19 +13,19 @@ All clients are public clients using Authorization Code + PKCE (S256). Access to
 
 ```bash
 export KEYCLOAK_ADMIN_PASSWORD='<choose one>'   # never commit it
-docker compose -f devops/docker/compose.yaml --profile identity up keycloak
-# Admin console: http://localhost:8180/admin  (user: admin)
+docker compose -f devops/docker/compose.yaml --profile identity up keycloak-customers keycloak-staff
+# Customers: http://localhost:8180/admin (realm pi-customers). Staff: http://localhost:8181/admin (realm pi-staff). User: admin
 devops/keycloak/create-staff-user.sh you@example.test operations,qa
 ```
 
-Then run the API with `AUTH_MODE=oidc OIDC_STAFF_ISSUER=http://localhost:8180/realms/pi-staff` and the workforce app with `NEXT_PUBLIC_OIDC_ISSUER=http://localhost:8180/realms/pi-staff NEXT_PUBLIC_OIDC_CLIENT_ID=pi-workforce NEXT_PUBLIC_API_URL=http://localhost:8080`.
+Then run the API with `AUTH_MODE=oidc OIDC_STAFF_ISSUER=http://localhost:8181/realms/pi-staff OIDC_CUSTOMER_ISSUER=http://localhost:8180/realms/pi-customers` and the workforce app with `NEXT_PUBLIC_OIDC_ISSUER=http://localhost:8181/realms/pi-staff NEXT_PUBLIC_OIDC_CLIENT_ID=pi-workforce NEXT_PUBLIC_API_URL=http://localhost:8080`.
 
 ## Production checklist (not done yet)
 
-- Run with `start` (not `start-dev`), a PostgreSQL database, TLS and a real hostname (`auth.<domain>`); add the production redirect URIs.
+- Run each instance with `start` (not `start-dev`), its own PostgreSQL database (`pi_keycloak_customers`, `pi_keycloak_staff`), TLS and its own hostname (`auth.<domain>` for customers, `staff-auth.<domain>` for staff); add the production redirect URIs.
 - Configure SMTP (email verification, password reset), then turn on `verifyEmail` for customers.
 - Restrict the staff realm admin console to the office/VPN (SSOT 140.6) and enable admin events for the audit trail.
-- Back up the Keycloak database; rotate realm keys on a schedule.
+- Back up both Keycloak databases (the nightly backup covers them when their URLs are in the backup secret); rotate realm keys on a schedule.
 - Keep Keycloak on a supported release (only the latest minor gets security fixes).
 
 ## Admin · Staff (invite staff from the staff app)
@@ -34,7 +34,7 @@ The staff app's **Admin → Staff** page invites staff, changes their roles and 
 
 1. In the Keycloak admin console: **pi-staff → Clients → pi-staff-admin → Credentials**, copy the client secret. Keycloak generates it on import; it is never in this repository. Use **Regenerate** to rotate it.
 2. Give it to the API as `STAFF_ADMIN_CLIENT_SECRET` (a secret manager in production).
-3. Optional: `STAFF_ADMIN_KEYCLOAK_URL` (defaults to `OIDC_INTERNAL_URL`, else the staff issuer's host), `STAFF_ADMIN_REALM` (default `pi-staff`), `STAFF_ADMIN_CLIENT_ID` (default `pi-staff-admin`).
+3. Optional: `STAFF_ADMIN_KEYCLOAK_URL` (defaults to `OIDC_STAFF_INTERNAL_URL`, then `OIDC_INTERNAL_URL`, else the staff issuer's host), `STAFF_ADMIN_REALM` (default `pi-staff`), `STAFF_ADMIN_CLIENT_ID` (default `pi-staff-admin`).
 4. For invitation emails, set an SMTP server in **pi-staff → Realm settings → Email**. Without one, the account is still created; the page says the email was not sent, and the person can use **Forgot password** on the sign-in page once mail works, or an admin shares the sign-in link.
 
 New staff set a password and an authenticator app (MFA) at first sign-in. Nobody can remove their own platform admin role, disable themselves, or remove the last active platform admin. Disabling an account also ends its open sessions. Every change is in the audit log.

@@ -310,19 +310,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Start Keycloak with both realms
+      - name: Start one Keycloak per audience, each with only its realm (ADR-005)
         run: |
-          docker run -d --name kc -p 8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=ci-only-admin -e KC_HEALTH_ENABLED=true \
-            -v "$PWD/devops/keycloak/pi-staff-realm.json:/opt/keycloak/data/import/pi-staff-realm.json:ro" \
-            -v "$PWD/devops/keycloak/pi-customers-realm.json:/opt/keycloak/data/import/pi-customers-realm.json:ro" \
-            quay.io/keycloak/keycloak:26.8 start-dev --import-realm
-          for i in $(seq 1 90); do curl -sf http://localhost:8180/realms/pi-staff/.well-known/openid-configuration >/dev/null && break; sleep 2; done
+          for pair in "customers:8180" "staff:8181"; do
+            aud="${pair%%:*}"; port="${pair##*:}"
+            docker run -d --name "kc-$aud" -p "$port:8080" -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=ci-only-admin -e KC_HEALTH_ENABLED=true \
+              -v "$PWD/devops/keycloak/pi-$aud-realm.json:/opt/keycloak/data/import/pi-$aud-realm.json:ro" \
+              quay.io/keycloak/keycloak:26.8 start-dev --import-realm
+          done
+          for i in $(seq 1 90); do curl -sf http://localhost:8181/realms/pi-staff/.well-known/openid-configuration >/dev/null && curl -sf http://localhost:8180/realms/pi-customers/.well-known/openid-configuration >/dev/null && break; sleep 2; done
       - name: Check signing keys, realm algorithm and an issued token
         env:
           KEYCLOAK_ADMIN_PASSWORD: ci-only-admin
-        run: devops/keycloak/check-keys.sh
+        run: |
+          KC_URL=http://localhost:8180 REALMS=pi-customers devops/keycloak/check-keys.sh
+          KC_URL=http://localhost:8181 REALMS=pi-staff devops/keycloak/check-keys.sh
+      - name: Each instance serves only its own audience
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8180/realms/pi-staff/.well-known/openid-configuration)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8181/realms/pi-customers/.well-known/openid-configuration)" = 404
       - if: failure()
-        run: docker logs kc | tail -80
+        run: docker logs kc-customers | tail -40; docker logs kc-staff | tail -40
 
   kubernetes:
     name: Kubernetes manifests

@@ -8,7 +8,7 @@ EMAIL="${1:?usage: create-staff-user.sh <email> <role[,role]>}"
 ROLES="${2:?usage: create-staff-user.sh <email> <role[,role]>}"
 : "${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD (the one you started Keycloak with)}"
 COMPOSE="docker compose -f devops/docker/compose.yaml --profile identity"
-KC="$COMPOSE exec -T keycloak /opt/keycloak/bin/kcadm.sh"
+KC="$COMPOSE exec -T keycloak-staff /opt/keycloak/bin/kcadm.sh"
 
 $KC config credentials --server http://localhost:8080 --realm master --user "${KEYCLOAK_ADMIN_USER:-admin}" --password "$KEYCLOAK_ADMIN_PASSWORD" >/dev/null
 $KC create users -r pi-staff -s username="$EMAIL" -s email="$EMAIL" -s enabled=true -s 'requiredActions=["UPDATE_PASSWORD","CONFIGURE_TOTP"]' >/dev/null
