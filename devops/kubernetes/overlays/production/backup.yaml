@@ -1,0 +1,99 @@
+# Nightly logical backup of PostgreSQL to S3-compatible storage (docs/operations/backups.md).
+# This is the second line of defence: the first is the managed database's own point-in-time recovery.
+#
+# Secret pi-backup-secrets (create it like the others, never commit it):
+#   DATABASE_URL           a read-only role is enough for pg_dump
+#   BACKUP_BUCKET          e.g. s3://pi-db-backups (a separate bucket, versioned, with a 35-day expiry rule)
+#   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION   credentials that can only write to that bucket
+#   BACKUP_S3_ENDPOINT     optional, for S3-compatible storage other than AWS (Cloudflare R2, MinIO, DigitalOcean...)
+# The BackupMissing alert (devops/observability/alerts.yaml) fires when no run has succeeded for 26 hours.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+  labels:
+    app.kubernetes.io/name: postgres-backup
+    app.kubernetes.io/part-of: property-intelligence
+spec:
+  schedule: "30 21 * * *" # 03:00 India time
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 7200
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: postgres-backup
+            app.kubernetes.io/part-of: property-intelligence
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile: { type: RuntimeDefault }
+          initContainers:
+            # 1. Dump: custom format (compressed, restorable table by table), consistent snapshot, no ownership.
+            - name: dump
+              image: postgres:16-alpine
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  name="pi-$(date -u +%Y-%m-%dT%H%MZ).dump"
+                  pg_dump --format=custom --no-owner --no-privileges --dbname="$DATABASE_URL" --file="/backup/$name"
+                  pg_restore --list "/backup/$name" > /dev/null   # the file must be readable before it is uploaded
+                  sha256sum "/backup/$name" > "/backup/$name.sha256"
+                  echo "$name" > /backup/NAME
+              env:
+                - name: DATABASE_URL
+                  valueFrom: { secretKeyRef: { name: pi-backup-secrets, key: DATABASE_URL } }
+              resources:
+                requests: { cpu: 100m, memory: 128Mi }
+                limits: { cpu: "1", memory: 512Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              volumeMounts:
+                - { name: backup, mountPath: /backup }
+          containers:
+            # 2. Upload the dump and its checksum.
+            - name: upload
+              image: amazon/aws-cli:2.22.35
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  name="$(cat /backup/NAME)"
+                  endpoint=""
+                  if [ -n "${BACKUP_S3_ENDPOINT:-}" ]; then endpoint="--endpoint-url $BACKUP_S3_ENDPOINT"; fi
+                  aws $endpoint s3 cp "/backup/$name" "$BACKUP_BUCKET/daily/$name" --only-show-errors
+                  aws $endpoint s3 cp "/backup/$name.sha256" "$BACKUP_BUCKET/daily/$name.sha256" --only-show-errors
+                  echo "uploaded $name"
+              envFrom:
+                - secretRef: { name: pi-backup-secrets }
+              env:
+                - { name: HOME, value: /tmp }
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { cpu: 500m, memory: 512Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              volumeMounts:
+                - { name: backup, mountPath: /backup, readOnly: true }
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: backup
+              emptyDir: { sizeLimit: 20Gi }
+            - name: tmp
+              emptyDir: {}

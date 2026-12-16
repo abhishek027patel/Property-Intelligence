@@ -1,0 +1,103 @@
+# Backup and restore rehearsal (docs/operations/backups.md): a backup is only as good as the last time it was restored.
+# Weekly, on demand, and on changes to the backup scripts or the database migrations. It builds a database the way
+# production does (migrations, sample data, 5,000 synthetic properties, API writes), backs it up with the same
+# pg_dump options as the nightly CronJob, restores it into an empty database with devops/backup/restore.sh, proves
+# every table has the same rows and content, and starts the API on the restored copy.
+name: Backup restore rehearsal
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: ["devops/backup/**", "backend/monolith/migrations/**", ".github/workflows/backup-restore.yml", "devops/kubernetes/overlays/production/backup.yaml"]
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    name: Backup and restore · PostgreSQL 16
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pi
+          POSTGRES_PASSWORD: pi
+          POSTGRES_DB: pi
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pi" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SOURCE: postgres://pi:pi@localhost:5432/pi
+      RESTORED: postgres://pi:pi@localhost:5432/pi_restored
+      PG: docker run --rm --network host -v ${{ github.workspace }}:/work -w /work postgres:16-alpine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install and build the API
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+          pnpm --filter @pi/backend-monolith build
+      - name: Build a database like production
+        run: |
+          STORAGE=postgres DATABASE_URL="$SOURCE" PORT=8080 RATE_LIMITS=off nohup node backend/monolith/dist/backend/monolith/src/server.js > /tmp/api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8080/readyz > /dev/null && break; sleep 1; done
+          curl -sf http://localhost:8080/readyz
+          $PG psql "$SOURCE" -v rows=5000 -f load/seed.sql
+          for i in 1 2 3; do
+            curl -sf -X POST http://localhost:8080/v1/properties -H 'content-type: application/json' -H 'x-actor-role: customer' -H 'x-actor-id: rehearsal-customer' -H "idempotency-key: rehearsal-$i-$GITHUB_RUN_ID" \
+              -d "{\"sourceMode\":\"address\",\"source\":\"Flat $i, Rehearsal Residency $GITHUB_RUN_ID, Indore\",\"propertyType\":\"Apartment\",\"intent\":\"Considering purchase\",\"city\":\"Indore\",\"consent\":{\"authorisedToShare\":true,\"acceptedAt\":\"2026-12-16T00:00:00Z\"}}" > /dev/null
+          done
+          pkill -f "dist/backend/monolith/src/server.js" || true
+      - name: Back up (the nightly job's pg_dump options)
+        run: |
+          mkdir -p backup
+          start=$(date +%s)
+          $PG pg_dump --format=custom --no-owner --no-privileges --dbname="$SOURCE" --file=backup/pi.dump
+          (cd backup && sha256sum pi.dump > pi.dump.sha256)
+          echo "BACKUP_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+          echo "BACKUP_BYTES=$(stat -c %s backup/pi.dump)" >> "$GITHUB_ENV"
+      - name: Restore into an empty database
+        run: |
+          $PG psql "$SOURCE" -c "create database pi_restored"
+          start=$(date +%s)
+          $PG sh devops/backup/restore.sh backup/pi.dump "$RESTORED" > /tmp/restore.log
+          echo "RESTORE_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+          cat /tmp/restore.log
+      - name: Same rows and content in every table
+        run: |
+          $PG psql "$SOURCE" -At -f devops/backup/row-counts.sql > /tmp/source.txt
+          $PG psql "$RESTORED" -At -f devops/backup/row-counts.sql > /tmp/restored.txt
+          diff /tmp/source.txt /tmp/restored.txt
+          echo "TABLES=$(wc -l < /tmp/source.txt)" >> "$GITHUB_ENV"
+          echo "PROPERTIES=$(grep '^property.properties|' /tmp/source.txt | cut -d'|' -f2)" >> "$GITHUB_ENV"
+      - name: The API runs on the restored copy
+        run: |
+          STORAGE=postgres DATABASE_URL="$RESTORED" PORT=8081 SEED_SAMPLE_DATA=false nohup node backend/monolith/dist/backend/monolith/src/server.js > /tmp/api-restored.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8081/readyz > /dev/null && break; sleep 1; done
+          curl -sf http://localhost:8081/readyz
+          curl -sf -H 'x-actor-role: customer' -H 'x-actor-id: rehearsal' http://localhost:8081/v1/properties/PI-IND-2026-000184/workspace > /dev/null
+          test "$(curl -sf -H 'x-actor-role: customer' -H 'x-actor-id: rehearsal-customer' http://localhost:8081/v1/me/properties | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).length))')" = 3
+      - name: Summary
+        if: success()
+        run: |
+          {
+            echo "### Backup restore rehearsal: passed"
+            echo ""
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Tables compared (rows and content) | $TABLES |"
+            echo "| Properties | $PROPERTIES |"
+            echo "| Backup size | $(( BACKUP_BYTES / 1024 )) KB |"
+            echo "| Backup time | ${BACKUP_SECONDS} s |"
+            echo "| Restore time | ${RESTORE_SECONDS} s |"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: API logs
+        if: failure()
+        run: tail -n 60 /tmp/api.log /tmp/api-restored.log 2>/dev/null || true
