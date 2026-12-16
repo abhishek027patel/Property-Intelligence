@@ -15,7 +15,8 @@
  * - The platform is neutral (SSOT 137.10): every eligible vendor has the same chance of a lead; no paid ranking.
  * - The platform does not take payments or act as the contractor (SSOT 6, "do not become a contractor").
  */
-import type { InrRange, PassportEvent, SystemName } from "./property.ts";
+import type { PassportEvent, SystemName } from "./property.ts";
+import type { InrRange } from "./trust.ts";
 
 /* ---------------- Categories ---------------- */
 
@@ -237,7 +238,18 @@ export function leadView(request: QuoteRequest): Lead {
 
 export type QuoteRequestInput = { findingId: string | null; category: ServiceCategory; title: string; scope: string; sharedEvidenceIds: string[]; consent: boolean };
 
-const CONTACT_LIKE = /(\+?\d[\d\s-]{8,}\d)|([^\s@]+@[^\s@]+\.[a-z]{2,})/i;
+/**
+ * True when text holds something like a phone number (10+ digits once spaces and dashes are removed) or an e-mail
+ * address. Linear checks only: no backtracking pattern runs on what people type.
+ */
+export function looksLikeContact(text: string): boolean {
+  if (/\d{10,}/.test(text.replace(/[\s-]/g, ""))) return true;
+  return text.split(/\s+/).some((word) => {
+    const at = word.indexOf("@");
+    const dot = word.indexOf(".", at + 2);
+    return at > 0 && dot > at + 1 && dot < word.length - 1;
+  });
+}
 
 export function quoteRequestProblems(input: QuoteRequestInput, allowedEvidenceIds: string[]): string[] {
   const problems: string[] = [];
@@ -246,7 +258,7 @@ export function quoteRequestProblems(input: QuoteRequestInput, allowedEvidenceId
   if (input.title.trim().length < 5) problems.push("Give the work a short title.");
   if (input.scope.trim().length < 20) problems.push("Describe the work in a sentence or two so vendors can price it.");
   if (input.scope.length > 2000) problems.push("Keep the description under 2,000 characters.");
-  if (CONTACT_LIKE.test(input.scope) || CONTACT_LIKE.test(input.title)) problems.push("Leave out phone numbers and e-mail addresses: vendors get your contact only when you accept a quote.");
+  if (looksLikeContact(input.scope) || looksLikeContact(input.title)) problems.push("Leave out phone numbers and e-mail addresses: vendors get your contact only when you accept a quote.");
   if (input.sharedEvidenceIds.length > MAX_SHARED_PHOTOS) problems.push(`Share at most ${MAX_SHARED_PHOTOS} photos.`);
   if (input.sharedEvidenceIds.some((id) => !allowedEvidenceIds.includes(id))) problems.push("Share only photos from this finding.");
   return problems;
@@ -327,7 +339,7 @@ export function quoteProblems(input: QuoteInput, today: string): string[] {
   if (!Number.isInteger(input.durationDays) || input.durationDays < 1 || input.durationDays > 365) problems.push("Say how many days the work takes (1–365).");
   if (!Number.isInteger(input.warrantyMonths) || input.warrantyMonths < 0 || input.warrantyMonths > 120) problems.push("Warranty must be 0–120 months.");
   if (input.warrantyMonths > 0 && input.warrantyTerms.trim().length < 10) problems.push("Say what the warranty covers.");
-  if (CONTACT_LIKE.test(input.notes) || input.lines.some((l) => CONTACT_LIKE.test(l.description))) problems.push("Leave out phone numbers and e-mail addresses; the customer's choice shares contacts both ways.");
+  if (looksLikeContact(input.notes) || input.lines.some((l) => looksLikeContact(l.description))) problems.push("Leave out phone numbers and e-mail addresses; the customer's choice shares contacts both ways.");
   return problems;
 }
 
