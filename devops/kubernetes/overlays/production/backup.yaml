@@ -3,7 +3,8 @@
 #
 # Secret pi-backup-secrets (create it like the others, never commit it):
 #   DATABASE_URL_<AREA>    one per business area (ADR-005): PLATFORM, PROPERTY, PASSPORT, INSPECTION, OPERATIONS,
-#                          REPORTS, EVIDENCE, DOCUMENTS, PRIVACY. A read-only role per database is enough for pg_dump.
+#                          REPORTS, EVIDENCE, DOCUMENTS, PRIVACY, and each audience's Keycloak: KEYCLOAK_CUSTOMERS,
+#                          KEYCLOAK_STAFF (postgres:// URLs). A read-only role per database is enough for pg_dump.
 #   BACKUP_BUCKET          e.g. s3://pi-db-backups (a separate bucket, versioned, with a 35-day expiry rule)
 #   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION   credentials that can only write to that bucket
 #   BACKUP_S3_ENDPOINT     optional, for S3-compatible storage other than AWS (Cloudflare R2, MinIO, DigitalOcean...)
@@ -51,7 +52,7 @@ spec:
                   set -eu
                   run="$(date -u +%Y-%m-%dT%H%MZ)"
                   mkdir -p "/backup/$run"
-                  for area in platform property passport inspection operations reports evidence documents privacy; do
+                  for area in platform property passport inspection operations reports evidence documents privacy keycloak_customers keycloak_staff; do
                     var="DATABASE_URL_$(echo "$area" | tr '[:lower:]' '[:upper:]')"
                     url="$(printenv "$var" || true)"
                     [ -n "$url" ] || { echo "$var is not set" >&2; exit 1; }

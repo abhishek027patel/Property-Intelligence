@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# Proves both realms sign tokens asymmetrically (CI job "Identity"). Needs a running Keycloak with the realms imported
+# Proves each realm signs tokens asymmetrically (CI job "Identity"). Needs a running Keycloak with the realm(s) imported
 # and admin credentials. Checks: published signing keys are RSA (never "oct"), the realm default is RS256, and a token
 # Keycloak actually issues carries alg RS256 in its header.
 set -euo pipefail
 KC="${KC_URL:-http://localhost:8180}"
+# Each audience has its own Keycloak (ADR-005): run once per instance with its realm, e.g. REALMS=pi-staff KC_URL=http://localhost:8181
+REALMS="${REALMS:-pi-staff pi-customers}"
 ADMIN_USER="${KEYCLOAK_ADMIN_USER:-admin}"
 : "${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD}"
 
 admin_token=$(curl -sf -d client_id=admin-cli -d username="$ADMIN_USER" -d password="$KEYCLOAK_ADMIN_PASSWORD" -d grant_type=password \
   "$KC/realms/master/protocol/openid-connect/token" | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
 
-for realm in pi-staff pi-customers; do
+for realm in $REALMS; do
   echo "== $realm"
   curl -sf "$KC/realms/$realm/protocol/openid-connect/certs" | python3 -c '
 import json, sys

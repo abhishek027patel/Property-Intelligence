@@ -4,7 +4,8 @@
 #   KEYCLOAK_ADMIN_PASSWORD=... docker compose -f devops/docker/compose.yaml --profile backend --profile identity up --build
 #
 # Figma frontend → http://localhost:3000, v0 → http://localhost:3001, workforce → http://localhost:3002,
-# API → http://localhost:8080, Keycloak → http://localhost:8180 (see devops/keycloak/README.md).
+# API → http://localhost:8080, Keycloak for customers → http://localhost:8180, for staff → http://localhost:8181
+# (see devops/keycloak/README.md).
 #
 # The workforce image talks to the API and Keycloak only when built with WORKFORCE_API_URL / WORKFORCE_OIDC_ISSUER
 # set (Next.js compiles browser settings in). Without them it runs on sample data in the browser.
@@ -29,7 +30,7 @@ services:
       # Sign-in runs on this app's server (tokens in an HttpOnly cookie). Required with sign-in: 32+ random characters.
       BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
       API_URL: http://backend-monolith:8080
-      OIDC_INTERNAL_URL: http://keycloak:8080
+      OIDC_INTERNAL_URL: http://keycloak-customers:8080
     restart: unless-stopped
 
   frontend-v0:
@@ -49,7 +50,7 @@ services:
       # Sign-in runs on this app's server (tokens in an HttpOnly cookie). Required with sign-in: 32+ random characters.
       BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
       API_URL: http://backend-monolith:8080
-      OIDC_INTERNAL_URL: http://keycloak:8080
+      OIDC_INTERNAL_URL: http://keycloak-customers:8080
     restart: unless-stopped
 
   frontend-workforce:
@@ -69,7 +70,7 @@ services:
       # Sign-in runs on this app's server (tokens in an HttpOnly cookie). Required with sign-in: 32+ random characters.
       BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
       API_URL: http://backend-monolith:8080
-      OIDC_INTERNAL_URL: http://keycloak:8080
+      OIDC_INTERNAL_URL: http://keycloak-staff:8080
     restart: unless-stopped
 
   # --- profile "backend": the MVP API (backend/monolith) on PostgreSQL ---
@@ -116,9 +117,10 @@ services:
       # With the identity profile: AUTH_MODE=oidc docker compose ... up
       AUTH_MODE: ${AUTH_MODE:-dev-header}
       ALLOW_DEV_AUTH: ${ALLOW_DEV_AUTH:-true}
-      OIDC_STAFF_ISSUER: http://localhost:8180/realms/pi-staff
+      OIDC_STAFF_ISSUER: http://localhost:8181/realms/pi-staff
       OIDC_CUSTOMER_ISSUER: http://localhost:8180/realms/pi-customers
-      OIDC_INTERNAL_URL: http://keycloak:8080
+      OIDC_STAFF_INTERNAL_URL: http://keycloak-staff:8080
+      OIDC_CUSTOMER_INTERNAL_URL: http://keycloak-customers:8080
       CORS_ORIGINS: http://localhost:3000,http://localhost:3001,http://localhost:3002
       # File storage — your choice: local (this server's disk, default) or s3 (any S3-compatible cloud bucket).
       OBJECT_STORAGE_PROVIDER: ${OBJECT_STORAGE_PROVIDER:-local}
@@ -157,23 +159,39 @@ services:
       - "8080:8080"
     restart: unless-stopped
 
-  # --- profile "identity": Keycloak in development mode with the two realms imported ---
-  keycloak:
+  # --- profile "identity": one Keycloak per audience (ADR-005), development mode, each importing only its realm ---
+  # Customers: http://localhost:8180 (realm pi-customers). Staff: http://localhost:8181 (realm pi-staff).
+  keycloak-customers:
     profiles: [identity]
     image: quay.io/keycloak/keycloak:26.8
     command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-} # set it for the admin console; never commit it
-      # Browsers and tokens use the public URL; the API fetches keys over the internal network.
+      # Browsers and tokens use the public URL; the API and the apps' servers fetch keys over the internal network.
       KC_HOSTNAME: http://localhost:8180
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
     volumes:
-      - ../keycloak/pi-staff-realm.json:/opt/keycloak/data/import/pi-staff-realm.json:ro
       - ../keycloak/pi-customers-realm.json:/opt/keycloak/data/import/pi-customers-realm.json:ro
     ports:
       - "8180:8080"
+    restart: unless-stopped
+
+  keycloak-staff:
+    profiles: [identity]
+    image: quay.io/keycloak/keycloak:26.8
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      KC_HOSTNAME: http://localhost:8181
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ../keycloak/pi-staff-realm.json:/opt/keycloak/data/import/pi-staff-realm.json:ro
+    ports:
+      - "8181:8080"
     restart: unless-stopped
 
 volumes:

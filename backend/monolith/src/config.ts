@@ -18,6 +18,13 @@ export type Config = {
     audience: string;
     /** Same Keycloak reached from inside the network, when the public issuer URL does not resolve there. */
     internalBaseUrl: string | null;
+    /**
+     * Each audience has its own Keycloak with its own database (ADR-005): where to reach each one inside the network
+     * (OIDC_STAFF_INTERNAL_URL, OIDC_CUSTOMER_INTERNAL_URL; both fall back to internalBaseUrl). Optional so hand-built
+     * test configs run without them.
+     */
+    staffInternalBaseUrl?: string | null;
+    customerInternalBaseUrl?: string | null;
   };
   /** Browser origins allowed to call the API (CORS). */
   corsOrigins: string[];
@@ -177,7 +184,14 @@ export function loadConfig(): Config {
     databaseUrl,
     databases: storage === "postgres" ? areaUrls.urls : null,
     authMode,
-    oidc: { staffIssuer, customerIssuer, audience: env("OIDC_AUDIENCE") ?? "pi-api", internalBaseUrl: env("OIDC_INTERNAL_URL") },
+    oidc: {
+      staffIssuer,
+      customerIssuer,
+      audience: env("OIDC_AUDIENCE") ?? "pi-api",
+      internalBaseUrl: env("OIDC_INTERNAL_URL"),
+      staffInternalBaseUrl: env("OIDC_STAFF_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL"),
+      customerInternalBaseUrl: env("OIDC_CUSTOMER_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL"),
+    },
     corsOrigins: (env("CORS_ORIGINS") ?? "http://localhost:3000,http://localhost:3001,http://localhost:3002").split(",").map((o) => o.trim()).filter(Boolean),
     seedSampleData: (env("SEED_SAMPLE_DATA") ?? "true") === "true",
     llm: llmConfig(),
@@ -198,7 +212,7 @@ export function loadConfig(): Config {
     paymentGateway: paymentConfig(),
     notifications: notificationConfig(),
     customerAppUrl: (env("CUSTOMER_APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
-    staffAdmin: staffAdminConfig(staffIssuer, env("OIDC_INTERNAL_URL")),
+    staffAdmin: staffAdminConfig(staffIssuer, env("OIDC_STAFF_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL")),
     rateLimits: { enabled: env("RATE_LIMITS") !== "off", trustedProxies: env("TRUSTED_PROXIES") ?? "loopback, linklocal, uniquelocal", store: rateLimitStore(storage) },
     // Connections per database: 20 with one shared database, 5 per database when areas have their own.
     database: { poolMax: positiveInt("DB_POOL_MAX", areaUrls.urls && new Set(Object.values(areaUrls.urls)).size > 1 ? 5 : 20), statementTimeoutMs: positiveInt("DB_STATEMENT_TIMEOUT_MS", 15_000) },
