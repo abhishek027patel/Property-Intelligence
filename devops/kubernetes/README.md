@@ -31,7 +31,7 @@ kubectl -n property-intelligence create secret generic pi-api-secrets \
   --from-literal=OBJECT_STORAGE_ACCESS_KEY_ID=… --from-literal=OBJECT_STORAGE_SECRET_ACCESS_KEY=…
   # optional: LLM_PROVIDER, LLM_API_KEY, RAZORPAY_*, NOTIFY_*, WHATSAPP_*
 # One Keycloak per audience, each with its own database (ADR-005).
-for aud in customers staff; do
+for aud in customers staff partners; do
   kubectl -n property-intelligence create secret generic pi-keycloak-$aud-secrets \
     --from-literal=KC_DB_URL="jdbc:postgresql://db-host:5432/pi_keycloak_$aud" --from-literal=KC_DB_USERNAME=pi_keycloak_$aud --from-literal=KC_DB_PASSWORD=… \
     --from-literal=KC_BOOTSTRAP_ADMIN_USERNAME=admin --from-literal=KC_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -base64 24)"
@@ -39,6 +39,7 @@ done
 kubectl -n property-intelligence create secret generic pi-web-secrets --from-literal=BFF_SESSION_SECRET="$(openssl rand -hex 32)"
 kubectl -n property-intelligence create configmap pi-keycloak-customers-realm --from-file=devops/keycloak/pi-customers-realm.json
 kubectl -n property-intelligence create configmap pi-keycloak-staff-realm --from-file=devops/keycloak/pi-staff-realm.json
+kubectl -n property-intelligence create configmap pi-keycloak-partners-realm --from-file=devops/keycloak/pi-partners-realm.json
 ```
 
 Non-secret settings (issuers, CORS origins, public URLs, storage provider) are in the `pi-api-config` and `pi-keycloak-config` ConfigMaps; the production overlay uses `example.com` placeholders — replace them with your domains.

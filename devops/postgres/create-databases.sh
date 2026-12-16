@@ -1,6 +1,6 @@
 #!/bin/sh
 # Creates one database and one login per business area (ADR-005, SSOT 51) on a PostgreSQL server, and one per
-# audience's Keycloak (pi_keycloak_customers, pi_keycloak_staff; set IDENTITY_DATABASES="" to skip them).
+# audience's Keycloak (pi_keycloak_customers, pi_keycloak_staff, pi_keycloak_partners; set IDENTITY_DATABASES="" to skip them).
 # Each login owns only its database and no one else may connect to it, so a leaked or misused credential reaches
 # one area's data, not all of it.
 #
@@ -11,7 +11,7 @@
 # Passwords: PI_DB_PASSWORD_<AREA> for each area, or PI_DB_PASSWORD for all of them (local only).
 # Databases are named pi_<area>, logins pi_<area>. Running it again changes nothing that already exists, except passwords.
 set -eu
-areas="platform property passport inspection operations reports evidence documents privacy partners ${IDENTITY_DATABASES-keycloak_customers keycloak_staff}"
+areas="platform property passport inspection operations reports evidence documents privacy partners ${IDENTITY_DATABASES-keycloak_customers keycloak_staff keycloak_partners}"
 db_admin="${POSTGRES_DB:-postgres}"
 
 for area in $areas; do

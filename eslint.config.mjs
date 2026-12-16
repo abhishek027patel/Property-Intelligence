@@ -37,7 +37,7 @@ export default tseslint.config(
     files: ["frontend/**/*.{ts,tsx,js,jsx,mjs}"],
     plugins: { "react-hooks": reactHooks, "jsx-a11y": jsxA11y, "@next/next": nextPlugin },
     languageOptions: { globals: { ...globals.browser } },
-    settings: { next: { rootDir: ["frontend/figma/", "frontend/v0/", "frontend/workforce/"] } },
+    settings: { next: { rootDir: ["frontend/figma/", "frontend/v0/", "frontend/workforce/", "frontend/partners/"] } },
     rules: {
       ...reactHooks.configs.recommended.rules,
       ...jsxA11y.flatConfigs.recommended.rules,

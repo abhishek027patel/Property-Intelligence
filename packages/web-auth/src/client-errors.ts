@@ -11,7 +11,7 @@
  */
 
 export type ClientErrorReport = {
-  app: "figma" | "v0" | "workforce";
+  app: "figma" | "v0" | "workforce" | "partners";
   kind: "render" | "global" | "unhandled";
   name: string;
   message: string;
@@ -41,7 +41,7 @@ export function scrub(text: string): string {
 export function cleanReport(input: unknown): ClientErrorReport | null {
   if (typeof input !== "object" || input === null) return null;
   const r = input as Record<string, unknown>;
-  if (r.app !== "figma" && r.app !== "v0" && r.app !== "workforce") return null;
+  if (r.app !== "figma" && r.app !== "v0" && r.app !== "workforce" && r.app !== "partners") return null;
   if (r.kind !== "render" && r.kind !== "global" && r.kind !== "unhandled") return null;
   const path = clip(r.path, 200).split(/[?#]/)[0] ?? "";
   return {

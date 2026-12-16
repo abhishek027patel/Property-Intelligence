@@ -1,0 +1,63 @@
+# Partner portal for vendors (SSOT 37) with its Partner BFF (SSOT 41): vendors sign in with the partner Keycloak.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-partners
+  labels:
+    app.kubernetes.io/name: frontend-partners
+    app.kubernetes.io/part-of: property-intelligence
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: frontend-partners
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: frontend-partners
+        app.kubernetes.io/part-of: property-intelligence
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: web
+          image: ghcr.io/abhishek027patel/pi-frontend-partners:latest
+          ports:
+            - name: http
+              containerPort: 3000
+          # Sign-in runs on this server (backend-for-frontend): tokens stay in an HttpOnly cookie.
+          env:
+            - { name: API_URL, value: "http://backend-api" }
+            - { name: OIDC_INTERNAL_URL, value: "http://keycloak-partners:8080" }
+          envFrom:
+            # BFF_SESSION_SECRET (32+ random characters); create it in the cluster, never commit it.
+            - secretRef: { name: pi-web-secrets, optional: true }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-partners
+  labels:
+    app.kubernetes.io/name: frontend-partners
+spec:
+  selector:
+    app.kubernetes.io/name: frontend-partners
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -11,7 +11,7 @@ metadata:
 spec:
   ingressClassName: nginx
   tls:
-    - hosts: [app.example.com, staff.example.com, api.example.com, auth.example.com, staff-auth.example.com]
+    - hosts: [app.example.com, staff.example.com, partners.example.com, api.example.com, auth.example.com, staff-auth.example.com, partner-auth.example.com]
       secretName: property-intelligence-tls
   rules:
     - host: app.example.com
@@ -23,6 +23,11 @@ spec:
       http:
         paths:
           - { path: /, pathType: Prefix, backend: { service: { name: frontend-workforce, port: { name: http } } } }
+    # Partner portal (vendors, SSOT 37).
+    - host: partners.example.com
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: frontend-partners, port: { name: http } } } }
     - host: api.example.com
       http:
         paths:
@@ -39,3 +44,9 @@ spec:
         paths:
           - { path: /realms/pi-staff, pathType: Prefix, backend: { service: { name: keycloak-staff, port: { name: http } } } }
           - { path: /resources, pathType: Prefix, backend: { service: { name: keycloak-staff, port: { name: http } } } }
+    # Vendor sign-in: its own instance, host and database (ADR-005).
+    - host: partner-auth.example.com
+      http:
+        paths:
+          - { path: /realms/pi-partners, pathType: Prefix, backend: { service: { name: keycloak-partners, port: { name: http } } } }
+          - { path: /resources, pathType: Prefix, backend: { service: { name: keycloak-partners, port: { name: http } } } }

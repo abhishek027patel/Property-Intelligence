@@ -8,7 +8,7 @@ import { recordClientError } from "../../platform/metrics.ts";
  * (packages/web-auth/src/client-errors.ts); this checks the shape again and logs one JSON line per report.
  */
 const reportSchema = z.object({
-  app: z.enum(["figma", "v0", "workforce"]),
+  app: z.enum(["figma", "v0", "workforce", "partners"]),
   kind: z.enum(["render", "global", "unhandled"]),
   name: z.string().max(80),
   message: z.string().max(300),

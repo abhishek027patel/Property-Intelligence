@@ -22,6 +22,20 @@ spec:
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
+metadata: { name: keycloak-partners }
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: keycloak-partners } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: frontend-partners }
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: frontend-partners } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
 metadata: { name: frontend-figma }
 spec:
   maxUnavailable: 1
@@ -82,11 +96,12 @@ spec:
     - from:
         - podSelector:
             matchExpressions:
-              - { key: app.kubernetes.io/name, operator: In, values: [frontend-figma, frontend-v0, frontend-workforce] }
+              - { key: app.kubernetes.io/name, operator: In, values: [frontend-figma, frontend-v0, frontend-workforce, frontend-partners] }
       ports:
         - { port: 8080, protocol: TCP }
 ---
-# Each audience's web app reaches only its own Keycloak (ADR-005): customer sites → customers, staff app → staff.
+# Each audience's web app reaches only its own Keycloak (ADR-005): customer sites → customers, staff app → staff,
+# partner portal → partners.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: { name: allow-customer-web-to-customer-keycloak }
@@ -113,5 +128,19 @@ spec:
     - from:
         - podSelector:
             matchLabels: { app.kubernetes.io/name: frontend-workforce }
+      ports:
+        - { port: 8080, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-partner-web-to-partner-keycloak }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: keycloak-partners }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: frontend-partners }
       ports:
         - { port: 8080, protocol: TCP }

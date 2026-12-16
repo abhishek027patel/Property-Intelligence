@@ -197,7 +197,7 @@ export function loadConfig(): Config {
       partnerIssuer: env("OIDC_PARTNER_ISSUER"),
       partnerInternalBaseUrl: env("OIDC_PARTNER_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL"),
     },
-    corsOrigins: (env("CORS_ORIGINS") ?? "http://localhost:3000,http://localhost:3001,http://localhost:3002").split(",").map((o) => o.trim()).filter(Boolean),
+    corsOrigins: (env("CORS_ORIGINS") ?? "http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003").split(",").map((o) => o.trim()).filter(Boolean),
     seedSampleData: (env("SEED_SAMPLE_DATA") ?? "true") === "true",
     llm: llmConfig(),
     objectStorage: {

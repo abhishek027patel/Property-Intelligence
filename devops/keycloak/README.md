@@ -5,6 +5,7 @@ Two realms, each in **its own Keycloak instance with its own database** (ADR-005
 | Realm | Users | Clients | Notes |
 |---|---|---|---|
 | `pi-staff` | Operations, QA, inspector leads, inspectors, admins | `pi-workforce` (web, port 3002), `pi-inspector-mobile` | No self-registration. Authenticator app (TOTP) required at first sign-in. 30-minute idle / 10-hour max sessions. 5 failed sign-ins lock the account for up to 15 minutes. |
+| `pi-partners` | Vendors (SSOT 37) | `pi-partner-web` (port 3003) | Self-registration; the API gives these tokens only the vendor role, and staff check each business before it gets quote requests. Own Keycloak on :8182 locally. |
 | `pi-customers` | Buyers and sellers | `pi-customer-web` (ports 3000, 3001), `pi-customer-mobile` | Self-registration. Email verification is off until email sending is configured. |
 
 All clients are public clients using Authorization Code + PKCE (S256). Access tokens carry the audience `pi-api` and last 5 minutes. Realm roles are the staff roles in `packages/domain/src/access.ts`; the API ignores any staff role in a customer-realm token.
