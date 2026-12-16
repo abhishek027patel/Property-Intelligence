@@ -348,3 +348,24 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
   - Figma mobile section bar: counts overlapped the next label.
   - v0 homepage: the evidence photo left an empty band; the finding markers overlapped on phones; sample tags covered "Current property" and the report id; the transformation image lost its tint after the sample tag was added.
   - Smaller spacing fixes: Figma finding-card links, v0 report remediation total.
+
+## 28. Enterprise readiness (16 Dec 2026) — from the code review that graded the platform B− against enterprise sites
+
+- ✅ **Database reads that scale** (#85). Request paths read only matching rows (`store.find`, a GIN index per table) instead of whole tables. Staff lists page with `x-next-cursor`. The load test seeds large synthetic data first (100,000 properties by default).
+  - Still whole-table (staff-only, infrequent): admin property search, analytics, the all-payments list and reconciliation. These want SQL aggregates or a search index next.
+- ✅ **Security headers** (#86): CSP, HSTS, frame, nosniff, referrer and permissions on all three apps; locked-down headers and no-store on every API response.
+- ✅ **Errors and alerts** (#87):
+  - Error pages in every app.
+  - Browser error reporting through the API (`pi.client.errors`, no personal data) and a server error counter.
+  - Alert rules (`devops/observability/alerts.yaml`) and service levels (`docs/operations/slo.md`).
+- ✅ **Backups** (#88): nightly `pg_dump` of every database to S3-compatible storage, a restore script with checksums, a weekly restore rehearsal in CI, and a point-in-time recovery runbook (`docs/operations/backups.md`).
+- ✅ **Scaling** (#89): autoscalers for the API and web apps; request limits shared between API copies in PostgreSQL; a configurable pool with statement and connection timeouts.
+- ✅ **Data split (ADR-005, owner decision)**:
+  - One database and login per business area (#90): platform, property, passport, inspection, operations, reports, evidence, documents, privacy. Production refuses a shared database.
+  - One Keycloak instance and database per audience, customers and staff (#91). Partners get theirs with the partner side.
+- 👤 **Owner:**
+  - Choose the database server, then create the databases with `devops/postgres/create-databases.sh`.
+  - Point the alert rules at Prometheus and set up uptime probes.
+  - Create the backup bucket (versioning, 35-day expiry, object lock).
+  - Install metrics-server.
+- ⏳ **Partners (SSOT 41, A.22)**: vendor, professional and enterprise portals with a Partner BFF are not built. The plan defers them past the MVP (SSOT 85, 115).
