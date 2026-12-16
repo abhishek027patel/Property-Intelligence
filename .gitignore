@@ -19,3 +19,4 @@ devops/kubernetes/overlays/*/*.env
 # Browser check output (screenshots, CI artifact)
 e2e/results/
 e2e/node_modules/
+load/summary.json
