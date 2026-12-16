@@ -6,6 +6,8 @@ kind: Kustomization
 resources:
   - ../../base
   - ingress.yaml
+  # Nightly database backup to S3-compatible storage (needs the pi-backup-secrets secret).
+  - backup.yaml
   # Automatic scaling of the API and the web apps (needs metrics-server).
   - autoscaling.yaml
 images:
