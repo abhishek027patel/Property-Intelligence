@@ -83,10 +83,12 @@ export function customerRouter(deps: Deps) {
   /** Each offer's bookings so far (cancelled ones do not count), for limits on uses. */
   async function priceFor(current: PlatformSettings, product: string, city: string, coupon: string | null): Promise<Quote | { problem: string }> {
     const uses: Record<string, number> = {};
-    for (const j of await deps.jobs.list()) {
-      const offer = j.data.offer;
-      if (offer && j.data.status !== "CANCELLED") uses[offer.id] = (uses[offer.id] ?? 0) + 1;
-    }
+    await Promise.all(
+      current.offers.map(async (o) => {
+        const [all, cancelled] = await Promise.all([deps.jobs.count({ offer: { id: o.id } }), deps.jobs.count({ offer: { id: o.id }, status: "CANCELLED" })]);
+        uses[o.id] = all - cancelled;
+      }),
+    );
     return quote({ products: current.products, offers: current.offers, uses, product, city, coupon, at: new Date().toISOString() });
   }
   const onlinePayments = deps.payments.provider !== "none";
@@ -128,14 +130,16 @@ export function customerRouter(deps: Deps) {
 
   router.get("/v1/me/properties", requireRole("customer"), async (_req, res) => {
     const actor = res.locals.actor as Actor;
-    const [properties, jobs, workspaces, online] = await Promise.all([deps.properties.list(), deps.jobs.list(), deps.workspaces.list(), payOnline()]);
-    const mine = properties.map((p) => p.data).filter((p) => p.createdBy === actor.id && !p.mergedInto);
+    // Only this customer's rows: properties they added and their bookings, plus a workspace lookup per property.
+    const [properties, jobs, online] = await Promise.all([deps.properties.find({ createdBy: actor.id, mergedInto: null }), deps.jobs.find({ customerId: actor.id }), payOnline()]);
+    const mine = properties.map((p) => p.data);
+    const withReport = new Set((await Promise.all(mine.map((p) => deps.workspaces.get(p.id)))).filter((w) => w !== null).map((w) => w.id));
     res.json(
       mine
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .map((p) => ({
           id: p.id, title: p.title, location: p.location, type: p.type, createdAt: p.createdAt,
-          reportAvailable: workspaces.some((w) => w.id === p.id),
+          reportAvailable: withReport.has(p.id),
           jobs: jobs.map((j) => j.data).filter((j) => j.propertyId === p.id).map((j) => customerJob(j, online)),
         })),
     );
@@ -143,7 +147,7 @@ export function customerRouter(deps: Deps) {
 
   router.get("/v1/properties/:propertyId", async (req, res) => {
     const id = param(req, "propertyId");
-    const [property, workspace, jobs, online] = await Promise.all([deps.properties.get(id), deps.workspaces.get(id), deps.jobs.list(), payOnline()]);
+    const [property, workspace, jobs, online] = await Promise.all([deps.properties.get(id), deps.workspaces.get(id), deps.jobs.find({ propertyId: id }), payOnline()]);
     if (!property || !canSeeProperty(res.locals.actor as Actor, property.data, workspace?.data ?? null)) throw notFound(`Property ${id}`);
     const { createdBy: _c, consentAcceptedAt: _a, ...visible } = property.data;
     res.json({ ...visible, reportAvailable: workspace !== null, jobs: jobs.map((j) => j.data).filter((j) => j.propertyId === id).map((j) => customerJob(j, online)) });
@@ -177,7 +181,7 @@ export function customerRouter(deps: Deps) {
       if (!body.acceptPolicies) throw new ProblemError(422, "policies-not-accepted", "Accept the terms and privacy notice", "Please accept the current terms and privacy notice to book an inspection.");
       await deps.consent.accept(actor.id, "account");
     }
-    const open = (await deps.jobs.list()).find((j) => j.data.propertyId === id && OPEN.includes(j.data.status));
+    const open = (await deps.jobs.find({ propertyId: id })).find((j) => OPEN.includes(j.data.status));
     if (open) throw conflict(`An inspection is already in progress for this property (${open.id}).`);
     const price = await priceFor(current, body.product, property.data.location, body.coupon ?? null);
     if ("problem" in price) throw new ProblemError(422, "product-unavailable", "This product is not available right now", price.problem);
@@ -261,7 +265,7 @@ export async function prepareDelivery(
   const [report, property] = await Promise.all([stores.reports.get(job.id), stores.properties.get(job.propertyId)]);
   if (!report) throw new ProblemError(422, "no-report", "No approved report to deliver", "Write and approve the report first.");
   if (!property) throw new ProblemError(422, "no-property", "The property record is missing");
-  const evidence = (await stores.evidence.list()).map((e) => e.data).filter((e) => e.jobId === job.id && e.status === "STORED");
+  const evidence = (await stores.evidence.find({ jobId: job.id, status: "STORED" })).map((e) => e.data);
   const workspace = publishWorkspace({
     draft: report.data.current,
     property: { id: property.data.id, title: property.data.title, location: property.data.location, type: property.data.type },

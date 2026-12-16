@@ -9,7 +9,7 @@ import { param, parse, requirePermission } from "../../http/middleware.ts";
 import { notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
-import type { AggregateStore } from "../../platform/store.ts";
+import { findEvery, type AggregateStore } from "../../platform/store.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 
 /** Customers & properties (SSOT 140.4): search, one property's full record, duplicate detection and merge. */
@@ -57,15 +57,23 @@ export function propertiesAdminRouter(deps: Deps) {
     const id = param(req, "propertyId");
     const stored = await deps.properties.get(id);
     if (!stored) throw notFound(`Property ${id}`);
-    const [properties, jobs, docs, cases, workspace, names] = await Promise.all([deps.properties.list(), deps.jobs.list(), deps.documents.list(), deps.cases.list(), deps.workspaces.get(id), customerNames()]);
-    const all = properties.map((p) => view(p.data));
+    // This property's rows only; duplicate candidates are other records in the same city.
+    const [sameCity, jobs, docs, cases, workspace, customerJobs] = await Promise.all([
+      deps.properties.findText("location", stored.data.location),
+      deps.jobs.find({ propertyId: id }),
+      deps.documents.find({ propertyId: id, stored: true }),
+      deps.cases.find({ propertyId: id }),
+      deps.workspaces.get(id),
+      deps.jobs.find({ customerId: stored.data.createdBy }, { limit: 1 }),
+    ]);
+    const all = [...sameCity.map((p) => view(p.data)), ...(sameCity.some((p) => p.id === id) ? [] : [view(stored.data)])];
     res.json({
       property: stored.data,
-      customerName: names[stored.data.createdBy] ?? null,
+      customerName: customerJobs[0]?.data.customerName ?? null,
       reportPublished: workspace !== null,
-      jobs: jobs.map((j) => j.data).filter((j) => j.propertyId === id),
-      documents: docs.map((d) => d.data).filter((d) => d.propertyId === id && d.stored),
-      cases: cases.map((c) => c.data).filter((c) => c.propertyId === id),
+      jobs: jobs.map((j) => j.data),
+      documents: docs.map((d) => d.data),
+      cases: cases.map((c) => c.data),
       duplicates: duplicateCandidates(view(stored.data), all).map((d) => ({ ...d, property: all.find((p) => p.id === d.id) })),
     });
   });
@@ -79,13 +87,12 @@ export function propertiesAdminRouter(deps: Deps) {
     const problem = mergeProblem(view(from.data), view(target.data)) ?? (fromWorkspace ? "The duplicate already has a delivered report. Keep that record instead, or merge the other way." : null);
     if (problem) throw new ProblemError(422, "cannot-merge", "Cannot merge these properties", problem);
     let moved = 0;
-    for (const j of await deps.jobs.list()) {
-      if (j.data.propertyId !== fromId) continue;
+    for (const j of await findEvery(deps.jobs, { propertyId: fromId })) {
       await deps.jobs.save(j.id, { ...j.data, propertyId: into, propertyTitle: target.data.title }, j.version);
       moved += 1;
     }
-    for (const d of await deps.documents.list()) if (d.data.propertyId === fromId) await deps.documents.save(d.id, { ...d.data, propertyId: into }, d.version);
-    for (const c of await deps.cases.list()) if (c.data.propertyId === fromId) await deps.cases.save(c.id, { ...c.data, propertyId: into }, c.version);
+    for (const d of await findEvery(deps.documents, { propertyId: fromId })) await deps.documents.save(d.id, { ...d.data, propertyId: into }, d.version);
+    for (const c of await findEvery(deps.cases, { propertyId: fromId })) await deps.cases.save(c.id, { ...c.data, propertyId: into }, c.version);
     await deps.properties.save(fromId, { ...from.data, mergedInto: into }, from.version, [newEvent("PropertyMerged", "property", fromId, { from: fromId, into }, res.locals.correlationId)]);
     auditDetail(res, { action: `Property merged into ${into}`, entityType: "property", entityId: fromId, before: { mergedInto: null }, after: { mergedInto: into, jobsMoved: moved } });
     res.json({ merged: fromId, into, jobsMoved: moved });

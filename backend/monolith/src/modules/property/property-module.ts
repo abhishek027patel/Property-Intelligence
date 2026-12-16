@@ -56,7 +56,7 @@ export function propertyRouter(deps: {
 
   router.post("/v1/properties", requireRole("customer", "operations", "platform_admin"), async (req, res) => {
     const body = parse(intakeSchema, req.body);
-    const existing = (await deps.properties.list()).find((p) => !p.data.mergedInto && p.data.source.toLowerCase() === body.source.toLowerCase());
+    const existing = (await deps.properties.findText("source", body.source)).find((p) => !p.data.mergedInto);
     if (existing) {
       throw new ProblemError(409, "possible-duplicate", "This property may already exist", `A property with the same source exists: ${existing.id}.`);
     }
@@ -93,9 +93,9 @@ export function propertyRouter(deps: {
       return;
     }
     // Documents keep moving after delivery (uploads, professional review): show their current state.
-    const docs = (await deps.documents.list()).map((d) => d.data).filter((d) => d.propertyId === id && d.stored);
+    const docs = (await deps.documents.find({ propertyId: id, stored: true })).map((d) => d.data);
     // Owner entries join the Passport as they are added (SSOT 12): shown as owner reported until staff check them.
-    const entries = deps.passportEntries ? (await deps.passportEntries.list()).map((e) => e.data).filter((e) => e.propertyId === id) : [];
+    const entries = deps.passportEntries ? (await deps.passportEntries.find({ propertyId: id })).map((e) => e.data) : [];
     res.json({
       ...workspace.data,
       report: { ...workspace.data.report, documentCount: docs.length },
