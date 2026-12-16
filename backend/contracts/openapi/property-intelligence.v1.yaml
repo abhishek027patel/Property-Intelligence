@@ -30,6 +30,8 @@ tags:
   - name: Customer
   - name: Platform
   - name: Privacy
+  - name: Partners
+    description: Vendors (SSOT 37, A.22) - the partner portal, customer quote requests and projects, and staff vendor management
 
 paths:
   /v1/properties:
@@ -656,6 +658,62 @@ paths:
     get: { tags: [Privacy], summary: "A deletion request with its plan: holds, what is erased, anonymised and kept", operationId: getDeletionRequest, parameters: [{ name: requestId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/privacy/requests/{requestId}/complete:
     post: { tags: [Privacy], summary: "Carry out the deletion (409 while a job or case is open); returns the sign-in account step", operationId: completeDeletion, parameters: [{ name: requestId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+
+  /v1/partner/me:
+    get: { tags: [Partners], summary: "The signed-in vendor's profile with its five separate states (registered, verified, licensed, approved, historically verified); 404 vendor-not-registered before sign-up", operationId: getMyVendor, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+    post: { tags: [Partners], summary: "Register the vendor's business (partner realm, role vendor). No leads until staff verify and approve it", operationId: registerVendor, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+    put: { tags: [Partners], summary: "Change the profile; a new business name or GSTIN must be verified again", operationId: updateMyVendor, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/files:
+    post: { tags: [Partners], summary: "Upload slot for a credential, an invoice or completion evidence (PDF, JPEG, PNG, up to 20 MB)", operationId: createPartnerUpload, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/files/{fileId}/complete:
+    post: { tags: [Partners], summary: "Confirm an upload (size and SHA-256 checked)", operationId: completePartnerUpload, parameters: [{ name: fileId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/me/documents:
+    post: { tags: [Partners], summary: "Attach an uploaded file as a credential for staff checks", operationId: addVendorDocument, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/leads:
+    get: { tags: [Partners], summary: "Quote requests sent to this vendor, without the customer's identity or the platform estimate, with the vendor's latest quote", operationId: listLeads, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/leads/{requestId}:
+    get: { tags: [Partners], summary: "A lead and the vendor's quotes on it", operationId: getLead, parameters: [{ name: requestId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/leads/{requestId}/evidence/{evidenceId}/content:
+    get: { tags: [Partners], summary: "A photo the customer chose to share with this lead", operationId: getLeadPhoto, parameters: [{ name: requestId, in: path, required: true, schema: { type: string } }, { name: evidenceId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/leads/{requestId}/quotes:
+    post: { tags: [Partners], summary: "Send or revise a quote (priced lines, validity up to 90 days, start, duration, warranty); a revision replaces the current one", operationId: submitQuote, parameters: [{ name: requestId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/quotes/{quoteId}/withdraw:
+    post: { tags: [Partners], summary: "Withdraw a current quote", operationId: withdrawQuote, parameters: [{ name: quoteId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/projects:
+    get: { tags: [Partners], summary: "The vendor's projects (accepted quotes) with the customer's shared contact", operationId: listVendorProjects, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/projects/{projectId}:
+    get: { tags: [Partners], summary: "One project: milestones, invoices, completion evidence, warranty, history", operationId: getVendorProject, parameters: [{ name: projectId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/projects/{projectId}/actions:
+    post: { tags: [Partners], summary: "Vendor actions: SET_MILESTONES (must add up to the agreed price), START, MILESTONE_DONE, ADD_INVOICE (capped at the agreed price), ADD_COMPLETION_FILE, MARK_COMPLETED, CANCEL (before work starts)", operationId: vendorProjectAction, parameters: [{ name: projectId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner-files/{fileId}/content:
+    get: { tags: [Partners], summary: "A vendor file: the vendor's own, one on the customer's project, or any for staff with vendors.view", operationId: getPartnerFile, parameters: [{ name: fileId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/properties/{propertyId}/quote-requests:
+    post: { tags: [Partners], summary: "The customer asks for quotes on a finding, with consent to share the description, city, property type and chosen photos (not their identity) with up to five eligible vendors chosen neutrally; 422 no-vendors when none are approved there yet", operationId: requestQuotes, parameters: [{ name: propertyId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+    get: { tags: [Partners], summary: "The customer's requests with quotes beside the platform estimate and each vendor's five states, and the disclosure", operationId: listQuoteRequests, parameters: [{ name: propertyId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/quote-requests/{requestId}/accept:
+    post: { tags: [Partners], summary: "Accept one current quote: others are declined, a project starts, and the customer's name and contact are shared with that vendor only", operationId: acceptQuote, parameters: [{ name: requestId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/quote-requests/{requestId}/close:
+    post: { tags: [Partners], summary: "Close a request without accepting", operationId: closeQuoteRequest, parameters: [{ name: requestId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/me/projects:
+    get: { tags: [Partners], summary: "The customer's vendor projects", operationId: listMyProjects, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/projects/{projectId}:
+    get: { tags: [Partners], summary: "One of the customer's vendor projects", operationId: getMyProject, parameters: [{ name: projectId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/projects/{projectId}/actions:
+    post: { tags: [Partners], summary: "Customer actions: CONFIRM_MILESTONE, MARK_INVOICE_PAID (payment happens outside the platform), DISPUTE_INVOICE, CONFIRM_COMPLETION (starts the warranty and adds an owner-reported Passport entry), DISPUTE, CANCEL (before work starts)", operationId: customerProjectAction, parameters: [{ name: projectId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/vendors:
+    get: { tags: [Partners], summary: "Vendors with their five states (vendors.view); paged", operationId: listVendors, parameters: [{ $ref: "#/components/parameters/PageLimit" }, { $ref: "#/components/parameters/PageCursor" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/vendors/{vendorId}:
+    get: { tags: [Partners], summary: "A vendor with documents, checks and projects (vendors.view)", operationId: getVendor, parameters: [{ name: vendorId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/vendors/{vendorId}/decisions:
+    post: { tags: [Partners], summary: "Record a check (vendors.verify): VERIFY_BUSINESS, ADD_LICENCE, APPROVE, SUSPEND, REINSTATE; each needs a note", operationId: decideVendor, parameters: [{ name: vendorId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/quote-requests:
+    get: { tags: [Partners], summary: "All quote requests (quotes.manage); paged", operationId: listAllQuoteRequests, parameters: [{ $ref: "#/components/parameters/PageLimit" }, { $ref: "#/components/parameters/PageCursor" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/properties/{propertyId}/quote-requests:
+    post: { tags: [Partners], summary: "Start a quote request for a customer who asked by phone or chat, recording their consent (quotes.manage)", operationId: staffRequestQuotes, parameters: [{ name: propertyId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/vendor-projects:
+    get: { tags: [Partners], summary: "Vendor projects, optionally by status (vendors.view or vendor_projects.resolve); paged", operationId: listAllVendorProjects, parameters: [{ $ref: "#/components/parameters/PageLimit" }, { $ref: "#/components/parameters/PageCursor" }, { name: status, in: query, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/vendor-projects/{projectId}/actions:
+    post: { tags: [Partners], summary: "Staff actions (vendor_projects.resolve): RESOLVE_DISPUTE (continue, confirm completion or cancel), CONFIRM_COMPLETION", operationId: staffProjectAction, parameters: [{ name: projectId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
 
 components:
   securitySchemes:

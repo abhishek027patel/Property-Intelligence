@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import { can as rolesCan, roleLabel, STAFF_ROLES, type Permission, type Role, type StaffRole } from "@pi/domain/access";
+import { can as rolesCan, isStaff, roleLabel, STAFF_ROLES, type Permission, type Role, type StaffRole } from "@pi/domain/access";
 import { OIDC_ISSUER } from "@/lib/config";
 import { currentSession, subscribeSession } from "@/lib/auth/oidc";
 
@@ -69,7 +69,7 @@ export function useStaffRole(): Staff {
 
   if (SIGN_IN_ENABLED) {
     const roles = session?.roles ?? [];
-    const primary = (roles.find((r) => r !== "customer") ?? "inspector") as StaffRole;
+    const primary = (roles.find((r) => isStaff([r])) ?? "inspector") as StaffRole;
     return { mode: "sign-in", loading: session === undefined, signedIn: Boolean(session), id: session?.subject ?? "", name: session?.name ?? "", roles, role: primary, can: (p) => rolesCan(roles, p), setRole };
   }
   return { mode: "development", loading: false, signedIn: true, id: devActor(devRole).id, name: devActor(devRole).name, roles: [devRole], role: devRole, can: (p) => rolesCan([devRole], p), setRole };

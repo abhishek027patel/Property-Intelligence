@@ -11,15 +11,16 @@ export type Stored<T> = { id: string; version: number; data: T };
 
 /**
  * Equality on fields of the stored document: { customerId: "c-1", status: "OPEN" }, or nested: { offer: { id: "o-1" } }.
- * A top-level null means "missing or null".
+ * A top-level null means "missing or null"; an array means "the field is an array holding all of these" ({ invitedVendorIds: ["V-1"] }).
  */
-export type Match = { [field: string]: string | number | boolean | null | Match };
+export type Match = { [field: string]: string | number | boolean | null | readonly (string | number)[] | Match };
 
 function matches(data: unknown, match: Match, top: boolean): boolean {
   if (typeof data !== "object" || data === null) return false;
   const record = data as Record<string, unknown>;
   return Object.entries(match).every(([k, v]) => {
-    if (v !== null && typeof v === "object") return matches(record[k], v, false);
+    if (Array.isArray(v)) return Array.isArray(record[k]) && v.every((x) => (record[k] as unknown[]).includes(x));
+    if (v !== null && typeof v === "object") return matches(record[k], v as Match, false);
     if (v === null) return top ? record[k] === undefined || record[k] === null : record[k] === null;
     return record[k] === v;
   });

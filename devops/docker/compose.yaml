@@ -119,6 +119,7 @@ services:
       DATABASE_URL_EVIDENCE: postgres://pi_evidence:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_evidence
       DATABASE_URL_DOCUMENTS: postgres://pi_documents:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_documents
       DATABASE_URL_PRIVACY: postgres://pi_privacy:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_privacy
+      DATABASE_URL_PARTNERS: postgres://pi_partners:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_partners
       # dev-header trusts the caller and is refused in production unless ALLOW_DEV_AUTH=true (sample data only).
       # With the identity profile: AUTH_MODE=oidc docker compose ... up
       AUTH_MODE: ${AUTH_MODE:-dev-header}

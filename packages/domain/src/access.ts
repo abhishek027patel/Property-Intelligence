@@ -5,9 +5,10 @@
  */
 import type { Action } from "./job-workflow.ts";
 
-export const STAFF_ROLES = ["operations", "qa", "inspector_lead", "inspector", "platform_admin", "security_admin"] as const;
+export const STAFF_ROLES = ["operations", "qa", "inspector_lead", "inspector", "platform_admin", "security_admin", "vendor_manager"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
-export type Role = StaffRole | "customer";
+/** Customers and vendors sign in through their own Keycloak (ADR-005) and only ever hold their own role. */
+export type Role = StaffRole | "customer" | "vendor";
 
 export type Permission =
   | "jobs.view"
@@ -35,7 +36,12 @@ export type Permission =
   | "settings.manage"
   | "integrations.view"
   | "privacy.manage"
-  | "staff.manage";
+  | "staff.manage"
+  // Vendors (SSOT 37, A.22): see vendors, record checks and approvals, start quote requests for customers, settle project disputes.
+  | "vendors.view"
+  | "vendors.verify"
+  | "quotes.manage"
+  | "vendor_projects.resolve";
 
 export const roleLabel: Record<Role, string> = {
   operations: "Operations",
@@ -45,17 +51,22 @@ export const roleLabel: Record<Role, string> = {
   platform_admin: "Platform admin",
   security_admin: "Security admin",
   customer: "Customer",
+  vendor_manager: "Vendor manager",
+  vendor: "Vendor",
 };
 
 const grants: Record<Role, readonly Permission[]> = {
-  operations: ["jobs.view", "jobs.schedule", "jobs.cancel", "payments.record", "refunds.complete", "reports.deliver", "inspectors.view", "audit.view", "support.handle", "disputes.resolve", "documents.review", "customers.view", "properties.merge", "analytics.view"],
+  operations: ["jobs.view", "jobs.schedule", "jobs.cancel", "payments.record", "refunds.complete", "reports.deliver", "inspectors.view", "audit.view", "support.handle", "disputes.resolve", "documents.review", "customers.view", "properties.merge", "analytics.view", "vendors.view", "quotes.manage"],
   qa: ["jobs.view", "qa.review", "reports.edit", "reports.approve", "audit.view", "documents.review", "support.handle", "checklists.approve"],
   // Checklist approval (SSOT 23 "engineer approval") is given to inspector leads and QA until a dedicated engineer role is decided.
   inspector_lead: ["jobs.view", "jobs.schedule", "inspectors.view", "inspectors.manage", "inspector_app.use", "checklists.approve"],
   inspector: ["inspector_app.use"],
-  platform_admin: ["jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view", "privacy.manage", "staff.manage"],
+  platform_admin: ["jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view", "privacy.manage", "staff.manage", "vendors.view", "vendors.verify"],
   security_admin: ["audit.view", "audit.export", "integrations.view", "privacy.manage"],
+  // A vendor manager checks and approves vendors and settles project disputes; they do not see inspection work.
+  vendor_manager: ["vendors.view", "vendors.verify", "quotes.manage", "vendor_projects.resolve", "audit.view", "customers.view"],
   customer: [],
+  vendor: [],
 };
 
 export function isRole(value: string): value is Role {
@@ -76,7 +87,7 @@ export function can(roles: readonly Role[], permission: Permission): boolean {
 }
 
 export function isStaff(roles: readonly Role[]): boolean {
-  return roles.some((r) => r !== "customer");
+  return roles.some((r) => (STAFF_ROLES as readonly string[]).includes(r));
 }
 
 /** Permission needed for each job workflow action. */

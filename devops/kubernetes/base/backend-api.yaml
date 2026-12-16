@@ -71,7 +71,7 @@ spec:
               containerPort: 8080
           envFrom:
             - configMapRef: { name: pi-api-config }
-            # DATABASE_URL_PLATFORM, _PROPERTY, _PASSPORT, _INSPECTION, _OPERATIONS, _REPORTS, _EVIDENCE, _DOCUMENTS, _PRIVACY
+            # DATABASE_URL_PLATFORM, _PROPERTY, _PASSPORT, _INSPECTION, _OPERATIONS, _REPORTS, _EVIDENCE, _DOCUMENTS, _PRIVACY, _PARTNERS
             # (one database and login per business area, ADR-005; devops/postgres/create-databases.sh), OBJECT_STORAGE_SIGNING_KEY and any provider keys (LLM_API_KEY, OBJECT_STORAGE_*,
             # RAZORPAY_*, NOTIFY_*, WHATSAPP_*). Missing secret = the pod does not start, by design.
             - secretRef: { name: pi-api-secrets }

@@ -3,7 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 import { ZodError, type ZodType } from "zod";
 import { ProblemError } from "./problem.ts";
 import type { Config } from "../config.ts";
-import { can, knownRoles, type Permission, type Role } from "../domain/access.ts";
+import { can, isStaff, knownRoles, type Permission, type Role } from "../domain/access.ts";
 import { OidcVerifier, TokenError } from "../modules/identity/oidc.ts";
 import { currentTraceId, recordServerError } from "../platform/metrics.ts";
 
@@ -75,7 +75,7 @@ function devHeaderActor(req: Request): Actor {
  *   roles; customer-realm tokens only ever get the customer role, whatever roles they claim.
  * - AUTH_MODE=dev-header: trusts `X-Actor-Id` / `X-Actor-Role` (comma-separated) for development and tests.
  */
-export function authenticate(config: Config, verifiers: { staff: OidcVerifier | null; customer: OidcVerifier | null } = buildVerifiers(config)) {
+export function authenticate(config: Config, verifiers: { staff: OidcVerifier | null; customer: OidcVerifier | null; partner?: OidcVerifier | null } = buildVerifiers(config)) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       if (config.authMode === "disabled") {
@@ -90,7 +90,8 @@ export function authenticate(config: Config, verifiers: { staff: OidcVerifier | 
       const token = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/.exec(header)?.[1];
       if (!token) throw new ProblemError(401, "unauthenticated", "Sign in required", "Send an access token in the Authorization header.");
       const issuer = OidcVerifier.peekIssuer(token);
-      const verifier = issuer === verifiers.staff?.issuer ? verifiers.staff : issuer === verifiers.customer?.issuer ? verifiers.customer : null;
+      const verifier =
+        issuer === verifiers.staff?.issuer ? verifiers.staff : issuer === verifiers.customer?.issuer ? verifiers.customer : issuer === verifiers.partner?.issuer ? verifiers.partner : null;
       if (!verifier) throw new ProblemError(401, "unauthenticated", "Token issuer is not accepted");
       let claims;
       try {
@@ -99,7 +100,9 @@ export function authenticate(config: Config, verifiers: { staff: OidcVerifier | 
         if (error instanceof TokenError) throw new ProblemError(401, "unauthenticated", "Invalid or expired token", error.message);
         throw error;
       }
-      const roles: Role[] = verifier === verifiers.customer ? ["customer"] : knownRoles(claims.realm_access?.roles ?? []).filter((r) => r !== "customer");
+      // Customer- and partner-realm tokens only ever get their own role, whatever roles they claim.
+      const roles: Role[] =
+        verifier === verifiers.customer ? ["customer"] : verifier === verifiers.partner ? ["vendor"] : knownRoles(claims.realm_access?.roles ?? []).filter((r) => isStaff([r]));
       const name = claims.name ?? claims.preferred_username ?? claims.sub;
       res.locals.actor = { id: claims.sub, name, roles, email: typeof claims.email === "string" ? claims.email : null } satisfies Actor;
       next();
@@ -110,11 +113,12 @@ export function authenticate(config: Config, verifiers: { staff: OidcVerifier | 
 }
 
 function buildVerifiers(config: Config) {
-  const { staffIssuer, customerIssuer, audience, internalBaseUrl, staffInternalBaseUrl, customerInternalBaseUrl } = config.oidc;
+  const { staffIssuer, customerIssuer, partnerIssuer, audience, internalBaseUrl, staffInternalBaseUrl, customerInternalBaseUrl, partnerInternalBaseUrl } = config.oidc;
   return {
     // Each audience's own Keycloak (ADR-005): staff tokens are only ever checked against the staff instance.
     staff: staffIssuer ? new OidcVerifier({ issuer: staffIssuer, audience, internalBaseUrl: staffInternalBaseUrl ?? internalBaseUrl }) : null,
     customer: customerIssuer ? new OidcVerifier({ issuer: customerIssuer, audience, internalBaseUrl: customerInternalBaseUrl ?? internalBaseUrl }) : null,
+    partner: partnerIssuer ? new OidcVerifier({ issuer: partnerIssuer, audience, internalBaseUrl: partnerInternalBaseUrl ?? internalBaseUrl }) : null,
   };
 }
 

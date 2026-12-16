@@ -53,6 +53,7 @@ import type { CostItem } from "./domain/cost-library.ts";
 import { costLibraryRouter } from "./modules/costs/cost-library-module.ts";
 import type { PassportEntry } from "./domain/passport-entries.ts";
 import { passportRouter } from "./modules/passport/passport-module.ts";
+import { vendorsRouter, type VendorStores } from "./modules/vendors/vendors-module.ts";
 
 type DraftData = Parameters<typeof inspectionRouter>[0]["drafts"] extends AggregateStore<infer D> ? D : never;
 
@@ -79,7 +80,7 @@ export type Stores = {
   passportEntries: AggregateStore<PassportEntry>;
   consents: AggregateStore<ConsentRecord>;
   deletionRequests: AggregateStore<DeletionRequest>;
-};
+} & VendorStores;
 
 export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryAuditLog } {
   const outbox = new MemoryOutbox();
@@ -102,6 +103,11 @@ export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryA
     passportEntries: new MemoryStore(outbox),
     consents: new MemoryStore(outbox),
     deletionRequests: new MemoryStore(outbox),
+    vendors: new MemoryStore(outbox),
+    quoteRequests: new MemoryStore(outbox),
+    quotes: new MemoryStore(outbox),
+    vendorProjects: new MemoryStore(outbox),
+    partnerFiles: new MemoryStore(outbox),
     aiCalls: async () => aiLog.map((e) => ({ feature: e.feature, provider: e.provider, model: e.model, inputTokens: e.inputTokens, outputTokens: e.outputTokens, latencyMs: e.latencyMs, status: e.status, at: e.at ?? new Date().toISOString() })),
     audit: new MemoryAuditLog(),
     outbox,
@@ -134,6 +140,11 @@ export function postgresStores(db: Databases): Stores {
     passportEntries: new PgStore(at("passport"), "passport.entries"),
     consents: new PgStore(at("privacy"), "privacy.consents"),
     deletionRequests: new PgStore(at("privacy"), "privacy.deletion_requests"),
+    vendors: new PgStore(at("partners"), "partners.vendors"),
+    quoteRequests: new PgStore(at("partners"), "partners.quote_requests"),
+    quotes: new PgStore(at("partners"), "partners.quotes"),
+    vendorProjects: new PgStore(at("partners"), "partners.projects"),
+    partnerFiles: new PgStore(at("partners"), "partners.files"),
     aiCalls: async () => {
       const { rows } = await platform.query<{ feature: string; provider: string | null; model: string | null; input_tokens: number | null; output_tokens: number | null; latency_ms: number | null; status: string; created_at: Date }>(
         "select feature, provider, model, input_tokens, output_tokens, latency_ms, status, created_at from intelligence.ai_requests where created_at > now() - interval '400 days' order by created_at desc limit 100000",
@@ -280,13 +291,28 @@ export function createApp(
   app.use(paymentsRouter({ payments: stores.payments, jobs: stores.opsJobs }));
   app.use(inspectorsRouter({ inspectors: stores.inspectors, jobs: stores.opsJobs }));
   app.use(supportRouter({ cases: stores.cases, jobs: stores.opsJobs }));
-  app.use(privacyRouter({ consents: stores.consents, requests: stores.deletionRequests, policies, passportEntries: stores.passportEntries, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
+  app.use(privacyRouter({ consents: stores.consents, requests: stores.deletionRequests, policies, passportEntries: stores.passportEntries, quoteRequests: stores.quoteRequests, vendorProjects: stores.vendorProjects, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
   app.use(staffRouter({ ...(integrations.staff ? { directory: integrations.staff } : {}) }));
   app.use(documentsRouter({ documents: stores.documents, properties: stores.properties, storage: integrations.storage, features }));
   app.use(documentReviewRouter({ documents: stores.documents, storage: integrations.storage, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(reportDraftRouter({ reports: stores.reports, jobs: stores.opsJobs, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(costLibraryRouter({ items: stores.costLibrary }));
   app.use(passportRouter({ entries: stores.passportEntries, properties: stores.properties, documents: stores.documents }));
+  app.use(
+    vendorsRouter({
+      vendors: stores.vendors,
+      quoteRequests: stores.quoteRequests,
+      quotes: stores.quotes,
+      vendorProjects: stores.vendorProjects,
+      partnerFiles: stores.partnerFiles,
+      properties: stores.properties,
+      workspaces: stores.workspaces,
+      evidence: stores.evidence,
+      jobs: stores.opsJobs,
+      passportEntries: stores.passportEntries,
+      storage: integrations.storage,
+    }),
+  );
   app.use(propertiesAdminRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, documents: stores.documents, cases: stores.cases }));
   app.use(checklistsRouter({ checklists: stores.checklists }));
   app.use(

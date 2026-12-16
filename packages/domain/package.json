@@ -28,6 +28,7 @@
     "./report-document": "./src/report-document.ts",
     "./cost-library": "./src/cost-library.ts",
     "./passport-entries": "./src/passport-entries.ts",
+    "./vendors": "./src/vendors.ts",
     "./property-records": "./src/property-records.ts",
     "./checklists": "./src/checklists.ts",
     "./analytics": "./src/analytics.ts",

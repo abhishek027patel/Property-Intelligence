@@ -23,8 +23,8 @@ Records such as a booking, a report or a property are read by both the customer 
    | evidence | Photos and their checks |
    | documents | Documents and their review |
    | privacy | Consent records and deletion requests |
+   | partners | Vendors, quote requests, quotes, vendor projects and their files (added 16 Dec 2026 with the vendor portal) |
 
-   Partner data gets its own area when the partner domain (SSOT A.22) is built.
    - The API opens one pool per database (`DATABASE_URL_<AREA>`). A module's records are reachable only through its area's pool, and each area's login can connect only to its own database (`devops/postgres/create-databases.sh`).
    - Each database has its own outbox, written in the same transaction as its records. The relay reads all of them.
    - Migrations live in `backend/monolith/migrations/<area>/`.

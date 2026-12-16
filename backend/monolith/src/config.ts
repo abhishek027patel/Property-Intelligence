@@ -25,6 +25,9 @@ export type Config = {
      */
     staffInternalBaseUrl?: string | null;
     customerInternalBaseUrl?: string | null;
+    /** Partner realm (vendors, SSOT 37), its own Keycloak: OIDC_PARTNER_ISSUER, OIDC_PARTNER_INTERNAL_URL. Its tokens only ever get the vendor role. */
+    partnerIssuer?: string | null;
+    partnerInternalBaseUrl?: string | null;
   };
   /** Browser origins allowed to call the API (CORS). */
   corsOrigins: string[];
@@ -191,6 +194,8 @@ export function loadConfig(): Config {
       internalBaseUrl: env("OIDC_INTERNAL_URL"),
       staffInternalBaseUrl: env("OIDC_STAFF_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL"),
       customerInternalBaseUrl: env("OIDC_CUSTOMER_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL"),
+      partnerIssuer: env("OIDC_PARTNER_ISSUER"),
+      partnerInternalBaseUrl: env("OIDC_PARTNER_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL"),
     },
     corsOrigins: (env("CORS_ORIGINS") ?? "http://localhost:3000,http://localhost:3001,http://localhost:3002").split(",").map((o) => o.trim()).filter(Boolean),
     seedSampleData: (env("SEED_SAMPLE_DATA") ?? "true") === "true",
