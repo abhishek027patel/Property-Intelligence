@@ -70,6 +70,18 @@ test("health check", async () => {
   assert.ok(res.headers.get("x-correlation-id"));
 });
 
+test("every response carries security headers; only the public site settings may be cached", async () => {
+  const health = await fetch(`${base}/healthz`);
+  assert.equal(health.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(health.headers.get("x-frame-options"), "DENY");
+  assert.match(health.headers.get("content-security-policy") ?? "", /default-src 'none'/);
+  assert.match(health.headers.get("strict-transport-security") ?? "", /max-age=\d+/);
+  assert.equal(health.headers.get("cache-control"), "no-store");
+  const missing = await call("GET", "/v1/properties/NOPE-1/workspace", "customer");
+  assert.equal(missing.headers.get("x-content-type-options"), "nosniff");
+});
+
+
 test("workspace read model for the sample property has no numeric health score", async () => {
   const res = await call("GET", "/v1/properties/PI-IND-2026-000184/workspace", "customer");
   assert.equal(res.status, 200);
