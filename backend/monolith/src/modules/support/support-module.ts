@@ -47,7 +47,7 @@ export function supportRouter(deps: { cases: AggregateStore<SupportCase>; jobs: 
 
   router.get("/v1/me/cases", requireRole("customer"), async (_req, res) => {
     const actor = res.locals.actor as Actor;
-    res.json((await deps.cases.list()).map((c) => c.data).filter((c) => c.customerId === actor.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(customerView));
+    res.json((await deps.cases.find({ customerId: actor.id })).map((c) => c.data).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(customerView));
   });
 
   router.post("/v1/me/cases", requireRole("customer"), async (req, res) => {
@@ -89,9 +89,8 @@ export function supportRouter(deps: { cases: AggregateStore<SupportCase>; jobs: 
     const status = typeof req.query.status === "string" ? req.query.status : null;
     const kind = typeof req.query.kind === "string" ? req.query.kind : null;
     res.json(
-      (await deps.cases.list())
+      (await deps.cases.find({ ...(status ? { status } : {}), ...(kind ? { kind } : {}) }))
         .map((c) => c.data)
-        .filter((c) => (!status || c.status === status) && (!kind || c.kind === kind))
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     );
   });

@@ -76,7 +76,8 @@ export function inspectionRouter(deps: {
 
   router.get("/v1/inspector/jobs", inspector, async (_req, res) => {
     const visible = await visibleJobIds(res.locals.actor as Actor);
-    res.json((await deps.jobs.list()).filter((j) => visible === "all" || visible.has(j.id)).map((j) => j.data));
+    const jobs = visible === "all" ? await deps.jobs.find({}) : (await Promise.all([...visible].map((id) => deps.jobs.get(id)))).filter((j) => j !== null);
+    res.json(jobs.map((j) => j.data));
   });
 
   router.get("/v1/inspector/jobs/:jobId/checklist", inspector, async (req, res) => {

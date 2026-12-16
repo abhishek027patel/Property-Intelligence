@@ -9,9 +9,37 @@ import { conflict } from "../http/problem.ts";
 
 export type Stored<T> = { id: string; version: number; data: T };
 
+/**
+ * Equality on fields of the stored document: { customerId: "c-1", status: "OPEN" }, or nested: { offer: { id: "o-1" } }.
+ * A top-level null means "missing or null".
+ */
+export type Match = { [field: string]: string | number | boolean | null | Match };
+
+function matches(data: unknown, match: Match, top: boolean): boolean {
+  if (typeof data !== "object" || data === null) return false;
+  const record = data as Record<string, unknown>;
+  return Object.entries(match).every(([k, v]) => {
+    if (v !== null && typeof v === "object") return matches(record[k], v, false);
+    if (v === null) return top ? record[k] === undefined || record[k] === null : record[k] === null;
+    return record[k] === v;
+  });
+}
+
+/** One page of rows in id order; `after` is the last id of the previous page (keyset pagination). */
+export type PageOptions = { limit?: number; after?: string | null };
+
+export const MAX_PAGE = 1000;
+
 export interface AggregateStore<T> {
   get(id: string): Promise<Stored<T> | null>;
+  /** Every row. Only for rare, bounded jobs (merges, exports); request paths use find or page. */
   list(): Promise<Stored<T>[]>;
+  /** Rows whose fields equal `match`, in id order, at most `limit` (default and cap MAX_PAGE). Indexed in PostgreSQL. */
+  find(match: Match, options?: PageOptions): Promise<Stored<T>[]>;
+  /** Rows whose text field equals `value`, ignoring case (e.g. a property's source address). */
+  findText(field: string, value: string, options?: PageOptions): Promise<Stored<T>[]>;
+  /** How many rows match (no cap). */
+  count(match: Match): Promise<number>;
   /** Insert (expectedVersion = 0) or update (expectedVersion = current) with events. Throws 409 on a stale version. */
   save(id: string, data: T, expectedVersion: number, events?: DomainEvent[]): Promise<Stored<T>>;
 }
@@ -54,6 +82,28 @@ export class MemoryStore<T> implements AggregateStore<T> {
     return [...this.rows.values()].map((r) => structuredClone(r));
   }
 
+  private page(test: (data: Record<string, unknown>) => boolean, options: PageOptions) {
+    const limit = pageLimit(options.limit);
+    return [...this.rows.values()]
+      .filter((r) => (!options.after || r.id > options.after) && test(r.data as Record<string, unknown>))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .slice(0, limit)
+      .map((r) => structuredClone(r));
+  }
+
+  async find(match: Match, options: PageOptions = {}) {
+    return this.page((data) => matches(data, match, true), options);
+  }
+
+  async count(match: Match) {
+    return [...this.rows.values()].filter((r) => matches(r.data, match, true)).length;
+  }
+
+  async findText(field: string, value: string, options: PageOptions = {}) {
+    const wanted = value.toLowerCase();
+    return this.page((data) => typeof data[field] === "string" && (data[field] as string).toLowerCase() === wanted, options);
+  }
+
   async save(id: string, data: T, expectedVersion: number, events: DomainEvent[] = []) {
     const current = this.rows.get(id);
     if ((current?.version ?? 0) !== expectedVersion) throw conflict("This record was changed by someone else. Reload and try again.");
@@ -67,6 +117,11 @@ export class MemoryStore<T> implements AggregateStore<T> {
 /* ---------------- PostgreSQL (STORAGE=postgres) ---------------- */
 
 const IDENT = /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/;
+const FIELD = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export function pageLimit(limit: number | undefined): number {
+  return Number.isInteger(limit) && (limit as number) > 0 ? Math.min(limit as number, MAX_PAGE) : MAX_PAGE;
+}
 
 export class PgOutbox implements Outbox {
   private pool: Pool;
@@ -106,6 +161,44 @@ export class PgStore<T> implements AggregateStore<T> {
     return rows;
   }
 
+  /** Containment (data @> match) uses the table's GIN index (migration 008). A null in match means "field is null". */
+  /** Containment for the given values; top-level nulls become "missing or null". Field names are checked, values are parameters. */
+  private where(match: Match): { sql: string; json: string } {
+    const present: Match = {};
+    const nulls: string[] = [];
+    for (const [k, v] of Object.entries(match)) {
+      if (!FIELD.test(k)) throw new Error(`Invalid field ${k}`);
+      if (v === null) nulls.push(k);
+      else present[k] = v;
+    }
+    const nullSql = nulls.map((k) => ` and (data->'${k}' is null or data->'${k}' = 'null'::jsonb)`).join("");
+    return { sql: `data @> $1::jsonb${nullSql}`, json: JSON.stringify(present) };
+  }
+
+  async find(match: Match, options: PageOptions = {}) {
+    const where = this.where(match);
+    const { rows } = await this.pool.query<Stored<T>>(
+      `select id, version, data from ${this.table} where ${where.sql} and ($2::text is null or id > $2) order by id limit $3`,
+      [where.json, options.after ?? null, pageLimit(options.limit)],
+    );
+    return rows;
+  }
+
+  async count(match: Match) {
+    const where = this.where(match);
+    const { rows } = await this.pool.query<{ n: string }>(`select count(*) as n from ${this.table} where ${where.sql}`, [where.json]);
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  async findText(field: string, value: string, options: PageOptions = {}) {
+    if (!FIELD.test(field)) throw new Error(`Invalid field ${field}`);
+    const { rows } = await this.pool.query<Stored<T>>(
+      `select id, version, data from ${this.table} where lower(data->>'${field}') = lower($1) and ($2::text is null or id > $2) order by id limit $3`,
+      [value, options.after ?? null, pageLimit(options.limit)],
+    );
+    return rows;
+  }
+
   async save(id: string, data: T, expectedVersion: number, events: DomainEvent[] = []) {
     const client: PoolClient = await this.pool.connect();
     try {
@@ -139,5 +232,17 @@ export class PgStore<T> implements AggregateStore<T> {
     } finally {
       client.release();
     }
+  }
+}
+
+/** Every matching row, page by page: for jobs that must see all of one customer's or property's rows (erasure, export, merge). */
+export async function findEvery<T>(store: AggregateStore<T>, match: Match): Promise<Stored<T>[]> {
+  const rows: Stored<T>[] = [];
+  let after: string | null = null;
+  for (;;) {
+    const page: Stored<T>[] = await store.find(match, { limit: MAX_PAGE, after });
+    rows.push(...page);
+    if (page.length < MAX_PAGE) return rows;
+    after = page[page.length - 1]!.id;
   }
 }
