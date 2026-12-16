@@ -9,6 +9,7 @@ import {
   confirmedCompletions,
   leadEligibilityProblems,
   leadView,
+  looksLikeContact,
   matchVendors,
   projectActionProblem,
   projectToPassportEvent,
@@ -142,6 +143,13 @@ test("quote requests need consent, a usable description, no contact details, and
   assert.match(quoteRequestProblems({ ...input, consent: false }, ["E-1"]).join(), /Agree/);
   assert.match(quoteRequestProblems({ ...input, scope: "Call me on 98765 43210 to discuss the wall" }, ["E-1"]).join(), /phone numbers/);
   assert.match(quoteRequestProblems({ ...input, sharedEvidenceIds: ["E-9"] }, ["E-1"]).join(), /this finding/);
+});
+
+test("contact details are spotted without a backtracking pattern", () => {
+  assert.equal(looksLikeContact("Call 98765 43210"), true);
+  assert.equal(looksLikeContact("mail me at a.b@example.com please"), true);
+  assert.equal(looksLikeContact("Wall is 3.5 m wide, 2 coats"), false);
+  assert.equal(looksLikeContact("!".repeat(50_000)), false);
 });
 
 test("vendors see a lead without the customer, the estimate or the other invited vendors", () => {

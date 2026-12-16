@@ -171,7 +171,6 @@ jobs:
           DATABASE_URL_EVIDENCE: postgres://pi_evidence:area-ci@localhost:5432/pi_evidence
           DATABASE_URL_DOCUMENTS: postgres://pi_documents:area-ci@localhost:5432/pi_documents
           DATABASE_URL_PRIVACY: postgres://pi_privacy:area-ci@localhost:5432/pi_privacy
-      DATABASE_URL_PARTNERS: postgres://pi_partners:area-ci@localhost:5432/pi_partners
           DATABASE_URL_PARTNERS: postgres://pi_partners:area-ci@localhost:5432/pi_partners
           PORT: 8080
         run: |
