@@ -1,14 +1,16 @@
-import { createPool, migrate } from "./db.ts";
+import { databaseUrls, envName, openDatabases } from "./databases.ts";
 
-const url = process.env.DATABASE_URL;
-if (!url) {
-  console.error("DATABASE_URL is required");
+/** Applies every area's migrations to its database (DATABASE_URL_<AREA>, or DATABASE_URL for all). */
+const env = (name: string) => process.env[name]?.trim() || null;
+const { urls, missing } = databaseUrls(env, env("DATABASE_URL"));
+if (!urls) {
+  console.error(`Set DATABASE_URL, or a URL per area: ${missing.map(envName).join(", ")}`);
   process.exit(1);
 }
-const pool = createPool(url);
+const databases = openDatabases(urls);
 try {
-  const applied = await migrate(pool);
-  console.log(applied.length ? `Applied: ${applied.join(", ")}` : "Database is up to date.");
+  const applied = await databases.migrate();
+  console.log(applied.length ? `Applied: ${applied.join(", ")}` : "Databases are up to date.");
 } finally {
-  await pool.end();
+  await databases.close();
 }

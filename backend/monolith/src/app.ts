@@ -1,5 +1,4 @@
 import express, { type Express } from "express";
-import type pg from "pg";
 import type { Config } from "./config.ts";
 import type { ChecklistItem, InspectionJob } from "./domain/inspection.ts";
 import type { OpsJob } from "./domain/operations.ts";
@@ -44,7 +43,8 @@ import type { ConsentRecord, DeletionRequest } from "./domain/privacy.ts";
 import { consentGate, privacyRouter } from "./modules/privacy/privacy-module.ts";
 import type { Integrations } from "./platform/integrations.ts";
 import { OutboxRelay } from "./platform/outbox-relay.ts";
-import { MemoryOutbox, MemoryStore, PgOutbox, PgStore, type AggregateStore, type Outbox } from "./platform/store.ts";
+import { MemoryOutbox, MemoryStore, PgStore, type AggregateStore, type Outbox } from "./platform/store.ts";
+import type { DatabaseArea, Databases } from "./platform/databases.ts";
 import inspectionFixture from "./fixtures/sample-inspection.json" with { type: "json" };
 import operationsFixture from "./fixtures/sample-operations.json" with { type: "json" };
 import workspaceFixture from "./fixtures/sample-workspace.json" with { type: "json" };
@@ -111,35 +111,38 @@ export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryA
   };
 }
 
-export function postgresStores(pool: pg.Pool): Stores {
+/** Each store on its business area's database (ADR-005); the platform database holds settings, audit and the AI log. */
+export function postgresStores(db: Databases): Stores {
+  const at = (area: DatabaseArea) => db.pool(area);
+  const platform = at("platform");
   return {
-    properties: new PgStore(pool, "property.properties"),
-    workspaces: new PgStore(pool, "reports.workspaces"),
-    inspectionJobs: new PgStore(pool, "inspection.jobs"),
-    drafts: new PgStore(pool, "inspection.drafts"),
-    opsJobs: new PgStore(pool, "operations.jobs"),
-    evidence: new PgStore(pool, "evidence.items"),
-    reports: new PgStore(pool, "reports.drafts"),
-    payments: new PgStore(pool, "payments.records"),
-    inspectors: new PgStore(pool, "inspectors.profiles"),
-    cases: new PgStore(pool, "support.cases"),
-    documents: new PgStore(pool, "documents.items"),
-    checklists: new PgStore(pool, "inspection.checklists"),
-    settings: new PgStore(pool, "platform.settings"),
-    costLibrary: new PgStore(pool, "costs.library"),
-    passportEntries: new PgStore(pool, "passport.entries"),
-    consents: new PgStore(pool, "privacy.consents"),
-    deletionRequests: new PgStore(pool, "privacy.deletion_requests"),
+    properties: new PgStore(at("property"), "property.properties"),
+    workspaces: new PgStore(at("reports"), "reports.workspaces"),
+    inspectionJobs: new PgStore(at("inspection"), "inspection.jobs"),
+    drafts: new PgStore(at("inspection"), "inspection.drafts"),
+    opsJobs: new PgStore(at("operations"), "operations.jobs"),
+    evidence: new PgStore(at("evidence"), "evidence.items"),
+    reports: new PgStore(at("reports"), "reports.drafts"),
+    payments: new PgStore(at("operations"), "payments.records"),
+    inspectors: new PgStore(at("operations"), "inspectors.profiles"),
+    cases: new PgStore(at("operations"), "support.cases"),
+    documents: new PgStore(at("documents"), "documents.items"),
+    checklists: new PgStore(at("inspection"), "inspection.checklists"),
+    settings: new PgStore(at("platform"), "platform.settings"),
+    costLibrary: new PgStore(at("reports"), "costs.library"),
+    passportEntries: new PgStore(at("passport"), "passport.entries"),
+    consents: new PgStore(at("privacy"), "privacy.consents"),
+    deletionRequests: new PgStore(at("privacy"), "privacy.deletion_requests"),
     aiCalls: async () => {
-      const { rows } = await pool.query<{ feature: string; provider: string | null; model: string | null; input_tokens: number | null; output_tokens: number | null; latency_ms: number | null; status: string; created_at: Date }>(
+      const { rows } = await platform.query<{ feature: string; provider: string | null; model: string | null; input_tokens: number | null; output_tokens: number | null; latency_ms: number | null; status: string; created_at: Date }>(
         "select feature, provider, model, input_tokens, output_tokens, latency_ms, status, created_at from intelligence.ai_requests where created_at > now() - interval '400 days' order by created_at desc limit 100000",
       );
       return rows.map((r) => ({ feature: r.feature, provider: r.provider ?? "none", model: r.model, inputTokens: r.input_tokens, outputTokens: r.output_tokens, latencyMs: r.latency_ms, status: r.status, at: r.created_at.toISOString() }));
     },
-    audit: new PgAuditLog(pool),
-    outbox: new PgOutbox(pool),
+    audit: new PgAuditLog(platform),
+    outbox: db.outbox,
     logAi: async (e) => {
-      await pool.query(
+      await platform.query(
         "insert into intelligence.ai_requests (feature, provider, model, prompt_version, input_tokens, output_tokens, latency_ms, status, property_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
         [e.feature, e.provider, e.model, e.promptVersion, e.inputTokens, e.outputTokens, e.latencyMs, e.status, e.propertyId],
       );

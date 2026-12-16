@@ -1,10 +1,12 @@
 -- Large synthetic data for the load test (never production): :rows properties across :rows/4 customers,
--- one booking per property, evidence and documents for a tenth of them. Run after the API has applied its migrations:
---   psql "$DATABASE_URL" -v rows=100000 -f load/seed.sql
+-- one booking per property, and documents for a tenth of them. Run after the API has applied its migrations:
+--   psql "$DATABASE_URL" -v rows=100000 -f load/seed.sql                       (one shared database)
+--   psql "$DATABASE_URL_PROPERTY" -v rows=100000 -v operations_db="$DATABASE_URL_OPERATIONS" \
+--        -v documents_db="$DATABASE_URL_DOCUMENTS" -f load/seed.sql                (a database per area, ADR-005)
 -- All names and addresses are synthetic ("Seed …"); nothing here is a real person or property.
 \set ON_ERROR_STOP on
-begin;
 
+begin;
 insert into property.properties (id, version, data, updated_at)
 select 'PI-SEED-' || lpad(i::text, 7, '0'), 1, jsonb_build_object(
   'id', 'PI-SEED-' || lpad(i::text, 7, '0'),
@@ -16,7 +18,14 @@ select 'PI-SEED-' || lpad(i::text, 7, '0'), 1, jsonb_build_object(
 ), now()
 from generate_series(1, :rows) as i
 on conflict (id) do nothing;
+commit;
+analyze property.properties;
+select count(*) as properties from property.properties;
 
+\if :{?operations_db}
+\connect :operations_db
+\endif
+begin;
 insert into operations.jobs (id, version, data, updated_at)
 select 'JOB-S' || lpad(i::text, 7, '0'), 1, jsonb_build_object(
   'id', 'JOB-S' || lpad(i::text, 7, '0'), 'propertyId', 'PI-SEED-' || lpad(i::text, 7, '0'),
@@ -30,7 +39,14 @@ select 'JOB-S' || lpad(i::text, 7, '0'), 1, jsonb_build_object(
 ), now()
 from generate_series(1, :rows) as i
 on conflict (id) do nothing;
+commit;
+analyze operations.jobs;
+select count(*) as jobs from operations.jobs;
 
+\if :{?documents_db}
+\connect :documents_db
+\endif
+begin;
 insert into documents.items (id, version, data, updated_at)
 select 'DOC-S' || lpad(i::text, 7, '0'), 1, jsonb_build_object(
   'id', 'DOC-S' || lpad(i::text, 7, '0'), 'propertyId', 'PI-SEED-' || lpad(i::text, 7, '0'), 'type', 'SALE_DEED',
@@ -38,9 +54,6 @@ select 'DOC-S' || lpad(i::text, 7, '0'), 1, jsonb_build_object(
 ), now()
 from generate_series(1, :rows, 10) as i
 on conflict (id) do nothing;
-
 commit;
-analyze property.properties;
-analyze operations.jobs;
 analyze documents.items;
-select (select count(*) from property.properties) as properties, (select count(*) from operations.jobs) as jobs, (select count(*) from documents.items) as documents;
+select count(*) as documents from documents.items;
