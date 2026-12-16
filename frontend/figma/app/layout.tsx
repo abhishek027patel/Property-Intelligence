@@ -9,6 +9,7 @@ import SiteBanner from "@/components/site/site-banner";
 import "@/styles/workspace.css";
 import "@/styles/layers.css";
 import "@/styles/motion.css";
+import ErrorReporter from "@/components/site/error-reporter";
 
 export const metadata: Metadata = {
   title: "Property Intelligence — Know the property before you commit",
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
   return (
     <html lang="en-IN">
       <body>
+        <ErrorReporter />
         <SiteBanner />
         {children}
       </body>

@@ -3,6 +3,7 @@ import './globals.css'
 import './motion.css'
 import { MotionProvider } from '@/components/motion/motion-provider'
 import SiteBanner from '@/components/site-banner'
+import ErrorReporter from '@/components/error-reporter'
 
 export const metadata: Metadata = {
   title: 'Property Intelligence — Know the property before you commit',
@@ -23,6 +24,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="antialiased">
+        <ErrorReporter />
         <SiteBanner />
         <MotionProvider>{children}</MotionProvider>
       </body>

@@ -32,6 +32,7 @@ import type { StoredDocument } from "./domain/documents.ts";
 import { publishedVersion, type ChecklistVersion } from "./domain/checklists.ts";
 import { managementRouter, currentSettings } from "./modules/management/management-module.ts";
 import { siteRouter } from "./modules/site/site-module.ts";
+import { clientErrorsRouter } from "./modules/observability/client-errors-module.ts";
 import { staffRouter } from "./modules/staff/staff-module.ts";
 import { rateLimits, trustProxy } from "./http/rate-limit.ts";
 import type { AiCall } from "./domain/analytics.ts";
@@ -237,6 +238,7 @@ export function createApp(
   const platformSettings = async () => (await currentSettings(stores.settings)).data;
   const features = async () => (await platformSettings()).features;
   app.use(siteRouter({ settings: platformSettings }));
+  app.use(clientErrorsRouter());
   app.use(authenticate(config, options.verifiers));
   app.use(limits.byUser);
   app.use(auditWrites(stores.audit));
