@@ -26,5 +26,6 @@ export function CountUp({ to, duration = 1.2 }: CountUpProps) {
     return () => controls.stop()
   }, [inView, reduceMotion, to, duration])
 
-  return <span ref={ref}>{to}</span>
+  // Its own class: page rules such as ".passport-metrics span" style labels, not the number inside a figure.
+  return <span ref={ref} className="count-up">{to}</span>
 }

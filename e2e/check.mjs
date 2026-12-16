@@ -4,7 +4,7 @@
  *   - responsive: the page must not scroll sideways
  *   - our own rule: no visible text below 12px (AGENTS.md)
  *   - no console errors or uncaught exceptions
- *   - a full-page screenshot for review (CI artifact)
+ *   - screenshots for review while scrolling (CI artifact; also the Design QA screenshots workflow)
  *   - performance budgets at phone width (budgets.json): JavaScript and total bytes transferred (compressed),
  *     largest contentful paint and cumulative layout shift. The figures are measured against a local
  *     production server, so they catch growth in what we ship, not real network speed.
@@ -149,7 +149,15 @@ for (const path of target.pages) {
     }
     for (const e of consoleErrors) fail(where, `console: ${e.slice(0, 200)}`);
 
-    await page.screenshot({ path: `${outDir}${(path.replace(/[^a-z0-9]+/gi, "_") || "_home")}-${vp.name}.jpg`, fullPage: true, type: "jpeg", quality: 70 });
+    // What a reader sees: viewport frames while scrolling down, so scroll-triggered reveals and pinned scenes
+    // show as they do on screen (a full-page capture leaves everything below the first screen unrevealed).
+    const name = `${outDir}${(path.replace(/[^a-z0-9]+/gi, "_") || "_home")}-${vp.name}`;
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    for (let i = 0, y = 0; i < 40 && y < height; i++, y += Math.round(vp.height * 0.85)) {
+      await page.evaluate((top) => window.scrollTo(0, top), y);
+      await page.waitForTimeout(450);
+      await page.screenshot({ path: `${name}-${String(i).padStart(2, "0")}.jpg`, type: "jpeg", quality: 65 });
+    }
     await page.close();
   }
 }

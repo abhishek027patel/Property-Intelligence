@@ -320,3 +320,5 @@ button, a, input, select, textarea { min-height:40px; }
 /* Contrast (WCAG AA): overlines are dark on the light workspace pages and lighter on the dark pages. */
 :is(.platform-shell, .intake-shell) .pi-overline { color:#8a948f; }
 :is(.pi-shell, .pr-shell, .passport-shell, .pa-shell, .renovation-shell, .workspace-shell, .dashboard-shell, .account-shell) .v0-sample-tag { color:#56605c; border-color:#56605c; }
+/* Count-up numbers take the look of the figure they sit in (beats rules like ".passport-metrics span"). */
+span.count-up.count-up { display:inline; margin:0; color:inherit; font:inherit; letter-spacing:inherit; }
