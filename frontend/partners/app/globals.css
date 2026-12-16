@@ -35,7 +35,7 @@ a { color: var(--blue); }
 button, input, select, textarea { font: inherit; color: inherit; }
 h1, h2, h3 { margin: 0; font-weight: 500; letter-spacing: -0.01em; }
 p { margin: 0; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Shell */
 .pp-top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 24px; min-height: 60px; padding: 0 24px; border-bottom: 1px solid var(--line); background: rgba(0, 0, 0, 0.92); }
@@ -115,7 +115,7 @@ textarea.pp-input { min-height: 96px; resize: vertical; }
 .pp-note { padding: 12px 14px; border-left: 2px solid var(--cyan); background: var(--s2); color: var(--text); font-size: 14px; }
 
 /* Tables (money): scroll inside their own region on narrow screens */
-.pp-table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+.pp-table-wrap { position: relative; max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
 .pp-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 14px; }
 .pp-table th, .pp-table td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .pp-table th { color: var(--muted); font: 500 12px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; }
