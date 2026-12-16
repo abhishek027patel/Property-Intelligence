@@ -81,8 +81,12 @@ services:
       POSTGRES_USER: pi
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pi-local-only}
       POSTGRES_DB: pi
+      # One database and login per business area (ADR-005), created on a fresh volume by create-databases.sh.
+      # An older volume with the single "pi" database: docker compose ... down -v, then up again.
+      PI_DB_PASSWORD: ${PI_DB_PASSWORD:-pi-area-local-only}
     volumes:
       - pi-postgres:/var/lib/postgresql/data
+      - ../postgres/create-databases.sh:/docker-entrypoint-initdb.d/10-create-databases.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U pi"]
       interval: 5s
@@ -99,7 +103,16 @@ services:
         condition: service_healthy
     environment:
       STORAGE: postgres
-      DATABASE_URL: postgres://pi:${POSTGRES_PASSWORD:-pi-local-only}@postgres:5432/pi
+      # Each business area in its own database with its own login (ADR-005).
+      DATABASE_URL_PLATFORM: postgres://pi_platform:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_platform
+      DATABASE_URL_PROPERTY: postgres://pi_property:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_property
+      DATABASE_URL_PASSPORT: postgres://pi_passport:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_passport
+      DATABASE_URL_INSPECTION: postgres://pi_inspection:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_inspection
+      DATABASE_URL_OPERATIONS: postgres://pi_operations:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_operations
+      DATABASE_URL_REPORTS: postgres://pi_reports:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_reports
+      DATABASE_URL_EVIDENCE: postgres://pi_evidence:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_evidence
+      DATABASE_URL_DOCUMENTS: postgres://pi_documents:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_documents
+      DATABASE_URL_PRIVACY: postgres://pi_privacy:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_privacy
       # dev-header trusts the caller and is refused in production unless ALLOW_DEV_AUTH=true (sample data only).
       # With the identity profile: AUTH_MODE=oidc docker compose ... up
       AUTH_MODE: ${AUTH_MODE:-dev-header}

@@ -50,6 +50,8 @@ patches:
       - { op: replace, path: /data/PUBLIC_API_URL, value: "http://localhost:8080" }
       - { op: replace, path: /data/OBJECT_STORAGE_PROVIDER, value: local }
       - { op: replace, path: /data/SEED_SAMPLE_DATA, value: "true" }
+      # Local only: every area in the one local database (production refuses this; ADR-005).
+      - { op: add, path: /data/ALLOW_SHARED_DATABASE, value: "true" }
   # Each audience's Keycloak in development mode with its own embedded database.
   - target: { kind: ConfigMap, name: pi-keycloak-customers-config }
     patch: |-

@@ -21,8 +21,9 @@ data:
   TRUSTED_PROXIES: loopback, linklocal, uniquelocal
   # Counters shared by every API pod in PostgreSQL, so more pods do not mean looser limits.
   RATE_LIMIT_STORE: postgres
-  # Connections per pod (pods x pool must stay under the database's max_connections) and the longest a query may run.
-  DB_POOL_MAX: "20"
+  # Connections per database per pod (pods x pool x databases on one server must stay under its max_connections) and
+  # the longest a query may run. Each business area has its own database: DATABASE_URL_<AREA> in pi-api-secrets (ADR-005).
+  DB_POOL_MAX: "5"
   DB_STATEMENT_TIMEOUT_MS: "15000"
   CUSTOMER_APP_URL: https://app.example.com
   PUBLIC_API_URL: https://api.example.com
@@ -70,7 +71,8 @@ spec:
               containerPort: 8080
           envFrom:
             - configMapRef: { name: pi-api-config }
-            # DATABASE_URL, OBJECT_STORAGE_SIGNING_KEY and any provider keys (LLM_API_KEY, OBJECT_STORAGE_*,
+            # DATABASE_URL_PLATFORM, _PROPERTY, _PASSPORT, _INSPECTION, _OPERATIONS, _REPORTS, _EVIDENCE, _DOCUMENTS, _PRIVACY
+            # (one database and login per business area, ADR-005; devops/postgres/create-databases.sh), OBJECT_STORAGE_SIGNING_KEY and any provider keys (LLM_API_KEY, OBJECT_STORAGE_*,
             # RAZORPAY_*, NOTIFY_*, WHATSAPP_*). Missing secret = the pod does not start, by design.
             - secretRef: { name: pi-api-secrets }
           startupProbe:

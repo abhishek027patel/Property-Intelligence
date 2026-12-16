@@ -149,10 +149,28 @@ jobs:
         run: pnpm --filter @pi/backend-monolith test
       - name: Build
         run: pnpm --filter @pi/backend-monolith build
-      - name: Migrations and start against PostgreSQL
+      - name: One database and login per business area (ADR-005)
+        env: { PGHOST: localhost, PGUSER: pi, PGPASSWORD: pi, POSTGRES_DB: pi, PI_DB_PASSWORD: area-ci }
+        run: |
+          sh devops/postgres/create-databases.sh
+          # Isolation: one area's login cannot open another area's database.
+          if PGPASSWORD=area-ci psql -h localhost -U pi_property -d pi_operations -c "select 1" 2>/dev/null; then
+            echo "pi_property could connect to pi_operations" >&2; exit 1
+          fi
+      - name: Migrations and start against PostgreSQL (separate databases, production mode)
         env:
           STORAGE: postgres
-          DATABASE_URL: postgres://pi:pi@localhost:5432/pi
+          NODE_ENV: production
+          ALLOW_DEV_AUTH: "true"
+          DATABASE_URL_PLATFORM: postgres://pi_platform:area-ci@localhost:5432/pi_platform
+          DATABASE_URL_PROPERTY: postgres://pi_property:area-ci@localhost:5432/pi_property
+          DATABASE_URL_PASSPORT: postgres://pi_passport:area-ci@localhost:5432/pi_passport
+          DATABASE_URL_INSPECTION: postgres://pi_inspection:area-ci@localhost:5432/pi_inspection
+          DATABASE_URL_OPERATIONS: postgres://pi_operations:area-ci@localhost:5432/pi_operations
+          DATABASE_URL_REPORTS: postgres://pi_reports:area-ci@localhost:5432/pi_reports
+          DATABASE_URL_EVIDENCE: postgres://pi_evidence:area-ci@localhost:5432/pi_evidence
+          DATABASE_URL_DOCUMENTS: postgres://pi_documents:area-ci@localhost:5432/pi_documents
+          DATABASE_URL_PRIVACY: postgres://pi_privacy:area-ci@localhost:5432/pi_privacy
           PORT: 8080
         run: |
           node backend/monolith/dist/backend/monolith/src/server.js &

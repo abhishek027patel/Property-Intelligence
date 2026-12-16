@@ -14,8 +14,17 @@ Secrets are never committed. Create them in the cluster (or with your secret man
 
 ```sh
 kubectl create namespace property-intelligence
+# One database and login per business area (ADR-005). Create them once with devops/postgres/create-databases.sh.
 kubectl -n property-intelligence create secret generic pi-api-secrets \
-  --from-literal=DATABASE_URL='postgres://…' \
+  --from-literal=DATABASE_URL_PLATFORM='postgres://pi_platform:…@db-host:5432/pi_platform' \
+  --from-literal=DATABASE_URL_PROPERTY='postgres://pi_property:…@db-host:5432/pi_property' \
+  --from-literal=DATABASE_URL_PASSPORT='postgres://pi_passport:…@db-host:5432/pi_passport' \
+  --from-literal=DATABASE_URL_INSPECTION='postgres://pi_inspection:…@db-host:5432/pi_inspection' \
+  --from-literal=DATABASE_URL_OPERATIONS='postgres://pi_operations:…@db-host:5432/pi_operations' \
+  --from-literal=DATABASE_URL_REPORTS='postgres://pi_reports:…@db-host:5432/pi_reports' \
+  --from-literal=DATABASE_URL_EVIDENCE='postgres://pi_evidence:…@db-host:5432/pi_evidence' \
+  --from-literal=DATABASE_URL_DOCUMENTS='postgres://pi_documents:…@db-host:5432/pi_documents' \
+  --from-literal=DATABASE_URL_PRIVACY='postgres://pi_privacy:…@db-host:5432/pi_privacy' \
   --from-literal=OBJECT_STORAGE_SIGNING_KEY="$(openssl rand -hex 32)" \
   --from-literal=OBJECT_STORAGE_BUCKET=… --from-literal=OBJECT_STORAGE_REGION=… \
   --from-literal=OBJECT_STORAGE_ACCESS_KEY_ID=… --from-literal=OBJECT_STORAGE_SECRET_ACCESS_KEY=…

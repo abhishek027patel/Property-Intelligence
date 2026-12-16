@@ -1,6 +1,6 @@
 import { createApp, memoryStores, postgresStores, seedSampleData, type Stores } from "./app.ts";
 import { loadConfig } from "./config.ts";
-import { createPool, migrate } from "./platform/db.ts";
+import { openDatabases } from "./platform/databases.ts";
 import { MemoryRateLimitStore, PostgresRateLimitStore, type RateLimitStore } from "./http/rate-limit-store.ts";
 import { createIntegrations } from "./platform/integrations.ts";
 
@@ -9,13 +9,14 @@ let stores: Stores;
 let closeDb = async () => {};
 let rateLimitStore: RateLimitStore = new MemoryRateLimitStore();
 
-if (config.storage === "postgres" && config.databaseUrl) {
-  const pool = createPool(config.databaseUrl, config.database);
-  const applied = await migrate(pool);
+if (config.storage === "postgres" && config.databases) {
+  const databases = openDatabases(config.databases, config.database);
+  const applied = await databases.migrate();
   if (applied.length) console.log(JSON.stringify({ level: "info", msg: "migrations applied", applied }));
-  stores = postgresStores(pool);
-  if (config.rateLimits?.store === "postgres") rateLimitStore = new PostgresRateLimitStore(pool);
-  closeDb = () => pool.end();
+  console.log(JSON.stringify({ level: "info", msg: "databases", separate: databases.separate.length, areas: databases.separate }));
+  stores = postgresStores(databases);
+  if (config.rateLimits?.store === "postgres") rateLimitStore = new PostgresRateLimitStore(databases.pool("platform"));
+  closeDb = () => databases.close();
 } else {
   stores = memoryStores();
   console.log(JSON.stringify({ level: "warn", msg: "STORAGE=memory: data is lost on restart" }));

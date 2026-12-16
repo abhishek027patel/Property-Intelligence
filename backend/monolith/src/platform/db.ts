@@ -13,11 +13,15 @@ export function createPool(databaseUrl: string, options: { poolMax?: number; sta
   });
 }
 
-/** Applies migrations/*.sql in name order, once each. */
 /** Fixed key for pg_advisory_lock so replicas starting together apply migrations one at a time. */
 const MIGRATION_LOCK = 724_210_001;
 
-export async function migrate(pool: pg.Pool, dir = new URL("../../migrations/", import.meta.url)): Promise<string[]> {
+/**
+ * Applies migrations/<area>/*.sql in name order, once each, to the area's database (ADR-005). Recorded as
+ * "<area>/<file>", so areas sharing one database (development) keep separate histories.
+ */
+export async function migrate(pool: pg.Pool, area: string, root = new URL("../../migrations/", import.meta.url)): Promise<string[]> {
+  const dir = new URL(`${area}/`, root);
   const files = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
   const applied: string[] = [];
   const client = await pool.connect();
@@ -26,15 +30,16 @@ export async function migrate(pool: pg.Pool, dir = new URL("../../migrations/", 
     await client.query("create schema if not exists platform");
     await client.query("create table if not exists platform.schema_migrations (name text primary key, applied_at timestamptz not null default now())");
     for (const file of files) {
-      const done = await client.query("select 1 from platform.schema_migrations where name = $1", [file]);
+      const name = `${area}/${file}`;
+      const done = await client.query("select 1 from platform.schema_migrations where name = $1", [name]);
       if (done.rowCount) continue;
       const sql = await readFile(new URL(file, dir), "utf8");
       try {
         await client.query("begin");
         await client.query(sql);
-        await client.query("insert into platform.schema_migrations (name) values ($1)", [file]);
+        await client.query("insert into platform.schema_migrations (name) values ($1)", [name]);
         await client.query("commit");
-        applied.push(file);
+        applied.push(name);
       } catch (error) {
         await client.query("rollback");
         throw error;
