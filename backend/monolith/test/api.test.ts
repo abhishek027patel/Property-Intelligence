@@ -70,6 +70,18 @@ test("health check", async () => {
   assert.ok(res.headers.get("x-correlation-id"));
 });
 
+test("every response carries security headers; only the public site settings may be cached", async () => {
+  const health = await fetch(`${base}/healthz`);
+  assert.equal(health.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(health.headers.get("x-frame-options"), "DENY");
+  assert.match(health.headers.get("content-security-policy") ?? "", /default-src 'none'/);
+  assert.match(health.headers.get("strict-transport-security") ?? "", /max-age=\d+/);
+  assert.equal(health.headers.get("cache-control"), "no-store");
+  const missing = await call("GET", "/v1/properties/NOPE-1/workspace", "customer");
+  assert.equal(missing.headers.get("x-content-type-options"), "nosniff");
+});
+
+
 test("workspace read model for the sample property has no numeric health score", async () => {
   const res = await call("GET", "/v1/properties/PI-IND-2026-000184/workspace", "customer");
   assert.equal(res.status, 200);
@@ -87,6 +99,15 @@ test("browser error reports are accepted without sign-in, and junk is ignored", 
   assert.equal(junk.status, 204);
   const withQuery = await fetch(`${base}/v1/client-errors`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...report, path: "/a?token=1" }) });
   assert.equal(withQuery.status, 204);
+test("staff lists page with a cursor", async () => {
+  const first = await call("GET", "/v1/ops/jobs?limit=1", "operations");
+  assert.equal(first.status, 200);
+  assert.equal(first.body.length, 1);
+  const cursor = first.headers.get("x-next-cursor");
+  assert.ok(cursor, "a full page offers a next cursor");
+  const second = await call("GET", `/v1/ops/jobs?limit=1&cursor=${encodeURIComponent(cursor)}`, "operations");
+  assert.equal(second.status, 200);
+  assert.notEqual(second.body[0]?.id, first.body[0].id);
 });
 
 test("unknown property returns a problem document", async () => {

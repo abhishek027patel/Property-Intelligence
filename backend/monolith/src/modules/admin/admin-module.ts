@@ -24,8 +24,23 @@ export function adminRouter(deps: { jobs: AggregateStore<OpsJob>; inspectors: Ag
   });
 
   router.get("/v1/admin/metrics", requirePermission("jobs.view"), async (_req, res) => {
-    const [jobs, inspectors] = await Promise.all([deps.jobs.list(), deps.inspectors.list()]);
-    res.json(dashboardMetrics(jobs.map((j) => j.data), inspectors.map((i) => i.id)));
+    // Live jobs in full; finished jobs only where the dashboard lists them (payments, refunds) and as a sample of up
+    // to 1,000 delivered jobs for turnaround (job ids are random, so the sample is unbiased). Totals are exact counts.
+    const live = ["REQUESTED", "SCHEDULED", "IN_PROGRESS", "SUBMITTED", "QA_REVIEW", "APPROVED"] as const;
+    const [groups, inspectors, delivered, cancelled] = await Promise.all([
+      Promise.all([
+        ...live.map((status) => deps.jobs.find({ status })),
+        deps.jobs.find({ status: "DELIVERED" }),
+        deps.jobs.find({ status: "DELIVERED", payment: "PENDING" }),
+        deps.jobs.find({ payment: "REFUND_PENDING" }),
+      ]),
+      deps.inspectors.find({}),
+      deps.jobs.count({ status: "DELIVERED" }),
+      deps.jobs.count({ status: "CANCELLED" }),
+    ]);
+    const jobs = [...new Map(groups.flat().map((j) => [j.id, j.data])).values()];
+    const metrics = dashboardMetrics(jobs, inspectors.map((i) => i.id));
+    res.json({ ...metrics, byStatus: { ...metrics.byStatus, DELIVERED: delivered, CANCELLED: cancelled } });
   });
 
   router.get("/v1/admin/audit", requirePermission("audit.view"), async (req, res) => {

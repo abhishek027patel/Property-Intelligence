@@ -16,6 +16,22 @@ export function correlationId(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+/**
+ * Security headers on every API response (enterprise readiness, 16 Dec 2026). The API serves JSON and files, never pages:
+ * nothing may run, be framed or be sniffed as another type. Responses are not cached unless a route says otherwise
+ * (the public site settings do); files downloaded from the API carry their own content type and disposition.
+ */
+export function securityHeaders(_req: Request, res: Response, next: NextFunction) {
+  res.setHeader("content-security-policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  res.setHeader("strict-transport-security", "max-age=63072000; includeSubDomains");
+  res.setHeader("x-content-type-options", "nosniff");
+  res.setHeader("x-frame-options", "DENY");
+  res.setHeader("referrer-policy", "no-referrer");
+  res.setHeader("cross-origin-resource-policy", "same-site");
+  res.setHeader("cache-control", "no-store");
+  next();
+}
+
 /** One JSON log line per request. Never logs bodies (they can contain personal data). */
 export function requestLog(req: Request, res: Response, next: NextFunction) {
   const start = process.hrtime.bigint();

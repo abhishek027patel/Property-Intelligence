@@ -108,7 +108,7 @@ export function evidenceRouter(deps: {
   /** Evidence for one job, for QA ("findings beside their evidence", SSOT 140.4). */
   router.get("/v1/admin/jobs/:jobId/evidence", requirePermission("jobs.view"), async (req, res) => {
     const jobId = param(req, "jobId");
-    res.json((await deps.evidence.list()).map((e) => e.data).filter((e) => e.jobId === jobId).sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
+    res.json((await deps.evidence.find({ jobId })).map((e) => e.data).sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
   });
 
   /**

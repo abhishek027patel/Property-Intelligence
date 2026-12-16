@@ -1,3 +1,4 @@
+import { pageParams, setNextCursor } from "../../http/paging.ts";
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
@@ -26,7 +27,7 @@ import { conflict, notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
-import type { AggregateStore } from "../../platform/store.ts";
+import { findEvery, type AggregateStore } from "../../platform/store.ts";
 import type { PaymentRecord } from "../payments/payments-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 import { eraseEntry, type PassportEntry } from "../../domain/passport-entries.ts";
@@ -57,7 +58,7 @@ const deletionSchema = z.object({ reason: z.string().trim().max(1000).default(""
 export function consentGate(deps: Pick<PrivacyDeps, "consents" | "policies">) {
   return {
     async required(customerId: string): Promise<boolean> {
-      return needsAcceptance((await deps.consents.list()).map((c) => c.data), customerId, await deps.policies());
+      return needsAcceptance((await findEvery(deps.consents, { customerId })).map((c) => c.data), customerId, await deps.policies());
     },
     async accept(customerId: string, source: ConsentSource): Promise<ConsentRecord> {
       const record = newConsent({ id: randomUUID(), customerId, purpose: "service", granted: true, policies: await deps.policies(), at: new Date().toISOString(), source });
@@ -71,11 +72,14 @@ export function privacyRouter(deps: PrivacyDeps) {
   const router = Router();
   const staff = requirePermission("privacy.manage");
 
-  const ownPropertyIds = async (customerId: string) => (await deps.properties.list()).map((p) => p.data).filter((p) => p.createdBy === customerId).map((p) => p.id);
+  const ownPropertyIds = async (customerId: string) => (await findEvery(deps.properties, { createdBy: customerId })).map((p) => p.id);
+  /** Uploaded documents of the customer's properties. */
+  const ownDocuments = async (propertyIds: string[]) => (await Promise.all(propertyIds.map((propertyId) => findEvery(deps.documents, { propertyId })))).flat();
 
   async function planFor(customerId: string) {
-    const [jobs, cases, documents, consents, propertyIds] = await Promise.all([deps.jobs.list(), deps.cases.list(), deps.documents.list(), deps.consents.list(), ownPropertyIds(customerId)]);
-    const entries = deps.passportEntries ? (await deps.passportEntries.list()).filter((e) => e.data.ownerId === customerId && e.data.status !== "ERASED").length : 0;
+    const propertyIds = await ownPropertyIds(customerId);
+    const [jobs, cases, documents, consents] = await Promise.all([findEvery(deps.jobs, { customerId }), findEvery(deps.cases, { customerId }), ownDocuments(propertyIds), findEvery(deps.consents, { customerId })]);
+    const entries = deps.passportEntries ? (await findEvery(deps.passportEntries, { ownerId: customerId })).filter((e) => e.data.status !== "ERASED").length : 0;
     return deletionPlan({ customerId, jobs: jobs.map((j) => j.data), cases: cases.map((c) => c.data), documents: documents.map((d) => d.data), propertyIds, consents: consents.map((c) => c.data), passportEntries: entries });
   }
 
@@ -83,9 +87,9 @@ export function privacyRouter(deps: PrivacyDeps) {
 
   router.get("/v1/me/privacy", requireRole("customer"), async (_req, res) => {
     const actor = res.locals.actor as Actor;
-    const [records, policies, requests] = await Promise.all([deps.consents.list(), deps.policies(), deps.requests.list()]);
+    const [records, policies, requests] = await Promise.all([findEvery(deps.consents, { customerId: actor.id }), deps.policies(), deps.requests.find({ customerId: actor.id })]);
     const all = records.map((r) => r.data);
-    const mine = requests.map((r) => r.data).filter((r) => r.customerId === actor.id).sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
+    const mine = requests.map((r) => r.data).sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
     res.json({
       policies,
       purposes: CONSENT_PURPOSES,
@@ -109,13 +113,13 @@ export function privacyRouter(deps: PrivacyDeps) {
   /** Everything we hold about the signed-in customer, as JSON (DPDP right of access). Internal staff notes are not personal data of the customer and are left out. */
   router.post("/v1/me/data-export", requireRole("customer"), async (_req, res) => {
     const actor = res.locals.actor as Actor;
-    const [properties, jobs, cases, documents, consents, requests, payments] = await Promise.all([
-      deps.properties.list(), deps.jobs.list(), deps.cases.list(), deps.documents.list(), deps.consents.list(), deps.requests.list(), deps.payments.list(),
+    const [properties, jobs, cases, consents, requests] = await Promise.all([
+      findEvery(deps.properties, { createdBy: actor.id }), findEvery(deps.jobs, { customerId: actor.id }), findEvery(deps.cases, { customerId: actor.id }),
+      findEvery(deps.consents, { customerId: actor.id }), findEvery(deps.requests, { customerId: actor.id }),
     ]);
-    const myProperties = properties.map((p) => p.data).filter((p) => p.createdBy === actor.id);
-    const propertyIds = new Set(myProperties.map((p) => p.id));
-    const myJobs = jobs.map((j) => j.data).filter((j) => j.customerId === actor.id);
-    const jobIds = new Set(myJobs.map((j) => j.id));
+    const myProperties = properties.map((p) => p.data);
+    const myJobs = jobs.map((j) => j.data);
+    const [documents, payments] = await Promise.all([ownDocuments(myProperties.map((p) => p.id)), Promise.all(myJobs.map((j) => findEvery(deps.payments, { jobId: j.id }))).then((p) => p.flat())]);
     auditDetail(res, { action: "Personal data exported by the customer", entityType: "customer", entityId: actor.id });
     res.setHeader("content-disposition", `attachment; filename="my-data-${new Date().toISOString().slice(0, 10)}.json"`);
     res.json({
@@ -126,13 +130,13 @@ export function privacyRouter(deps: PrivacyDeps) {
         id: j.id, propertyId: j.propertyId, product: j.product, priceInr: j.priceInr, status: j.status, payment: j.payment, requestedAt: j.requestedAt, scheduledAt: j.scheduledAt,
         name: j.customerName, email: j.customerEmail ?? null, phone: j.customerPhone ?? null, whatsappOptIn: j.whatsappOptIn ?? false, accessContact: j.accessContact ?? "", notes: j.customerNotes,
       })),
-      payments: payments.map((p) => p.data).filter((p) => jobIds.has(p.jobId)).map((p) => ({ jobId: p.jobId, kind: p.kind, amountInr: p.amountInr, method: p.method, recordedAt: p.recordedAt })),
-      supportCases: cases.map((c) => c.data).filter((c) => c.customerId === actor.id).map(customerView),
-      documents: documents.map((d) => d.data).filter((d) => propertyIds.has(d.propertyId) && d.objectKey !== "").map((d) => ({ id: d.id, propertyId: d.propertyId, type: d.type, fileName: d.fileName, status: d.status, uploadedAt: d.uploadedAt })),
-      consents: consents.map((c) => c.data).filter((c) => c.customerId === actor.id).sort((a, b) => a.at.localeCompare(b.at)),
-      deletionRequests: requests.map((r) => r.data).filter((r) => r.customerId === actor.id),
+      payments: payments.map((p) => p.data).map((p) => ({ jobId: p.jobId, kind: p.kind, amountInr: p.amountInr, method: p.method, recordedAt: p.recordedAt })),
+      supportCases: cases.map((c) => c.data).map(customerView),
+      documents: documents.map((d) => d.data).filter((d) => d.objectKey !== "").map((d) => ({ id: d.id, propertyId: d.propertyId, type: d.type, fileName: d.fileName, status: d.status, uploadedAt: d.uploadedAt })),
+      consents: consents.map((c) => c.data).sort((a, b) => a.at.localeCompare(b.at)),
+      deletionRequests: requests.map((r) => r.data),
       passportEntries: deps.passportEntries
-        ? (await deps.passportEntries.list()).map((e) => e.data).filter((e) => e.ownerId === actor.id && e.status !== "ERASED").map(({ verifiedBy: _staff, verificationNote: _note, ...mine }) => mine)
+        ? (await findEvery(deps.passportEntries, { ownerId: actor.id })).map((e) => e.data).filter((e) => e.status !== "ERASED").map(({ verifiedBy: _staff, verificationNote: _note, ...mine }) => mine)
         : [],
     });
   });
@@ -140,7 +144,7 @@ export function privacyRouter(deps: PrivacyDeps) {
   router.post("/v1/me/deletion-request", requireRole("customer"), async (req, res) => {
     const actor = res.locals.actor as Actor;
     const body = parse(deletionSchema, req.body);
-    const problem = deletionRequestProblem((await deps.requests.list()).map((r) => r.data), actor.id);
+    const problem = deletionRequestProblem((await deps.requests.find({ customerId: actor.id })).map((r) => r.data), actor.id);
     if (problem) throw conflict(problem);
     const request: DeletionRequest = {
       id: `DEL-${randomUUID().slice(0, 8).toUpperCase()}`, customerId: actor.id, customerName: actor.name, reason: body.reason ?? "", status: "RECEIVED",
@@ -153,7 +157,7 @@ export function privacyRouter(deps: PrivacyDeps) {
 
   router.post("/v1/me/deletion-request/cancel", requireRole("customer"), async (_req, res) => {
     const actor = res.locals.actor as Actor;
-    const open = (await deps.requests.list()).find((r) => r.data.customerId === actor.id && r.data.status === "RECEIVED");
+    const [open] = await deps.requests.find({ customerId: actor.id, status: "RECEIVED" });
     if (!open) throw notFound("Open deletion request");
     const next: DeletionRequest = { ...open.data, status: "CANCELLED", closedAt: new Date().toISOString(), closedBy: "Customer" };
     await deps.requests.save(open.id, next, open.version);
@@ -163,8 +167,11 @@ export function privacyRouter(deps: PrivacyDeps) {
 
   /* ---------- staff ---------- */
 
-  router.get("/v1/admin/privacy/requests", staff, async (_req, res) => {
-    res.json((await deps.requests.list()).map((r) => r.data).sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)));
+  router.get("/v1/admin/privacy/requests", staff, async (req, res) => {
+    const page = pageParams(req);
+    const rows = await deps.requests.find({}, page);
+    setNextCursor(res, rows, page);
+    res.json(rows.map((r) => r.data).sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)));
   });
 
   router.get("/v1/admin/privacy/requests/:requestId", staff, async (req, res) => {
@@ -187,18 +194,18 @@ export function privacyRouter(deps: PrivacyDeps) {
     const plan = await planFor(customerId);
     if (plan.holds.length) throw new ProblemError(409, "deletion-on-hold", "Deletion must wait", plan.holds.join(" "), plan.holds.map((message) => ({ field: "holds", code: "open", message })));
 
-    const propertyIds = new Set(await ownPropertyIds(customerId));
-    for (const d of await deps.documents.list()) {
-      if (!propertyIds.has(d.data.propertyId) || d.data.objectKey === "") continue;
+    const propertyIds = await ownPropertyIds(customerId);
+    for (const d of await ownDocuments(propertyIds)) {
+      if (d.data.objectKey === "") continue;
       await deps.storage.delete(d.data.objectKey);
       await deps.documents.save(d.id, eraseDocument(d.data), d.version);
     }
-    for (const j of await deps.jobs.list()) if (j.data.customerId === customerId) await deps.jobs.save(j.id, anonymiseJob(j.data, id), j.version);
-    for (const c of await deps.cases.list()) if (c.data.customerId === customerId) await deps.cases.save(c.id, anonymiseCase(c.data, id), c.version);
-    for (const p of await deps.properties.list()) if (p.data.createdBy === customerId) await deps.properties.save(p.id, { ...p.data, createdBy: pseudonym(id) }, p.version);
-    for (const c of await deps.consents.list()) if (c.data.customerId === customerId) await deps.consents.save(c.id, { ...c.data, customerId: pseudonym(id) }, c.version);
+    for (const j of await findEvery(deps.jobs, { customerId })) await deps.jobs.save(j.id, anonymiseJob(j.data, id), j.version);
+    for (const c of await findEvery(deps.cases, { customerId })) await deps.cases.save(c.id, anonymiseCase(c.data, id), c.version);
+    for (const p of await findEvery(deps.properties, { createdBy: customerId })) await deps.properties.save(p.id, { ...p.data, createdBy: pseudonym(id) }, p.version);
+    for (const c of await findEvery(deps.consents, { customerId })) await deps.consents.save(c.id, { ...c.data, customerId: pseudonym(id) }, c.version);
     if (deps.passportEntries) {
-      for (const e of await deps.passportEntries.list()) if (e.data.ownerId === customerId && e.data.status !== "ERASED") await deps.passportEntries.save(e.id, { ...eraseEntry(e.data), ownerId: pseudonym(id) }, e.version);
+      for (const e of await findEvery(deps.passportEntries, { ownerId: customerId })) if (e.data.status !== "ERASED") await deps.passportEntries.save(e.id, { ...eraseEntry(e.data), ownerId: pseudonym(id) }, e.version);
     }
 
     const next: DeletionRequest = { ...stored.data, customerName: "Deleted customer", status: "COMPLETED", closedAt: new Date().toISOString(), closedBy: actor.name, outcome: plan.counts };

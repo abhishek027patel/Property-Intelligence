@@ -199,6 +199,8 @@ paths:
         - name: status
           in: query
           schema: { $ref: "#/components/schemas/JobStatus" }
+        - { $ref: "#/components/parameters/PageLimit" }
+        - { $ref: "#/components/parameters/PageCursor" }
       responses:
         "200":
           description: OK
@@ -345,7 +347,7 @@ paths:
   /v1/admin/cases:
     get: { tags: [Workforce], summary: "Support queue (support.handle)", operationId: listCases, responses: { "200": { description: OK } } }
   /v1/admin/documents:
-    get: { tags: [Workforce], summary: "Documents queue (documents.review)", operationId: documentsQueue, responses: { "200": { description: OK } } }
+    get: { tags: [Workforce], summary: "Documents queue (documents.review)", operationId: documentsQueue, parameters: [{ $ref: "#/components/parameters/PageLimit" }, { $ref: "#/components/parameters/PageCursor" }], responses: { "200": { description: OK } } }
   /v1/admin/properties:
     get: { tags: [Workforce], summary: "Property search (customers.view)", operationId: searchProperties, responses: { "200": { description: OK } } }
   /v1/admin/checklists:
@@ -384,6 +386,9 @@ paths:
       tags: [Workforce]
       summary: Report drafts with open checks
       operationId: listReports
+      parameters:
+        - { $ref: "#/components/parameters/PageLimit" }
+        - { $ref: "#/components/parameters/PageCursor" }
       responses:
         "200":
           description: OK
@@ -646,7 +651,7 @@ paths:
   /v1/me/deletion-request/cancel:
     post: { tags: [Privacy], summary: "Cancel an open deletion request", operationId: cancelDeletion, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/privacy/requests:
-    get: { tags: [Privacy], summary: "Deletion requests (privacy.manage)", operationId: listDeletionRequests, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+    get: { tags: [Privacy], summary: "Deletion requests (privacy.manage)", operationId: listDeletionRequests, parameters: [{ $ref: "#/components/parameters/PageLimit" }, { $ref: "#/components/parameters/PageCursor" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/privacy/requests/{requestId}:
     get: { tags: [Privacy], summary: "A deletion request with its plan: holds, what is erased, anonymised and kept", operationId: getDeletionRequest, parameters: [{ name: requestId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/privacy/requests/{requestId}/complete:
@@ -657,6 +662,16 @@ components:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
 
   parameters:
+    PageLimit:
+      name: limit
+      in: query
+      description: Rows per page (1–1000, default 1000). When more may follow, the response has an x-next-cursor header.
+      schema: { type: integer, minimum: 1, maximum: 1000 }
+    PageCursor:
+      name: cursor
+      in: query
+      description: The x-next-cursor value from the previous page.
+      schema: { type: string, maxLength: 100 }
     PropertyId:
       name: propertyId
       in: path
