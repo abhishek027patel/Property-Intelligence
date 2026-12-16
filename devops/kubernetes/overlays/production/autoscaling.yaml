@@ -1,0 +1,57 @@
+# Automatic scaling (enterprise readiness, 16 Dec 2026). Needs metrics-server in the cluster (most managed
+# Kubernetes has it). Scales on CPU against the pods' CPU requests; scales up fast and down slowly so a burst does not
+# make pods come and go.
+#
+# Database connections: each API pod opens up to DB_POOL_MAX (default 20). At maxReplicas 10 that is 200 connections:
+# keep it under the database's max_connections minus headroom, lower DB_POOL_MAX, or put PgBouncer in front.
+# Request limits are shared between pods in PostgreSQL (RATE_LIMIT_STORE), so scaling out does not loosen them.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend-api
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: backend-api }
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 65 } }
+    - type: Resource
+      resource: { name: memory, target: { type: Utilization, averageUtilization: 80 } }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies: [{ type: Percent, value: 100, periodSeconds: 60 }]
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies: [{ type: Pods, value: 1, periodSeconds: 120 }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: frontend-figma
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: frontend-figma }
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: frontend-workforce
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: frontend-workforce }
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
