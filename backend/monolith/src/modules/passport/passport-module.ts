@@ -43,7 +43,7 @@ export function passportRouter(deps: { entries: AggregateStore<PassportEntry>; p
     await ownProperty(actor, propertyId);
     const body = parse(entrySchema, req.body) as OwnerEntryInput;
     const input: OwnerEntryInput = { ...body, title: body.title.trim(), provider: body.provider || null, warranty: body.warranty || null, documentIds: [...new Set(body.documentIds)] };
-    const docs = (await deps.documents.list()).map((d) => d.data).filter((d) => d.propertyId === propertyId && d.stored).map((d) => d.id);
+    const docs = (await deps.documents.find({ propertyId, stored: true })).map((d) => d.id);
     const problems = ownerEntryProblems(input, todayInIndia(), docs);
     if (problems.length) throw new ProblemError(422, "invalid-passport-entry", "The record is not complete", problems.join(" "), problems.map((message) => ({ field: "entry", code: "invalid", message })));
     const id = `PE-${randomUUID().slice(0, 8).toUpperCase()}`;
@@ -65,7 +65,7 @@ export function passportRouter(deps: { entries: AggregateStore<PassportEntry>; p
   });
 
   router.get("/v1/admin/passport/entries", requirePermission("documents.review"), async (_req, res) => {
-    const all = (await deps.entries.list()).map((e) => e.data).filter((e) => e.status === "ACTIVE");
+    const all = (await deps.entries.find({ status: "ACTIVE" })).map((e) => e.data);
     res.json(all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
   });
 

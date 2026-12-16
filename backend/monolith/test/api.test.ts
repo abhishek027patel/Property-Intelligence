@@ -79,6 +79,17 @@ test("workspace read model for the sample property has no numeric health score",
   assert.equal(res.body.report.findings.length, 3);
 });
 
+test("staff lists page with a cursor", async () => {
+  const first = await call("GET", "/v1/ops/jobs?limit=1", "operations");
+  assert.equal(first.status, 200);
+  assert.equal(first.body.length, 1);
+  const cursor = first.headers.get("x-next-cursor");
+  assert.ok(cursor, "a full page offers a next cursor");
+  const second = await call("GET", `/v1/ops/jobs?limit=1&cursor=${encodeURIComponent(cursor)}`, "operations");
+  assert.equal(second.status, 200);
+  assert.notEqual(second.body[0]?.id, first.body[0].id);
+});
+
 test("unknown property returns a problem document", async () => {
   const res = await call("GET", "/v1/properties/PI-IND-2026-999999/workspace", "customer");
   assert.equal(res.status, 404);

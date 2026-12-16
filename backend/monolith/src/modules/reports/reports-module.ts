@@ -1,3 +1,4 @@
+import { pageParams, setNextCursor } from "../../http/paging.ts";
 import { Router } from "express";
 import { z } from "zod";
 import type { OpsJob } from "../../domain/operations.ts";
@@ -70,8 +71,11 @@ export function reportsRouter(deps: {
   const view = requirePermission("jobs.view", "reports.edit");
   const edit = requirePermission("reports.edit");
 
-  router.get("/v1/admin/reports", view, async (_req, res) => {
-    res.json((await deps.reports.list()).map((r) => summary(r.id, r.data)));
+  router.get("/v1/admin/reports", view, async (req, res) => {
+    const page = pageParams(req);
+    const rows = await deps.reports.find({}, page);
+    setNextCursor(res, rows, page);
+    res.json(rows.map((r) => summary(r.id, r.data)));
   });
 
   router.get("/v1/admin/reports/:jobId", view, async (req, res) => {

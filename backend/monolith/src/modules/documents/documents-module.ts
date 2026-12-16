@@ -1,3 +1,4 @@
+import { pageParams, setNextCursor } from "../../http/paging.ts";
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { requireFeature, type FeatureSource } from "../../http/features.ts";
@@ -99,7 +100,7 @@ export function documentsRouter(deps: { documents: AggregateStore<StoredDocument
 
   router.get("/v1/properties/:propertyId/documents", async (req, res) => {
     const property = await propertyFor(res.locals.actor as Actor, param(req, "propertyId"));
-    const docs = (await deps.documents.list()).map((d) => d.data).filter((d) => d.propertyId === property.id && d.stored);
+    const docs = (await deps.documents.find({ propertyId: property.id, stored: true })).map((d) => d.data);
     res.json({ documents: docs.map(toPropertyDocument), missing: missingDocuments(docs) });
   });
 
@@ -120,12 +121,15 @@ export function documentsRouter(deps: { documents: AggregateStore<StoredDocument
 
   router.get("/v1/admin/documents", reviewer, async (req, res) => {
     const status = typeof req.query.status === "string" ? req.query.status : null;
-    const [docs, properties] = await Promise.all([deps.documents.list(), deps.properties.list()]);
+    const page = pageParams(req);
+    const docs = await deps.documents.find({ stored: true, ...(status ? { status } : {}) }, page);
+    setNextCursor(res, docs, page);
+    const propertyIds = [...new Set(docs.map((d) => d.data.propertyId))];
+    const properties = (await Promise.all(propertyIds.map((id) => deps.properties.get(id)))).filter((p) => p !== null);
     const titles = new Map(properties.map((p) => [p.id, `${p.data.title} · ${p.data.location}`]));
     res.json(
       docs
         .map((d) => d.data)
-        .filter((d) => d.stored && (!status || d.status === status))
         .sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt))
         .map((d) => ({ ...d, propertyTitle: titles.get(d.propertyId) ?? d.propertyId })),
     );

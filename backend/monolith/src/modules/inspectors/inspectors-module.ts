@@ -5,7 +5,7 @@ import type { OpsJob } from "../../domain/operations.ts";
 import { param, parse, requirePermission } from "../../http/middleware.ts";
 import { conflict, notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
-import type { AggregateStore } from "../../platform/store.ts";
+import { findEvery, type AggregateStore } from "../../platform/store.ts";
 
 /** Inspectors (SSOT 140.4, 140.8): profiles, cities, availability, workload and quality signals. */
 
@@ -26,15 +26,15 @@ export function inspectorsRouter(deps: { inspectors: AggregateStore<InspectorPro
   const manage = requirePermission("inspectors.manage");
 
   router.get("/v1/admin/inspectors", view, async (_req, res) => {
-    const [inspectors, jobs] = await Promise.all([deps.inspectors.list(), deps.jobs.list()]);
-    const all = jobs.map((j) => j.data);
-    res.json(inspectors.map((i) => ({ ...i.data, version: i.version, workload: workload(i.id, all) })));
+    const inspectors = await deps.inspectors.find({});
+    const jobs = await Promise.all(inspectors.map((i) => findEvery(deps.jobs, { inspectorId: i.id })));
+    res.json(inspectors.map((i, n) => ({ ...i.data, version: i.version, workload: workload(i.id, jobs[n]!.map((j) => j.data)) })));
   });
 
   router.get("/v1/admin/inspectors/:inspectorId", view, async (req, res) => {
     const stored = await deps.inspectors.get(param(req, "inspectorId"));
     if (!stored) throw notFound(`Inspector ${param(req, "inspectorId")}`);
-    const jobs = (await deps.jobs.list()).map((j) => j.data);
+    const jobs = (await findEvery(deps.jobs, { inspectorId: stored.id })).map((j) => j.data);
     res.json({ ...stored.data, version: stored.version, workload: workload(stored.id, jobs) });
   });
 

@@ -1,3 +1,4 @@
+import { pageParams, setNextCursor } from "../../http/paging.ts";
 import { Router } from "express";
 import { z } from "zod";
 import type { OpsJob } from "../../domain/operations.ts";
@@ -79,8 +80,10 @@ export function operationsRouter(deps: {
 
   router.get("/v1/ops/jobs", staff, async (req, res) => {
     const status = typeof req.query.status === "string" ? req.query.status : null;
-    const all = (await deps.jobs.list()).map((s) => s.data);
-    res.json(status ? all.filter((j) => j.status === status) : all);
+    const page = pageParams(req);
+    const rows = await deps.jobs.find(status ? { status } : {}, page);
+    setNextCursor(res, rows, page);
+    res.json(rows.map((s) => s.data));
   });
 
   router.get("/v1/ops/jobs/:jobId", staff, async (req, res) => {
@@ -117,8 +120,9 @@ export function operationsRouter(deps: {
       if (!inspector) throw new ProblemError(422, "unknown-inspector", "Unknown inspector", `No inspector ${action.inspectorId}.`);
       const job = await deps.jobs.get(jobId);
       if (!job) throw notFound(`Job ${jobId}`);
-      const all = (await deps.jobs.list()).map((j) => j.data);
-      const problems = schedulingProblems(inspector.data, job.data, action.scheduledAt, all);
+      // Only this inspector's booked and running jobs can clash with the slot.
+      const booked = await Promise.all(["SCHEDULED", "IN_PROGRESS"].map((status) => deps.jobs.find({ inspectorId: action.inspectorId, status })));
+      const problems = schedulingProblems(inspector.data, job.data, action.scheduledAt, booked.flat().map((j) => j.data));
       if (problems.length > 0) {
         throw new ProblemError(422, "cannot-schedule", "Inspector cannot take this slot", problems[0], problems.map((message) => ({ field: "inspectorId", code: "unavailable", message })));
       }
