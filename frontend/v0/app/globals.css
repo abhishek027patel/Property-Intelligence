@@ -322,3 +322,5 @@ button, a, input, select, textarea { min-height:40px; }
 :is(.pi-shell, .pr-shell, .passport-shell, .pa-shell, .renovation-shell, .workspace-shell, .dashboard-shell, .account-shell) .v0-sample-tag { color:#56605c; border-color:#56605c; }
 /* Count-up numbers take the look of the figure they sit in (beats rules like ".passport-metrics span"). */
 span.count-up.count-up { display:inline; margin:0; color:inherit; font:inherit; letter-spacing:inherit; }
+/* Passport on narrow screens: the one column may shrink below its content (the section tabs scroll inside it). */
+@media (max-width:900px) { .passport-layout { grid-template-columns:minmax(0,1fr); } }
