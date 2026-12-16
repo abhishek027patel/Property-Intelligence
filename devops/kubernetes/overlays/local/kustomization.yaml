@@ -3,7 +3,7 @@
 #   kind load docker-image pi-frontend-figma:local pi-frontend-v0:local pi-frontend-workforce:local pi-backend-monolith:local   # kind only
 #   cd devops/kubernetes/overlays/local && for f in postgres api keycloak web; do cp $f.env.example $f.env; done   # then edit
 #   kubectl apply -k devops/kubernetes/overlays/local
-#   kubectl -n property-intelligence port-forward svc/backend-api 8080:80   (and svc/keycloak-customers 8180:8080, svc/keycloak-staff 8181:8080)
+#   kubectl -n property-intelligence port-forward svc/backend-api 8080:80   (and svc/keycloak-customers 8180:8080, svc/keycloak-staff 8181:8080, svc/keycloak-partners 8182:8080)
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -19,6 +19,9 @@ images:
   - name: ghcr.io/abhishek027patel/pi-frontend-workforce
     newName: pi-frontend-workforce
     newTag: local
+  - name: ghcr.io/abhishek027patel/pi-frontend-partners
+    newName: pi-frontend-partners
+    newTag: local
   - name: ghcr.io/abhishek027patel/pi-backend-monolith
     newName: pi-backend-monolith
     newTag: local
@@ -29,6 +32,7 @@ secretGenerator:
   # Both audiences' Keycloak use the same local admin settings; in production each has its own secret and database.
   - { name: pi-keycloak-customers-secrets, envs: [keycloak.env] }
   - { name: pi-keycloak-staff-secrets, envs: [keycloak.env] }
+  - { name: pi-keycloak-partners-secrets, envs: [keycloak.env] }
 # Realm imports: create the ConfigMaps pi-keycloak-customers-realm and pi-keycloak-staff-realm (devops/kubernetes/README.md).
   - { name: pi-web-secrets, envs: [web.env] }
 patches:
@@ -45,7 +49,8 @@ patches:
     patch: |-
       - { op: replace, path: /data/OIDC_STAFF_ISSUER, value: "http://localhost:8181/realms/pi-staff" }
       - { op: replace, path: /data/OIDC_CUSTOMER_ISSUER, value: "http://localhost:8180/realms/pi-customers" }
-      - { op: replace, path: /data/CORS_ORIGINS, value: "http://localhost:3000,http://localhost:3001,http://localhost:3002" }
+      - { op: replace, path: /data/OIDC_PARTNER_ISSUER, value: "http://localhost:8182/realms/pi-partners" }
+      - { op: replace, path: /data/CORS_ORIGINS, value: "http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003" }
       - { op: replace, path: /data/CUSTOMER_APP_URL, value: "http://localhost:3000" }
       - { op: replace, path: /data/PUBLIC_API_URL, value: "http://localhost:8080" }
       - { op: replace, path: /data/OBJECT_STORAGE_PROVIDER, value: local }
@@ -65,5 +70,12 @@ patches:
     patch: |-
       - { op: replace, path: /spec/template/spec/containers/0/args, value: ["start-dev", "--import-realm"] }
   - target: { kind: Deployment, name: keycloak-staff }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/args, value: ["start-dev", "--import-realm"] }
+  - target: { kind: ConfigMap, name: pi-keycloak-partners-config }
+    patch: |-
+      - { op: replace, path: /data/KC_DB, value: dev-file }
+      - { op: replace, path: /data/KC_HOSTNAME, value: "http://localhost:8182" }
+  - target: { kind: Deployment, name: keycloak-partners }
     patch: |-
       - { op: replace, path: /spec/template/spec/containers/0/args, value: ["start-dev", "--import-realm"] }

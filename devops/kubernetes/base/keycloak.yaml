@@ -1,12 +1,13 @@
 # Keycloak (ADR-004, ADR-005): one instance per audience, each with its own database, so customer and staff accounts
-# never share storage and a problem in one cannot reach the other. Partners get a third instance when that side is built.
+# never share storage and a problem in one cannot reach the other.
 #   keycloak-customers: realm pi-customers, public at https://auth.example.com
 #   keycloak-staff:     realm pi-staff,     public at https://staff-auth.example.com
+#   keycloak-partners:  realm pi-partners,  public at https://partner-auth.example.com (vendors, SSOT 37)
 # Secrets (created in the cluster, never committed), one per instance: "pi-keycloak-customers-secrets" and
-# "pi-keycloak-staff-secrets", each with KC_DB_URL (its own database, e.g. pi_keycloak_customers), KC_DB_USERNAME,
+# "pi-keycloak-staff-secrets" and "pi-keycloak-partners-secrets", each with KC_DB_URL (its own database, e.g. pi_keycloak_customers), KC_DB_USERNAME,
 # KC_DB_PASSWORD, KC_BOOTSTRAP_ADMIN_USERNAME, KC_BOOTSTRAP_ADMIN_PASSWORD.
 # Realm imports: ConfigMaps "pi-keycloak-customers-realm" (pi-customers-realm.json) and "pi-keycloak-staff-realm"
-# (pi-staff-realm.json); each instance imports only its own realm.
+# (pi-staff-realm.json), "pi-keycloak-partners-realm" (pi-partners-realm.json); each instance imports only its own realm.
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -181,3 +182,101 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+---
+# Keycloak (ADR-004, ADR-005): one instance per audience, each with its own database, so customer and staff accounts
+# never share storage and a problem in one cannot reach the other.
+#   keycloak-customers: realm pi-customers, public at https://auth.example.com
+#   keycloak-partners:     realm pi-staff,     public at https://partner-auth.example.com
+# Secrets (created in the cluster, never committed), one per instance: "pi-keycloak-customers-secrets" and
+# "pi-keycloak-partners-secrets", each with KC_DB_URL (its own database, e.g. pi_keycloak_customers), KC_DB_USERNAME,
+# KC_DB_PASSWORD, KC_BOOTSTRAP_ADMIN_USERNAME, KC_BOOTSTRAP_ADMIN_PASSWORD.
+# Realm imports: ConfigMaps "pi-keycloak-customers-realm" (pi-customers-realm.json) and "pi-keycloak-partners-realm"
+# (pi-staff-realm.json), "pi-keycloak-partners-realm" (pi-partners-realm.json); each instance imports only its own realm.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pi-keycloak-partners-config
+data:
+  KC_DB: postgres
+  KC_HOSTNAME: https://partner-auth.example.com
+  KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+  KC_HTTP_ENABLED: "true"
+  KC_PROXY_HEADERS: xforwarded
+  KC_HEALTH_ENABLED: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak-partners
+  labels:
+    app.kubernetes.io/name: keycloak-partners-staff
+    app.kubernetes.io/part-of: property-intelligence
+    app.kubernetes.io/component: identity
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: keycloak-partners-staff
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: keycloak-partners-staff
+        app.kubernetes.io/part-of: property-intelligence
+        app.kubernetes.io/component: identity
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: keycloak-partners
+          image: quay.io/keycloak/keycloak:26.8
+          args: ["start", "--import-realm"]
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9000
+          envFrom:
+            - configMapRef: { name: pi-keycloak-partners-config }
+            - secretRef: { name: pi-keycloak-partners-secrets }
+          startupProbe:
+            httpGet: { path: /health/started, port: management }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /health/ready, port: management }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health/live, port: management }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 250m, memory: 768Mi }
+            limits: { cpu: "2", memory: 1536Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: realms, mountPath: /opt/keycloak/data/import, readOnly: true }
+      volumes:
+        - name: realms
+          configMap:
+            name: pi-keycloak-partners-realm
+            optional: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak-partners
+  labels:
+    app.kubernetes.io/name: keycloak-partners-staff
+spec:
+  selector:
+    app.kubernetes.io/name: keycloak-partners-staff
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+

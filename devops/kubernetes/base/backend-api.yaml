@@ -15,7 +15,10 @@ data:
   OIDC_CUSTOMER_ISSUER: https://auth.example.com/realms/pi-customers
   OIDC_STAFF_INTERNAL_URL: http://keycloak-staff:8080
   OIDC_CUSTOMER_INTERNAL_URL: http://keycloak-customers:8080
-  CORS_ORIGINS: https://app.example.com,https://staff.example.com
+  # Vendors (SSOT 37): their own Keycloak; partner-realm tokens only ever get the vendor role.
+  OIDC_PARTNER_ISSUER: https://partner-auth.example.com/realms/pi-partners
+  OIDC_PARTNER_INTERNAL_URL: http://keycloak-partners:8080
+  CORS_ORIGINS: https://app.example.com,https://staff.example.com,https://partners.example.com
   # Request limits use the client address from the ingress's X-Forwarded-For, believed only from the cluster's private
   # networks (the ingress and the web apps' servers). Narrow it to the pod and ingress ranges where you can.
   TRUSTED_PROXIES: loopback, linklocal, uniquelocal
