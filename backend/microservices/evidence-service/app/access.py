@@ -2,13 +2,15 @@
 """Roles and per-action permissions (SSOT 58, 140.3): the same table as the TypeScript apps and the monolith."""
 
 GRANTS: dict[str, frozenset[str]] = {
-    "operations": frozenset({"jobs.view", "jobs.schedule", "jobs.cancel", "payments.record", "refunds.complete", "reports.deliver", "inspectors.view", "audit.view", "support.handle", "disputes.resolve", "documents.review", "customers.view", "properties.merge", "analytics.view"}),
+    "operations": frozenset({"jobs.view", "jobs.schedule", "jobs.cancel", "payments.record", "refunds.complete", "reports.deliver", "inspectors.view", "audit.view", "support.handle", "disputes.resolve", "documents.review", "customers.view", "properties.merge", "analytics.view", "vendors.view", "quotes.manage"}),
     "qa": frozenset({"jobs.view", "qa.review", "reports.edit", "reports.approve", "audit.view", "documents.review", "support.handle", "checklists.approve"}),
     "inspector_lead": frozenset({"jobs.view", "jobs.schedule", "inspectors.view", "inspectors.manage", "inspector_app.use", "checklists.approve"}),
     "inspector": frozenset({"inspector_app.use"}),
-    "platform_admin": frozenset({"jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view", "privacy.manage", "staff.manage"}),
+    "platform_admin": frozenset({"jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view", "privacy.manage", "staff.manage", "vendors.view", "vendors.verify"}),
     "security_admin": frozenset({"audit.view", "audit.export", "integrations.view", "privacy.manage"}),
+    "vendor_manager": frozenset({"vendors.view", "vendors.verify", "quotes.manage", "vendor_projects.resolve", "audit.view", "customers.view"}),
     "customer": frozenset({}),
+    "vendor": frozenset({}),
 }
 
 

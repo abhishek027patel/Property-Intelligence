@@ -1,6 +1,6 @@
 "use client";
 
-import { knownRoles, type Role } from "@pi/domain/access";
+import { isStaff, knownRoles, type Role } from "@pi/domain/access";
 import { createSessionClient, type Session as BaseSession } from "@pi/web-auth/session";
 import { OIDC_ISSUER } from "@/lib/config";
 
@@ -22,7 +22,7 @@ export function currentSession(): Session | null | undefined {
   const s = client.currentSession();
   if (s !== last) {
     last = s;
-    mapped = s ? { ...s, roles: knownRoles(s.realmRoles).filter((r) => r !== "customer") } : null;
+    mapped = s ? { ...s, roles: knownRoles(s.realmRoles).filter((r) => isStaff([r])) } : null;
   }
   return mapped;
 }

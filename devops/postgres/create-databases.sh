@@ -11,7 +11,7 @@
 # Passwords: PI_DB_PASSWORD_<AREA> for each area, or PI_DB_PASSWORD for all of them (local only).
 # Databases are named pi_<area>, logins pi_<area>. Running it again changes nothing that already exists, except passwords.
 set -eu
-areas="platform property passport inspection operations reports evidence documents privacy ${IDENTITY_DATABASES-keycloak_customers keycloak_staff}"
+areas="platform property passport inspection operations reports evidence documents privacy partners ${IDENTITY_DATABASES-keycloak_customers keycloak_staff}"
 db_admin="${POSTGRES_DB:-postgres}"
 
 for area in $areas; do

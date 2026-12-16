@@ -104,6 +104,8 @@ export type DeletionOutcome = {
   consentsUnlinked: number;
   /** Present only when the customer had added Passport entries. */
   passportEntriesErased?: number;
+  /** Present only when the customer had asked vendors for quotes (SSOT 37). */
+  vendorRecordsAnonymised?: number;
 };
 
 export type DeletionRequest = {

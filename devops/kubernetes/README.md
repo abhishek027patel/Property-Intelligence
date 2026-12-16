@@ -25,6 +25,7 @@ kubectl -n property-intelligence create secret generic pi-api-secrets \
   --from-literal=DATABASE_URL_EVIDENCE='postgres://pi_evidence:…@db-host:5432/pi_evidence' \
   --from-literal=DATABASE_URL_DOCUMENTS='postgres://pi_documents:…@db-host:5432/pi_documents' \
   --from-literal=DATABASE_URL_PRIVACY='postgres://pi_privacy:…@db-host:5432/pi_privacy' \
+  --from-literal=DATABASE_URL_PARTNERS='postgres://pi_partners:…@db-host:5432/pi_partners' \
   --from-literal=OBJECT_STORAGE_SIGNING_KEY="$(openssl rand -hex 32)" \
   --from-literal=OBJECT_STORAGE_BUCKET=… --from-literal=OBJECT_STORAGE_REGION=… \
   --from-literal=OBJECT_STORAGE_ACCESS_KEY_ID=… --from-literal=OBJECT_STORAGE_SECRET_ACCESS_KEY=…

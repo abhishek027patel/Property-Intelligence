@@ -48,6 +48,10 @@
       {
         "name": "security_admin",
         "description": "Audit log, sessions, access reviews"
+      },
+      {
+        "name": "vendor_manager",
+        "description": "Checks and approves vendors, starts quote requests for customers, settles vendor project disputes"
       }
     ]
   },

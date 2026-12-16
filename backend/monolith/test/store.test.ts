@@ -28,6 +28,14 @@ test("nested matches and counts", async () => {
   assert.equal(await store.count({ offer: { id: "o-1" }, status: "DONE" }), 2);
 });
 
+test("array fields match when they hold every given value", async () => {
+  const store = new MemoryStore<{ id: string; tags: string[] }>(new MemoryOutbox());
+  await store.save("a", { id: "a", tags: ["x", "y"] }, 0);
+  await store.save("b", { id: "b", tags: ["y"] }, 0);
+  assert.deepEqual((await store.find({ tags: ["x"] })).map((r) => r.id), ["a"]);
+  assert.deepEqual((await store.find({ tags: ["y"] })).map((r) => r.id), ["a", "b"]);
+});
+
 test("findText ignores case", async () => {
   const store = await seeded(3);
   assert.deepEqual((await store.findText("source", "FLAT 2, INDORE")).map((r) => r.id), ["R-00002"]);

@@ -28,6 +28,7 @@ import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
 import { findEvery, type AggregateStore } from "../../platform/store.ts";
+import type { Project, QuoteRequest } from "../../domain/vendors.ts";
 import type { PaymentRecord } from "../payments/payments-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 import { eraseEntry, type PassportEntry } from "../../domain/passport-entries.ts";
@@ -47,6 +48,9 @@ export type PrivacyDeps = {
   documents: AggregateStore<StoredDocument>;
   /** Owner entries in the Passport; optional so older wiring keeps working. */
   passportEntries?: AggregateStore<PassportEntry>;
+  /** Vendor quote requests and projects (SSOT 37); optional so older wiring keeps working. */
+  quoteRequests?: AggregateStore<QuoteRequest>;
+  vendorProjects?: AggregateStore<Project>;
   payments: AggregateStore<PaymentRecord>;
   storage: ObjectStorage;
 };
@@ -80,7 +84,17 @@ export function privacyRouter(deps: PrivacyDeps) {
     const propertyIds = await ownPropertyIds(customerId);
     const [jobs, cases, documents, consents] = await Promise.all([findEvery(deps.jobs, { customerId }), findEvery(deps.cases, { customerId }), ownDocuments(propertyIds), findEvery(deps.consents, { customerId })]);
     const entries = deps.passportEntries ? (await findEvery(deps.passportEntries, { ownerId: customerId })).filter((e) => e.data.status !== "ERASED").length : 0;
-    return deletionPlan({ customerId, jobs: jobs.map((j) => j.data), cases: cases.map((c) => c.data), documents: documents.map((d) => d.data), propertyIds, consents: consents.map((c) => c.data), passportEntries: entries });
+    const plan = deletionPlan({ customerId, jobs: jobs.map((j) => j.data), cases: cases.map((c) => c.data), documents: documents.map((d) => d.data), propertyIds, consents: consents.map((c) => c.data), passportEntries: entries });
+    // Vendor work: an active project holds the deletion (the vendor is owed an outcome); the rest is anonymised.
+    const [requests, projects] = await Promise.all([deps.quoteRequests ? findEvery(deps.quoteRequests, { customerId }) : [], deps.vendorProjects ? findEvery(deps.vendorProjects, { customerId }) : []]);
+    const active = projects.filter((p) => ["AGREED", "IN_PROGRESS", "COMPLETED", "DISPUTED"].includes(p.data.status));
+    if (!requests.length && !projects.length) return plan;
+    return {
+      ...plan,
+      holds: [...plan.holds, ...active.map((p) => `Vendor project ${p.id} (${p.data.vendorName}) is still ${p.data.status.toLowerCase().replace(/_/g, " ")}. Finish, confirm or cancel it first.`)],
+      anonymise: [...plan.anonymise, `${requests.length} quote request${requests.length === 1 ? "" : "s"} and ${projects.length} vendor project${projects.length === 1 ? "" : "s"}: your name and contact removed; the vendor's quotes, invoices and completion record kept for them`],
+      counts: { ...plan.counts, vendorRecordsAnonymised: requests.length + projects.length },
+    };
   }
 
   /* ---------- customer ---------- */
@@ -138,6 +152,8 @@ export function privacyRouter(deps: PrivacyDeps) {
       passportEntries: deps.passportEntries
         ? (await findEvery(deps.passportEntries, { ownerId: actor.id })).map((e) => e.data).filter((e) => e.status !== "ERASED").map(({ verifiedBy: _staff, verificationNote: _note, ...mine }) => mine)
         : [],
+      quoteRequests: deps.quoteRequests ? (await findEvery(deps.quoteRequests, { customerId: actor.id })).map(({ data: { invitedVendorIds: _v, ...mine } }) => mine) : [],
+      vendorProjects: deps.vendorProjects ? (await findEvery(deps.vendorProjects, { customerId: actor.id })).map((p) => p.data) : [],
     });
   });
 
@@ -206,6 +222,14 @@ export function privacyRouter(deps: PrivacyDeps) {
     for (const c of await findEvery(deps.consents, { customerId })) await deps.consents.save(c.id, { ...c.data, customerId: pseudonym(id) }, c.version);
     if (deps.passportEntries) {
       for (const e of await findEvery(deps.passportEntries, { ownerId: customerId })) if (e.data.status !== "ERASED") await deps.passportEntries.save(e.id, { ...eraseEntry(e.data), ownerId: pseudonym(id) }, e.version);
+    }
+    if (deps.quoteRequests) {
+      for (const r of await findEvery(deps.quoteRequests, { customerId })) await deps.quoteRequests.save(r.id, { ...r.data, customerId: pseudonym(id) }, r.version);
+    }
+    if (deps.vendorProjects) {
+      for (const p of await findEvery(deps.vendorProjects, { customerId })) {
+        await deps.vendorProjects.save(p.id, { ...p.data, customerId: pseudonym(id), customerContact: { name: "Deleted customer", phone: null, email: null, sharedAt: p.data.customerContact.sharedAt } }, p.version);
+      }
     }
 
     const next: DeletionRequest = { ...stored.data, customerName: "Deleted customer", status: "COMPLETED", closedAt: new Date().toISOString(), closedBy: actor.name, outcome: plan.counts };

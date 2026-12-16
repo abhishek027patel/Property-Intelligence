@@ -18,7 +18,8 @@
     "privacy": {"live": false, "about": "Consents, data export and deletion (saga across every service)", "reads": ["core", "documents", "evidence", "support", "assistant"]},
     "configuration": {"live": false, "about": "Products, prices, policy versions and other settings", "reads": []},
     "analytics": {"live": false, "about": "Business analytics read models", "reads": ["core", "support", "documents"]},
-    "platform": {"live": false, "about": "/v1/me and the audit log", "reads": ["core", "evidence", "documents", "assistant", "support", "privacy", "configuration", "analytics"]}
+    "platform": {"live": false, "about": "/v1/me and the audit log", "reads": ["core", "evidence", "documents", "assistant", "support", "privacy", "configuration", "analytics"]},
+    "partners": {"live": false, "about": "Vendors (SSOT 37, A.22): partner portal, quote requests, quotes, projects. To be owned by the Django services (A.22: Django + Spring Boot); not implemented there yet, so the monolith serves them", "reads": ["core", "evidence", "configuration"]}
   },
   "operations": [
     {"op": "POST /v1/properties", "cluster": "property", "group": "core"},
@@ -119,7 +120,36 @@
     {"op": "POST /v1/me/deletion-request/cancel", "cluster": "documents", "group": "privacy"},
     {"op": "GET /v1/admin/privacy/requests", "cluster": "documents", "group": "privacy"},
     {"op": "GET /v1/admin/privacy/requests/{requestId}", "cluster": "documents", "group": "privacy"},
-    {"op": "POST /v1/admin/privacy/requests/{requestId}/complete", "cluster": "documents", "group": "privacy"}
+    {"op": "POST /v1/admin/privacy/requests/{requestId}/complete", "cluster": "documents", "group": "privacy"},
+    {"op": "GET /v1/partner/me", "cluster": "documents", "group": "partners"},
+    {"op": "POST /v1/partner/me", "cluster": "documents", "group": "partners"},
+    {"op": "PUT /v1/partner/me", "cluster": "documents", "group": "partners"},
+    {"op": "POST /v1/partner/files", "cluster": "documents", "group": "partners"},
+    {"op": "POST /v1/partner/files/{fileId}/complete", "cluster": "documents", "group": "partners"},
+    {"op": "POST /v1/partner/me/documents", "cluster": "documents", "group": "partners"},
+    {"op": "GET /v1/partner/leads", "cluster": "documents", "group": "partners"},
+    {"op": "GET /v1/partner/leads/{requestId}", "cluster": "documents", "group": "partners"},
+    {"op": "GET /v1/partner/leads/{requestId}/evidence/{evidenceId}/content", "cluster": "documents", "group": "partners"},
+    {"op": "POST /v1/partner/leads/{requestId}/quotes", "cluster": "documents", "group": "partners"},
+    {"op": "POST /v1/partner/quotes/{quoteId}/withdraw", "cluster": "documents", "group": "partners"},
+    {"op": "GET /v1/partner/projects", "cluster": "documents", "group": "partners"},
+    {"op": "GET /v1/partner/projects/{projectId}", "cluster": "documents", "group": "partners"},
+    {"op": "POST /v1/partner/projects/{projectId}/actions", "cluster": "documents", "group": "partners"},
+    {"op": "GET /v1/partner-files/{fileId}/content", "cluster": "documents", "group": "partners"},
+    {"op": "POST /v1/properties/{propertyId}/quote-requests", "cluster": "documents", "group": "partners"},
+    {"op": "GET /v1/properties/{propertyId}/quote-requests", "cluster": "documents", "group": "partners"},
+    {"op": "POST /v1/quote-requests/{requestId}/accept", "cluster": "documents", "group": "partners"},
+    {"op": "POST /v1/quote-requests/{requestId}/close", "cluster": "documents", "group": "partners"},
+    {"op": "GET /v1/me/projects", "cluster": "documents", "group": "partners"},
+    {"op": "GET /v1/projects/{projectId}", "cluster": "documents", "group": "partners"},
+    {"op": "POST /v1/projects/{projectId}/actions", "cluster": "documents", "group": "partners"},
+    {"op": "GET /v1/admin/vendors", "cluster": "documents", "group": "partners"},
+    {"op": "GET /v1/admin/vendors/{vendorId}", "cluster": "documents", "group": "partners"},
+    {"op": "POST /v1/admin/vendors/{vendorId}/decisions", "cluster": "documents", "group": "partners"},
+    {"op": "GET /v1/admin/quote-requests", "cluster": "documents", "group": "partners"},
+    {"op": "POST /v1/admin/properties/{propertyId}/quote-requests", "cluster": "documents", "group": "partners"},
+    {"op": "GET /v1/admin/vendor-projects", "cluster": "documents", "group": "partners"},
+    {"op": "POST /v1/admin/vendor-projects/{projectId}/actions", "cluster": "documents", "group": "partners"}
   ],
   "fallback": "monolith"
 }
