@@ -22,6 +22,8 @@ services:
         # Customer accounts need both (built into the bundle). Unset = sample report only.
         NEXT_PUBLIC_API_URL: ${CUSTOMER_API_URL:-}
         NEXT_PUBLIC_OIDC_ISSUER: ${CUSTOMER_OIDC_ISSUER:-}
+        # Local uploads go to the API on http://localhost:8080 (signed storage URLs).
+        CSP_UPLOAD_ORIGINS: ${CSP_UPLOAD_ORIGINS:-http://localhost:8080}
         NEXT_PUBLIC_OIDC_CLIENT_ID: ${CUSTOMER_OIDC_CLIENT_ID:-pi-customer-web}
     image: pi-frontend-figma:local
     ports:
@@ -42,6 +44,8 @@ services:
         # Same customer settings as the Figma app (Keycloak client pi-customer-web allows port 3001).
         NEXT_PUBLIC_API_URL: ${CUSTOMER_API_URL:-}
         NEXT_PUBLIC_OIDC_ISSUER: ${CUSTOMER_OIDC_ISSUER:-}
+        # Local uploads go to the API on http://localhost:8080 (signed storage URLs).
+        CSP_UPLOAD_ORIGINS: ${CSP_UPLOAD_ORIGINS:-http://localhost:8080}
         NEXT_PUBLIC_OIDC_CLIENT_ID: ${CUSTOMER_OIDC_CLIENT_ID:-pi-customer-web}
     image: pi-frontend-v0:local
     ports:
@@ -62,6 +66,8 @@ services:
         NEXT_PUBLIC_CUSTOMER_APP_URL: http://localhost:3000
         NEXT_PUBLIC_API_URL: ${WORKFORCE_API_URL:-}
         NEXT_PUBLIC_OIDC_ISSUER: ${WORKFORCE_OIDC_ISSUER:-}
+        # Local uploads go to the API on http://localhost:8080 (signed storage URLs).
+        CSP_UPLOAD_ORIGINS: ${CSP_UPLOAD_ORIGINS:-http://localhost:8080}
         NEXT_PUBLIC_OIDC_CLIENT_ID: ${WORKFORCE_OIDC_CLIENT_ID:-pi-workforce}
     image: pi-frontend-workforce:local
     ports:
