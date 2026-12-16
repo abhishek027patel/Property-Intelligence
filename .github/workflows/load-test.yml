@@ -91,6 +91,10 @@ jobs:
               row("Reads", s["http_req_duration{kind:read}"]),
               row("Report PDF", s["http_req_duration{kind:pdf}"]),
               row("Writes", s["http_req_duration{kind:write}"]),
+              "",
+              "| Endpoint | Median (ms) | p95 (ms) | Max (ms) |",
+              "| --- | ---: | ---: | ---: |",
+              ...Object.keys(s).filter((k) => k.startsWith("http_req_duration{endpoint:")).sort().map((k) => row(k.slice(27, -1), s[k])),
             ].join("\n");
             require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, out + "\n");
             console.log(out);
