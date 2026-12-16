@@ -39,13 +39,13 @@ async function call(method: string, path: string, role: string, actor: string, b
   const res = await fetch(base + path, { method, headers: { "content-type": "application/json", "x-actor-role": role, "x-actor-id": actor, "x-actor-name": actor, "idempotency-key": randomUUID() }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await res.text();
   // File downloads are not JSON; only their status matters here.
-  let body: ReturnType<typeof JSON.parse> = null;
+  let parsed: ReturnType<typeof JSON.parse> = null;
   try {
-    body = text ? JSON.parse(text) : null;
+    parsed = text ? JSON.parse(text) : null;
   } catch {
-    body = null;
+    parsed = null;
   }
-  return { status: res.status, body };
+  return { status: res.status, body: parsed };
 }
 
 /** Uploads bytes through the vendor's upload slot and confirms them. */
