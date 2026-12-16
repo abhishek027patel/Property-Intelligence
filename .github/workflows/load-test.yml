@@ -19,6 +19,9 @@ on:
         type: choice
         options: [postgres, memory]
         default: postgres
+      seed_properties:
+        description: Synthetic properties (with a booking each) added before the run, PostgreSQL only (e.g. 100000)
+        default: "100000"
 
 permissions:
   contents: read
@@ -27,6 +30,7 @@ env:
   VUS: ${{ inputs.vus || '10' }}
   DURATION: ${{ inputs.duration || '30s' }}
   STORAGE: ${{ inputs.storage || 'postgres' }}
+  SEED_PROPERTIES: ${{ inputs.seed_properties || '20000' }}
 
 jobs:
   load:
@@ -63,6 +67,9 @@ jobs:
           nohup node backend/monolith/dist/backend/monolith/src/server.js > /tmp/api.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:8080/readyz > /dev/null && break; sleep 1; done
           curl -sf http://localhost:8080/readyz
+      - name: Seed large data
+        if: env.STORAGE == 'postgres' && env.SEED_PROPERTIES != '0'
+        run: psql "postgres://pi:pi@localhost:5432/pi" -v rows="$SEED_PROPERTIES" -f load/seed.sql
       - name: k6
         run: |
           docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD/load:/load" -e BASE_URL=http://localhost:8080 -e VUS -e DURATION \
@@ -75,7 +82,7 @@ jobs:
             const s = require("./load/summary.json").metrics;
             const row = (name, m) => m ? `| ${name} | ${Math.round(m.med)} | ${Math.round(m["p(95)"])} | ${Math.round(m.max)} |` : "";
             const out = [
-              "### Load test · ${process.env.VUS} users · ${process.env.DURATION} · ${process.env.STORAGE}",
+              "### Load test · ${process.env.VUS} users · ${process.env.DURATION} · ${process.env.STORAGE} · ${process.env.STORAGE === "postgres" ? process.env.SEED_PROPERTIES : 0} seeded properties",
               "",
               `Requests: ${s.http_reqs.count} (${s.http_reqs.rate.toFixed(1)}/s). Failed: ${(s.http_req_failed.value * 100).toFixed(2)}%.`,
               "",

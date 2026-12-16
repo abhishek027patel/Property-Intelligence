@@ -42,7 +42,7 @@ export function paymentsRouter(deps: { payments: AggregateStore<PaymentRecord>; 
 
   router.get("/v1/admin/payments", requirePermission("payments.record", "refunds.complete", "audit.view"), async (req, res) => {
     const jobId = typeof req.query.jobId === "string" ? req.query.jobId : null;
-    const all = (await deps.payments.list()).map((p) => p.data).filter((p) => !jobId || p.jobId === jobId);
+    const all = (jobId ? await deps.payments.find({ jobId }) : await deps.payments.list()).map((p) => p.data);
     res.json(all.sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)));
   });
 
