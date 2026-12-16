@@ -25,7 +25,16 @@ const clip = (value: unknown, max: number) => (typeof value === "string" ? value
 
 /** Masks what could identify a person: e-mail addresses and runs of 6+ digits. */
 export function scrub(text: string): string {
-  return text.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[email]").replace(/\d{6,}/g, "[number]");
+  // Word by word, without a backtracking pattern: a word with "@" followed later by "." is treated as an address.
+  const isEmail = (word: string) => {
+    const at = word.indexOf("@");
+    return at > 0 && word.indexOf(".", at + 2) > at + 1 && word.indexOf(".", at + 2) < word.length - 1;
+  };
+  return text
+    .split(/(\s+)/)
+    .map((word) => (isEmail(word) ? "[email]" : word))
+    .join("")
+    .replace(/\d{6,}/g, "[number]");
 }
 
 /** Validates and cleans a report from the browser; null if it is not one. */
@@ -48,7 +57,7 @@ export function cleanReport(input: unknown): ClientErrorReport | null {
 /** In the browser: send a report, best effort (never throws, never blocks the page). */
 export function reportClientError(app: ClientErrorReport["app"], kind: ClientErrorReport["kind"], error: unknown): void {
   try {
-    const e = error instanceof Error ? (error as Error & { digest?: string }) : new Error(String(error));
+    const e: Error & { digest?: string } = error instanceof Error ? error : new Error(String(error));
     const report = cleanReport({ app, kind, name: e.name, message: e.message, digest: e.digest ?? null, path: window.location.pathname });
     if (!report) return;
     const body = JSON.stringify(report);
