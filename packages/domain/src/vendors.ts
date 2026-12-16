@@ -617,3 +617,32 @@ export const confirmedCompletions = (projects: Project[], vendorId: string) => p
 
 export const QUOTE_DISCLOSURE =
   "Vendors set their own prices. Property Intelligence does not do the work, take payments or guarantee the vendor's work, and receives no fee from vendors in this version. Any future referral fee will be shown here before you accept.";
+
+/** Plain labels for statuses, shared by every app that shows vendor work. */
+export const QUOTE_REQUEST_STATUS_LABELS: Record<QuoteRequestStatus, string> = {
+  OPEN: "Open for quotes",
+  ACCEPTED: "Quote chosen",
+  CLOSED: "Closed",
+  EXPIRED: "Expired",
+};
+
+export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
+  AGREED: "Agreed, not started",
+  IN_PROGRESS: "In progress",
+  COMPLETED: "Vendor says complete",
+  COMPLETION_CONFIRMED: "Completion confirmed",
+  DISPUTED: "Disputed",
+  CANCELLED: "Cancelled",
+};
+
+/** Whole rupees in the Indian grouping (₹1,24,000): exact amounts for quotes, invoices and contracts. */
+export const formatRupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+
+/** A quote as the customer sees it: compared with the platform estimate, with the vendor's five states. */
+export type CustomerQuote = Quote & { againstEstimate: ReturnType<typeof againstEstimate>; vendorStates: VendorStates | null; vendorCategories: ServiceCategory[] };
+
+/** A quote request as the customer sees it: which vendors were invited stays private; only how many. */
+export type CustomerQuoteRequest = Omit<QuoteRequest, "invitedVendorIds"> & { invitedCount: number; disclosure: string; quotes: CustomerQuote[] };
+
+/** What the customer sends to ask for quotes on a finding. Consent must be true: the scope and chosen photos go to vendors. */
+export type QuoteRequestInput = { findingId: string | null; category: ServiceCategory; title: string; scope: string; sharedEvidenceIds: string[]; consent: boolean };

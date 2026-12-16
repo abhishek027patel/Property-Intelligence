@@ -1,6 +1,7 @@
 import type { CostIntelligence, CostSource, OwnershipCostItem } from "@pi/domain/property";
 import { confidenceLabel, formatInr, formatInrRange, sumRanges } from "@pi/domain/trust";
 import { formatDate } from "@pi/domain/format";
+import type { ReactNode } from "react";
 import SectionTitle from "./section-title";
 
 const sourceLabel: Record<CostSource, string> = {
@@ -29,7 +30,7 @@ function OwnershipGroup({ title, items, startIndex }: { title: string; items: Ow
 }
 
 /** Cost and decision intelligence (SSOT 14–16, Phase 7). Ranges only; every figure says what kind of number it is. */
-export default function CostsView({ costs }: { costs: CostIntelligence }) {
+export default function CostsView({ costs, quotes }: { costs: CostIntelligence; quotes?: ReactNode }) {
   const repairs = sumRanges(costs.lines.map((l) => l.range));
   const maxLine = Math.max(...costs.lines.map((l) => l.range.max), 1);
   const cashNow = costs.ownership.filter((i) => i.horizon === "CASH_NOW");
@@ -89,6 +90,8 @@ export default function CostsView({ costs }: { costs: CostIntelligence }) {
           Actual cost — none yet
         </span>
       </div>
+
+      {quotes}
 
       <SectionTitle index="TOTAL COST OF OWNERSHIP" title="The purchase price is only the start." />
       <div className="tco-summary">

@@ -80,6 +80,13 @@ Decision (ADR-001): both directions continue as separate frontends, `frontend/fi
 - **Trust semantics (SSOT 10, 129.5):** health score → assessment coverage; percentage confidence → bands; "Verified" → verification levels; costs as INR ranges; five-year cost includes stamp duty; negotiation figure marked "not a valuation"; **Sample data** tags; FAQ about title and structural guarantees.
 - **Accessibility:** labelled search input, FAQ with `aria-expanded`, decorative graphics hidden from screen readers, zoom enabled.
 
+## Vendor screens (17 Dec 2026)
+
+No Figma or v0 export covers vendors (SSOT 37). The new screens follow each app's own direction without new colours:
+- Partner portal (`frontend/partners`): Figma direction, black canvas.
+- Customer quotes: a panel in the Figma costs section; a "Vendor quotes" tab in the v0 cost view.
+- Staff: Vendors and Vendor work in the workforce app.
+
 ## Known issues still to fix
 
 - v0 trust fixes applied (6 Dec 2026): health scores → systems assessed (x/6), percentage confidence → Low/Medium/High, blanket "Verified" → inspector observed / source checked / on record, "LIVE" → "SAMPLE", document completeness % → documents received.

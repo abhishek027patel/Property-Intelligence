@@ -1,0 +1,22 @@
+/* Vendor quotes and projects in the costs section (SSOT 37). Platform palette only. */
+.vq { display: grid; gap: 16px; margin: 48px 0; }
+.vq > h2 { margin: 0; font-size: 22px; font-weight: 600; }
+.vq-request { display: grid; gap: 14px; padding: 20px; border: 1px solid var(--line); background: var(--s1); }
+.vq-request > header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
+.vq-request h3 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+.vq-disclosure { margin: 0; padding: 10px 12px; border-left: 2px solid var(--blue); background: var(--s2); color: var(--text); font-size: 14px; line-height: 1.55; }
+.vq-quotes { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.vq-quote { display: grid; gap: 10px; align-content: start; padding: 16px; border: 1px solid var(--line2); background: var(--s2); }
+.vq-quote > header { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; }
+.vq-quote h4 { margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.vq-quote > header strong { font: 500 18px var(--mono); white-space: nowrap; }
+.vq-lines { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.vq-lines li { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--text); font-size: 14px; }
+.vq-lines li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.vq-states { display: grid; gap: 0; margin: 0; }
+.vq-states div { display: flex; gap: 12px; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.vq-states dt { color: var(--muted); }
+.vq-states dd { margin: 0; color: var(--text); text-align: right; }
+.vq-states dd.is-yes { color: var(--green); }
+.vq-photos { display: grid; gap: 8px; margin: 0; padding: 12px; border: 1px solid var(--line2); }
+.vq-photos legend { padding: 0 6px; color: var(--text); font-size: 14px; }

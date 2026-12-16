@@ -39,7 +39,8 @@
     "./rate-limits": "./src/rate-limits.ts",
     "./privacy": "./src/privacy.ts",
     "./customer-views": "./src/customer-views.ts",
-    "./sample": "./src/sample/sample-property.ts"
+    "./sample": "./src/sample/sample-property.ts",
+    "./sample-quotes": "./src/sample/sample-quotes.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

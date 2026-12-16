@@ -194,9 +194,10 @@
 
 /* Admin console */
 .ops-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
-.ops-tabs a { padding: 10px 14px; border-bottom: 2px solid transparent; color: var(--text); font-size: 14px; }
-.ops-tabs a:hover { color: #fff; }
-.ops-tabs a.is-active { border-bottom-color: var(--blue); color: #fff; }
+.ops-tabs a, .ops-tabs button { padding: 10px 14px; border-bottom: 2px solid transparent; color: var(--text); font-size: 14px; }
+.ops-tabs a:hover, .ops-tabs button:hover { color: #fff; }
+.ops-tabs button { border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 14px; cursor: pointer; }
+.ops-tabs a.is-active, .ops-tabs button.is-active { border-bottom-color: var(--blue); color: #fff; }
 .ops-switch { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .ops-switch label { font-weight: 600; }
 .ops-switch input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--blue); }
@@ -237,7 +238,7 @@
 /* Narrow screens: wide tables scroll inside a focusable region (components/shell/table-scroll.tsx), never the page.
    Wrapping every cell instead broke words letter by letter on phones (design QA, 16 Dec 2026). */
 .ops-page { min-width: 0; }
-.ops-table-scroll { max-width: 100%; overflow-x: auto; }
+.ops-table-scroll { position: relative; max-width: 100%; overflow-x: auto; }
 .ops-table-scroll:focus-visible { outline: 2px solid var(--blue, #3b82f6); outline-offset: 2px; }
 .ops-table-scroll > .ops-table { min-width: 640px; }
 @media (max-width: 1100px) { .ops-actions { flex-wrap: wrap; } }
