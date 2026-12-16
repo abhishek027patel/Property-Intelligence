@@ -5,7 +5,7 @@ import type { ChecklistItem, InspectionJob } from "./domain/inspection.ts";
 import type { OpsJob } from "./domain/operations.ts";
 import type { PropertyWorkspace } from "./domain/property.ts";
 import type { InspectorProfile } from "./domain/inspectors.ts";
-import { authenticate, correlationId, cors, errorHandler, idempotency, notFoundHandler, requestLog } from "./http/middleware.ts";
+import { authenticate, correlationId, cors, errorHandler, idempotency, notFoundHandler, requestLog, securityHeaders } from "./http/middleware.ts";
 import { evidenceRouter, type EvidenceRecord } from "./modules/evidence/evidence-module.ts";
 import { inspectionRouter, toRulesDraft } from "./modules/inspection/inspection-module.ts";
 import { reportFindingsFromInspection } from "./domain/inspection-handoff.ts";
@@ -211,6 +211,7 @@ export function createApp(
   // The real client address, from X-Forwarded-For, believed only from trusted proxies (the ingress, the web apps' servers).
   app.set("trust proxy", trustProxy(config.rateLimits?.trustedProxies ?? "loopback"));
   const limits = rateLimits(config.rateLimits?.enabled ?? false);
+  app.use(securityHeaders);
   app.use(correlationId);
   app.use(requestLog);
   app.use(cors(config.corsOrigins));
