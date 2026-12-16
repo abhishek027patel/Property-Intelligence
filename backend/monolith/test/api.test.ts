@@ -99,6 +99,8 @@ test("browser error reports are accepted without sign-in, and junk is ignored", 
   assert.equal(junk.status, 204);
   const withQuery = await fetch(`${base}/v1/client-errors`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...report, path: "/a?token=1" }) });
   assert.equal(withQuery.status, 204);
+});
+
 test("staff lists page with a cursor", async () => {
   const first = await call("GET", "/v1/ops/jobs?limit=1", "operations");
   assert.equal(first.status, 200);
