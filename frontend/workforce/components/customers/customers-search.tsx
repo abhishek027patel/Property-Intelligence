@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { formatDate } from "@pi/domain/format";
 import { useApi, usingApi } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 type Row = { id: string; title: string; location: string; source: string; createdAt: string; mergedInto: string | null; customerName: string | null; jobs: number; possibleDuplicates: number };
 
@@ -23,7 +24,7 @@ export default function CustomersSearch() {
       <header className="ops-head"><div><p className="ops-kicker">CUSTOMERS & PROPERTIES</p><h1>Properties</h1></div></header>
       <label className="ops-field" style={{ maxWidth: 520 }}><span>Search</span><input className="ops-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Property ID, address, city or customer name" /></label>
       {error && <p className="ops-message ops-message--bad" role="alert">{error}</p>}
-      <table className="ops-table">
+      <TableScroll label="Customers"><table className="ops-table">
         <thead><tr><th>Property</th><th>Customer</th><th>Address / listing</th><th>Jobs</th><th>Possible duplicates</th><th>Added</th></tr></thead>
         <tbody>
           {data?.length === 0 && <tr><td colSpan={6} className="ops-muted">No properties match.</td></tr>}
@@ -38,7 +39,7 @@ export default function CustomersSearch() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></TableScroll>
     </main>
   );
 }

@@ -7,6 +7,7 @@ import { outcomeLabel, type DisputeOutcome } from "@pi/domain/support";
 import { useApi, usingApi } from "@/lib/api/use-api";
 import { useStaffRole } from "@/lib/auth/roles";
 import NeedsApi from "@/components/shell/needs-api";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 const PERIODS: { label: string; days: number | null }[] = [
   { label: "Last 7 days", days: 7 },
@@ -84,9 +85,9 @@ export default function AnalyticsView() {
           </div>
           <section className="ops-panel">
             <h2>By city</h2>
-            <table className="ops-table"><thead><tr><th>City</th><th>Requested</th><th>Delivered</th></tr></thead>
+            <TableScroll label="By city"><table className="ops-table"><thead><tr><th>City</th><th>Requested</th><th>Delivered</th></tr></thead>
               <tbody>{data.byCity.map((c) => <tr key={c.city}><td>{c.city}</td><td>{c.requested}</td><td>{c.delivered}</td></tr>)}</tbody>
-            </table>
+            </table></TableScroll>
           </section>
         </>
       )}
@@ -97,7 +98,7 @@ export default function AnalyticsView() {
             Estimated {formatInr(ai.data.totalEstimatedCostInr)} from the price table in Settings
             {ai.data.unpricedCalls ? ` · ${ai.data.unpricedCalls} call(s) have no price set` : ""}. The provider&apos;s bill is the real cost.
           </p>
-          <table className="ops-table">
+          <TableScroll label="AI usage and estimated cost"><table className="ops-table">
             <thead><tr><th>Feature</th><th>Provider · model</th><th>Calls</th><th>Failed</th><th>Tokens in / out</th><th>Median latency</th><th>Est. cost</th></tr></thead>
             <tbody>
               {ai.data.rows.length === 0 && <tr><td colSpan={7} className="ops-muted">No AI calls in this period.</td></tr>}
@@ -110,7 +111,7 @@ export default function AnalyticsView() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></TableScroll>
         </section>
       )}
     </main>

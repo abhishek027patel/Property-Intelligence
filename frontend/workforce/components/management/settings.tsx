@@ -5,6 +5,7 @@ import { usingApi } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
 import AdminFrame, { Loading } from "@/components/admin-console/admin-frame";
 import { useSettings } from "@/components/admin-console/use-settings";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 /** Admin · AI & policies (SSOT 140.5 W3): the AI price table used for cost estimates, and the policy versions. */
 export default function SettingsView() {
@@ -21,7 +22,7 @@ export default function SettingsView() {
       <section className="ops-panel">
         <h2>AI price table (for cost estimates)</h2>
         <p className="ops-muted">Rupees per million tokens, per provider and model, as named in the AI request log. Used only to estimate cost in Analytics.</p>
-        <table className="ops-table">
+        <TableScroll label="Settings"><table className="ops-table">
           <thead><tr><th>Provider</th><th>Model</th><th>Input ₹ / 1M</th><th>Output ₹ / 1M</th><th /></tr></thead>
           <tbody>
             {settings.aiPrices.map((p, i) => (
@@ -34,7 +35,7 @@ export default function SettingsView() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableScroll>
         <button type="button" className="ops-button ops-button--ghost" onClick={() => s.update({ ...settings, aiPrices: [...settings.aiPrices, { provider: "", model: "", inputPerMillionInr: 0, outputPerMillionInr: 0 }] })}>+ Add a model</button>
       </section>
       <section className="ops-panel">

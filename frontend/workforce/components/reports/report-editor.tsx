@@ -14,6 +14,7 @@ import { useOpsJobs } from "@/lib/operations/ops-store";
 import { useReport } from "@/lib/reports/report-store";
 import AiDraftPanel from "@/components/reports/ai-draft-panel";
 import EstimateFromLibrary, { useCostLibrary } from "@/components/reports/estimate-from-library";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 const coverages: AssessmentCoverage[] = ["ASSESSED", "LIMITED", "NOT_ACCESSIBLE", "NOT_ASSESSED"];
 const severities: Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
@@ -154,7 +155,7 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
 
           <fieldset className="ops-panel ops-fieldset" disabled={locked}>
             <legend>Systems — coverage, not scores</legend>
-            <table className="ops-table">
+            <TableScroll label="Findings"><table className="ops-table">
               <thead><tr><th>System</th><th>Coverage</th><th>Reason if not fully assessed</th></tr></thead>
               <tbody>
                 {draft.systems.map((s) => (
@@ -170,7 +171,7 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></TableScroll>
           </fieldset>
 
           <fieldset className="ops-panel ops-fieldset" disabled={locked}>

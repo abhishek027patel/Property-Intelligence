@@ -6,6 +6,7 @@ import { formatDateTime } from "@pi/domain/format";
 import { api, ApiError } from "@/lib/api/client";
 import { useApi, usingApi } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 const statusText: Record<DeletionRequest["status"], string> = { RECEIVED: "To do", COMPLETED: "Completed", CANCELLED: "Cancelled by the customer" };
 
@@ -21,7 +22,7 @@ export default function PrivacyRequests() {
         <div><p className="ops-kicker">PRIVACY REQUESTS</p><h1>Account deletion</h1><p className="ops-muted">{todo} to do. Customers download their own data from their account.</p></div>
       </header>
       {error && <p className="ops-message ops-message--bad" role="alert">{error}</p>}
-      <table className="ops-table">
+      <TableScroll label="Privacy requests"><table className="ops-table">
         <thead><tr><th>Request</th><th>Customer</th><th>Requested</th><th>Status</th><th /></tr></thead>
         <tbody>
           {data?.map((r) => (
@@ -35,7 +36,7 @@ export default function PrivacyRequests() {
           ))}
           {data?.length === 0 && <tr><td colSpan={5} className="ops-muted">No requests yet.</td></tr>}
         </tbody>
-      </table>
+      </table></TableScroll>
       {openId && <RequestDetail key={openId} id={openId} onDone={reload} />}
     </main>
   );

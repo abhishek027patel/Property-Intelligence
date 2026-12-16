@@ -11,6 +11,7 @@ import { usingApi } from "@/lib/api/use-api";
 import { useStaffRole } from "@/lib/auth/roles";
 import NeedsApi from "@/components/shell/needs-api";
 import { ADMIN_TABS } from "./admin-frame";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 type Message = { tone: "ok" | "bad"; text: string };
 const errorText = (e: unknown) => (e instanceof ApiError ? [e.message, ...e.problems].filter((v, i, a) => a.indexOf(v) === i).join(" ") : "Something went wrong.");
@@ -104,7 +105,7 @@ export default function StaffAdmin() {
         <h2>Accounts</h2>
         {!accounts && !loadError && <p className="ops-muted">Loading…</p>}
         {accounts && (
-          <table className="ops-table">
+          <TableScroll label="Staff"><table className="ops-table">
             <thead><tr><th>Person</th><th>Roles</th><th>Status</th><th /></tr></thead>
             <tbody>
               {accounts.map((a) => {
@@ -157,7 +158,7 @@ export default function StaffAdmin() {
                 );
               })}
             </tbody>
-          </table>
+          </table></TableScroll>
         )}
       </section>
     </main>

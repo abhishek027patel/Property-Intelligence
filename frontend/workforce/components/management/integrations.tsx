@@ -2,6 +2,7 @@
 
 import { useApi, usingApi } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
+import { TableScroll } from "@/components/shell/table-scroll";
 
 type Row = { area: string; provider: string; configured: boolean; detail: string };
 
@@ -14,7 +15,7 @@ export default function IntegrationsView() {
       <header className="ops-head"><div><p className="ops-kicker">INTEGRATIONS</p><h1>What this deployment is connected to</h1></div></header>
       <p className="ops-muted">Providers are chosen with environment variables on the server (see backend/monolith/README.md). Keys are never shown here.</p>
       {error && <p className="ops-message ops-message--bad" role="alert">{error}</p>}
-      <table className="ops-table">
+      <TableScroll label="Integrations"><table className="ops-table">
         <thead><tr><th>Area</th><th>Provider</th><th>Status</th><th>Detail</th></tr></thead>
         <tbody>
           {data?.map((r) => (
@@ -26,7 +27,7 @@ export default function IntegrationsView() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></TableScroll>
     </main>
   );
 }
