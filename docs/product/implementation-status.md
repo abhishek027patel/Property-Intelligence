@@ -340,4 +340,11 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 - ✅ Performance budgets (`e2e/budgets.json`), measured at phone width against a local production server: JavaScript transferred, page weight, largest contentful paint (2.5 s) and layout shift (0.1). Byte budgets have about 15% headroom over the 15 Dec baseline (Figma JS ≤ 163 KB, v0 ≤ 253 KB, staff ≤ 166 KB). A local server measures what we ship, not real network speed.
 - ✅ v0 hero image: 1.9 MB PNG replaced by a 137 KB WebP (v0 homepage weight 2.1 MB → 383 KB).
 - ⏳ Largest paint is not recorded on some Figma workspace pages (their content fades in). Layout shift and bytes still apply there.
-- ⏳ Load test of the API (k6), and a manual design QA pass on the screenshots.
+- ✅ API load test (`load/api.js`, workflow **Load test**, manual; a 10-user, 30-second smoke run on changes to it). Mixed customer and staff reads, report PDFs and new properties. First run on 16 Dec 2026, one API copy on PostgreSQL on a GitHub runner, 200 users for 2 minutes: 805 requests a second, no errors, p95 209 ms for reads, 149 ms for the PDF and 287 ms for writes. Request limits are off during the run.
+- ✅ Design QA (16 Dec 2026). The **Design QA screenshots** workflow (manual) publishes screenshots of every sample page, taken while scrolling, at three widths to the branch `qa/screenshots`. Fixed from the review:
+  - v0 Passport cut off at the right on phones and tablets. The browser checks missed it because `overflow-x: hidden` on the page hid it; they now measure without it.
+  - v0 count-up numbers (Passport and Intelligence metrics) showed at 12px instead of the figure size.
+  - Staff tables broke words letter by letter on phones. They now scroll inside a labelled, keyboard-focusable region.
+  - Figma mobile section bar: counts overlapped the next label.
+  - v0 homepage: the evidence photo left an empty band; the finding markers overlapped on phones; sample tags covered "Current property" and the report id; the transformation image lost its tint after the sample tag was added.
+  - Smaller spacing fixes: Figma finding-card links, v0 report remediation total.
