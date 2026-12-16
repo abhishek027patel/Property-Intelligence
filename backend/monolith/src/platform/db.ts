@@ -1,8 +1,16 @@
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
 
-export function createPool(databaseUrl: string): pg.Pool {
-  return new pg.Pool({ connectionString: databaseUrl, max: 10, idleTimeoutMillis: 30_000 });
+/** Pool size and statement timeout come from config.database (DB_POOL_MAX, DB_STATEMENT_TIMEOUT_MS). */
+export function createPool(databaseUrl: string, options: { poolMax?: number; statementTimeoutMs?: number } = {}): pg.Pool {
+  return new pg.Pool({
+    connectionString: databaseUrl,
+    max: options.poolMax ?? 20,
+    idleTimeoutMillis: 30_000,
+    // A request waits at most 5 s for a free connection instead of queueing forever.
+    connectionTimeoutMillis: 5_000,
+    statement_timeout: options.statementTimeoutMs ?? 15_000,
+  });
 }
 
 /** Applies migrations/*.sql in name order, once each. */
