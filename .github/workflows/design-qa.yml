@@ -1,0 +1,50 @@
+# Design QA screenshots (design phases 14 and 16): the browser checks' full-page screenshots of every sample page,
+# at phone, tablet and desktop width, for all three apps, published to the branch qa/screenshots so they can be
+# reviewed without downloading CI artifacts. Manual only; the branch is replaced on each run.
+name: Design QA screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: design-qa
+
+jobs:
+  screenshots:
+    name: Screenshots · all apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+          cd e2e && npm install --no-audit --no-fund --no-package-lock --loglevel=error
+      - name: Build
+        run: pnpm build:figma && pnpm build:v0 && pnpm build:workforce
+      - name: Screenshots
+        run: |
+          for app in figma v0 workforce; do
+            pnpm --filter "./frontend/$app" start > "/tmp/$app.log" 2>&1 &
+            pid=$!
+            (cd e2e && node check.mjs "$app") || echo "::warning::Browser checks for $app reported failures (see the summary)."
+            kill "$pid" || true
+            sleep 2
+          done
+      - name: Publish to qa/screenshots
+        run: |
+          mkdir -p /tmp/qa && cp -r e2e/results/. /tmp/qa/
+          cd /tmp/qa
+          printf '# Design QA screenshots\n\nFrom %s (%s), %s.\n' "${GITHUB_SHA::7}" "$GITHUB_REF_NAME" "$(date -u +%Y-%m-%dT%H:%MZ)" > README.md
+          git init -q -b qa/screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Design QA screenshots from ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:qa/screenshots
