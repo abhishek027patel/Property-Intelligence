@@ -2,7 +2,8 @@
 # This is the second line of defence: the first is the managed database's own point-in-time recovery.
 #
 # Secret pi-backup-secrets (create it like the others, never commit it):
-#   DATABASE_URL           a read-only role is enough for pg_dump
+#   DATABASE_URL_<AREA>    one per business area (ADR-005): PLATFORM, PROPERTY, PASSPORT, INSPECTION, OPERATIONS,
+#                          REPORTS, EVIDENCE, DOCUMENTS, PRIVACY. A read-only role per database is enough for pg_dump.
 #   BACKUP_BUCKET          e.g. s3://pi-db-backups (a separate bucket, versioned, with a 35-day expiry rule)
 #   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION   credentials that can only write to that bucket
 #   BACKUP_S3_ENDPOINT     optional, for S3-compatible storage other than AWS (Cloudflare R2, MinIO, DigitalOcean...)
@@ -40,21 +41,27 @@ spec:
             fsGroup: 1000
             seccompProfile: { type: RuntimeDefault }
           initContainers:
-            # 1. Dump: custom format (compressed, restorable table by table), consistent snapshot, no ownership.
+            # 1. Dump every area's database: custom format (compressed, restorable table by table), each a consistent
+            #    snapshot, no ownership. A missing area URL fails the run, so a new area is never silently skipped.
             - name: dump
               image: postgres:16-alpine
               command: ["sh", "-c"]
               args:
                 - |
                   set -eu
-                  name="pi-$(date -u +%Y-%m-%dT%H%MZ).dump"
-                  pg_dump --format=custom --no-owner --no-privileges --dbname="$DATABASE_URL" --file="/backup/$name"
-                  pg_restore --list "/backup/$name" > /dev/null   # the file must be readable before it is uploaded
-                  sha256sum "/backup/$name" > "/backup/$name.sha256"
-                  echo "$name" > /backup/NAME
-              env:
-                - name: DATABASE_URL
-                  valueFrom: { secretKeyRef: { name: pi-backup-secrets, key: DATABASE_URL } }
+                  run="$(date -u +%Y-%m-%dT%H%MZ)"
+                  mkdir -p "/backup/$run"
+                  for area in platform property passport inspection operations reports evidence documents privacy; do
+                    var="DATABASE_URL_$(echo "$area" | tr '[:lower:]' '[:upper:]')"
+                    url="$(printenv "$var" || true)"
+                    [ -n "$url" ] || { echo "$var is not set" >&2; exit 1; }
+                    pg_dump --format=custom --no-owner --no-privileges --dbname="$url" --file="/backup/$run/$area.dump"
+                    pg_restore --list "/backup/$run/$area.dump" > /dev/null   # readable before it is uploaded
+                  done
+                  (cd "/backup/$run" && sha256sum ./*.dump > SHA256SUMS)
+                  echo "$run" > /backup/NAME
+              envFrom:
+                - secretRef: { name: pi-backup-secrets }
               resources:
                 requests: { cpu: 100m, memory: 128Mi }
                 limits: { cpu: "1", memory: 512Mi }
@@ -75,9 +82,8 @@ spec:
                   name="$(cat /backup/NAME)"
                   endpoint=""
                   if [ -n "${BACKUP_S3_ENDPOINT:-}" ]; then endpoint="--endpoint-url $BACKUP_S3_ENDPOINT"; fi
-                  aws $endpoint s3 cp "/backup/$name" "$BACKUP_BUCKET/daily/$name" --only-show-errors
-                  aws $endpoint s3 cp "/backup/$name.sha256" "$BACKUP_BUCKET/daily/$name.sha256" --only-show-errors
-                  echo "uploaded $name"
+                  aws $endpoint s3 cp "/backup/$name/" "$BACKUP_BUCKET/daily/$name/" --recursive --only-show-errors
+                  echo "uploaded $name ($(ls /backup/$name | wc -l) files)"
               envFrom:
                 - secretRef: { name: pi-backup-secrets }
               env:
