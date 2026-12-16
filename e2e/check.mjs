@@ -149,7 +149,7 @@ for (const path of target.pages) {
     }
     for (const e of consoleErrors) fail(where, `console: ${e.slice(0, 200)}`);
 
-    await page.screenshot({ path: `${outDir}${(path.replace(/[^a-z0-9]+/gi, "_") || "_home")}-${vp.name}.png`, fullPage: true });
+    await page.screenshot({ path: `${outDir}${(path.replace(/[^a-z0-9]+/gi, "_") || "_home")}-${vp.name}.jpg`, fullPage: true, type: "jpeg", quality: 70 });
     await page.close();
   }
 }
