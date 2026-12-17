@@ -43,7 +43,7 @@ export default function Jobs() {
               {error && <Banner tone="bad">{error.message}</Banner>}
             </View>
           }
-          ListEmptyComponent={error ? null : <Text style={type.body}>No inspections are assigned to you right now.</Text>}
+          ListEmptyComponent={error ? undefined : <Text style={type.body}>No inspections are assigned to you right now.</Text>}
           renderItem={({ item }) => (
             <Link href={{ pathname: "/jobs/[jobId]", params: { jobId: item.id } }} asChild>
               <Pressable
