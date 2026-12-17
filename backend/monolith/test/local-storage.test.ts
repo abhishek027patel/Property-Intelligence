@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
-import { LocalDiskStorage } from "../src/platform/local-storage.ts";
+import { LocalDiskStorage, PART_CONTENT_TYPE } from "../src/platform/local-storage.ts";
 
 test("local storage keeps files inside its folder and checks size", async () => {
   const storage = new LocalDiskStorage({ root: mkdtempSync(join(tmpdir(), "pi-ls-")), publicBaseUrl: "http://api.test", signingKey: "k" });
@@ -34,18 +34,17 @@ test("local storage deletes objects; deleting a missing one is not an error", as
   await assert.rejects(storage.delete("../outside"), /Invalid object key/);
 });
 
-test("resumable uploads: parts are kept per upload, can be sent again, and join in order", async () => {
+test("resumable uploads: parts are signed objects under the file's key, can be sent again, and join in order", async () => {
   const storage = new LocalDiskStorage({ root: mkdtempSync(join(tmpdir(), "pi-ls-")), publicBaseUrl: "http://api.test", signingKey: "k" });
   const key = "jobs/J/evidence/E9";
   const { uploadId } = await storage.startMultipart(key, "video/mp4");
   const slot = await storage.createPartSlot(key, uploadId, 2, 3);
   const u = new URL(slot.uploadUrl);
-  assert.equal(u.pathname.startsWith("/v1/storage/parts/"), true);
-  assert.ok(storage.verify(["PART", key, uploadId, "2", "3", u.searchParams.get("expires") ?? ""], u.searchParams.get("sig") ?? ""));
-  await storage.writePart(key, uploadId, 2, Readable.from([Buffer.from("xyz")]), 3);
-  await storage.writePart(key, uploadId, 1, Readable.from([Buffer.from("bad")]), 5);
-  await storage.writePart(key, uploadId, 1, Readable.from([Buffer.from("abcde")]), 5); // a retry replaces the part
-  await assert.rejects(storage.writePart(key, uploadId, 3, Readable.from([Buffer.alloc(9)]), 5), /larger/);
+  assert.equal(u.searchParams.get("ct"), PART_CONTENT_TYPE);
+  assert.equal(slot.objectKey, `${key}.parts/${uploadId}/2`);
+  await storage.write(`${key}.parts/${uploadId}/2`, Readable.from([Buffer.from("xyz")]), 3);
+  await storage.write(`${key}.parts/${uploadId}/1`, Readable.from([Buffer.from("bad")]), 5);
+  await storage.write(`${key}.parts/${uploadId}/1`, Readable.from([Buffer.from("abcde")]), 5); // a retry replaces the part
   const parts = await storage.listParts(key, uploadId);
   assert.deepEqual(parts.map((p) => [p.partNumber, p.sizeBytes]), [[1, 5], [2, 3]]);
   await assert.rejects(storage.listParts("jobs/J/evidence/OTHER", uploadId), { code: "upload-gone" }, "an upload belongs to one key");

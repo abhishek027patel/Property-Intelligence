@@ -27,7 +27,6 @@ const config: Config = {
   paymentGateway: { provider: null, keyId: null, keySecret: null, webhookSecret: null },
   customerAppUrl: "http://localhost:3000",
   notifications: { email: { provider: null, apiKey: null, from: null }, whatsapp: { provider: null, token: null, phoneNumberId: null, apiVersion: null, language: null } },
-};
   mobile: {
     inspector: { minimumVersion: "1.2.0", latestVersion: "1.4.0", androidUrl: "https://play.example/inspector", iosUrl: null },
     customer: { minimumVersion: "0.0.0", latestVersion: "0.0.0", androidUrl: null, iosUrl: null },
@@ -119,12 +118,11 @@ test("resumable evidence upload: parts, resume after a break, join, integrity ch
     const link = await call("POST", `/v1/evidence/${id}/parts/${n}`, "operations");
     assert.equal(link.status, 201);
     const url = new URL(link.body.uploadUrl);
-    return fetch(`${base}${url.pathname}${url.search}`, { method: "PUT", body });
+    return fetch(`${base}${url.pathname}${url.search}`, { method: "PUT", headers: { "content-type": link.body.contentType }, body });
   };
   assert.equal((await call("POST", `/v1/evidence/${id}/parts/3`, "operations")).status, 422, "no part 3");
   const p2 = await put(2, bytes.subarray(UPLOAD_PART_BYTES));
-  assert.equal(p2.status, 200);
-  assert.ok(p2.headers.get("etag"));
+  assert.equal(p2.status, 201);
 
   // The connection broke: the app asks what is missing and sends only that.
   const status = await call("GET", `/v1/evidence/${id}/parts`, "operations");
@@ -132,7 +130,7 @@ test("resumable evidence upload: parts, resume after a break, join, integrity ch
   const early = await call("POST", `/v1/evidence/${id}/complete`, "operations");
   assert.equal(early.status, 409);
   assert.match(early.body.detail, /part\(s\) 1/);
-  assert.equal((await put(1, bytes.subarray(0, UPLOAD_PART_BYTES))).status, 200);
+  assert.equal((await put(1, bytes.subarray(0, UPLOAD_PART_BYTES))).status, 201);
 
   const done = await call("POST", `/v1/evidence/${id}/complete`, "operations");
   assert.equal(done.status, 200);

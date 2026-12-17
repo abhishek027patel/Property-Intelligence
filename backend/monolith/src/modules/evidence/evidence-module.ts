@@ -149,7 +149,8 @@ export function evidenceRouter(deps: {
     const size = partSize(sizeBytes, partNumber);
     if (size === null) throw new ProblemError(422, "invalid-part", "No such part", `Parts are numbered 1 to ${partCount(sizeBytes)}.`);
     const slot = await deps.storage.createPartSlot(objectKey, uploadId, partNumber, size);
-    res.status(201).json({ partNumber, sizeBytes: size, uploadUrl: slot.uploadUrl, expiresAt: slot.expiresAt });
+    // Send the part with this Content-Type (signed for local storage, ignored by S3).
+    res.status(201).json({ partNumber, sizeBytes: size, uploadUrl: slot.uploadUrl, expiresAt: slot.expiresAt, contentType: "application/octet-stream" });
   });
 
   router.get("/v1/evidence/:evidenceId", requirePermission("inspector_app.use", "jobs.view"), async (req, res) => {
