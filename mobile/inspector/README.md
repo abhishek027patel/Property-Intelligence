@@ -1,0 +1,58 @@
+# PI Inspector (Android and iOS)
+
+The inspector app (SSOT 34, 141). Expo SDK 58 + React Native, TypeScript, sharing `@pi/domain` with the web apps
+and the API, so the rules on the phone are the server's rules.
+
+**This version:** sign-in with the staff account, the inspections assigned to you, each inspection's details and
+checklist, and Settings (your phones, sign out). Capture on the phone — checklist answers, photos, measurements,
+offline queue, resumable uploads — comes next (SSOT 141.3). Until then inspectors use the web inspector app in
+`frontend/workforce` (`/inspector`).
+
+## Sample mode
+
+Without `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_OIDC_ISSUER` the app needs no server or sign-in and shows the
+labelled sample jobs from `@pi/domain/sample-inspection`. The APK built by CI with empty inputs is in sample mode.
+
+## Try it on a phone without any account
+
+1. Actions → **Mobile · Android APK** → Run workflow (leave the addresses empty for sample mode).
+2. Download the `pi-inspector-android` artifact from the run, unzip it and open the `.apk` on an Android phone
+   (allow installs from that source when asked).
+
+The APK is signed with a debug key: for testing only. Store builds need the Google Play and Apple accounts (SSOT 141.6).
+
+## Develop
+
+```sh
+pnpm install
+cp mobile/inspector/.env.example mobile/inspector/.env.local   # optional: point at a local API and Keycloak
+pnpm --filter @pi/mobile-inspector android    # builds a development app on an emulator or USB phone
+pnpm --filter @pi/mobile-inspector start      # Metro, once the development app is installed
+```
+
+Expo Go cannot complete sign-in (Keycloak only accepts the app's own `pi-inspector://auth/callback` address), so use
+a development build (`expo run:android` / `expo run:ios`). Android blocks plain `http://` by default: use `https://`
+addresses, or sample mode, on a phone.
+
+| Setting | Meaning |
+|---|---|
+| `EXPO_PUBLIC_API_URL` | The API, e.g. `https://api.example.com` |
+| `EXPO_PUBLIC_OIDC_ISSUER` | The staff realm, e.g. `https://staff-auth.example.com/realms/pi-staff` |
+| `EXPO_PUBLIC_OIDC_CLIENT_ID` | `pi-inspector-mobile` (default) |
+
+## How it works
+
+- **Sign-in** (`lib/auth.tsx`): Authorization Code + PKCE in the system browser; tokens only in the keychain /
+  keystore (`expo-secure-store`); refreshed a minute before they expire, one refresh at a time (Keycloak rotates
+  refresh tokens); revoked on sign-out. Accounts without the `inspector_app.use` permission are signed out.
+- **Start-up** (`lib/session.tsx`): asks `GET /v1/app-config` whether this version is still supported (blocks use
+  when an update is required), then checks the phone in (`POST /v1/me/devices`). A phone removed in Settings — here or
+  on another phone — gets `410 device-removed` and is signed out.
+- **API** (`lib/api.ts`): bearer token, `Idempotency-Key` on every write, the server's own error text.
+- Pure logic (`lib/*-core.ts`) has unit tests: `pnpm --filter @pi/mobile-inspector test`.
+
+## Versions
+
+Expo picks the versions of its packages for the SDK. After changing dependencies, run the **Lockfile** workflow: it
+runs `expo:pin` and pushes `package.json` and `pnpm-lock.yaml` to the `chore/lockfile` branch. CI checks the versions
+with `expo install --check`.

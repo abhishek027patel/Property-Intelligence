@@ -2,6 +2,7 @@
 # keep their own build tools and are not listed here.
 packages:
   - "frontend/*"
+  - "mobile/*"
   - "packages/*"
   - "backend/monolith"
   - "backend/microservices/notification-service"

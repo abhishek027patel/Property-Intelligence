@@ -1,0 +1,67 @@
+# Builds an installable Android APK of a mobile app, with no store or Expo account (SSOT 141).
+# Actions → "Mobile · Android APK" → Run workflow, then download the APK from the run's artifacts and install it on a
+# phone (allow installs from this source). Without an API address the app runs in sample mode (labelled sample jobs).
+# The APK is signed with the debug key from `expo prebuild`: for testing only, never for the Play Store.
+name: Mobile · Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which app
+        type: choice
+        options: [inspector]
+        default: inspector
+      api_url:
+        description: API address the app talks to (https://…). Empty = sample mode
+        required: false
+        default: ""
+      oidc_issuer:
+        description: Staff Keycloak realm, e.g. https://staff-auth.example.com/realms/pi-staff. Empty = sample mode
+        required: false
+        default: ""
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-android.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Android APK · ${{ inputs.app || 'inspector' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      APP: ${{ inputs.app || 'inspector' }}
+      EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+      EXPO_PUBLIC_OIDC_ISSUER: ${{ inputs.oidc_issuer }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Generate the native Android project
+        working-directory: mobile/${{ env.APP }}
+        run: pnpm exec expo prebuild --platform android --no-install --clean
+      - name: Build the APK (release build, debug-signed)
+        working-directory: mobile/${{ env.APP }}/android
+        run: ./gradlew assembleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pi-${{ env.APP }}-android
+          path: mobile/${{ env.APP }}/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
