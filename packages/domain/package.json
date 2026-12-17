@@ -41,7 +41,8 @@
     "./customer-views": "./src/customer-views.ts",
     "./sample": "./src/sample/sample-property.ts",
     "./sample-quotes": "./src/sample/sample-quotes.ts",
-    "./mobile": "./src/mobile.ts"
+    "./mobile": "./src/mobile.ts",
+    "./sample-inspection": "./src/sample/sample-inspection.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

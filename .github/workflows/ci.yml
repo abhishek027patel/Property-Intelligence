@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       frontend: ${{ steps.pick.outputs.frontend }}
+      mobile: ${{ steps.pick.outputs.mobile }}
       java: ${{ steps.pick.outputs.java }}
       python: ${{ steps.pick.outputs.python }}
       docker: ${{ steps.pick.outputs.docker }}
@@ -91,6 +92,35 @@ jobs:
           path: e2e/results/
           if-no-files-found: ignore
           retention-days: 14
+
+  # Mobile apps (SSOT 141): typecheck, unit tests, and a full JavaScript bundle for Android (catches import and
+  # resolution errors without a native build). The installable APK is built by mobile-android.yml.
+  mobile:
+    name: Mobile · ${{ matrix.app }}
+    needs: changes
+    if: needs.changes.outputs.mobile != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.changes.outputs.mobile) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Expo SDK versions match
+        working-directory: mobile/${{ matrix.app }}
+        run: pnpm exec expo install --check
+      - name: Typecheck
+        run: pnpm --filter "./mobile/${{ matrix.app }}" typecheck
+      - name: Unit tests
+        run: pnpm --filter "./mobile/${{ matrix.app }}" test
+      - name: Android bundle
+        run: pnpm --filter "./mobile/${{ matrix.app }}" bundle:android
 
   packages:
     name: Packages · domain
@@ -378,7 +408,7 @@ jobs:
   result:
     name: CI result
     runs-on: ubuntu-latest
-    needs: [changes, frontend, packages, backend-monolith, ms-java, ms-python, ms-node, ms-dotnet, gateway-kong, docker, identity, kubernetes]
+    needs: [changes, frontend, mobile, packages, backend-monolith, ms-java, ms-python, ms-node, ms-dotnet, gateway-kong, docker, identity, kubernetes]
     if: always()
     steps:
       - name: Every needed job passed

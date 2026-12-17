@@ -35,6 +35,7 @@ export function outputs(run, cfg = config) {
   const rows = (prefix) => names(prefix).map((n) => cfg.matrices[prefix][n]);
   return {
     frontend: JSON.stringify(names("frontend")),
+    mobile: JSON.stringify(names("mobile")),
     java: JSON.stringify(names("java")),
     python: JSON.stringify(rows("python")),
     docker: JSON.stringify(rows("docker")),

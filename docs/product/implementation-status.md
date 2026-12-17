@@ -392,4 +392,15 @@ Built ahead of the plan's Phase 3 at the owner's request. Owner decisions: every
 - ✅ **Resumable uploads:** evidence can go up in 5 MiB parts (required above 25 MB, up to 200 MB). Fresh signed link per part, a list of what is still missing to resume after a break, join and SHA-256 check on completion. Local disk and any S3-compatible store (multipart); no new dependency.
 - ✅ **App version:** `GET /v1/app-config` before sign-in says whether an update is required or available, with the store link. Versions come from `MOBILE_*` settings.
 - ✅ **Devices:** each app checks in on start (installation, version, notification token). People list and remove their devices; a removed device gets 410 and signs out. Tokens are never returned. Customers' devices are in their data export and erased with their account.
-- ⏳ Still to do for mobile: push notifications (adapter for Expo, FCM and APNs; needs the Firebase and Apple accounts to send for real), image thumbnails, deep links, then the inspector app itself (part 2).
+- ⏳ Still to do for mobile: push notifications (adapter for Expo, FCM and APNs; needs the Firebase and Apple accounts to send for real), image thumbnails, deep links.
+
+## 31. Mobile apps, part 2: inspector app shell (SSOT 34, 141.3) — 18 Dec 2026
+
+- ✅ `mobile/inspector`: Expo SDK 58 + React Native, TypeScript, `@pi/domain` shared (sample jobs moved there from the staff app so both inspector apps use one copy).
+- ✅ Sign-in with the staff account (PKCE, tokens in the keychain/keystore, refresh with rotation, revoke on sign-out); non-inspector accounts are signed out.
+- ✅ Start-up: supported-version check (blocks when an update is required), device check-in; a removed phone is signed out.
+- ✅ Screens: assigned inspections (pull to refresh), inspection details and checklist by system, Settings (account, this and other phones, remove, sign out). Platform palette; text scales with the phone's setting; screen-reader labels.
+- ✅ Sample mode with labelled sample jobs when no API is set, so the APK can be tried with no server.
+- ✅ CI: typecheck, unit tests, Expo version check and an Android bundle on every change; workflow **Mobile · Android APK** builds an installable debug-signed APK (no accounts).
+- ⏳ Next (part 3): capture on the phone — checklist answers, camera with capture time and item, measurements, offline SQLite queue, resumable photo uploads, background sync, conflicts, battery and storage warnings, submit.
+- 👤 Bundle id `com.propertyintelligence.inspector` is a placeholder: confirm the real one before the first store build.

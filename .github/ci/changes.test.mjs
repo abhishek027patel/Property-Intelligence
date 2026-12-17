@@ -33,3 +33,10 @@ test("outputs feed the matrices", () => {
   assert.equal(out.java, "[]");
   assert.equal(out.monolith, "false");
 });
+
+test("a change to the inspector app runs only its own job (plus the shared JS checks it reads)", () => {
+  const run = affected(["mobile/inspector/app/index.tsx"]);
+  assert.deepEqual(JSON.parse(outputs(run).mobile), ["inspector"]);
+  assert.ok(!run.has("frontend:figma") && !run.has("monolith"));
+  assert.ok(affected(["packages/domain/src/mobile.ts"]).has("mobile:inspector"), "the app compiles the shared rules in");
+});

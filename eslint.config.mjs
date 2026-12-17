@@ -18,6 +18,9 @@ export default tseslint.config(
       "**/next-env.d.ts",
       "backend/microservices/*/target/**",
       "backend/microservices/gateway/**",
+      "mobile/*/android/**",
+      "mobile/*/ios/**",
+      "mobile/*/.expo/**",
     ],
   },
   js.configs.recommended,
@@ -46,6 +49,13 @@ export default tseslint.config(
       // Scrollable regions (wide comparison tables) must be focusable so keyboard users can scroll them.
       "jsx-a11y/no-noninteractive-tabindex": ["error", { roles: ["tabpanel", "region"], tags: [] }],
     },
+  },
+  {
+    // Mobile apps (React Native): React hooks rules. Accessibility is set per component (accessibilityRole/Label).
+    files: ["mobile/**/*.{ts,tsx}"],
+    plugins: { "react-hooks": reactHooks },
+    languageOptions: { globals: { ...globals.browser } },
+    rules: { ...reactHooks.configs.recommended.rules },
   },
   {
     // Browser checks: code inside page.evaluate runs in the page, with browser globals and axe-core.

@@ -1,5 +1,7 @@
 # Regenerates pnpm-lock.yaml on demand (Actions → "Lockfile" → Run workflow) and pushes it to the branch
 # "chore/lockfile" for review and merge. Used when dependencies change and nobody has a local pnpm install.
+# Mobile apps: Expo chooses the versions of its packages for the app's SDK (`expo:pin`), so their package.json
+# files are pushed too.
 name: Lockfile
 
 on:
@@ -18,12 +20,19 @@ jobs:
         with:
           node-version: 22
       - name: Resolve dependencies (no install)
+        if: ${{ hashFiles('mobile/*/package.json') == '' }}
         run: pnpm install --lockfile-only
+      - name: Install, then let Expo pin its package versions for each mobile app
+        if: ${{ hashFiles('mobile/*/package.json') != '' }}
+        run: |
+          pnpm install --no-frozen-lockfile
+          pnpm --filter "./mobile/*" run expo:pin
+          pnpm install --lockfile-only
       - name: Push to chore/lockfile
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B chore/lockfile
-          git add pnpm-lock.yaml
+          git add pnpm-lock.yaml mobile/*/package.json 2>/dev/null || git add pnpm-lock.yaml
           git commit -m "Regenerate pnpm-lock.yaml" || { echo "Lockfile unchanged"; exit 0; }
           git push --force origin chore/lockfile

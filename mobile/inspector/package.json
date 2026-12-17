@@ -1,0 +1,38 @@
+{
+  "name": "@pi/mobile-inspector",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PI Inspector: the inspector app for Android and iOS (SSOT 34, 141). Expo + React Native.",
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test \"test/*.test.ts\"",
+    "bundle:android": "expo export --platform android --output-dir dist",
+    "expo:pin": "expo install expo expo-router expo-auth-session expo-crypto expo-secure-store expo-web-browser expo-constants expo-linking expo-status-bar expo-application expo-device react react-native react-native-safe-area-context react-native-screens && expo install --dev @types/react typescript"
+  },
+  "dependencies": {
+    "@pi/domain": "workspace:*",
+    "expo": "~58.0.0",
+    "expo-application": "*",
+    "expo-auth-session": "*",
+    "expo-constants": "*",
+    "expo-crypto": "*",
+    "expo-device": "*",
+    "expo-linking": "*",
+    "expo-router": "*",
+    "expo-secure-store": "*",
+    "expo-status-bar": "*",
+    "expo-web-browser": "*",
+    "react": "*",
+    "react-native": "*",
+    "react-native-safe-area-context": "*",
+    "react-native-screens": "*"
+  },
+  "devDependencies": {
+    "@types/react": "*",
+    "typescript": "*"
+  }
+}

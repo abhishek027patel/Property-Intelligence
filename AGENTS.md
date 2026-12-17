@@ -12,6 +12,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
   - `frontend/workforce` — staff app (port 3002, SSOT 140, ADR-003): dashboard, jobs (`/ops`), schedule, report authoring and print, inspectors, audit log, inspector PWA (`/inspector`). Figma design direction. Per-action permissions in `lib/auth/roles.ts`; the role switcher is a sign-in placeholder.
   - `frontend/v0` — Next.js frontend in the v0 design direction (port 3001).
   - `frontend/partners` — vendor portal (port 3003, SSOT 37) behind its Partner BFF (`/bff`, SSOT 41): registration and the five vendor states, leads, quotes, projects (milestones, invoices, completion, warranty). Figma design direction. Vendors sign in with their own Keycloak (realm `pi-partners`).
+  - `mobile/inspector` — PI Inspector for Android and iOS (SSOT 141): Expo + React Native, `@pi/domain` shared. Sign-in (Keycloak PKCE, staff realm), assigned jobs, job details and checklist, devices. Sample mode without an API address. APK from the "Mobile · Android APK" workflow; Expo package versions are pinned by the Lockfile workflow (`expo:pin`).
   - `backend/monolith` — Express + TypeScript modular monolith (MVP). `backend/microservices` — polyglot target architecture (ASP.NET gateway, Spring Boot, Django, FastAPI, Node). Both implement `backend/contracts/openapi/`; read `backend/README.md` first.
   - Telemetry: OpenTelemetry in the API (`backend/monolith/src/telemetry.ts`), off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set; vendor-neutral OTLP. Metrics never carry personal data or property ids.
   - External integrations stay behind ports. AI model: any provider via `LLM_PROVIDER` (openai, anthropic, gemini, openai-compatible) — never hard-code one vendor. File storage: `OBJECT_STORAGE_PROVIDER` = local disk or s3 (any S3-compatible cloud). Payments and notifications are not configured yet. Never commit keys.
@@ -54,7 +55,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 
 ## Commands (run from the repository root)
 - Install: `pnpm install`
-- Development: `pnpm dev` (all frontends), `pnpm dev:figma` (http://localhost:3000), `pnpm dev:v0` (http://localhost:3001), `pnpm dev:workforce` (http://localhost:3002)
+- Development: `pnpm dev` (all frontends), `pnpm dev:inspector-app` (Metro for the mobile inspector app), `pnpm dev:figma` (http://localhost:3000), `pnpm dev:v0` (http://localhost:3001), `pnpm dev:workforce` (http://localhost:3002)
 - Typecheck: `pnpm typecheck` (frontends and `@pi/domain`)
 - Build: `pnpm build`, `pnpm build:figma`, `pnpm build:v0`, `pnpm build:workforce`
 - Docker: `pnpm docker:build`, `pnpm docker:up`
