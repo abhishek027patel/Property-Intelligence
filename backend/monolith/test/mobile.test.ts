@@ -60,11 +60,12 @@ test("app versions: before sign-in, below the minimum must update, the store lin
   const required = await fetch(`${base}/v1/app-config?app=inspector&platform=android&version=1.1.9`);
   assert.equal(required.status, 200);
   assert.match(required.headers.get("cache-control") ?? "", /max-age=300/);
-  const body = await required.json();
+  const body = (await required.json()) as { update: string; updateUrl: string | null };
   assert.equal(body.update, "REQUIRED");
   assert.equal(body.updateUrl, "https://play.example/inspector");
-  assert.equal((await (await fetch(`${base}/v1/app-config?app=inspector&platform=ios&version=1.3.0`)).json()).update, "AVAILABLE");
-  assert.equal((await (await fetch(`${base}/v1/app-config?app=inspector&platform=android`)).json()).update, null);
+  const update = async (q: string) => ((await (await fetch(`${base}/v1/app-config?${q}`)).json()) as { update: string | null }).update;
+  assert.equal(await update("app=inspector&platform=ios&version=1.3.0"), "AVAILABLE");
+  assert.equal(await update("app=inspector&platform=android"), null);
   assert.equal((await fetch(`${base}/v1/app-config?app=other&platform=android`)).status, 400);
 });
 
