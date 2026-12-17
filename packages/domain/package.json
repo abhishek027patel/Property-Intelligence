@@ -40,7 +40,8 @@
     "./privacy": "./src/privacy.ts",
     "./customer-views": "./src/customer-views.ts",
     "./sample": "./src/sample/sample-property.ts",
-    "./sample-quotes": "./src/sample/sample-quotes.ts"
+    "./sample-quotes": "./src/sample/sample-quotes.ts",
+    "./mobile": "./src/mobile.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

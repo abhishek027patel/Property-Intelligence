@@ -385,3 +385,11 @@ Built ahead of the plan's Phase 3 at the owner's request. Owner decisions: every
 - ✅ **Staff screens** (workforce): Vendors (states, documents, decisions: business check, licence, approve, suspend, reinstate) and Vendor work (quote requests; projects, with dispute settlement). New role `vendor_manager`.
 - ✅ **Customer screens** (Figma and v0, costs section): ask for quotes from a finding (consent, choice of photos), compare quotes against the estimate with each vendor's five states, accept or close, and follow the project (confirm milestones, mark invoices paid or dispute them, confirm completion, raise a dispute). The sample property shows a labelled sample.
 - 👤 **Owner:** create the `pi_partners` and `keycloak_partners` databases and the partner Keycloak secret; approve the first vendors; decide whether vendors pay anything (no fees are built).
+
+## 30. Mobile apps, part 1: backend (SSOT 141.5) — 18 Dec 2026
+
+- ✅ **Sign-in:** the Keycloak clients `pi-inspector-mobile` (staff) and `pi-customer-mobile` (customers) were already there: public clients, Authorization Code + PKCE (S256), the API audience, refresh-token rotation. Apps revoke their refresh token at Keycloak's revocation endpoint on sign-out.
+- ✅ **Resumable uploads:** evidence can go up in 5 MiB parts (required above 25 MB, up to 200 MB). Fresh signed link per part, a list of what is still missing to resume after a break, join and SHA-256 check on completion. Local disk and any S3-compatible store (multipart); no new dependency.
+- ✅ **App version:** `GET /v1/app-config` before sign-in says whether an update is required or available, with the store link. Versions come from `MOBILE_*` settings.
+- ✅ **Devices:** each app checks in on start (installation, version, notification token). People list and remove their devices; a removed device gets 410 and signs out. Tokens are never returned. Customers' devices are in their data export and erased with their account.
+- ⏳ Still to do for mobile: push notifications (adapter for Expo, FCM and APNs; needs the Firebase and Apple accounts to send for real), image thumbnails, deep links, then the inspector app itself (part 2).

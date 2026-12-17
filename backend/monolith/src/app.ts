@@ -31,6 +31,8 @@ import type { StoredDocument } from "./domain/documents.ts";
 import { publishedVersion, type ChecklistVersion } from "./domain/checklists.ts";
 import { managementRouter, currentSettings } from "./modules/management/management-module.ts";
 import { siteRouter } from "./modules/site/site-module.ts";
+import { appConfigRouter, devicesRouter } from "./modules/mobile/mobile-module.ts";
+import type { Device } from "./domain/mobile.ts";
 import { clientErrorsRouter } from "./modules/observability/client-errors-module.ts";
 import { staffRouter } from "./modules/staff/staff-module.ts";
 import { rateLimits, trustProxy } from "./http/rate-limit.ts";
@@ -57,7 +59,14 @@ import { vendorsRouter, type VendorStores } from "./modules/vendors/vendors-modu
 
 type DraftData = Parameters<typeof inspectionRouter>[0]["drafts"] extends AggregateStore<infer D> ? D : never;
 
+/** Mobile defaults when no configuration is given (tests): every version accepted, no store links. */
+const DEFAULT_MOBILE = {
+  inspector: { minimumVersion: "0.0.0", latestVersion: "0.0.0", androidUrl: null, iosUrl: null },
+  customer: { minimumVersion: "0.0.0", latestVersion: "0.0.0", androidUrl: null, iosUrl: null },
+};
+
 export type Stores = {
+  devices: AggregateStore<Device>;
   properties: AggregateStore<PropertyRecord>;
   workspaces: AggregateStore<PropertyWorkspace>;
   inspectionJobs: AggregateStore<InspectionJob>;
@@ -108,6 +117,7 @@ export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryA
     quotes: new MemoryStore(outbox),
     vendorProjects: new MemoryStore(outbox),
     partnerFiles: new MemoryStore(outbox),
+    devices: new MemoryStore(outbox),
     aiCalls: async () => aiLog.map((e) => ({ feature: e.feature, provider: e.provider, model: e.model, inputTokens: e.inputTokens, outputTokens: e.outputTokens, latencyMs: e.latencyMs, status: e.status, at: e.at ?? new Date().toISOString() })),
     audit: new MemoryAuditLog(),
     outbox,
@@ -145,6 +155,7 @@ export function postgresStores(db: Databases): Stores {
     quotes: new PgStore(at("partners"), "partners.quotes"),
     vendorProjects: new PgStore(at("partners"), "partners.projects"),
     partnerFiles: new PgStore(at("partners"), "partners.files"),
+    devices: new PgStore(at("platform"), "platform.devices"),
     aiCalls: async () => {
       const { rows } = await platform.query<{ feature: string; provider: string | null; model: string | null; input_tokens: number | null; output_tokens: number | null; latency_ms: number | null; status: string; created_at: Date }>(
         "select feature, provider, model, input_tokens, output_tokens, latency_ms, status, created_at from intelligence.ai_requests where created_at > now() - interval '400 days' order by created_at desc limit 100000",
@@ -255,6 +266,7 @@ export function createApp(
   const features = async () => (await platformSettings()).features;
   app.use(siteRouter({ settings: platformSettings }));
   app.use(clientErrorsRouter());
+  app.use(appConfigRouter(config.mobile ?? DEFAULT_MOBILE));
   app.use(authenticate(config, options.verifiers));
   app.use(limits.byUser);
   app.use(auditWrites(stores.audit));
@@ -291,7 +303,8 @@ export function createApp(
   app.use(paymentsRouter({ payments: stores.payments, jobs: stores.opsJobs }));
   app.use(inspectorsRouter({ inspectors: stores.inspectors, jobs: stores.opsJobs }));
   app.use(supportRouter({ cases: stores.cases, jobs: stores.opsJobs }));
-  app.use(privacyRouter({ consents: stores.consents, requests: stores.deletionRequests, policies, passportEntries: stores.passportEntries, quoteRequests: stores.quoteRequests, vendorProjects: stores.vendorProjects, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
+  app.use(devicesRouter({ devices: stores.devices }));
+  app.use(privacyRouter({ consents: stores.consents, requests: stores.deletionRequests, policies, passportEntries: stores.passportEntries, devices: stores.devices, quoteRequests: stores.quoteRequests, vendorProjects: stores.vendorProjects, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
   app.use(staffRouter({ ...(integrations.staff ? { directory: integrations.staff } : {}) }));
   app.use(documentsRouter({ documents: stores.documents, properties: stores.properties, storage: integrations.storage, features }));
   app.use(documentReviewRouter({ documents: stores.documents, storage: integrations.storage, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));

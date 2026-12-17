@@ -2,7 +2,7 @@ import { createHash, createHmac } from "node:crypto";
 import { Readable } from "node:stream";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { ProblemError } from "../http/problem.ts";
-import type { ObjectStorage, StoredObject, UploadSlot } from "./integrations.ts";
+import type { ObjectStorage, StoredObject, StoredPart, UploadSlot } from "./integrations.ts";
 
 /**
  * Cloud object storage through the S3 API — AWS S3, Cloudflare R2, MinIO, DigitalOcean Spaces, Backblaze B2,
@@ -55,7 +55,7 @@ export class S3Storage implements ObjectStorage {
   }
 
   /** AWS Signature V4, query-string form (a pre-signed URL). Exposed for tests against AWS's published example. */
-  presign(method: "GET" | "PUT" | "HEAD" | "DELETE", objectKey: string, expiresSeconds: number, headers: Record<string, string> = {}): string {
+  presign(method: "GET" | "PUT" | "HEAD" | "DELETE" | "POST", objectKey: string, expiresSeconds: number, headers: Record<string, string> = {}, params: Record<string, string> = {}): string {
     const { host, path, origin } = this.target(objectKey);
     const now = this.o.now();
     const amzDate = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -64,6 +64,7 @@ export class S3Storage implements ObjectStorage {
     const signed: Record<string, string> = { host, ...Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v.trim()])) };
     const names = Object.keys(signed).sort();
     const query: Record<string, string> = {
+      ...params,
       "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
       "X-Amz-Credential": `${this.o.accessKeyId}/${scope}`,
       "X-Amz-Date": amzDate,
@@ -124,5 +125,68 @@ export class S3Storage implements ObjectStorage {
   async read(objectKey: string): Promise<Readable | null> {
     const res = await this.get(objectKey);
     return res?.body ? Readable.fromWeb(res.body as unknown as WebReadableStream<Uint8Array>) : null;
+  }
+
+  /** A signed request the API itself makes (multipart control calls), with errors as problems. */
+  private async call(method: "GET" | "POST" | "DELETE", objectKey: string, params: Record<string, string>, body?: string): Promise<string> {
+    let res: Response;
+    try {
+      res = await this.o.fetch(this.presign(method, objectKey, 60, {}, params), { method, ...(body === undefined ? {} : { body, headers: { "content-type": "application/xml" } }) });
+    } catch {
+      throw new ProblemError(503, "storage-unreachable", "File storage did not respond");
+    }
+    const text = await res.text();
+    // CompleteMultipartUpload can answer 200 with an <Error> body.
+    if (!res.ok || /<Error>/.test(text)) {
+      if (res.status === 404 || /NoSuchUpload/.test(text)) throw new ProblemError(409, "upload-gone", "This upload has expired or was abandoned", "Start the upload again.");
+      throw new ProblemError(502, "storage-error", "File storage error", `The storage service returned ${res.status}.`);
+    }
+    return text;
+  }
+
+  async startMultipart(objectKey: string, contentType: string): Promise<{ uploadId: string }> {
+    let res: Response;
+    try {
+      res = await this.o.fetch(this.presign("POST", objectKey, 60, { "content-type": contentType }, { uploads: "" }), { method: "POST", headers: { "content-type": contentType } });
+    } catch {
+      throw new ProblemError(503, "storage-unreachable", "File storage did not respond");
+    }
+    const text = await res.text();
+    const uploadId = /<UploadId>([^<]+)<\/UploadId>/.exec(text)?.[1];
+    if (!res.ok || !uploadId) throw new ProblemError(502, "storage-error", "File storage error", `The storage service returned ${res.status}.`);
+    return { uploadId };
+  }
+
+  async createPartSlot(objectKey: string, uploadId: string, partNumber: number, _sizeBytes: number): Promise<UploadSlot> {
+    const uploadUrl = this.presign("PUT", objectKey, SLOT_SECONDS, {}, { partNumber: String(partNumber), uploadId });
+    return { uploadUrl, expiresAt: new Date(this.o.now().getTime() + SLOT_SECONDS * 1000).toISOString(), objectKey };
+  }
+
+  /** Parts already uploaded (at most 40 for a 200 MB file in 5 MiB parts, so one page). */
+  async listParts(objectKey: string, uploadId: string): Promise<StoredPart[]> {
+    const xml = await this.call("GET", objectKey, { uploadId, "max-parts": "1000" });
+    const parts: StoredPart[] = [];
+    for (const m of xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)) {
+      const block = m[1] ?? "";
+      const n = Number(/<PartNumber>(\d+)<\/PartNumber>/.exec(block)?.[1]);
+      const size = Number(/<Size>(\d+)<\/Size>/.exec(block)?.[1]);
+      const etag = (/<ETag>([^<]+)<\/ETag>/.exec(block)?.[1] ?? "").replace(/&quot;/g, '"');
+      if (n && etag) parts.push({ partNumber: n, sizeBytes: size, etag });
+    }
+    return parts.sort((a, b) => a.partNumber - b.partNumber);
+  }
+
+  async completeMultipart(objectKey: string, uploadId: string, parts: StoredPart[]): Promise<void> {
+    const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+    const body = `<CompleteMultipartUpload>${parts.map((p) => `<Part><PartNumber>${p.partNumber}</PartNumber><ETag>${esc(p.etag)}</ETag></Part>`).join("")}</CompleteMultipartUpload>`;
+    await this.call("POST", objectKey, { uploadId }, body);
+  }
+
+  async abortMultipart(objectKey: string, uploadId: string): Promise<void> {
+    try {
+      await this.call("DELETE", objectKey, { uploadId });
+    } catch (error) {
+      if (!(error instanceof ProblemError && error.status === 409)) throw error;
+    }
   }
 }

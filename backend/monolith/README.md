@@ -22,7 +22,7 @@ STORAGE=postgres DATABASE_URL=postgres://pi:pi@localhost:5432/pi pnpm --filter @
 | `customer` | My properties, booking (with terms acceptance), payment links |
 | `inspection` | Inspector jobs, checklists, drafts, submit with server-side completeness rules |
 | `operations` | Job workflow: payment, schedule, QA, approve, deliver, cancel, refund |
-| `evidence` | Signed upload slots, SHA-256 integrity check, downloads |
+| `evidence` | Signed upload slots, resumable uploads in 5 MiB parts, SHA-256 integrity check, downloads |
 | `documents` | Customer documents through the SSOT 21 statuses; what is usually missing |
 | `reports` | Authoring, versions, readiness checks, publishing to the customer |
 | `payments` | Manual records, Razorpay links and signed webhook, reconciliation |
@@ -34,6 +34,7 @@ STORAGE=postgres DATABASE_URL=postgres://pi:pi@localhost:5432/pi pnpm --filter @
 | `privacy` | Consent records, data export, account deletion workflow |
 | `intelligence` | Property assistant: context retrieval, any AI provider, request log |
 | `notifications` | Email and WhatsApp on business events |
+| `mobile` | App version check before sign-in, the person's devices (check-in, list, remove) |
 | `identity` · `admin` | Token verification (Keycloak JWKS) · `/v1/me`, metrics, audit log and CSV export |
 
 ```text
@@ -43,7 +44,7 @@ src/
   http/        problem details, correlation id, auth, permissions, CORS, idempotency, validation (zod)
   platform/    aggregate store (memory | postgres) + outbox, event bus, audit log, storage, AI, payments, messages, metrics
   modules/     one folder per module above
-migrations/    001_init … 005_privacy
+migrations/    one folder per database area (ADR-005): <area>/001_<area>.sql, later changes as 002_…
 test/          node:test; API tests run on in-memory storage
 ```
 
@@ -70,10 +71,13 @@ Permissions are per action in [`packages/domain/src/access.ts`](../../packages/d
 | Payments | `PAYMENT_PROVIDER=razorpay`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Staff record payments manually |
 | Email | `NOTIFY_EMAIL_PROVIDER` = `resend` · `sendgrid` · `postmark`, `NOTIFY_EMAIL_API_KEY`, `NOTIFY_EMAIL_FROM` | Logged, not sent |
 | WhatsApp | `NOTIFY_WHATSAPP_PROVIDER=whatsapp-cloud`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, optional `WHATSAPP_API_VERSION`, `WHATSAPP_TEMPLATE_LANGUAGE` | Logged, not sent. Needs approved templates `pi_payment_received`, `pi_inspection_scheduled`, `pi_report_ready`, `pi_inspection_cancelled`, `pi_refund_completed` |
+| Mobile apps | `MOBILE_INSPECTOR_MIN_VERSION`, `MOBILE_INSPECTOR_LATEST_VERSION`, `MOBILE_INSPECTOR_ANDROID_URL`, `MOBILE_INSPECTOR_IOS_URL`, and the same with `MOBILE_CUSTOMER_` | Every version accepted, no update offered. Below the minimum the app must update before it can be used |
 | Telemetry | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_HEADERS` | Off |
 | Events | `KAFKA_BROKERS` | Outbox delivered in-process |
 
 **Files:** the client gets a signed upload link, PUTs the file, then `…/complete` checks size and SHA-256. S3 works with AWS, Cloudflare R2, MinIO, DigitalOcean Spaces, Backblaze B2 and Google Cloud Storage (interop); the bucket needs a CORS rule allowing `PUT` with `Content-Type` from the app origins.
+
+**Resumable uploads (mobile, SSOT 141.5):** `POST /v1/evidence/uploads` with `resumable: true` (required above 25 MB, up to 200 MB) starts a multipart upload. The app asks `POST …/parts/{n}` for each part's signed link (5 MiB, the last one smaller; ask again when a link expires), `GET …/parts` to see what is still missing after a break, then `…/complete` joins the parts and checks size and SHA-256. Works on local disk and on any S3-compatible store. Set a lifecycle rule on the bucket to abort incomplete multipart uploads after 7 days.
 
 **AI:** every call is logged with provider, model, tokens and latency, and shows up in the staff app's AI usage screen. Model answers are always labelled as AI-generated and needing review. Errors never contain keys.
 
