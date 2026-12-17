@@ -1,11 +1,11 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, rename, rm, stat } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import { Transform, type Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { ProblemError } from "../http/problem.ts";
-import type { ObjectStorage, StoredObject, UploadSlot } from "./integrations.ts";
+import type { ObjectStorage, StoredObject, StoredPart, UploadSlot } from "./integrations.ts";
 
 /**
  * Local-disk object storage (product owner, 6 Dec 2026: storage is local for now).
@@ -18,6 +18,9 @@ import type { ObjectStorage, StoredObject, UploadSlot } from "./integrations.ts"
 
 const KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9/_.-]{0,300}$/;
 const SLOT_SECONDS = 15 * 60;
+const UPLOAD_ID = /^[a-f0-9]{32}$/;
+/** Parts are uploaded as plain bytes; S3 ignores the type of a part, the local store signs this one. */
+export const PART_CONTENT_TYPE = "application/octet-stream";
 
 function b64url(s: string): string {
   return Buffer.from(s, "utf8").toString("base64url");
@@ -110,5 +113,67 @@ export class LocalDiskStorage implements ObjectStorage {
       await rm(temp, { force: true });
       throw error;
     }
+  }
+
+  /**
+   * Resumable uploads: each part is an ordinary object at `<key>.parts/<uploadId>/<n>`, uploaded through the same
+   * signed link as any file, so parts stay inside the storage folder and belong to their file's key.
+   */
+  private partsKey(objectKey: string, uploadId: string): string {
+    if (!UPLOAD_ID.test(uploadId)) throw new ProblemError(400, "invalid-upload", "Invalid upload id");
+    return `${objectKey}.parts/${uploadId}`;
+  }
+
+  private async existingPartsDir(objectKey: string, uploadId: string): Promise<string> {
+    const dir = this.pathFor(this.partsKey(objectKey, uploadId));
+    try {
+      if ((await stat(dir)).isDirectory()) return dir;
+    } catch {
+      // fall through
+    }
+    throw new ProblemError(409, "upload-gone", "This upload has expired or was abandoned", "Start the upload again.");
+  }
+
+  async startMultipart(objectKey: string, _contentType: string): Promise<{ uploadId: string }> {
+    const uploadId = randomBytes(16).toString("hex");
+    await mkdir(this.pathFor(this.partsKey(objectKey, uploadId)), { recursive: true });
+    return { uploadId };
+  }
+
+  async createPartSlot(objectKey: string, uploadId: string, partNumber: number, sizeBytes: number): Promise<UploadSlot> {
+    return this.createUploadSlot(`${this.partsKey(objectKey, uploadId)}/${partNumber}`, PART_CONTENT_TYPE, sizeBytes);
+  }
+
+  async listParts(objectKey: string, uploadId: string): Promise<StoredPart[]> {
+    const dir = await this.existingPartsDir(objectKey, uploadId);
+    const parts: StoredPart[] = [];
+    for (const name of await readdir(dir)) {
+      if (!/^\d{1,5}$/.test(name)) continue; // skips half-written temporary files
+      const part = await this.stat(`${this.partsKey(objectKey, uploadId)}/${name}`);
+      if (part) parts.push({ partNumber: Number(name), sizeBytes: part.sizeBytes, etag: part.sha256 });
+    }
+    return parts.sort((a, b) => a.partNumber - b.partNumber);
+  }
+
+  /** Joins the parts, in order, into the object; then removes the parts. */
+  async completeMultipart(objectKey: string, uploadId: string, parts: StoredPart[]): Promise<void> {
+    const dir = await this.existingPartsDir(objectKey, uploadId);
+    const ordered = [...parts].sort((a, b) => a.partNumber - b.partNumber);
+    const keys = ordered.map((p) => `${this.partsKey(objectKey, uploadId)}/${p.partNumber}`);
+    const total = ordered.reduce((n, p) => n + p.sizeBytes, 0);
+    await this.write(objectKey, Readable.from(this.readAll(keys)), total);
+    await rm(dir, { recursive: true, force: true });
+  }
+
+  private async *readAll(keys: string[]): AsyncGenerator<Buffer> {
+    for (const key of keys) {
+      const stream = await this.read(key);
+      if (!stream) throw new ProblemError(409, "parts-missing", "A part is missing", "Upload it again.");
+      for await (const chunk of stream) yield chunk as Buffer;
+    }
+  }
+
+  async abortMultipart(objectKey: string, uploadId: string): Promise<void> {
+    await rm(this.pathFor(this.partsKey(objectKey, uploadId)), { recursive: true, force: true });
   }
 }

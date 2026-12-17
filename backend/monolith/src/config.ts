@@ -1,6 +1,8 @@
 /** Runtime configuration from environment variables. No secrets have defaults. */
 import { LLM_PROVIDERS, type LlmProviderName } from "./platform/llm-providers.ts";
 import { databaseUrls, envName, type DatabaseUrls } from "./platform/databases.ts";
+import type { MobileConfig } from "./modules/mobile/mobile-module.ts";
+import { compareVersions, isVersion } from "./domain/mobile.ts";
 
 export type Config = {
   port: number;
@@ -67,6 +69,8 @@ export type Config = {
    * environment. Unset = the page explains how to connect it. Optional so hand-built test configs stay short.
    */
   staffAdmin?: { baseUrl: string | null; realm: string; clientId: string; clientSecret: string | null };
+  /** Mobile apps (SSOT 141.5): supported versions and store links. Optional so hand-built test configs stay short. */
+  mobile?: MobileConfig;
   /**
    * Request limits (packages/domain/src/rate-limits.json). On unless RATE_LIMITS=off. Optional so hand-built test configs
    * run without them; loadConfig always sets it.
@@ -147,6 +151,23 @@ function storageProvider(value: string): "local" | "s3" | "none" {
   return value;
 }
 
+/**
+ * MOBILE_<APP>_MIN_VERSION blocks older apps until they update; MOBILE_<APP>_LATEST_VERSION offers an update;
+ * MOBILE_<APP>_ANDROID_URL / _IOS_URL are the store links. Defaults accept every version.
+ */
+function mobileConfig(): MobileConfig {
+  const one = (app: "INSPECTOR" | "CUSTOMER") => {
+    const minimumVersion = env(`MOBILE_${app}_MIN_VERSION`) ?? "0.0.0";
+    const latestVersion = env(`MOBILE_${app}_LATEST_VERSION`) ?? minimumVersion;
+    for (const [name, v] of [["MIN", minimumVersion], ["LATEST", latestVersion]] as const) {
+      if (!isVersion(v)) throw new Error(`MOBILE_${app}_${name}_VERSION must look like 1.4.2`);
+    }
+    if (compareVersions(latestVersion, minimumVersion) < 0) throw new Error(`MOBILE_${app}_LATEST_VERSION is below MOBILE_${app}_MIN_VERSION`);
+    return { minimumVersion, latestVersion, androidUrl: env(`MOBILE_${app}_ANDROID_URL`), iosUrl: env(`MOBILE_${app}_IOS_URL`) };
+  };
+  return { inspector: one("INSPECTOR"), customer: one("CUSTOMER") };
+}
+
 function positiveInt(name: string, fallback: number): number {
   const raw = env(name);
   if (raw === null) return fallback;
@@ -222,5 +243,6 @@ export function loadConfig(): Config {
     // Connections per database: 20 with one shared database, 5 per database when areas have their own.
     database: { poolMax: positiveInt("DB_POOL_MAX", areaUrls.urls && new Set(Object.values(areaUrls.urls)).size > 1 ? 5 : 20), statementTimeoutMs: positiveInt("DB_STATEMENT_TIMEOUT_MS", 15_000) },
     ai: { allowUnevaluated: env("AI_ALLOW_UNEVALUATED") === "true" },
+    mobile: mobileConfig(),
   };
 }

@@ -106,6 +106,8 @@ export type DeletionOutcome = {
   passportEntriesErased?: number;
   /** Present only when the customer had asked vendors for quotes (SSOT 37). */
   vendorRecordsAnonymised?: number;
+  /** Mobile devices the customer signed in on (SSOT 141.5). */
+  devicesErased?: number;
 };
 
 export type DeletionRequest = {

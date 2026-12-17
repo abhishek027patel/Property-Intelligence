@@ -53,6 +53,8 @@ export class NotConfiguredLlm implements LlmProvider {
 
 export type UploadSlot = { uploadUrl: string; expiresAt: string; objectKey: string };
 export type StoredObject = { sizeBytes: number; sha256: string };
+/** One part of a resumable upload already in storage. `etag` is what storage needs to join the parts. */
+export type StoredPart = { partNumber: number; sizeBytes: number; etag: string };
 
 /** Pre-signed upload model: clients upload straight to storage, the API never proxies large files in. */
 export interface ObjectStorage {
@@ -63,6 +65,15 @@ export interface ObjectStorage {
   read(objectKey: string): Promise<Readable | null>;
   /** Removes an object; no error if it is already gone (erasure requests, SSOT 59). */
   delete(objectKey: string): Promise<void>;
+  /**
+   * Resumable uploads in parts (SSOT 141.5): start, a signed link per part (asked for again whenever one expires),
+   * the parts already there (to resume), then join them into the object, or abandon them.
+   */
+  startMultipart(objectKey: string, contentType: string): Promise<{ uploadId: string }>;
+  createPartSlot(objectKey: string, uploadId: string, partNumber: number, sizeBytes: number): Promise<UploadSlot>;
+  listParts(objectKey: string, uploadId: string): Promise<StoredPart[]>;
+  completeMultipart(objectKey: string, uploadId: string, parts: StoredPart[]): Promise<void>;
+  abortMultipart(objectKey: string, uploadId: string): Promise<void>;
 }
 
 export class NotConfiguredStorage implements ObjectStorage {
@@ -77,6 +88,21 @@ export class NotConfiguredStorage implements ObjectStorage {
     throw notConfigured("Object storage");
   }
   async delete(): Promise<void> {
+    throw notConfigured("Object storage");
+  }
+  async startMultipart(): Promise<{ uploadId: string }> {
+    throw notConfigured("Object storage");
+  }
+  async createPartSlot(): Promise<UploadSlot> {
+    throw notConfigured("Object storage");
+  }
+  async listParts(): Promise<StoredPart[]> {
+    throw notConfigured("Object storage");
+  }
+  async completeMultipart(): Promise<void> {
+    throw notConfigured("Object storage");
+  }
+  async abortMultipart(): Promise<void> {
     throw notConfigured("Object storage");
   }
 }

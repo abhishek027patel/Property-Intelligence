@@ -19,7 +19,8 @@
     "configuration": {"live": false, "about": "Products, prices, policy versions and other settings", "reads": []},
     "analytics": {"live": false, "about": "Business analytics read models", "reads": ["core", "support", "documents"]},
     "platform": {"live": false, "about": "/v1/me and the audit log", "reads": ["core", "evidence", "documents", "assistant", "support", "privacy", "configuration", "analytics"]},
-    "partners": {"live": false, "about": "Vendors (SSOT 37, A.22): partner portal, quote requests, quotes, projects. To be owned by the Django services (A.22: Django + Spring Boot); not implemented there yet, so the monolith serves them", "reads": ["core", "evidence", "configuration"]}
+    "partners": {"live": false, "about": "Vendors (SSOT 37, A.22): partner portal, quote requests, quotes, projects. To be owned by the Django services (A.22: Django + Spring Boot); not implemented there yet, so the monolith serves them", "reads": ["core", "evidence", "configuration"]},
+    "mobile": {"live": false, "about": "Mobile apps (SSOT 141.5): supported versions and the devices people sign in on, with their notification tokens. To be owned by notification-service; the monolith serves them until then", "reads": []}
   },
   "operations": [
     {"op": "POST /v1/properties", "cluster": "property", "group": "core"},
@@ -88,6 +89,8 @@
     {"op": "POST /v1/admin/evidence/{evidenceId}/ai-check", "cluster": "evidence", "group": "evidence"},
     {"op": "POST /v1/evidence/{evidenceId}/complete", "cluster": "evidence", "group": "evidence"},
     {"op": "PUT /v1/storage/objects/{key}", "cluster": "evidence", "group": "evidence"},
+    {"op": "GET /v1/evidence/{evidenceId}/parts", "cluster": "evidence", "group": "evidence"},
+    {"op": "POST /v1/evidence/{evidenceId}/parts/{partNumber}", "cluster": "evidence", "group": "evidence"},
     {"op": "GET /v1/admin/jobs/{jobId}/evidence", "cluster": "evidence", "group": "evidence"},
     {"op": "GET /v1/admin/cases/{caseId}", "cluster": "documents", "group": "support"},
     {"op": "POST /v1/admin/cases/{caseId}/messages", "cluster": "documents", "group": "support"},
@@ -149,7 +152,11 @@
     {"op": "GET /v1/admin/quote-requests", "cluster": "documents", "group": "partners"},
     {"op": "POST /v1/admin/properties/{propertyId}/quote-requests", "cluster": "documents", "group": "partners"},
     {"op": "GET /v1/admin/vendor-projects", "cluster": "documents", "group": "partners"},
-    {"op": "POST /v1/admin/vendor-projects/{projectId}/actions", "cluster": "documents", "group": "partners"}
+    {"op": "POST /v1/admin/vendor-projects/{projectId}/actions", "cluster": "documents", "group": "partners"},
+    {"op": "GET /v1/app-config", "cluster": "notifications", "group": "mobile"},
+    {"op": "POST /v1/me/devices", "cluster": "notifications", "group": "mobile"},
+    {"op": "GET /v1/me/devices", "cluster": "notifications", "group": "mobile"},
+    {"op": "DELETE /v1/me/devices/{deviceId}", "cluster": "notifications", "group": "mobile"}
   ],
   "fallback": "monolith"
 }

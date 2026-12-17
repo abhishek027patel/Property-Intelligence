@@ -32,6 +32,7 @@ import type { Project, QuoteRequest } from "../../domain/vendors.ts";
 import type { PaymentRecord } from "../payments/payments-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 import { eraseEntry, type PassportEntry } from "../../domain/passport-entries.ts";
+import { deviceView, type Device } from "../../domain/mobile.ts";
 
 /**
  * Privacy (SSOT 57, 59; DPDP Act): consent per purpose, the customer's data export, account deletion.
@@ -48,6 +49,7 @@ export type PrivacyDeps = {
   documents: AggregateStore<StoredDocument>;
   /** Owner entries in the Passport; optional so older wiring keeps working. */
   passportEntries?: AggregateStore<PassportEntry>;
+  devices?: AggregateStore<Device>;
   /** Vendor quote requests and projects (SSOT 37); optional so older wiring keeps working. */
   quoteRequests?: AggregateStore<QuoteRequest>;
   vendorProjects?: AggregateStore<Project>;
@@ -88,12 +90,16 @@ export function privacyRouter(deps: PrivacyDeps) {
     // Vendor work: an active project holds the deletion (the vendor is owed an outcome); the rest is anonymised.
     const [requests, projects] = await Promise.all([deps.quoteRequests ? findEvery(deps.quoteRequests, { customerId }) : [], deps.vendorProjects ? findEvery(deps.vendorProjects, { customerId }) : []]);
     const active = projects.filter((p) => ["AGREED", "IN_PROGRESS", "COMPLETED", "DISPUTED"].includes(p.data.status));
-    if (!requests.length && !projects.length) return plan;
+    const devices = deps.devices ? (await findEvery(deps.devices, { userId: customerId })).length : 0;
+    const withDevices = devices
+      ? { ...plan, erase: [...plan.erase, `${devices} phone${devices === 1 ? "" : "s"} or tablet${devices === 1 ? "" : "s"} you signed in on: name, app version and notification token.`], counts: { ...plan.counts, devicesErased: devices } }
+      : plan;
+    if (!requests.length && !projects.length) return withDevices;
     return {
-      ...plan,
-      holds: [...plan.holds, ...active.map((p) => `Vendor project ${p.id} (${p.data.vendorName}) is still ${p.data.status.toLowerCase().replace(/_/g, " ")}. Finish, confirm or cancel it first.`)],
-      anonymise: [...plan.anonymise, `${requests.length} quote request${requests.length === 1 ? "" : "s"} and ${projects.length} vendor project${projects.length === 1 ? "" : "s"}: your name and contact removed; the vendor's quotes, invoices and completion record kept for them`],
-      counts: { ...plan.counts, vendorRecordsAnonymised: requests.length + projects.length },
+      ...withDevices,
+      holds: [...withDevices.holds, ...active.map((p) => `Vendor project ${p.id} (${p.data.vendorName}) is still ${p.data.status.toLowerCase().replace(/_/g, " ")}. Finish, confirm or cancel it first.`)],
+      anonymise: [...withDevices.anonymise, `${requests.length} quote request${requests.length === 1 ? "" : "s"} and ${projects.length} vendor project${projects.length === 1 ? "" : "s"}: your name and contact removed; the vendor's quotes, invoices and completion record kept for them`],
+      counts: { ...withDevices.counts, vendorRecordsAnonymised: requests.length + projects.length },
     };
   }
 
@@ -154,6 +160,7 @@ export function privacyRouter(deps: PrivacyDeps) {
         : [],
       quoteRequests: deps.quoteRequests ? (await findEvery(deps.quoteRequests, { customerId: actor.id })).map(({ data: { invitedVendorIds: _v, ...mine } }) => mine) : [],
       vendorProjects: deps.vendorProjects ? (await findEvery(deps.vendorProjects, { customerId: actor.id })).map((p) => p.data) : [],
+      devices: deps.devices ? (await findEvery(deps.devices, { userId: actor.id })).map((d) => deviceView(d.data)) : [],
     });
   });
 
@@ -222,6 +229,11 @@ export function privacyRouter(deps: PrivacyDeps) {
     for (const c of await findEvery(deps.consents, { customerId })) await deps.consents.save(c.id, { ...c.data, customerId: pseudonym(id) }, c.version);
     if (deps.passportEntries) {
       for (const e of await findEvery(deps.passportEntries, { ownerId: customerId })) if (e.data.status !== "ERASED") await deps.passportEntries.save(e.id, { ...eraseEntry(e.data), ownerId: pseudonym(id) }, e.version);
+    }
+    if (deps.devices) {
+      for (const d of await findEvery(deps.devices, { userId: customerId })) {
+        await deps.devices.save(d.id, { ...d.data, userId: pseudonym(id), installationId: d.id, name: "Deleted device", pushToken: null, status: "REMOVED", removedAt: d.data.removedAt ?? new Date().toISOString(), removedBy: d.data.removedBy ?? "privacy" }, d.version);
+      }
     }
     if (deps.quoteRequests) {
       for (const r of await findEvery(deps.quoteRequests, { customerId })) await deps.quoteRequests.save(r.id, { ...r.data, customerId: pseudonym(id) }, r.version);

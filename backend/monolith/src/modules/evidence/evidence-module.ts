@@ -11,6 +11,7 @@ import { newEvent } from "../../platform/events.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
 import type { AggregateStore } from "../../platform/store.ts";
 import type { AiPhotoNote } from "../../domain/ai-photo-check.ts";
+import { missingParts, partCount, partSize, RESUMABLE_MAX_BYTES, UPLOAD_PART_BYTES } from "../../domain/mobile.ts";
 
 /** Evidence context (SSOT A.10, 72): metadata here, binaries go straight to object storage. */
 
@@ -30,6 +31,8 @@ export type EvidenceRecord = {
   createdAt: string;
   /** Staff-only AI note (photo check). Never changes verification. */
   aiNote?: AiPhotoNote;
+  /** Set when the file goes up in parts (resumable upload, SSOT 141.5). */
+  uploadId?: string;
 };
 
 export const uploadSchema = z.object({
@@ -37,9 +40,13 @@ export const uploadSchema = z.object({
   checklistItemId: z.string().min(1).max(40),
   fileName: z.string().min(1).max(200),
   contentType: z.enum(["image/jpeg", "image/png", "image/heic", "video/mp4", "application/pdf"]),
-  sizeBytes: z.number().int().min(1).max(25 * 1024 * 1024),
+  sizeBytes: z.number().int().min(1).max(RESUMABLE_MAX_BYTES),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  /** Upload in 5 MiB parts that can be resumed (the mobile app). Required above 25 MB. */
+  resumable: z.boolean().optional(),
 });
+
+const SINGLE_MAX_BYTES = 25 * 1024 * 1024;
 
 export function evidenceRouter(deps: {
   evidence: AggregateStore<EvidenceRecord>;
@@ -59,13 +66,17 @@ export function evidenceRouter(deps: {
   }
 
   router.post("/v1/evidence/uploads", requirePermission("inspector_app.use", "jobs.view"), async (req, res) => {
-    const body = parse(uploadSchema, req.body);
+    const { resumable, ...body } = parse(uploadSchema, req.body);
+    if (!resumable && body.sizeBytes > SINGLE_MAX_BYTES) {
+      throw new ProblemError(422, "too-large", "File is too large for a single upload", "Files over 25 MB must use a resumable upload.");
+    }
     if (!(await deps.opsJobs.get(body.jobId))) throw notFound(`Job ${body.jobId}`);
     await assertOwnJob(res.locals.actor as Actor, body.jobId);
     const id = `EV-${randomUUID()}`;
     const objectKey = `jobs/${body.jobId}/evidence/${id}`;
-    // Local disk for now (signed upload link); 503 if storage is switched off — never a fake URL.
-    const slot = await deps.storage.createUploadSlot(objectKey, body.contentType, body.sizeBytes);
+    // Local disk or S3 (signed upload links); 503 if storage is switched off — never a fake URL.
+    const slot = resumable ? null : await deps.storage.createUploadSlot(objectKey, body.contentType, body.sizeBytes);
+    const multipart = resumable ? await deps.storage.startMultipart(objectKey, body.contentType) : null;
     const record: EvidenceRecord = {
       ...body,
       id,
@@ -74,9 +85,15 @@ export function evidenceRouter(deps: {
       verification: "EVIDENCE_RECORDED",
       createdBy: res.locals.actor.id,
       createdAt: new Date().toISOString(),
+      ...(multipart ? { uploadId: multipart.uploadId } : {}),
     };
     await deps.evidence.save(id, record, 0, [newEvent("EvidenceUploadRequested", "evidence", id, { jobId: body.jobId, contentType: body.contentType }, res.locals.correlationId)]);
-    res.status(201).json({ evidenceId: id, uploadUrl: slot.uploadUrl, expiresAt: slot.expiresAt });
+    res.status(201).json({
+      evidenceId: id,
+      uploadUrl: slot?.uploadUrl ?? null,
+      expiresAt: slot?.expiresAt ?? null,
+      parts: multipart ? { partSize: UPLOAD_PART_BYTES, partCount: partCount(body.sizeBytes) } : null,
+    });
   });
 
   /** After the client uploaded to the signed URL: check the file is there with the declared size and SHA-256. */
@@ -86,6 +103,13 @@ export function evidenceRouter(deps: {
     if (stored.data.status === "STORED") {
       res.json(stored.data);
       return;
+    }
+    if (stored.data.uploadId) {
+      // Join the parts first; refuse while any is missing so the app knows exactly what to send again.
+      const parts = await deps.storage.listParts(stored.data.objectKey, stored.data.uploadId);
+      const missing = missingParts(stored.data.sizeBytes, parts);
+      if (missing.length > 0) throw new ProblemError(409, "parts-missing", "Some parts have not been uploaded", `Upload part(s) ${missing.join(", ")} and complete again.`);
+      await deps.storage.completeMultipart(stored.data.objectKey, stored.data.uploadId, parts);
     }
     const object = await deps.storage.stat(stored.data.objectKey);
     if (!object) throw conflict("The file has not been uploaded yet.");
@@ -98,6 +122,35 @@ export function evidenceRouter(deps: {
     ]);
     auditDetail(res, { action: "Evidence stored", entityType: "evidence", entityId: id, before: { status: stored.data.status }, after: { status: "STORED", sha256: next.sha256, jobId: next.jobId } });
     res.json(saved.data);
+  });
+
+  /** Resumable upload: which parts are in storage and which are still missing (to resume after a break). */
+  router.get("/v1/evidence/:evidenceId/parts", requirePermission("inspector_app.use", "jobs.view"), async (req, res) => {
+    const stored = await ownEvidence(res.locals.actor as Actor, param(req, "evidenceId"));
+    const { uploadId, sizeBytes, objectKey, status } = stored.data;
+    if (!uploadId) throw conflict("This upload is not resumable.");
+    const uploaded = status === "STORED" ? [] : await deps.storage.listParts(objectKey, uploadId);
+    res.json({
+      partSize: UPLOAD_PART_BYTES,
+      partCount: partCount(sizeBytes),
+      uploaded: uploaded.map((p) => ({ partNumber: p.partNumber, sizeBytes: p.sizeBytes })),
+      missing: status === "STORED" ? [] : missingParts(sizeBytes, uploaded),
+      status,
+    });
+  });
+
+  /** A fresh signed link for one part; ask again whenever a link expires. */
+  router.post("/v1/evidence/:evidenceId/parts/:partNumber", requirePermission("inspector_app.use", "jobs.view"), async (req, res) => {
+    const stored = await ownEvidence(res.locals.actor as Actor, param(req, "evidenceId"));
+    const { uploadId, sizeBytes, objectKey, status } = stored.data;
+    if (!uploadId) throw conflict("This upload is not resumable.");
+    if (status === "STORED") throw conflict("This file is already stored.");
+    const partNumber = Number(param(req, "partNumber"));
+    const size = partSize(sizeBytes, partNumber);
+    if (size === null) throw new ProblemError(422, "invalid-part", "No such part", `Parts are numbered 1 to ${partCount(sizeBytes)}.`);
+    const slot = await deps.storage.createPartSlot(objectKey, uploadId, partNumber, size);
+    // Send the part with this Content-Type (signed for local storage, ignored by S3).
+    res.status(201).json({ partNumber, sizeBytes: size, uploadUrl: slot.uploadUrl, expiresAt: slot.expiresAt, contentType: "application/octet-stream" });
   });
 
   router.get("/v1/evidence/:evidenceId", requirePermission("inspector_app.use", "jobs.view"), async (req, res) => {

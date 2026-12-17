@@ -32,6 +32,8 @@ tags:
   - name: Privacy
   - name: Partners
     description: Vendors (SSOT 37, A.22) - the partner portal, customer quote requests and projects, and staff vendor management
+  - name: Mobile
+    description: Mobile apps (SSOT 141.5) - supported versions and the person's devices
 
 paths:
   /v1/properties:
@@ -176,20 +178,26 @@ paths:
                 checklistItemId: { type: string }
                 fileName: { type: string, maxLength: 200 }
                 contentType: { type: string, enum: [image/jpeg, image/png, image/heic, video/mp4, application/pdf] }
-                sizeBytes: { type: integer, minimum: 1, maximum: 26214400 }
+                sizeBytes: { type: integer, minimum: 1, maximum: 209715200, description: "At most 25 MB (26214400) unless resumable" }
                 sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+                resumable: { type: boolean, description: "Upload in 5 MiB parts that can be resumed (mobile app, SSOT 141.5). Required above 25 MB" }
       responses:
         "201":
-          description: Upload slot created
+          description: Upload slot created. A resumable upload has no single link; ask for each part's link instead
           content:
             application/json:
               schema:
                 type: object
-                required: [evidenceId, uploadUrl, expiresAt]
+                required: [evidenceId, uploadUrl, expiresAt, parts]
                 properties:
                   evidenceId: { type: string }
-                  uploadUrl: { type: string, format: uri }
-                  expiresAt: { type: string, format: date-time }
+                  uploadUrl: { type: [string, "null"], format: uri }
+                  expiresAt: { type: [string, "null"], format: date-time }
+                  parts:
+                    type: [object, "null"]
+                    properties:
+                      partSize: { type: integer }
+                      partCount: { type: integer }
         default: { $ref: "#/components/responses/Error" }
 
   /v1/ops/jobs:
@@ -577,6 +585,10 @@ paths:
     get: { tags: [Evidence], summary: "Signed download link for an evidence object", operationId: evidenceContent, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/evidence/{evidenceId}/complete:
     post: { tags: [Evidence], summary: "Mark an evidence upload as finished", operationId: completeEvidence, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/evidence/{evidenceId}/parts:
+    get: { tags: [Evidence], summary: "Resumable upload: parts already in storage and part numbers still missing (to resume after a break)", operationId: listEvidenceParts, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/evidence/{evidenceId}/parts/{partNumber}:
+    post: { tags: [Evidence], summary: "A fresh signed upload link for one part (1-based; 5 MiB except the last), and the Content-Type to send it with. Ask again whenever a link expires", operationId: createEvidencePartUpload, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }, { name: partNumber, in: path, required: true, schema: { type: integer, minimum: 1 } }], responses: { "201": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/storage/objects/{key}:
     put: { tags: [Platform], summary: "Local-disk storage upload target. Authenticated by the signed URL, not a token; only when OBJECT_STORAGE_PROVIDER=local", operationId: putLocalObject, parameters: [{ name: key, in: path, required: true, schema: { type: string } }], security: [], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/jobs/{jobId}/evidence:
@@ -640,6 +652,15 @@ paths:
     get: { tags: [Workforce], summary: "AI calls grouped by feature, provider and model with estimated INR cost (analytics.view)", operationId: getAiUsage, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/integrations:
     get: { tags: [Workforce], summary: "Which providers are configured; never returns secrets (integrations.view)", operationId: getIntegrations, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+
+  # Mobile apps (SSOT 141.5)
+  /v1/app-config:
+    get: { tags: [Mobile], summary: "Before sign-in: the minimum and latest version of a mobile app and its store link; with version, whether an update is NONE, AVAILABLE or REQUIRED (no personal data)", operationId: getAppConfig, security: [], parameters: [{ name: app, in: query, required: true, schema: { type: string, enum: [inspector, customer] } }, { name: platform, in: query, required: true, schema: { type: string, enum: [android, ios] } }, { name: version, in: query, schema: { type: string, pattern: "^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$" } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/me/devices:
+    post: { tags: [Mobile], summary: "Check in from a mobile app on every start: registers the installation or updates its version and notification token. 410 device-removed when the person removed it (the app signs out)", operationId: checkInDevice, responses: { "200": { description: Updated }, "201": { description: Registered }, default: { $ref: "#/components/responses/Error" } } }
+    get: { tags: [Mobile], summary: "Phones and tablets the signed-in person uses the apps on (notification tokens are never returned)", operationId: listMyDevices, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/me/devices/{deviceId}:
+    delete: { tags: [Mobile], summary: "Remove a lost or old device: no more notifications, and its app signs out at its next check-in", operationId: removeMyDevice, parameters: [{ name: deviceId, in: path, required: true, schema: { type: string } }], responses: { "204": { description: Removed }, default: { $ref: "#/components/responses/Error" } } }
 
   # Privacy (SSOT 59)
   /v1/me/privacy:
