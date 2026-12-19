@@ -72,7 +72,7 @@ export function useResource<T>(path: string | null, sample: T | null, cache = fa
     } finally {
       setLoading(false);
     }
-  }, [call, path]);
+  }, [cache, call, path]);
   useEffect(() => {
     void load();
   }, [load]);

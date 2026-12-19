@@ -60,7 +60,7 @@ export default function Inspect() {
   const locked = draft.submittedAt !== null;
   const waiting = waitingPhotos(draft);
 
-  const useServer = async () => {
+  const takeServer = async () => {
     const server = await fetchServerDraft(call, jobId).catch(() => null);
     if (!server) return Alert.alert("The server copy could not be loaded", "Try again when the connection is better.");
     // Photos still on this phone are kept: the server copy only lists photos it already has.
@@ -90,7 +90,7 @@ export default function Inspect() {
       {locked ? (
         <Banner tone="ok">Submitted {formatDateTime(draft.submittedAt ?? "")}. Quality review has it now.</Banner>
       ) : (
-        <SyncLine state={state} online={online} waiting={waiting} onSync={() => void syncNow()} onKeepMine={() => void keepMine(jobId).then(() => syncNow())} onUseServer={() => void useServer()} />
+        <SyncLine state={state} online={online} waiting={waiting} onSync={() => void syncNow()} onKeepMine={() => void keepMine(jobId).then(() => syncNow())} onUseServer={() => void takeServer()} />
       )}
 
       {draft.checkedInAt ? (
