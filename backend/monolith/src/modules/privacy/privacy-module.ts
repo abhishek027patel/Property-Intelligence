@@ -1,6 +1,7 @@
 import { pageParams, setNextCursor } from "../../http/paging.ts";
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
+import type { StoredDecisionInputs } from "../decision/decision-module.ts";
 import { z } from "zod";
 import type { StoredDocument } from "../../domain/documents.ts";
 import type { OpsJob } from "../../domain/operations.ts";
@@ -50,6 +51,8 @@ export type PrivacyDeps = {
   /** Owner entries in the Passport; optional so older wiring keeps working. */
   passportEntries?: AggregateStore<PassportEntry>;
   devices?: AggregateStore<Device>;
+  /** Purchase figures for the decision engine (personal financial data). */
+  decisionInputs?: AggregateStore<StoredDecisionInputs>;
   /** Vendor quote requests and projects (SSOT 37); optional so older wiring keeps working. */
   quoteRequests?: AggregateStore<QuoteRequest>;
   vendorProjects?: AggregateStore<Project>;
@@ -94,12 +97,16 @@ export function privacyRouter(deps: PrivacyDeps) {
     const withDevices = devices
       ? { ...plan, erase: [...plan.erase, `${devices} phone${devices === 1 ? "" : "s"} or tablet${devices === 1 ? "" : "s"} you signed in on: name, app version and notification token.`], counts: { ...plan.counts, devicesErased: devices } }
       : plan;
-    if (!requests.length && !projects.length) return withDevices;
+    const figures = deps.decisionInputs ? (await findEvery(deps.decisionInputs, { ownerId: customerId })).filter((f) => f.data.status === "ACTIVE").length : 0;
+    const withFigures = figures
+      ? { ...withDevices, erase: [...withDevices.erase, `Purchase figures you entered for ${figures} propert${figures === 1 ? "y" : "ies"} (price, costs, loan, comparable sales).`], counts: { ...withDevices.counts, decisionInputsErased: figures } }
+      : withDevices;
+    if (!requests.length && !projects.length) return withFigures;
     return {
-      ...withDevices,
-      holds: [...withDevices.holds, ...active.map((p) => `Vendor project ${p.id} (${p.data.vendorName}) is still ${p.data.status.toLowerCase().replace(/_/g, " ")}. Finish, confirm or cancel it first.`)],
-      anonymise: [...withDevices.anonymise, `${requests.length} quote request${requests.length === 1 ? "" : "s"} and ${projects.length} vendor project${projects.length === 1 ? "" : "s"}: your name and contact removed; the vendor's quotes, invoices and completion record kept for them`],
-      counts: { ...withDevices.counts, vendorRecordsAnonymised: requests.length + projects.length },
+      ...withFigures,
+      holds: [...withFigures.holds, ...active.map((p) => `Vendor project ${p.id} (${p.data.vendorName}) is still ${p.data.status.toLowerCase().replace(/_/g, " ")}. Finish, confirm or cancel it first.`)],
+      anonymise: [...withFigures.anonymise, `${requests.length} quote request${requests.length === 1 ? "" : "s"} and ${projects.length} vendor project${projects.length === 1 ? "" : "s"}: your name and contact removed; the vendor's quotes, invoices and completion record kept for them`],
+      counts: { ...withFigures.counts, vendorRecordsAnonymised: requests.length + projects.length },
     };
   }
 
@@ -161,6 +168,7 @@ export function privacyRouter(deps: PrivacyDeps) {
       quoteRequests: deps.quoteRequests ? (await findEvery(deps.quoteRequests, { customerId: actor.id })).map(({ data: { invitedVendorIds: _v, ...mine } }) => mine) : [],
       vendorProjects: deps.vendorProjects ? (await findEvery(deps.vendorProjects, { customerId: actor.id })).map((p) => p.data) : [],
       devices: deps.devices ? (await findEvery(deps.devices, { userId: actor.id })).map((d) => deviceView(d.data)) : [],
+      purchaseFigures: deps.decisionInputs ? (await findEvery(deps.decisionInputs, { ownerId: actor.id })).filter((f) => f.data.status === "ACTIVE").map(({ data: { propertyId, inputs, updatedAt } }) => ({ propertyId, inputs, updatedAt })) : [],
     });
   });
 
@@ -229,6 +237,9 @@ export function privacyRouter(deps: PrivacyDeps) {
     for (const c of await findEvery(deps.consents, { customerId })) await deps.consents.save(c.id, { ...c.data, customerId: pseudonym(id) }, c.version);
     if (deps.passportEntries) {
       for (const e of await findEvery(deps.passportEntries, { ownerId: customerId })) if (e.data.status !== "ERASED") await deps.passportEntries.save(e.id, { ...eraseEntry(e.data), ownerId: pseudonym(id) }, e.version);
+    }
+    if (deps.decisionInputs) {
+      for (const f of await findEvery(deps.decisionInputs, { ownerId: customerId })) await deps.decisionInputs.save(f.id, { ...f.data, ownerId: pseudonym(id), inputs: null, status: "ERASED" }, f.version);
     }
     if (deps.devices) {
       for (const d of await findEvery(deps.devices, { userId: customerId })) {

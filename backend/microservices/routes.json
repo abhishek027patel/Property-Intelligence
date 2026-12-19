@@ -28,6 +28,8 @@
     {"op": "GET /v1/properties/{propertyId}/report.pdf", "cluster": "property", "group": "core"},
     {"op": "POST /v1/properties/{propertyId}/passport/entries", "cluster": "property", "group": "core"},
     {"op": "POST /v1/properties/{propertyId}/passport/entries/{entryId}/withdraw", "cluster": "property", "group": "core"},
+    {"op": "GET /v1/properties/{propertyId}/decision", "cluster": "property", "group": "core"},
+    {"op": "PUT /v1/properties/{propertyId}/decision/inputs", "cluster": "property", "group": "core"},
     {"op": "GET /v1/admin/passport/entries", "cluster": "property", "group": "core"},
     {"op": "PUT /v1/admin/passport/entries/{entryId}/verification", "cluster": "property", "group": "core"},
     {"op": "GET /v1/inspector/jobs", "cluster": "inspection", "group": "core"},

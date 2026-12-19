@@ -10,6 +10,7 @@ import type { ProductSetting } from "@pi/domain/settings";
 import type { Quote } from "@pi/domain/pricing";
 import type { ConsentPurpose, ConsentRecord, DeletionRequest, PolicyVersions } from "@pi/domain/privacy";
 import { ApiError, type ApiCall } from "./api.ts";
+import type { DecisionInputs, DecisionView } from "@pi/domain/decision";
 import type { OwnerEntryInput, PassportEntry } from "@pi/domain/passport-entries";
 import type { CustomerQuoteRequest, Project, ProjectAction, QuoteRequestInput } from "@pi/domain/vendors";
 
@@ -50,6 +51,9 @@ export function createCustomerApi(api: ApiCall) {
       (await api<CustomerJob>(`/v1/properties/${encodeURIComponent(propertyId)}/inspection-requests`, { method: "POST", body })).data,
     workspace: async (propertyId: string) => (await api<PropertyWorkspace>(`/v1/properties/${encodeURIComponent(propertyId)}/workspace`)).data,
     /** Adds an owner entry to the property's Passport (shown as owner reported until staff check it). */
+    decision: async (propertyId: string) => (await api<DecisionView>(`/v1/properties/${encodeURIComponent(propertyId)}/decision`)).data,
+    saveDecisionInputs: async (propertyId: string, inputs: DecisionInputs) =>
+      (await api<DecisionView>(`/v1/properties/${encodeURIComponent(propertyId)}/decision/inputs`, { method: "PUT", body: inputs })).data,
     addPassportEntry: async (propertyId: string, entry: OwnerEntryInput) => (await api<PassportEntry>(`/v1/properties/${encodeURIComponent(propertyId)}/passport/entries`, { method: "POST", body: entry })).data,
     withdrawPassportEntry: async (propertyId: string, entryId: string) =>
       (await api<PassportEntry>(`/v1/properties/${encodeURIComponent(propertyId)}/passport/entries/${encodeURIComponent(entryId)}/withdraw`, { method: "POST" })).data,

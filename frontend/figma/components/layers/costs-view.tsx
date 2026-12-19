@@ -30,7 +30,7 @@ function OwnershipGroup({ title, items, startIndex }: { title: string; items: Ow
 }
 
 /** Cost and decision intelligence (SSOT 14–16, Phase 7). Ranges only; every figure says what kind of number it is. */
-export default function CostsView({ costs, quotes }: { costs: CostIntelligence; quotes?: ReactNode }) {
+export default function CostsView({ costs, quotes, decision, isSample = false }: { costs: CostIntelligence; quotes?: ReactNode; decision?: ReactNode; isSample?: boolean }) {
   const repairs = sumRanges(costs.lines.map((l) => l.range));
   const maxLine = Math.max(...costs.lines.map((l) => l.range.max), 1);
   const cashNow = costs.ownership.filter((i) => i.horizon === "CASH_NOW");
@@ -38,6 +38,8 @@ export default function CostsView({ costs, quotes }: { costs: CostIntelligence; 
   const cashNowTotal = sumRanges(cashNow.filter((i) => !i.optional).map((i) => i.range));
   const fiveYearTotal = sumRanges([cashNowTotal, ...fiveYear.filter((i) => !i.optional).map((i) => i.range)]);
   const { negotiation } = costs;
+  // Totals without the price would understate the cost: show them only once the price is known.
+  const hasPrice = cashNow.some((i) => i.label.startsWith("Purchase price"));
 
   return (
     <section className="layer-page">
@@ -94,19 +96,23 @@ export default function CostsView({ costs, quotes }: { costs: CostIntelligence; 
       {quotes}
 
       <SectionTitle index="TOTAL COST OF OWNERSHIP" title="The purchase price is only the start." />
-      <div className="tco-summary">
-        <article>
-          <span>CASH REQUIRED NOW</span>
-          <strong>{formatInrRange(cashNowTotal)}</strong>
-        </article>
-        <article>
-          <span>EXPECTED OVER 5 YEARS</span>
-          <strong>{formatInrRange(fiveYearTotal)}</strong>
-        </article>
-        <span className="sample-tag">Sample figures</span>
-      </div>
-      <OwnershipGroup title="Cash required now" items={cashNow} startIndex={0} />
-      <OwnershipGroup title="Over the next 5 years" items={fiveYear} startIndex={cashNow.length} />
+      {hasPrice ? (
+        <div className="tco-summary">
+          <article>
+            <span>CASH REQUIRED NOW</span>
+            <strong>{formatInrRange(cashNowTotal)}</strong>
+          </article>
+          <article>
+            <span>EXPECTED OVER 5 YEARS</span>
+            <strong>{formatInrRange(fiveYearTotal)}</strong>
+          </article>
+          {isSample && <span className="sample-tag">Sample figures</span>}
+        </div>
+      ) : (
+        <p className="layer-note">Add your purchase figures below (price, stamp duty, registration, maintenance) to see the cash needed now and the five-year cost.</p>
+      )}
+      {cashNow.length > 0 && <OwnershipGroup title="Cash required now" items={cashNow} startIndex={0} />}
+      {fiveYear.length > 0 && <OwnershipGroup title="Over the next 5 years" items={fiveYear} startIndex={cashNow.length} />}
       <p className="layer-note">Not included: {costs.excluded.join(" · ")}.</p>
 
       <div className="negotiation-card">
@@ -146,6 +152,8 @@ export default function CostsView({ costs, quotes }: { costs: CostIntelligence; 
           </div>
         </dl>
       </div>
+
+      {decision}
 
       <p className="cost-disclaimer">
         Market evidence = observed external data · Platform estimate = modelled range · Professional opinion = attributed

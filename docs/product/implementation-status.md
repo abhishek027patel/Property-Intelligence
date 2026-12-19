@@ -424,3 +424,21 @@ Built ahead of the plan's Phase 3 at the owner's request. Owner decisions: every
 - ✅ Part 3 (app 0.3): the four features that were website-only. Owner entries in the Passport (add and withdraw, the shared `ownerEntryProblems` rules); vendor quotes and projects (request with consent and chosen photos, compare against the estimate with the five vendor states, accept or close, milestones, invoices, completion, disputes); compare 2–4 delivered reports (`@pi/domain/customer-views`); help and requests (questions, complaints, disputes, replies, dispute stages and decision). Case status and kind labels moved to `@pi/domain/support` so the website and app say the same thing.
 - ⏳ Next for the customer app: store builds once the owner items below are done.
 - 👤 Confirm the bundle id `com.propertyintelligence.app`; the privacy policy page must be final before store submission.
+
+## 33. Decision engine on real reports (SSOT 11, 15, 16, A.19) — 20 Dec 2026
+
+- ✅ `@pi/domain/decision`: one set of pure rules for the API, both websites and the app (`DECISION_RULES_VERSION` in every record).
+  - **Inputs** (the buyer's, all optional): asking or agreed price, area, stamp duty %, registration, brokerage %, legal fees, society charges, home loan, insurance, maintenance, optional interiors and furniture, up to 20 comparable sales with their source.
+  - **Total cost of ownership**: cash needed now (price, buying costs, repairs in the first six months), running costs over five years (later repairs, loan interest, insurance, maintenance) and the five-year total; your own money after the loan. Totals only once the price is known; optional spend shown, never counted.
+  - **Repairs** from the report's cost lines, one per finding, firmest first (actual cost, accepted quote, platform estimate); an unaccepted quote is not a cost. Findings without an estimate are listed as unknown.
+  - **Negotiation view** only with at least 3 comparable sales (`MIN_COMPARABLES`): comparable range (per square foot when areas are known) minus the estimated repairs, never above the asking price, with the formula shown. Comparables are the buyer's and unchecked, so this view is never High confidence. Labelled decision support, not a valuation.
+  - **Risks, unknowns, next steps**: critical and high findings, professional reviews needed, missing documents, not-assessed systems ("not assessed is not passed"), missing figures (never filled with typical values).
+  - Every figure is labelled fact, estimate, professional opinion or recommendation, with its source.
+  - **Decision record**: decision, why, evidence, inputs, assumptions, confidence, rules version, human review (the report's QA; the totals are rules, not reviewed by a person).
+- ✅ API: `GET /v1/properties/{id}/decision`, `PUT /v1/properties/{id}/decision/inputs` (owner only; the sample returns labelled sample figures and is read-only). Stored in the property database (`property/002_decision_inputs.sql`). The workspace's cost and negotiation views are filled from the owner's figures (for the owner only; staff opening the report do not see them), so the existing cost pages and compare show them. Figures never go into events or the audit log; data export and account deletion include them. OpenAPI and the gateway plan updated.
+- ✅ Figma site: decision panel in Costs (figures form, totals, every figure with its kind and source, risks, unknowns, next steps, negotiation view, record). Fixed: the "Sample figures" tag showed on real reports, and totals were shown without a price.
+- ✅ v0 site: "Total cost and your figures" tab on the Decision page; the cost page's five-year view now includes the cash needed now, as on the Figma site.
+- ✅ Customer app 0.4: "Total cost and decision" screen with the same rules and form.
+- ✅ Compare: "Five-year ownership cost" is now the full total (price, buying costs, repairs, five years of running costs) and is shown only when the price is known.
+- 👤 Before launch: legal review of the negotiation wording (SSOT 16: valuation can be regulated). Confirm the minimum of 3 comparable sales and the 12-month freshness rule; both are constants in `decision.ts`.
+- ⏳ Later: staff-entered comparable sales with checked sources; stamp duty rates per state in settings (with source and date) instead of the buyer's own rate.
