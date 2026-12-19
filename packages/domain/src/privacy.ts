@@ -108,6 +108,8 @@ export type DeletionOutcome = {
   vendorRecordsAnonymised?: number;
   /** Mobile devices the customer signed in on (SSOT 141.5). */
   devicesErased?: number;
+  /** Purchase figures entered for the decision engine. */
+  decisionInputsErased?: number;
 };
 
 export type DeletionRequest = {

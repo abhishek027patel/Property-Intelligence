@@ -37,6 +37,7 @@ export default function RootLayout() {
             <Stack.Screen name="properties/[propertyId]/documents" options={{ title: "Documents" }} />
             <Stack.Screen name="properties/[propertyId]/assistant" options={{ title: "Ask about this property" }} />
             <Stack.Screen name="properties/[propertyId]/quotes" options={{ title: "Vendor quotes" }} />
+            <Stack.Screen name="properties/[propertyId]/decision" options={{ title: "Total cost and decision" }} />
             <Stack.Screen name="add-property" options={{ title: "Add a property" }} />
             <Stack.Screen name="compare" options={{ title: "Compare properties" }} />
             <Stack.Screen name="help/index" options={{ title: "Help and requests" }} />

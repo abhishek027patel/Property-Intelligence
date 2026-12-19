@@ -12,6 +12,8 @@ import type { AggregateStore } from "../../platform/store.ts";
 import { reportDocument } from "../../domain/report-document.ts";
 import { renderReportPdf } from "../../platform/pdf.ts";
 import { mergePassport, type PassportEntry } from "../../domain/passport-entries.ts";
+import { decide, withDecision } from "../../domain/decision.ts";
+import { storedInputs, todayInIndia, type StoredDecisionInputs } from "../decision/decision-module.ts";
 import { INTAKE_INTENTS, INTAKE_PROPERTY_TYPES } from "../../domain/intake.ts";
 
 /** Property context (SSOT A.8): canonical Property ID and intake. Workspace is a read model (A.36). */
@@ -48,11 +50,35 @@ export function newPropertyId(city: string | undefined, now = new Date()): strin
   return `PI-${code}-${now.getUTCFullYear()}-${String(randomInt(0, 1_000_000)).padStart(6, "0")}`;
 }
 
+type LiveDeps = { documents?: AggregateStore<StoredDocument>; passportEntries?: AggregateStore<PassportEntry>; decisionInputs?: AggregateStore<StoredDecisionInputs> };
+
+/**
+ * A delivered report as it stands now: documents keep moving after delivery (uploads, professional review), owner
+ * entries join the Passport (shown as owner reported until staff check them, SSOT 12), and the owner's purchase
+ * figures fill the cost of ownership and negotiation views (decision engine, SSOT 15-16) — for the owner only: staff
+ * opening the report do not see the buyer's price, loan or comparables.
+ */
+export async function currentWorkspace(deps: LiveDeps, w: PropertyWorkspace, opts: { ownerView: boolean }): Promise<PropertyWorkspace> {
+  if (w.isSample || !deps.documents) return w;
+  const id = w.property.id;
+  const docs = (await deps.documents.find({ propertyId: id, stored: true })).map((d) => d.data);
+  const entries = deps.passportEntries ? (await deps.passportEntries.find({ propertyId: id })).map((e) => e.data) : [];
+  const base: PropertyWorkspace = {
+    ...w,
+    report: { ...w.report, documentCount: docs.length },
+    records: { ...w.records, documents: docs.map(toPropertyDocument), missingDocuments: missingDocuments(docs), passport: mergePassport(w.records.passport, entries) },
+  };
+  const inputs = opts.ownerView ? await storedInputs(deps.decisionInputs, id) : null;
+  if (!inputs) return base;
+  return { ...base, records: { ...base.records, costs: withDecision(base.records.costs, decide(base, inputs, todayInIndia(), new Date().toISOString())) } };
+}
+
 export function propertyRouter(deps: {
   properties: AggregateStore<PropertyRecord>;
   workspaces: AggregateStore<PropertyWorkspace>;
   documents?: AggregateStore<StoredDocument>;
   passportEntries?: AggregateStore<PassportEntry>;
+  decisionInputs?: AggregateStore<StoredDecisionInputs>;
 }) {
   const router = Router();
 
@@ -94,15 +120,10 @@ export function propertyRouter(deps: {
       res.json(workspace.data);
       return;
     }
-    // Documents keep moving after delivery (uploads, professional review): show their current state.
-    const docs = (await deps.documents.find({ propertyId: id, stored: true })).map((d) => d.data);
-    // Owner entries join the Passport as they are added (SSOT 12): shown as owner reported until staff check them.
-    const entries = deps.passportEntries ? (await deps.passportEntries.find({ propertyId: id })).map((e) => e.data) : [];
-    res.json({
-      ...workspace.data,
-      report: { ...workspace.data.report, documentCount: docs.length },
-      records: { ...workspace.data.records, documents: docs.map(toPropertyDocument), missingDocuments: missingDocuments(docs), passport: mergePassport(workspace.data.records.passport, entries) },
-    });
+    const actor = res.locals.actor as Actor;
+    const live = await currentWorkspace(deps, workspace.data, { ownerView: property?.data.createdBy === actor.id });
+    if (live.records.costs !== workspace.data.records.costs) res.setHeader("cache-control", "private, no-store");
+    res.json(live);
   });
 
   /** The published report as a PDF (same access as the workspace). Built on request from the current report. */

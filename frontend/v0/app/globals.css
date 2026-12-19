@@ -352,3 +352,23 @@ span.count-up.count-up { display:inline; margin:0; color:inherit; font:inherit; 
 .vq-form legend { padding:0 6px; color:#3b4a44; font-size:13px; }
 .vq-form label.vq-check, .vq-check { flex-direction:row; align-items:flex-start; gap:10px; color:#3b4a44; font-size:13px; line-height:1.45; }
 .pi-outline-button:disabled { opacity:.45; cursor:not-allowed; }
+
+/* Decision engine (SSOT 11, 15, 16) */
+.de { display:flex; flex-direction:column; gap:16px; }
+.de details > summary { cursor:pointer; font-size:14px; color:#18201c; }
+.de-form { margin-top:14px; }
+.de-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; }
+.de-form input { padding:10px 12px; border:1px solid #c8d0c8; background:#fff; color:#18201c; font:inherit; font-size:14px; }
+.de-form small { color:#55615b; font-size:12px; }
+.de-comp { padding:10px 0; border-bottom:1px solid #d6ded5; align-items:end; }
+.de-problems { margin:0; padding-left:18px; color:#c2410c; font-size:13px; }
+.de-bad { color:#b91c1c; font-size:13px; }
+.de-summary dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin:14px 0; }
+.de-summary dt { color:#55615b; font-size:12px; }
+.de-summary dd { margin:4px 0 0; color:#18201c; font-size:17px; font-weight:600; }
+.de-kind { display:inline-block; padding:1px 6px; border:1px solid #c8d0c8; font:12px monospace; color:#1d4ed8; }
+.de-record dl > div { display:grid; grid-template-columns:150px 1fr; gap:10px; padding:8px 0; border-top:1px solid #d6ded5; font-size:13px; }
+.de-record dt { color:#55615b; }
+.de-record dd { margin:0; }
+.de input:focus-visible, .de summary:focus-visible, .de button:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+@media (max-width:720px) { .de-record dl > div { grid-template-columns:1fr; } }

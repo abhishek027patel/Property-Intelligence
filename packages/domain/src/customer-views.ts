@@ -125,9 +125,12 @@ export function comparisonRows(workspaces: readonly PropertyWorkspace[]): Compar
     { label: "Estimated remediation", values: col((w) => (w.report.remediation.max > 0 ? formatInrRange(w.report.remediation) : NOT_AVAILABLE)), note: "Platform estimates, not quotes." },
     {
       label: "Five-year ownership cost",
+      note: "Price, buying costs, repairs and five years of running costs, from your figures. Optional spend is left out.",
       values: col((w) => {
-        const items = w.records.costs.ownership.filter((o) => o.horizon === "FIVE_YEAR" && !o.optional);
-        return items.length ? formatInrRange(sumRanges(items.map((o) => o.range))) : NOT_AVAILABLE;
+        const counted = w.records.costs.ownership.filter((o) => !o.optional);
+        // Without the price the total would understate the cost, so it is not shown.
+        if (!counted.some((o) => o.horizon === "CASH_NOW" && o.label.startsWith("Purchase price"))) return NOT_AVAILABLE;
+        return formatInrRange(sumRanges(counted.map((o) => o.range)));
       }),
     },
     { label: "Report confidence", values: col((w) => `${confidenceLabel[w.report.confidence.band]}: ${w.report.confidence.basis}`) },

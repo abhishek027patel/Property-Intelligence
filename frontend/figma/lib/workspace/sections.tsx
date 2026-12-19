@@ -1,6 +1,9 @@
 import type { PropertyWorkspace } from "@pi/domain/property";
+import { withDecision } from "@pi/domain/decision";
+import { sampleDecision } from "@pi/domain/sample-decision";
 import AssistantView from "@/components/layers/assistant-view";
 import CostsView from "@/components/layers/costs-view";
+import DecisionPanel from "@/components/layers/decision-panel";
 import DocumentsView from "@/components/layers/documents-view";
 import EvidenceView from "@/components/layers/evidence-view";
 import PassportView from "@/components/layers/passport-view";
@@ -20,7 +23,14 @@ export function renderSection(section: SectionName, workspace: PropertyWorkspace
     case "documents":
       return <DocumentsView documents={workspace.records.documents} missing={workspace.records.missingDocuments} totalCount={workspace.report.documentCount} />;
     case "costs":
-      return <CostsView costs={workspace.records.costs} quotes={<VendorQuotes propertyId={workspace.property.id} findings={workspace.report.findings} isSample={workspace.isSample} />} />;
+      return (
+        <CostsView
+          costs={workspace.isSample ? withDecision(workspace.records.costs, sampleDecision(workspace)) : workspace.records.costs}
+          isSample={workspace.isSample}
+          quotes={<VendorQuotes propertyId={workspace.property.id} findings={workspace.report.findings} isSample={workspace.isSample} />}
+          decision={<DecisionPanel workspace={workspace} {...(options.onChanged ? { onChanged: options.onChanged } : {})} />}
+        />
+      );
     case "transform":
       return <TransformView scopes={workspace.records.transformations} />;
     case "assistant":

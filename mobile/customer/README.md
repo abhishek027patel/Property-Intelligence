@@ -3,7 +3,7 @@
 The customer app (SSOT 141.4). Expo SDK 58 + React Native, sharing `@pi/mobile-kit` with the inspector app, the
 customer API client with the websites (`@pi/web-auth/customer`), and the rules with everyone (`@pi/domain`).
 
-**This version (0.3):**
+**This version (0.4):**
 
 - **Sign-in** with the customer account (Keycloak realm `pi-customers`, client `pi-customer-mobile`, PKCE).
 - **Add a property** with the same choices and confirmation as the websites (`@pi/domain/intake`).
@@ -34,6 +34,10 @@ customer API client with the websites (`@pi/web-auth/customer`), and the rules w
   - accept a quote (only then does the vendor get your contact details) or close the request;
   - follow the project: confirm milestones, mark invoices paid or dispute them, open invoices and completion
     evidence, confirm completion, or raise a dispute. Estimate, quote and amount paid stay separate.
+- **Total cost and decision** (SSOT 11, 15, 16): enter your purchase figures (price, stamp duty, loan, maintenance,
+  comparable sales) to see the cash needed now, the five-year cost, risks, what is not known yet, next steps, a
+  negotiation view (only with enough comparable sales; not a valuation) and the decision record. Same rules as the
+  websites (`@pi/domain/decision`).
 - **Compare properties:** two to four delivered reports, measure by measure; anything missing says so.
 - **Help and requests:** ask a question, complain about our service, or dispute something in a report; follow the
   replies and, for a dispute, each step and the decision.

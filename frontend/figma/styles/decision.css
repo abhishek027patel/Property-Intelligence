@@ -1,0 +1,55 @@
+/* Decision engine panel (SSOT 11, 15, 16). Platform tokens only. */
+.dec { margin-top:56px; border:1px solid var(--line2); background:var(--s1); padding:32px }
+.dec-head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px }
+.dec-kicker { color:var(--blue); font:12px var(--mono); letter-spacing:.08em }
+.dec h2 { margin:14px 0 0; font-size:24px; color:var(--white) }
+.dec h3 { margin:0 0 10px; font-size:15px; color:var(--white) }
+.dec-headline { margin:24px 0 18px; color:var(--white); font-size:16px; line-height:1.6 }
+.dec-summary dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); margin:0; border-top:1px solid var(--line); border-left:1px solid var(--line) }
+.dec-summary dl>div { padding:14px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); background:var(--s2) }
+.dec-summary dt { color:var(--muted); font:12px var(--mono) }
+.dec-summary dd { margin:8px 0 0; color:var(--white); font-size:17px }
+.dec-basis, .dec-small { color:var(--muted); font-size:12px; line-height:1.7 }
+.dec-figures { margin:24px 0; border:1px solid var(--line); background:var(--s2) }
+.dec-figures>summary, .dec-record>summary { cursor:pointer; padding:14px 16px; color:var(--white); font-size:14px }
+.dec-form { padding:0 16px 18px }
+.dec-form fieldset { margin:18px 0 0; padding:14px; border:1px solid var(--line) }
+.dec-form legend { padding:0 6px; color:var(--white); font-size:14px }
+.dec-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px }
+.dec-form label { display:flex; flex-direction:column; gap:6px; color:var(--text); font-size:14px }
+.dec-form label small { color:var(--muted); font-size:12px }
+.dec-form input { min-height:40px; padding:0 10px; border:1px solid var(--line2); background:var(--black); color:var(--white); font:inherit; font-size:15px }
+.dec-form input:focus-visible, .dec-button:focus-visible, .dec-link:focus-visible, .dec summary:focus-visible { outline:2px solid var(--blue); outline-offset:2px }
+.dec-comp { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; align-items:end; padding:12px 0; border-bottom:1px solid var(--line) }
+.dec-button { margin-top:18px; min-height:44px; padding:0 20px; border:0; background:var(--blue); color:var(--white); font:inherit; font-size:14px; cursor:pointer }
+.dec-button:disabled { opacity:.5; cursor:not-allowed }
+.dec-link { min-height:40px; border:0; background:none; color:var(--blue); font:inherit; font-size:14px; cursor:pointer; text-align:left; padding:0 }
+.dec-problems { margin:14px 0 0; color:var(--orange); font-size:14px }
+.dec-ok { color:var(--green); font-size:14px }
+.dec-bad { color:var(--red); font-size:14px }
+.dec-lines { width:100%; margin:28px 0; border-collapse:collapse; font-size:14px }
+.dec-lines caption { text-align:left; margin-bottom:10px; color:var(--white); font-size:15px }
+.dec-lines th, .dec-lines td { padding:10px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; color:var(--text) }
+.dec-lines thead th { color:var(--muted); font:12px var(--mono) }
+.dec-lines tbody th { color:var(--white); font-weight:500 }
+.dec-lines tbody th small { display:block; margin-top:4px; color:var(--muted); font-size:12px; font-weight:400 }
+.dec-lines .is-optional { opacity:.75 }
+.dec-lists { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:24px; margin:8px 0 28px }
+.dec-lists ul, .dec-lists ol { margin:0; padding-left:18px; color:var(--text); font-size:14px; line-height:1.6 }
+.dec-lists li { margin-bottom:8px }
+.dec-kind { display:inline-block; margin-right:8px; padding:1px 6px; border:1px solid var(--line2); color:var(--cyan); font:12px var(--mono) }
+.dec-negotiation { padding:20px; border:1px solid rgba(59,130,246,.35); background:rgba(59,130,246,.04); color:var(--text); font-size:14px }
+.dec-range strong { color:var(--white); font-size:17px }
+.dec-record { margin:20px 0; border:1px solid var(--line) }
+.dec-record dl { margin:0; padding:0 16px 14px }
+.dec-record dl>div { display:grid; grid-template-columns:160px 1fr; gap:12px; padding:10px 0; border-top:1px solid var(--line); font-size:14px }
+.dec-record dt { color:var(--muted) }
+.dec-record dd { margin:0; color:var(--text) }
+.dec-record ul { margin:0; padding-left:18px }
+@media (max-width:720px) {
+  .dec { padding:20px }
+  .dec-lines thead { display:none }
+  .dec-lines tr { display:block; padding:10px 0; border-bottom:1px solid var(--line) }
+  .dec-lines th, .dec-lines td { display:block; border:0; padding:2px 0 }
+  .dec-record dl>div { grid-template-columns:1fr }
+}
