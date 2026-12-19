@@ -3,7 +3,7 @@
     "name": "PI Inspector",
     "slug": "pi-inspector",
     "scheme": "pi-inspector",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#000000",
@@ -15,6 +15,18 @@
       "package": "com.propertyintelligence.inspector",
       "edgeToEdgeEnabled": true
     },
-    "plugins": ["expo-router", "expo-secure-store"]
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "PI Inspector takes photos of what you inspect, as evidence for the report.",
+          "photosPermission": false,
+          "microphonePermission": false
+        }
+      ]
+    ]
   }
 }

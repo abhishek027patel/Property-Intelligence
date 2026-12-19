@@ -1,4 +1,5 @@
 import { randomUUID } from "expo-crypto";
+import Storage from "expo-sqlite/kv-store";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "./auth";
 import { apiError, joinUrl, offlineError, type ApiError } from "./api-core";
@@ -45,8 +46,11 @@ export function useCall(): Call {
   );
 }
 
-/** Loads one resource; `sample` is used in sample mode (no API configured). */
-export function useResource<T>(path: string | null, sample: T | null) {
+/**
+ * Loads one resource; `sample` is used in sample mode (no API configured). With `cache`, the last good copy is kept
+ * on the phone and shown when offline (jobs and checklists must open in a basement with no signal).
+ */
+export function useResource<T>(path: string | null, sample: T | null, cache = false) {
   const call = useCall();
   const [data, setData] = useState<T | null>(config.apiUrl ? null : sample);
   const [error, setError] = useState<ApiError | null>(null);
@@ -54,11 +58,17 @@ export function useResource<T>(path: string | null, sample: T | null) {
   const load = useCallback(async () => {
     if (!config.apiUrl || !path) return;
     setLoading(true);
+    const key = `cache:${path}`;
     try {
-      setData(await call<T>(path));
+      const fresh = await call<T>(path);
+      setData(fresh);
       setError(null);
+      if (cache) await Storage.setItem(key, JSON.stringify(fresh));
     } catch (e) {
-      setError(e as ApiError);
+      const err = e as ApiError;
+      const saved = cache && err.code === "offline" ? await Storage.getItem(key) : null;
+      if (saved) setData(JSON.parse(saved) as T);
+      setError(saved ? null : err);
     } finally {
       setLoading(false);
     }
