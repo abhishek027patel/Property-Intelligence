@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type PressableProps } from "react-native";
-import { color, space, type } from "@/lib/theme";
+import { color, space, type } from "./theme";
 
 /** Visible label for illustrative content (AGENTS.md: sample figures are always labelled). */
 export function SampleTag() {

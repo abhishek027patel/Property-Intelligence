@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Property Intelligence",
+    "slug": "pi-customer",
+    "scheme": "pi-customer",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#000000",
+    "ios": {
+      "bundleIdentifier": "com.propertyintelligence.app",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.propertyintelligence.app",
+      "edgeToEdgeEnabled": true
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-sqlite",
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "jobs"
+        }
+      ]
+    ]
+  }
+}

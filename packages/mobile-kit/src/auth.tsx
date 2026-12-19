@@ -1,7 +1,7 @@
 import * as AuthSession from "expo-auth-session";
 import * as WebBrowser from "expo-web-browser";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { config, sampleMode } from "./config";
+import { kit } from "./config";
 import { tokensFrom } from "./session-core";
 import { accessToken, endSession, loadTokens, onSignedOut, storeTokens } from "./tokens";
 
@@ -37,10 +37,11 @@ function SampleAuth({ children }: { children: ReactNode }) {
  * The session itself lives in tokens.ts, shared with the background upload task.
  */
 function KeycloakAuth({ children }: { children: ReactNode }) {
-  const discovery = AuthSession.useAutoDiscovery(config.issuer ?? "");
-  const redirectUri = AuthSession.makeRedirectUri({ scheme: config.scheme, path: "auth/callback" });
+  const { issuer, scheme, clientId } = kit();
+  const discovery = AuthSession.useAutoDiscovery(issuer ?? "");
+  const redirectUri = AuthSession.makeRedirectUri({ scheme, path: "auth/callback" });
   const [request, , promptAsync] = AuthSession.useAuthRequest(
-    { clientId: config.clientId, redirectUri, scopes: ["openid", "profile", "email", "offline_access"], usePKCE: true },
+    { clientId, redirectUri, scopes: ["openid", "profile", "email", "offline_access"], usePKCE: true },
     discovery,
   );
   const [status, setStatus] = useState<AuthState["status"]>("loading");
@@ -66,7 +67,7 @@ function KeycloakAuth({ children }: { children: ReactNode }) {
     }
     try {
       const r = await AuthSession.exchangeCodeAsync(
-        { clientId: config.clientId, code: result.params.code ?? "", redirectUri, extraParams: { code_verifier: request.codeVerifier } },
+        { clientId, code: result.params.code ?? "", redirectUri, extraParams: { code_verifier: request.codeVerifier } },
         discovery,
       );
       await storeTokens(tokensFrom(r, Date.now()));
@@ -74,10 +75,13 @@ function KeycloakAuth({ children }: { children: ReactNode }) {
     } catch {
       setNotice("Sign-in did not finish. Try again.");
     }
-  }, [discovery, promptAsync, redirectUri, request]);
+  }, [clientId, discovery, promptAsync, redirectUri, request]);
 
   const value = useMemo<AuthState>(() => ({ status, notice, signIn, signOut, accessToken }), [status, notice, signIn, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export const AuthProvider = sampleMode ? SampleAuth : KeycloakAuth;
+/** Sign-in for the configured app; in sample mode there is none. */
+export function AuthProvider({ children }: { children: ReactNode }) {
+  return kit().sampleMode ? <SampleAuth>{children}</SampleAuth> : <KeycloakAuth>{children}</KeycloakAuth>;
+}

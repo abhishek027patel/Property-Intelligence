@@ -119,6 +119,8 @@ jobs:
         run: pnpm --filter "./mobile/${{ matrix.app }}" typecheck
       - name: Unit tests
         run: pnpm --filter "./mobile/${{ matrix.app }}" test
+      - name: Shared mobile kit (typecheck and tests)
+        run: pnpm --filter @pi/mobile-kit typecheck && pnpm --filter @pi/mobile-kit test
       - name: Android bundle
         run: pnpm --filter "./mobile/${{ matrix.app }}" bundle:android
 

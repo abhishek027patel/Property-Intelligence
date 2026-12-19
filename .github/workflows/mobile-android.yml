@@ -10,14 +10,18 @@ on:
       app:
         description: Which app
         type: choice
-        options: [inspector]
+        options: [inspector, customer]
         default: inspector
       api_url:
         description: API address the app talks to (https://…). Empty = sample mode
         required: false
         default: ""
       oidc_issuer:
-        description: Staff Keycloak realm, e.g. https://staff-auth.example.com/realms/pi-staff. Empty = sample mode
+        description: Keycloak realm (inspector https://staff-auth.example.com/realms/pi-staff; customer https://auth.example.com/realms/pi-customers). Empty = sample mode
+        required: false
+        default: ""
+      website_url:
+        description: Customer app only, the website for the privacy policy (https://…)
         required: false
         default: ""
       eas_project_id:
@@ -38,14 +42,20 @@ concurrency:
 
 jobs:
   apk:
-    name: Android APK · ${{ inputs.app || 'inspector' }}
+    name: Android APK · ${{ matrix.app }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # A manual run builds the app chosen; a pull request builds both.
+        app: ${{ fromJSON(inputs.app && format('["{0}"]', inputs.app) || '["inspector","customer"]') }}
     env:
-      APP: ${{ inputs.app || 'inspector' }}
+      APP: ${{ matrix.app }}
       EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
       EXPO_PUBLIC_OIDC_ISSUER: ${{ inputs.oidc_issuer }}
       EXPO_PUBLIC_EAS_PROJECT_ID: ${{ inputs.eas_project_id }}
+      EXPO_PUBLIC_WEBSITE_URL: ${{ inputs.website_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

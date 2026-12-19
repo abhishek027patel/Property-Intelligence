@@ -6,15 +6,15 @@ import type { ChecklistItem } from "@pi/domain/inspection";
 import { checkSubmission, itemProblems, problemText } from "@pi/domain/inspection-rules";
 import { waitingPhotos } from "@pi/domain/inspection-sync";
 import { residentialChecklist } from "@pi/domain/sample-inspection";
-import { useCall, useResource } from "@/lib/api";
+import { useCall, useResource } from "@pi/mobile-kit/api";
 import { sections } from "@/lib/checklist-core";
 import { sampleMode } from "@/lib/config";
 import { checkIn, takeServerCopy } from "@/lib/draft-core";
 import { useDraft } from "@/lib/drafts";
 import { fetchServerDraft, keepMine, submitInspection } from "@/lib/sync";
 import { useAutoSync, useFieldWarnings, type SyncState } from "@/lib/sync-hooks";
-import { color, space, type } from "@/lib/theme";
-import { Banner, Button, Loading, SampleTag } from "@/components/ui";
+import { color, space, type } from "@pi/mobile-kit/theme";
+import { Banner, Button, Loading, SampleTag } from "@pi/mobile-kit/ui";
 
 function SyncLine({ state, online, waiting, onSync, onKeepMine, onUseServer }: { state: SyncState; online: boolean; waiting: number; onSync: () => void; onKeepMine: () => void; onUseServer: () => void }) {
   if (state.phase === "sample") return <Banner tone="info">Sample mode: your work stays on this phone and is never sent.</Banner>;

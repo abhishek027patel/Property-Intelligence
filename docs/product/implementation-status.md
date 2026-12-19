@@ -407,3 +407,18 @@ Built ahead of the plan's Phase 3 at the owner's request. Owner decisions: every
 - 👤 For notifications to reach phones: Expo account and project (its id goes into the build), Firebase project for Android (FCM) and Apple push key for iOS, uploaded to the Expo project; then `PUSH_PROVIDER=expo` on the API.
 - ⏳ Still to do in the inspector app: video capture.
 - 👤 Bundle id `com.propertyintelligence.inspector` is a placeholder: confirm the real one before the first store build.
+
+## 32. Customer mobile app, part 1 (SSOT 141.4) — 19 Dec 2026
+
+- ✅ `packages/mobile-kit`: what both mobile apps share (sign-in and session, API client, version check, devices, notifications, start-up gate, theme), moved out of the inspector app, which now uses it.
+- ✅ `mobile/customer` 0.1:
+  - sign-in (customers realm, PKCE) and my properties with job status;
+  - the Health Report: decision signal, confidence band, INR estimate range, coverage per system, findings by severity;
+  - each finding with its separate trust items, estimate basis, reasoning and evidence list;
+  - report PDF to share, the Passport with how each record is known;
+  - Settings: devices, privacy policy, account deletion in the app, which both stores require.
+  - Offline copies of loaded screens; sample mode with the labelled sample property.
+- ✅ API: customers' phones get "inspection scheduled", "report ready" and "inspection cancelled" (property and time only).
+- ✅ CI: the customer app in the Mobile job and the APK workflow (a pull request builds both apps).
+- ⏳ Part 2: add a property and book and pay in the app, document upload, evidence photos, the assistant.
+- 👤 Confirm the bundle id `com.propertyintelligence.app`; the privacy policy page must be final before store submission.

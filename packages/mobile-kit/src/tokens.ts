@@ -1,5 +1,5 @@
 import * as AuthSession from "expo-auth-session";
-import { config } from "./config";
+import { kit } from "./config";
 import { KEYS, secure } from "./secure";
 import { needsRefresh, parseTokens, tokensFrom, type Tokens } from "./session-core";
 
@@ -13,9 +13,10 @@ let refreshing: Promise<Tokens | null> | null = null;
 const signedOutListeners = new Set<(why: string | null) => void>();
 
 export async function getDiscovery(): Promise<AuthSession.DiscoveryDocument | null> {
-  if (discovery || !config.issuer) return discovery;
+  const issuer = kit().issuer;
+  if (discovery || !issuer) return discovery;
   try {
-    discovery = await AuthSession.fetchDiscoveryAsync(config.issuer);
+    discovery = await AuthSession.fetchDiscoveryAsync(issuer);
   } catch {
     discovery = null;
   }
@@ -40,7 +41,7 @@ export async function endSession(why: string | null): Promise<void> {
   for (const fn of signedOutListeners) fn(why);
   const d = await getDiscovery();
   if (refreshToken && d) {
-    await AuthSession.revokeAsync({ token: refreshToken, clientId: config.clientId, tokenTypeHint: AuthSession.TokenTypeHint.RefreshToken }, d).catch(() => undefined);
+    await AuthSession.revokeAsync({ token: refreshToken, clientId: kit().clientId, tokenTypeHint: AuthSession.TokenTypeHint.RefreshToken }, d).catch(() => undefined);
   }
 }
 
@@ -60,7 +61,7 @@ export async function accessToken(): Promise<string | null> {
     await endSession("Your sign-in has expired. Sign in again.");
     return null;
   }
-  refreshing ??= AuthSession.refreshAsync({ clientId: config.clientId, refreshToken: t.refreshToken }, d)
+  refreshing ??= AuthSession.refreshAsync({ clientId: kit().clientId, refreshToken: t.refreshToken }, d)
     .then(async (r) => {
       const next = tokensFrom(r, Date.now(), t);
       await storeTokens(next);

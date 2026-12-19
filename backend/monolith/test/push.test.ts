@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { EventBus, NoopPublisher, newEvent } from "../src/platform/events.ts";
 import { MemoryOutbox, MemoryStore } from "../src/platform/store.ts";
 import { ExpoPushSender, LogPushSender } from "../src/platform/push.ts";
-import { inspectorMessage, registerInspectorPush } from "../src/modules/notifications/inspector-push.ts";
+import { customerMessage, inspectorMessage, registerCustomerPush, registerInspectorPush } from "../src/modules/notifications/mobile-push.ts";
 import type { Device } from "../src/domain/mobile.ts";
 import type { InspectorProfile } from "../src/domain/inspectors.ts";
 import type { OpsJob } from "../src/domain/operations.ts";
@@ -57,4 +57,25 @@ test("scheduling a job pushes to the assigned inspector's active phones and drop
   assert.equal(JSON.stringify(push.sent).includes("Asha"), false, "no customer name");
   assert.equal((await devices.get("D2"))?.data.pushToken, null, "dead token cleared");
   assert.equal((await devices.get("D1"))?.data.pushToken, "tok-live");
+});
+
+test("customers get scheduled, report-ready and cancelled messages on their own phones only", async () => {
+  const outbox = new MemoryOutbox();
+  const jobs = new MemoryStore<OpsJob>(outbox);
+  const devices = new MemoryStore<Device>(outbox);
+  await jobs.save("JOB-8", { id: "JOB-8", propertyId: "P-8", propertyTitle: "Flat 4B", city: "Pune", customerName: "C", customerId: "cust-1", scheduledAt: null, inspectorId: null } as OpsJob, 0);
+  await jobs.save("JOB-S", { id: "JOB-S", propertyId: "P-S", propertyTitle: "Sample", city: "Pune", customerName: "S", scheduledAt: null, inspectorId: null } as OpsJob, 0);
+  const d = (id: string, userId: string, app: Device["app"]): Device => ({ id, userId, installationId: id, app, platform: "ios", appVersion: "0.1.0", name: id, pushToken: `tok-${id}`, status: "ACTIVE", createdAt: "", lastSeenAt: "", removedAt: null, removedBy: null });
+  await devices.save("C1", d("C1", "cust-1", "customer"), 0);
+  await devices.save("C2", d("C2", "cust-1", "inspector"), 0);
+  await devices.save("C3", d("C3", "cust-2", "customer"), 0);
+  const push = new LogPushSender();
+  const bus = new EventBus(new NoopPublisher());
+  registerCustomerPush(bus, push, { jobs, devices });
+  await bus.dispatch(newEvent("ReportDelivered", "operations", "JOB-8", {}, null));
+  await bus.dispatch(newEvent("ReportDelivered", "operations", "JOB-S", {}, null));
+  assert.deepEqual(push.sent.map((m) => m.to), ["tok-C1"], "the customer app on the customer's phone only; sample jobs send nothing");
+  assert.equal(push.sent[0]?.title, "Your report is ready");
+  assert.deepEqual(push.sent[0]?.data, { propertyId: "P-8", kind: "report-ready" });
+  assert.match(customerMessage({ propertyId: "P", propertyTitle: "Flat", scheduledAt: null }, "scheduled").body, /time to be confirmed/);
 });

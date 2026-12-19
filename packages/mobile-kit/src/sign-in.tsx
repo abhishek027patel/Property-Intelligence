@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useAuth } from "@/lib/auth";
-import { color, space, type } from "@/lib/theme";
+import { useAuth } from "./auth";
+import { kit } from "./config";
+import { color, space, type } from "./theme";
 import { Banner, Button } from "./ui";
 
-/** Sign-in with the staff account, in the phone's browser (passwords never pass through the app). */
+/** Sign-in in the phone's browser (passwords never pass through the app). */
 export function SignIn() {
   const { signIn, notice } = useAuth();
   const [busy, setBusy] = useState(false);
@@ -13,8 +14,8 @@ export function SignIn() {
     <SafeAreaView style={{ flex: 1, backgroundColor: color.canvas }}>
       <View style={{ flex: 1, padding: space.lg, justifyContent: "center", gap: space.md }}>
         <Text style={type.kicker}>PROPERTY INTELLIGENCE</Text>
-        <Text style={type.title} accessibilityRole="header">Inspector</Text>
-        <Text style={type.body}>Sign in with your staff account to see the inspections assigned to you.</Text>
+        <Text style={type.title} accessibilityRole="header">{kit().title}</Text>
+        <Text style={type.body}>{kit().signInIntro}</Text>
         {notice && <Banner tone="info">{notice}</Banner>}
         <Button
           label="Sign in"
