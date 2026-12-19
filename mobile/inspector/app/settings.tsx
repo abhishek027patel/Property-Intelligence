@@ -51,6 +51,11 @@ export default function Settings() {
         <Text style={type.kicker}>SIGNED IN AS</Text>
         <Text style={type.strong}>{sampleMode ? "Sample mode (no account)" : (me?.name ?? "…")}</Text>
         <Text style={type.small}>App version {appVersion()}</Text>
+        {me && (
+          <Text style={type.small}>
+            Job notifications: {me.push === "on" ? "on" : me.push === "denied" ? "off (allow them in the phone's settings)" : "not available in this build"}
+          </Text>
+        )}
       </View>
       {sampleMode && <SampleTag />}
       {message && <Banner tone={message.tone}>{message.text}</Banner>}

@@ -3,7 +3,7 @@
     "name": "PI Inspector",
     "slug": "pi-inspector",
     "scheme": "pi-inspector",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#000000",
@@ -25,6 +25,13 @@
           "cameraPermission": "PI Inspector takes photos of what you inspect, as evidence for the report.",
           "photosPermission": false,
           "microphonePermission": false
+        }
+      ],
+      "expo-background-task",
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "jobs"
         }
       ]
     ]

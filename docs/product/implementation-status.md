@@ -392,7 +392,7 @@ Built ahead of the plan's Phase 3 at the owner's request. Owner decisions: every
 - ✅ **Resumable uploads:** evidence can go up in 5 MiB parts (required above 25 MB, up to 200 MB). Fresh signed link per part, a list of what is still missing to resume after a break, join and SHA-256 check on completion. Local disk and any S3-compatible store (multipart); no new dependency.
 - ✅ **App version:** `GET /v1/app-config` before sign-in says whether an update is required or available, with the store link. Versions come from `MOBILE_*` settings.
 - ✅ **Devices:** each app checks in on start (installation, version, notification token). People list and remove their devices; a removed device gets 410 and signs out. Tokens are never returned. Customers' devices are in their data export and erased with their account.
-- ⏳ Still to do for mobile: push notifications (adapter for Expo, FCM and APNs; needs the Firebase and Apple accounts to send for real), image thumbnails, deep links.
+- ⏳ Still to do for mobile: image thumbnails on the server, deep links. (Push: done in app 0.3.)
 
 ## 31. Mobile apps, part 2: inspector app shell (SSOT 34, 141.3) — 18 Dec 2026
 
@@ -403,5 +403,7 @@ Built ahead of the plan's Phase 3 at the owner's request. Owner decisions: every
 - ✅ Sample mode with labelled sample jobs when no API is set, so the APK can be tried with no server.
 - ✅ CI: typecheck, unit tests, Expo version check and an Android bundle on every change; workflow **Mobile · Android APK** builds an installable debug-signed APK (no accounts).
 - ✅ Part 3 (capture, app 0.2): check-in, coverage with reasons, issues and severity, observations, measurements, camera photos stamped with time and item, room sizes, submit with the server's own completeness check. Drafts in SQLite and photos as files on the phone; sync after changes, on returning to the app and on reconnecting; photos in resumable parts, removed from the phone once checked; jobs and checklists open offline; battery and storage warnings; conflict choice that keeps photos still on the phone. Draft conversion shared with the web inspector (`@pi/domain/inspection-sync`).
-- ⏳ Still to do in the inspector app: uploads while the app is closed (background task), push notifications for new jobs, video capture.
+- ✅ App 0.3: uploads continue while the app is closed (background task, every 15 minutes or more as the phone allows); job notifications when a job is scheduled, sent back by QA or cancelled, opening the job when tapped. API: push port (`PUSH_PROVIDER=expo`, otherwise logged), messages with property and time only, dead tokens cleared. The session moved out of React so the background task shares it.
+- 👤 For notifications to reach phones: Expo account and project (its id goes into the build), Firebase project for Android (FCM) and Apple push key for iOS, uploaded to the Expo project; then `PUSH_PROVIDER=expo` on the API.
+- ⏳ Still to do in the inspector app: video capture.
 - 👤 Bundle id `com.propertyintelligence.inspector` is a placeholder: confirm the real one before the first store build.

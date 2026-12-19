@@ -1,0 +1,79 @@
+import * as AuthSession from "expo-auth-session";
+import { config } from "./config";
+import { KEYS, secure } from "./secure";
+import { needsRefresh, parseTokens, tokensFrom, type Tokens } from "./session-core";
+
+/**
+ * The signed-in session, outside React, so the screens and the background upload task share one copy: one refresh
+ * at a time (Keycloak rotates refresh tokens, each can be used once) and one place that signs out.
+ */
+let discovery: AuthSession.DiscoveryDocument | null = null;
+let current: Tokens | null | undefined;
+let refreshing: Promise<Tokens | null> | null = null;
+const signedOutListeners = new Set<(why: string | null) => void>();
+
+export async function getDiscovery(): Promise<AuthSession.DiscoveryDocument | null> {
+  if (discovery || !config.issuer) return discovery;
+  try {
+    discovery = await AuthSession.fetchDiscoveryAsync(config.issuer);
+  } catch {
+    discovery = null;
+  }
+  return discovery;
+}
+
+export async function loadTokens(): Promise<Tokens | null> {
+  if (current === undefined) current = parseTokens(await secure.get(KEYS.tokens));
+  return current;
+}
+
+export async function storeTokens(t: Tokens | null): Promise<void> {
+  current = t;
+  if (t) await secure.set(KEYS.tokens, JSON.stringify(t));
+  else await secure.remove(KEYS.tokens);
+}
+
+/** Forget the session on this phone and revoke the refresh token (best effort). Everyone listening is told why. */
+export async function endSession(why: string | null): Promise<void> {
+  const refreshToken = (await loadTokens())?.refreshToken;
+  await storeTokens(null);
+  for (const fn of signedOutListeners) fn(why);
+  const d = await getDiscovery();
+  if (refreshToken && d) {
+    await AuthSession.revokeAsync({ token: refreshToken, clientId: config.clientId, tokenTypeHint: AuthSession.TokenTypeHint.RefreshToken }, d).catch(() => undefined);
+  }
+}
+
+export function onSignedOut(fn: (why: string | null) => void): () => void {
+  signedOutListeners.add(fn);
+  return () => signedOutListeners.delete(fn);
+}
+
+/** A valid access token, refreshed a minute before expiry; null (and signed out) when that is no longer possible. */
+export async function accessToken(): Promise<string | null> {
+  const t = await loadTokens();
+  if (!t) return null;
+  if (!needsRefresh(t, Date.now())) return t.accessToken;
+  const d = await getDiscovery();
+  if (!t.refreshToken || !d) {
+    if (!d) return null; // offline: keep the session, try again later
+    await endSession("Your sign-in has expired. Sign in again.");
+    return null;
+  }
+  refreshing ??= AuthSession.refreshAsync({ clientId: config.clientId, refreshToken: t.refreshToken }, d)
+    .then(async (r) => {
+      const next = tokensFrom(r, Date.now(), t);
+      await storeTokens(next);
+      return next;
+    })
+    .catch(async (e: unknown) => {
+      // A network failure keeps the session; a refused refresh token ends it.
+      if (e instanceof Error && /network|fetch|timed out/i.test(e.message)) return null;
+      await endSession("Your sign-in has expired. Sign in again.");
+      return null;
+    })
+    .finally(() => {
+      refreshing = null;
+    });
+  return (await refreshing)?.accessToken ?? null;
+}

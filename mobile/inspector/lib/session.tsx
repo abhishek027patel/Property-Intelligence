@@ -3,15 +3,17 @@ import { Linking, View, Text } from "react-native";
 import { useAuth } from "./auth";
 import { useCall } from "./api";
 import type { ApiError } from "./api-core";
+import { enableBackgroundSync } from "./background";
 import { checkInBody, fetchAppConfig, type AppConfig } from "./device";
+import { registerForPush, useOpenFromNotification, type PushStatus } from "./push";
 import { color, space, type } from "./theme";
 import { Banner, Button, Loading } from "@/components/ui";
 import { SignIn } from "@/components/sign-in";
 
-export type Me = { id: string; name: string; roles: string[]; permissions: string[] };
+export type Me = { id: string; name: string; roles: string[]; permissions: string[]; push: PushStatus };
 
 const MeContext = createContext<Me | null>(null);
-/** The signed-in staff member; null in sample mode. */
+/** The signed-in staff member and whether notifications reach this phone; null in sample mode. */
 export const useMe = () => useContext(MeContext);
 
 function UpdateRequired({ app }: { app: AppConfig }) {
@@ -22,6 +24,11 @@ function UpdateRequired({ app }: { app: AppConfig }) {
       {app.updateUrl ? <Button label="Open the store" onPress={() => void Linking.openURL(app.updateUrl ?? "")} /> : <Text style={type.small}>Ask operations for the new version.</Text>}
     </View>
   );
+}
+
+function OpenFromNotification({ enabled }: { enabled: boolean }) {
+  useOpenFromNotification(enabled);
+  return null;
 }
 
 /**
@@ -42,6 +49,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (auth.status !== "signed-in") {
       setMe(null);
+      if (auth.status === "signed-out") void enableBackgroundSync(false).catch(() => undefined);
       return;
     }
     let live = true;
@@ -52,9 +60,12 @@ export function SessionGate({ children }: { children: ReactNode }) {
           await auth.signOut("This account is not an inspector account. Ask operations to add the inspector role.");
           return;
         }
-        await call("/v1/me/devices", { method: "POST", body: await checkInBody() });
+        // Notifications are asked for only now, once we know this is an inspector.
+        const push = await registerForPush().catch(() => ({ token: null, status: "unavailable" as const }));
+        await call("/v1/me/devices", { method: "POST", body: { ...(await checkInBody()), pushToken: push.token } });
+        await enableBackgroundSync(true).catch(() => undefined);
         if (live) {
-          setMe(who);
+          setMe({ ...who, push: push.status });
           setProblem(null);
         }
       } catch (e) {
@@ -83,6 +94,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   }
   return (
     <MeContext.Provider value={me}>
+      <OpenFromNotification enabled={auth.status === "signed-in"} />
       {app?.update === "AVAILABLE" && (
         <View style={{ backgroundColor: color.raised, paddingHorizontal: space.md, paddingVertical: space.sm }}>
           <Text style={type.small} onPress={() => app.updateUrl && void Linking.openURL(app.updateUrl)} accessibilityRole="link">

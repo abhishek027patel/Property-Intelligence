@@ -1,49 +1,55 @@
 import { randomUUID } from "expo-crypto";
 import Storage from "expo-sqlite/kv-store";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./auth";
 import { apiError, joinUrl, offlineError, type ApiError } from "./api-core";
 import { config } from "./config";
+import { loadTokens } from "./tokens";
 
 export type Call = <T>(path: string, init?: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown }) => Promise<T>;
 
-/** API calls with the signed-in person's token; writes carry an Idempotency-Key so a retry never repeats them. */
+/**
+ * API calls with the signed-in person's token; writes carry an Idempotency-Key so a retry never repeats them.
+ * A plain function (not a hook) so the background upload task can use it too.
+ */
+export function makeCall(getToken: () => Promise<string | null>, onUnauthorized: () => Promise<void>): Call {
+  return async <T,>(path: string, init: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown } = {}): Promise<T> => {
+    if (!config.apiUrl) throw offlineError();
+    const token = await getToken();
+    // No token: either signed out, or it expired while offline (the session is kept until it can be refreshed).
+    if (!token) throw (await loadTokens()) ? offlineError() : apiError(401, null);
+    const method = init.method ?? "GET";
+    let res: Response;
+    try {
+      res = await fetch(joinUrl(config.apiUrl, path), {
+        method,
+        headers: {
+          accept: "application/json",
+          authorization: `Bearer ${token}`,
+          ...(init.body === undefined ? {} : { "content-type": "application/json" }),
+          ...(method === "GET" ? {} : { "idempotency-key": randomUUID() }),
+        },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      });
+    } catch {
+      throw offlineError();
+    }
+    const text = await res.text();
+    let body: unknown = null;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      body = text;
+    }
+    if (res.status === 401) await onUnauthorized();
+    if (!res.ok) throw apiError(res.status, body);
+    return body as T;
+  };
+}
+
 export function useCall(): Call {
   const { accessToken, signOut } = useAuth();
-  return useCallback(
-    async <T,>(path: string, init: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown } = {}): Promise<T> => {
-      if (!config.apiUrl) throw offlineError();
-      const token = await accessToken();
-      if (!token) throw apiError(401, null);
-      const method = init.method ?? "GET";
-      let res: Response;
-      try {
-        res = await fetch(joinUrl(config.apiUrl, path), {
-          method,
-          headers: {
-            accept: "application/json",
-            authorization: `Bearer ${token}`,
-            ...(init.body === undefined ? {} : { "content-type": "application/json" }),
-            ...(method === "GET" ? {} : { "idempotency-key": randomUUID() }),
-          },
-          body: init.body === undefined ? undefined : JSON.stringify(init.body),
-        });
-      } catch {
-        throw offlineError();
-      }
-      const text = await res.text();
-      let body: unknown = null;
-      try {
-        body = text ? JSON.parse(text) : null;
-      } catch {
-        body = text;
-      }
-      if (res.status === 401) await signOut("Your sign-in has expired. Sign in again.");
-      if (!res.ok) throw apiError(res.status, body);
-      return body as T;
-    },
-    [accessToken, signOut],
-  );
+  return useMemo(() => makeCall(accessToken, () => signOut("Your sign-in has expired. Sign in again.")), [accessToken, signOut]);
 }
 
 /**
