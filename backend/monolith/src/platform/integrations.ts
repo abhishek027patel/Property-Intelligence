@@ -7,6 +7,7 @@ import { RazorpayGateway } from "./razorpay.ts";
 import { EmailNotifier, MultiNotifier, WhatsAppCloudNotifier } from "./notifiers.ts";
 import { KeycloakStaffDirectory, NotConfiguredStaffDirectory, type StaffDirectory } from "./staff-directory.ts";
 import { createLlmProvider } from "./llm-providers.ts";
+import { ExpoPushSender, LogPushSender, type PushSender } from "./push.ts";
 
 /**
  * Ports for external services. Each has a "not configured" implementation that fails clearly (HTTP 503)
@@ -169,6 +170,8 @@ export type Integrations = {
   notifier: Notifier;
   /** Staff accounts (Admin · Staff); optional so tests that do not use it need not build one. */
   staff?: StaffDirectory;
+  /** Push to the mobile apps; optional for the same reason. */
+  push?: PushSender;
 };
 
 export function createIntegrations(config: Config): Integrations {
@@ -184,6 +187,7 @@ export function createIntegrations(config: Config): Integrations {
     payments: createPayments(config),
     notifier: createNotifier(config),
     staff: createStaffDirectory(config),
+    push: config.push?.provider === "expo" ? new ExpoPushSender({ accessToken: config.push.accessToken }) : new LogPushSender(),
   };
 }
 

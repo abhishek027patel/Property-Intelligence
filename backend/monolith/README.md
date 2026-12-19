@@ -71,6 +71,7 @@ Permissions are per action in [`packages/domain/src/access.ts`](../../packages/d
 | Payments | `PAYMENT_PROVIDER=razorpay`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Staff record payments manually |
 | Email | `NOTIFY_EMAIL_PROVIDER` = `resend` · `sendgrid` · `postmark`, `NOTIFY_EMAIL_API_KEY`, `NOTIFY_EMAIL_FROM` | Logged, not sent |
 | WhatsApp | `NOTIFY_WHATSAPP_PROVIDER=whatsapp-cloud`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, optional `WHATSAPP_API_VERSION`, `WHATSAPP_TEMPLATE_LANGUAGE` | Logged, not sent. Needs approved templates `pi_payment_received`, `pi_inspection_scheduled`, `pi_report_ready`, `pi_inspection_cancelled`, `pi_refund_completed` |
+| Push to the apps | `PUSH_PROVIDER=expo`, `EXPO_ACCESS_TOKEN` (only if the Expo project requires it) | Messages are only logged. Inspectors get a push when a job is scheduled, sent back by QA or cancelled: property and time, never the customer |
 | Mobile apps | `MOBILE_INSPECTOR_MIN_VERSION`, `MOBILE_INSPECTOR_LATEST_VERSION`, `MOBILE_INSPECTOR_ANDROID_URL`, `MOBILE_INSPECTOR_IOS_URL`, and the same with `MOBILE_CUSTOMER_` | Every version accepted, no update offered. Below the minimum the app must update before it can be used |
 | Telemetry | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_HEADERS` | Off |
 | Events | `KAFKA_BROKERS` | Outbox delivered in-process |

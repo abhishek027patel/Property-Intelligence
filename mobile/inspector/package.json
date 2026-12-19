@@ -1,6 +1,6 @@
 {
   "name": "@pi/mobile-inspector",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "PI Inspector: the inspector app for Android and iOS (SSOT 34, 141). Expo + React Native.",
   "main": "expo-router/entry",
@@ -11,13 +11,14 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test \"test/*.test.ts\"",
     "bundle:android": "expo export --platform android --output-dir dist",
-    "expo:pin": "expo install expo expo-router expo-auth-session expo-crypto expo-secure-store expo-web-browser expo-constants expo-linking expo-status-bar expo-application expo-device expo-sqlite expo-file-system expo-image-picker expo-image-manipulator expo-network expo-battery react react-native react-native-safe-area-context react-native-screens && expo install --dev @types/react typescript"
+    "expo:pin": "expo install expo expo-router expo-auth-session expo-crypto expo-secure-store expo-web-browser expo-constants expo-linking expo-status-bar expo-application expo-device expo-sqlite expo-file-system expo-image-picker expo-image-manipulator expo-network expo-battery expo-notifications expo-background-task expo-task-manager react react-native react-native-safe-area-context react-native-screens && expo install --dev @types/react typescript"
   },
   "dependencies": {
     "@pi/domain": "workspace:*",
     "expo": "~58.1.4",
     "expo-application": "~58.1.2",
     "expo-auth-session": "~58.0.20",
+    "expo-background-task": "~58.0.15",
     "expo-battery": "~58.0.4",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
@@ -27,10 +28,12 @@
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
     "expo-network": "~58.0.6",
+    "expo-notifications": "~58.1.12",
     "expo-router": "~58.1.1",
     "expo-secure-store": "~58.0.4",
     "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
+    "expo-task-manager": "~58.0.16",
     "expo-web-browser": "~58.1.0",
     "react": "19.3.0",
     "react-native": "0.88.2",

@@ -71,6 +71,8 @@ export type Config = {
   staffAdmin?: { baseUrl: string | null; realm: string; clientId: string; clientSecret: string | null };
   /** Mobile apps (SSOT 141.5): supported versions and store links. Optional so hand-built test configs stay short. */
   mobile?: MobileConfig;
+  /** Push to the mobile apps: PUSH_PROVIDER=expo (Expo push service; EXPO_ACCESS_TOKEN if the project requires it). */
+  push?: { provider: "expo" | null; accessToken: string | null };
   /**
    * Request limits (packages/domain/src/rate-limits.json). On unless RATE_LIMITS=off. Optional so hand-built test configs
    * run without them; loadConfig always sets it.
@@ -244,5 +246,6 @@ export function loadConfig(): Config {
     database: { poolMax: positiveInt("DB_POOL_MAX", areaUrls.urls && new Set(Object.values(areaUrls.urls)).size > 1 ? 5 : 20), statementTimeoutMs: positiveInt("DB_STATEMENT_TIMEOUT_MS", 15_000) },
     ai: { allowUnevaluated: env("AI_ALLOW_UNEVALUATED") === "true" },
     mobile: mobileConfig(),
+    push: { provider: env("PUSH_PROVIDER") === "expo" ? "expo" : null, accessToken: env("EXPO_ACCESS_TOKEN") },
   };
 }

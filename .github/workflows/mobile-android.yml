@@ -20,6 +20,10 @@ on:
         description: Staff Keycloak realm, e.g. https://staff-auth.example.com/realms/pi-staff. Empty = sample mode
         required: false
         default: ""
+      eas_project_id:
+        description: Expo (EAS) project id for job notifications. Empty = no notifications
+        required: false
+        default: ""
   pull_request:
     paths:
       - "mobile/**"
@@ -41,6 +45,7 @@ jobs:
       APP: ${{ inputs.app || 'inspector' }}
       EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
       EXPO_PUBLIC_OIDC_ISSUER: ${{ inputs.oidc_issuer }}
+      EXPO_PUBLIC_EAS_PROJECT_ID: ${{ inputs.eas_project_id }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

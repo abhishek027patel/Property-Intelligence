@@ -10,6 +10,7 @@ import { inspectionRouter, toRulesDraft } from "./modules/inspection/inspection-
 import { reportFindingsFromInspection } from "./domain/inspection-handoff.ts";
 import { intelligenceRouter, type AiRequestLog } from "./modules/intelligence/intelligence-module.ts";
 import { registerNotifications } from "./modules/notifications/notifications-module.ts";
+import { registerInspectorPush } from "./modules/notifications/inspector-push.ts";
 import { operationsRouter } from "./modules/operations/operations-module.ts";
 import { propertyRouter, type PropertyRecord } from "./modules/property/property-module.ts";
 import { adminRouter } from "./modules/admin/admin-module.ts";
@@ -230,6 +231,7 @@ export function createApp(
 ): { app: Express; relay: OutboxRelay; bus: EventBus } {
   const bus = new EventBus(config.eventBroker.brokers ? new KafkaPublisherNotConfigured() : new NoopPublisher());
   registerNotifications(bus, integrations.notifier, { jobs: stores.opsJobs, customerAppUrl: config.customerAppUrl });
+  if (integrations.push) registerInspectorPush(bus, integrations.push, { jobs: stores.opsJobs, inspectors: stores.inspectors, devices: stores.devices });
   bus.subscribe("*", async (event) => recordDomainEvent(event));
   const relay = new OutboxRelay(stores.outbox, bus);
 

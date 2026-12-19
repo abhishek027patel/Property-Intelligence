@@ -5,7 +5,7 @@ import { fromApiDraft, toApiDraft, waitingPhotos, type ApiDraft } from "@pi/doma
 import type { Call } from "./api";
 import { ApiError } from "./api-core";
 import { pendingPhotos, setEvidence } from "./draft-core";
-import { changeDraft, pendingUpload } from "./drafts";
+import { changeDraft, markSynced, pendingUpload } from "./drafts";
 import { discardFullSize, fullSize } from "./photos";
 import { hex, partRange } from "./upload-core";
 
@@ -98,6 +98,7 @@ export function syncDraft(call: Call, jobId: string): Promise<SyncOutcome> {
       }
       const latest = await changeDraft(jobId, (d) => d);
       await call(`/v1/inspector/jobs/${encodeURIComponent(jobId)}/draft`, { method: "PUT", body: toApiDraft(latest) });
+      await markSynced(jobId, latest.updatedAt);
       return { ok: true, uploaded, waiting: waitingPhotos(latest) };
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError(-1, e instanceof Error ? e.message : "Sync failed", null);

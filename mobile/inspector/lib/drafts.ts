@@ -69,3 +69,7 @@ export const pendingUpload = {
   set: (photoId: string, evidenceId: string) => Storage.setItem(`upload:${photoId}`, evidenceId),
   clear: (photoId: string) => Storage.removeItem(`upload:${photoId}`),
 };
+
+/** The draft version last accepted by the server, so unchanged drafts are not sent again. */
+export const lastSynced = (jobId: string) => Storage.getItem(`synced:${jobId}`);
+export const markSynced = (jobId: string, updatedAt: string) => Storage.setItem(`synced:${jobId}`, updatedAt);

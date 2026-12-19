@@ -1,6 +1,8 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+// Defines the background upload task at start-up (the OS may start the app just to run it).
+import "@/lib/background";
 import { AuthProvider } from "@/lib/auth";
 import { SessionGate } from "@/lib/session";
 import { color } from "@/lib/theme";

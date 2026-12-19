@@ -3,14 +3,16 @@
 The inspector app (SSOT 34, 141). Expo SDK 58 + React Native, TypeScript, sharing `@pi/domain` with the web apps
 and the API, so the rules on the phone are the server's rules.
 
-**This version (0.2):** sign-in with the staff account, the inspections assigned to you, and recording an
+**This version (0.3):** sign-in with the staff account, the inspections assigned to you, and recording an
 inspection on the phone: check in on arrival, each checklist item's coverage (with a reason when not fully
 assessed), issues with severity, observations, measurements, photos from the camera, room sizes, and submit. Work is
 saved on the phone first (SQLite and app files) and syncs on its own: a few seconds after a change, when the app
 comes back to the front and when the connection returns. Photos go up in resumable parts (after a break only the
 missing parts are sent again) and leave the phone once the server has checked them. Jobs and checklists open
 offline. Battery and storage warnings. If another device saved a newer copy, you choose which to keep (photos still
-on the phone are never lost). Not yet: upload while the app is closed (background task) and notifications.
+on the phone are never lost). Uploads continue while the app is closed (a background task the phone runs every 15 minutes or more). Job
+notifications (scheduled, sent back by quality review, cancelled) open the job when tapped, in builds with an Expo
+project id. Not yet: video.
 
 ## Sample mode
 
@@ -43,6 +45,7 @@ addresses, or sample mode, on a phone.
 | `EXPO_PUBLIC_API_URL` | The API, e.g. `https://api.example.com` |
 | `EXPO_PUBLIC_OIDC_ISSUER` | The staff realm, e.g. `https://staff-auth.example.com/realms/pi-staff` |
 | `EXPO_PUBLIC_OIDC_CLIENT_ID` | `pi-inspector-mobile` (default) |
+| `EXPO_PUBLIC_EAS_PROJECT_ID` | Expo project id for job notifications (needs the Expo account and Firebase / Apple push credentials). Empty: no notifications |
 
 ## How it works
 
@@ -57,6 +60,12 @@ addresses, or sample mode, on a phone.
   JPEGs in the app's documents folder with a 320 px preview, sync per job (photos in 5 MiB parts with SHA-256, then the
   draft; the server refuses an older copy). The conversion to the API's draft is shared with the web inspector
   (`@pi/domain/inspection-sync`) and the completeness rules are the server's (`@pi/domain/inspection-rules`).
+- **Session** (`lib/tokens.ts`): outside React, so the screens and the background task share one session and one
+  refresh at a time. An access token that expires while offline keeps the session until it can be refreshed.
+- **Background uploads** (`lib/background.ts`): `expo-background-task`, registered after sign-in, removed on sign-out;
+  sends drafts that changed and photos still waiting. The phone decides when it runs (at most every 15 minutes).
+- **Notifications** (`lib/push.ts`): permission asked only after an inspector signs in; the Expo push token goes up
+  with the device check-in. The API (`PUSH_PROVIDER=expo`) sends property and time, never the customer.
 - Pure logic (`lib/*-core.ts`) has unit tests: `pnpm --filter @pi/mobile-inspector test`.
 
 ## Versions
