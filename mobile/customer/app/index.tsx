@@ -68,7 +68,7 @@ export default function MyProperties() {
                 <Text style={type.small}>Adding a property and booking an inspection arrive in the next version of the app.</Text>
                 <Button label="Add a property on the website" kind="ghost" onPress={() => void Linking.openURL(`${websiteUrl}/properties/new`)} />
               </View>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => (
             <Link href={{ pathname: "/properties/[propertyId]", params: { propertyId: item.id } }} asChild>

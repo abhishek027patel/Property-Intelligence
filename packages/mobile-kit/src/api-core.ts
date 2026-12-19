@@ -27,4 +27,11 @@ export function apiError(status: number, body: unknown): ApiError {
 /** A network failure (no connection, timeout): the app keeps working offline and tries again later. */
 export const offlineError = () => new ApiError(0, "No connection. Check the network and try again.", "offline");
 
-export const joinUrl = (base: string, path: string) => `${base.replace(/\/+$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
+/** Removes trailing slashes without a regular expression (linear on any input). */
+export function trimTrailingSlashes(v: string): string {
+  let end = v.length;
+  while (end > 0 && v[end - 1] === "/") end--;
+  return v.slice(0, end);
+}
+
+export const joinUrl = (base: string, path: string) => `${trimTrailingSlashes(base)}${path.startsWith("/") ? path : `/${path}`}`;

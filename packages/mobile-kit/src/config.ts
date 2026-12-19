@@ -1,4 +1,5 @@
 import type { MobileApp } from "@pi/domain/mobile";
+import { trimTrailingSlashes } from "./api-core";
 
 /**
  * What differs between the mobile apps (SSOT 141): which app, its sign-in client and address scheme, and the
@@ -23,7 +24,7 @@ export type KitConfig = {
 
 let current: (KitConfig & { sampleMode: boolean }) | null = null;
 
-const clean = (v: string | null | undefined) => (v && v.trim() ? v.trim().replace(/\/+$/, "") : null);
+const clean = (v: string | null | undefined) => (v && v.trim() ? trimTrailingSlashes(v.trim()) : null);
 
 export function configureKit(c: KitConfig): void {
   const apiUrl = clean(c.apiUrl);

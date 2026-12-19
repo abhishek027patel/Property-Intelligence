@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { needsRefresh, parseTokens, tokensFrom } from "../src/session-core.ts";
-import { apiError, joinUrl } from "../src/api-core.ts";
+import { apiError, joinUrl, trimTrailingSlashes } from "../src/api-core.ts";
 
 test("tokens: expiry from the server, refreshed a minute early; rotated refresh tokens are kept", () => {
   const t = tokensFrom({ accessToken: "a1", refreshToken: "r1", expiresIn: 300, issuedAt: 1_000 }, 0);
@@ -27,4 +27,10 @@ test("API errors use the server's explanation, then a plain fallback", () => {
   assert.match(apiError(404, null).message, /not assigned to you/);
   assert.match(apiError(503, "oops").message, /Try again/);
   assert.equal(joinUrl("http://api/", "/v1/me"), "http://api/v1/me");
+});
+
+test("trailing slashes are removed in linear time", () => {
+  assert.equal(trimTrailingSlashes("https://api.example.com///"), "https://api.example.com");
+  assert.equal(trimTrailingSlashes("////"), "");
+  assert.equal(trimTrailingSlashes("/".repeat(100_000) + "x"), "/".repeat(100_000) + "x");
 });

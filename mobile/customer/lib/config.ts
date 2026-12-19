@@ -1,3 +1,4 @@
+import { trimTrailingSlashes } from "@pi/mobile-kit/api-core";
 import { configureKit, kit } from "@pi/mobile-kit/config";
 
 /**
@@ -20,4 +21,4 @@ configureKit({
 export const sampleMode = kit().sampleMode;
 
 /** The customer website: privacy policy, terms, and what the app does not do yet. */
-export const websiteUrl = process.env.EXPO_PUBLIC_WEBSITE_URL?.trim().replace(/\/+$/, "") || null;
+export const websiteUrl = trimTrailingSlashes(process.env.EXPO_PUBLIC_WEBSITE_URL?.trim() ?? "") || null;
