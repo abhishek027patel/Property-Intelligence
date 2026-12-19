@@ -63,7 +63,7 @@ function Result({ d }: { d: Decision }) {
       <View style={card}>
         <Text style={type.heading} accessibilityRole="header">Every figure</Text>
         {d.lines.map((l) => (
-          <View key={l.label} style={{ gap: 2, borderTopWidth: 1, borderColor: color.line, paddingTop: space.xs, opacity: l.optional ? 0.75 : 1 }}>
+          <View key={l.label} style={{ gap: 2, borderTopWidth: 1, borderColor: color.line, paddingTop: space.xs, borderStyle: l.optional ? "dashed" : "solid" }}>
             <Row label={`${l.label}${l.optional ? " (optional, not in totals)" : ""}`} value={formatInrRange(l.range)} />
             <Text style={type.small}>{l.horizon === "CASH_NOW" ? "Now" : "Over 5 years"} · {statementKindLabel[l.kind]} · {figureSourceLabel[l.source]}</Text>
             <Text style={type.small}>{l.basis}</Text>

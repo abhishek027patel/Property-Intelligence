@@ -44,7 +44,7 @@ async function call(method: string, path: string, role: string, actor: string, b
 
 test("owners enter purchase figures; the decision and the workspace's cost views use them; export and deletion include them", async () => {
   const owner = "cust-decision";
-  const created = await call("POST", "/v1/properties", "customer", owner, { sourceMode: "address", source: `Flat ${randomUUID().slice(0, 6)}, Lake View`, propertyType: "Apartment", intent: "Buying", city: "Pune", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } });
+  const created = await call("POST", "/v1/properties", "customer", owner, { sourceMode: "address", source: `Flat ${randomUUID().slice(0, 6)}, Lake View`, propertyType: "Apartment", intent: "Considering purchase", city: "Pune", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } });
   assert.equal(created.status, 201, JSON.stringify(created.body));
   const propertyId = created.body.id as string;
   assert.equal((await call("GET", `/v1/properties/${propertyId}/decision`, "customer", owner)).status, 409, "no report yet");

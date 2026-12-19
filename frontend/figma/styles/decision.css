@@ -33,7 +33,7 @@
 .dec-lines thead th { color:var(--muted); font:12px var(--mono) }
 .dec-lines tbody th { color:var(--white); font-weight:500 }
 .dec-lines tbody th small { display:block; margin-top:4px; color:var(--muted); font-size:12px; font-weight:400 }
-.dec-lines .is-optional { opacity:.75 }
+.dec-lines .is-optional th, .dec-lines .is-optional td { border-bottom-style:dashed; font-style:italic }
 .dec-lists { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:24px; margin:8px 0 28px }
 .dec-lists ul, .dec-lists ol { margin:0; padding-left:18px; color:var(--text); font-size:14px; line-height:1.6 }
 .dec-lists li { margin-bottom:8px }
