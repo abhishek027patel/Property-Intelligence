@@ -1,6 +1,7 @@
 "use client";
 
 import type { CapturedPhoto, InspectionDraft } from "@pi/domain/inspection";
+import { fromApiDraft, toApiDraft, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
 import { api, ApiError } from "@/lib/api/client";
 import { deletePhoto, getPhoto } from "@/lib/inspection/photo-store";
 
@@ -53,20 +54,8 @@ async function uploadPhoto(jobId: string, itemId: string, photo: CapturedPhoto):
   return slot.data.evidenceId;
 }
 
-/** Shape the API stores: photos as evidence ids (only those already uploaded). */
-export function toApiDraft(draft: InspectionDraft) {
-  const results = Object.fromEntries(
-    Object.entries(draft.results).map(([id, r]) => {
-      const { photos, ...rest } = r;
-      return [id, { ...rest, photoEvidenceIds: photos.flatMap((p) => (p.evidenceId ? [p.evidenceId] : [])) }];
-    }),
-  );
-  return { jobId: draft.jobId, checkedInAt: draft.checkedInAt, results, rooms: draft.rooms, submittedAt: null, updatedAt: draft.updatedAt };
-}
-
-export function waitingPhotos(draft: InspectionDraft): number {
-  return Object.values(draft.results).reduce((n, r) => n + r.photos.filter((p) => !p.evidenceId).length, 0);
-}
+// The draft conversion is shared with the mobile app (@pi/domain/inspection-sync).
+export { toApiDraft, waitingPhotos };
 
 /** Uploads waiting photos, then the draft. Returns the draft with evidence ids filled in. */
 export async function syncDraft(draft: InspectionDraft): Promise<SyncOutcome> {
@@ -111,19 +100,11 @@ export async function submitInspection(draft: InspectionDraft): Promise<SubmitOu
   }
 }
 
-type ServerDraft = { jobId: string; checkedInAt: string | null; results: Record<string, Omit<InspectionDraft["results"][string], "photos"> & { photoEvidenceIds: string[] }>; rooms: InspectionDraft["rooms"]; submittedAt: string | null; updatedAt: string };
-
 /** The server's copy, for "use the server version" after a conflict. Photos come back without previews. */
 export async function fetchServerDraft(jobId: string): Promise<InspectionDraft | null> {
   try {
-    const { data } = await api<ServerDraft>(`/v1/inspector/jobs/${encodeURIComponent(jobId)}/draft`);
-    const results = Object.fromEntries(
-      Object.entries(data.results).map(([id, r]) => {
-        const { photoEvidenceIds, ...rest } = r;
-        return [id, { ...rest, photos: photoEvidenceIds.map((evidenceId) => ({ id: evidenceId, name: evidenceId, thumbnail: "", capturedAt: "", evidenceId })) }];
-      }),
-    );
-    return { ...data, results };
+    const { data } = await api<ApiDraft>(`/v1/inspector/jobs/${encodeURIComponent(jobId)}/draft`);
+    return fromApiDraft(data);
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null;
     throw e;

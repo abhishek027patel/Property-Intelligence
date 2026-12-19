@@ -42,7 +42,8 @@
     "./sample": "./src/sample/sample-property.ts",
     "./sample-quotes": "./src/sample/sample-quotes.ts",
     "./mobile": "./src/mobile.ts",
-    "./sample-inspection": "./src/sample/sample-inspection.ts"
+    "./sample-inspection": "./src/sample/sample-inspection.ts",
+    "./inspection-sync": "./src/inspection-sync.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

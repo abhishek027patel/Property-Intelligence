@@ -10,7 +10,7 @@ import { Banner, Loading, SampleTag } from "@/components/ui";
 
 /** Jobs assigned to this inspector (the API returns only their own, SSOT 34). */
 export default function Jobs() {
-  const { data, error, loading, reload } = useResource<InspectionJob[]>("/v1/inspector/jobs", sampleJobs);
+  const { data, error, loading, reload } = useResource<InspectionJob[]>("/v1/inspector/jobs", sampleJobs, true);
   return (
     <View style={{ flex: 1, backgroundColor: color.canvas }}>
       <Stack.Screen

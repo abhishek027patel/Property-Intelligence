@@ -11,28 +11,34 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test \"test/*.test.ts\"",
     "bundle:android": "expo export --platform android --output-dir dist",
-    "expo:pin": "expo install expo expo-router expo-auth-session expo-crypto expo-secure-store expo-web-browser expo-constants expo-linking expo-status-bar expo-application expo-device react react-native react-native-safe-area-context react-native-screens && expo install --dev @types/react typescript"
+    "expo:pin": "expo install expo expo-router expo-auth-session expo-crypto expo-secure-store expo-web-browser expo-constants expo-linking expo-status-bar expo-application expo-device expo-sqlite expo-file-system expo-image-picker expo-image-manipulator expo-network expo-battery react react-native react-native-safe-area-context react-native-screens && expo install --dev @types/react typescript"
   },
   "dependencies": {
     "@pi/domain": "workspace:*",
     "expo": "~58.1.4",
     "expo-application": "~58.1.2",
     "expo-auth-session": "~58.0.20",
+    "expo-battery": "~58.0.4",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-device": "~58.0.5",
+    "expo-file-system": "~58.0.18",
+    "expo-image-manipulator": "~58.0.16",
+    "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
+    "expo-network": "~58.0.6",
     "expo-router": "~58.1.1",
     "expo-secure-store": "~58.0.4",
+    "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
     "expo-web-browser": "~58.1.0",
-    "react": "^19.3.0",
-    "react-native": "^0.88.2",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
-    "typescript": "^6.0.3"
+    "typescript": "~6.0.3"
   }
 }

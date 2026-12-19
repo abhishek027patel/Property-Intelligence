@@ -1,0 +1,142 @@
+import { digest, CryptoDigestAlgorithm } from "expo-crypto";
+import { fetch as expoFetch } from "expo/fetch";
+import type { InspectionDraft } from "@pi/domain/inspection";
+import { fromApiDraft, toApiDraft, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
+import type { Call } from "./api";
+import { ApiError } from "./api-core";
+import { pendingPhotos, setEvidence } from "./draft-core";
+import { changeDraft, pendingUpload } from "./drafts";
+import { discardFullSize, fullSize } from "./photos";
+import { hex, partRange } from "./upload-core";
+
+/**
+ * Phone → API (SSOT 71, 141.3, 141.5):
+ * 1. Each waiting photo goes up in resumable parts; after a break only the missing parts are sent again. The server
+ *    checks size and SHA-256 before the photo counts as evidence; then the full-size copy leaves the phone.
+ * 2. The draft goes up with the evidence ids. The server refuses an older copy (409): the inspector chooses.
+ * 3. Submit only after everything is up; the server re-checks completeness with the same rules as the app.
+ */
+
+type Slot = { evidenceId: string; parts: { partSize: number; partCount: number } | null };
+type Parts = { missing: number[]; status: "UPLOAD_PENDING" | "STORED" };
+type PartLink = { uploadUrl: string; contentType: string };
+
+async function uploadPhoto(call: Call, jobId: string, itemId: string, photoId: string, name: string): Promise<string | null> {
+  const file = fullSize(photoId);
+  if (!file.exists) return null; // taken on another phone, or already uploaded
+  const bytes = await file.bytes();
+  let evidenceId = await pendingUpload.get(photoId);
+  let missing: number[] | null = null;
+  if (evidenceId) {
+    try {
+      const parts = await call<Parts>(`/v1/evidence/${encodeURIComponent(evidenceId)}/parts`);
+      missing = parts.status === "STORED" ? [] : parts.missing;
+    } catch (e) {
+      // The upload expired or was abandoned on the server: start again.
+      if (!(e instanceof ApiError) || ![404, 409].includes(e.status)) throw e;
+      await pendingUpload.clear(photoId);
+      evidenceId = null;
+    }
+  }
+  if (!evidenceId) {
+    const sha256 = hex(await digest(CryptoDigestAlgorithm.SHA256, bytes));
+    const slot = await call<Slot>("/v1/evidence/uploads", {
+      method: "POST",
+      body: { jobId, checklistItemId: itemId, fileName: name.slice(0, 200), contentType: "image/jpeg", sizeBytes: bytes.length, sha256, resumable: true },
+    });
+    evidenceId = slot.evidenceId;
+    await pendingUpload.set(photoId, evidenceId);
+    missing = Array.from({ length: slot.parts?.partCount ?? 1 }, (_, i) => i + 1);
+  }
+  for (const n of missing ?? []) {
+    const link = await call<PartLink>(`/v1/evidence/${encodeURIComponent(evidenceId)}/parts/${n}`, { method: "POST" });
+    const [start, end] = partRange(bytes.length, n);
+    let res: Response;
+    try {
+      res = await expoFetch(link.uploadUrl, { method: "PUT", headers: { "content-type": link.contentType }, body: bytes.subarray(start, end) });
+    } catch {
+      throw new ApiError(0, "No connection. Photos will finish uploading when you are back online.", "offline");
+    }
+    if (!res.ok) throw new ApiError(res.status, `A photo upload was refused (${res.status}). It will be tried again.`, null);
+  }
+  try {
+    await call(`/v1/evidence/${encodeURIComponent(evidenceId)}/complete`, { method: "POST" });
+  } catch (e) {
+    // A part went missing or the checksum did not match: not a draft conflict. Start this photo again next time.
+    if (e instanceof ApiError && (e.status === 409 || e.status === 422)) {
+      await pendingUpload.clear(photoId);
+      throw new ApiError(-1, "A photo did not arrive intact and will be uploaded again.", e.code);
+    }
+    throw e;
+  }
+  await pendingUpload.clear(photoId);
+  discardFullSize(photoId);
+  return evidenceId;
+}
+
+export type SyncOutcome =
+  | { ok: true; uploaded: number; waiting: number }
+  | { ok: false; kind: "offline" | "conflict" | "error"; message: string };
+
+/** One sync per job at a time. */
+const running = new Map<string, Promise<SyncOutcome>>();
+
+/** Uploads waiting photos, then the draft. One sync at a time; edits during a sync are kept (applied to the latest copy). */
+export function syncDraft(call: Call, jobId: string): Promise<SyncOutcome> {
+  const active = running.get(jobId);
+  if (active) return active;
+  const job = (async (): Promise<SyncOutcome> => {
+    let uploaded = 0;
+    try {
+      const start = await changeDraft(jobId, (d) => d);
+      if (start.submittedAt) return { ok: true, uploaded: 0, waiting: 0 };
+      for (const { itemId, photo } of pendingPhotos(start)) {
+        const evidenceId = await uploadPhoto(call, jobId, itemId, photo.id, photo.name);
+        if (!evidenceId) continue;
+        uploaded += 1;
+        await changeDraft(jobId, (d) => setEvidence(d, photo.id, evidenceId));
+      }
+      const latest = await changeDraft(jobId, (d) => d);
+      await call(`/v1/inspector/jobs/${encodeURIComponent(jobId)}/draft`, { method: "PUT", body: toApiDraft(latest) });
+      return { ok: true, uploaded, waiting: waitingPhotos(latest) };
+    } catch (e) {
+      const err = e instanceof ApiError ? e : new ApiError(-1, e instanceof Error ? e.message : "Sync failed", null);
+      if (err.status === 409) return { ok: false, kind: "conflict", message: err.message };
+      if (err.status === 0) return { ok: false, kind: "offline", message: "Offline. Your work is saved on this phone and will sync when you reconnect." };
+      return { ok: false, kind: "error", message: err.message };
+    } finally {
+      running.delete(jobId);
+    }
+  })();
+  running.set(jobId, job);
+  return job;
+}
+
+export type SubmitOutcome = { ok: true } | { ok: false; message: string };
+
+/** Full sync, then submit. The server's problems (same rules as the app) are shown if anything is missing. */
+export async function submitInspection(call: Call, jobId: string): Promise<SubmitOutcome> {
+  const synced = await syncDraft(call, jobId);
+  if (!synced.ok) return { ok: false, message: synced.message };
+  if (synced.waiting > 0) return { ok: false, message: `${synced.waiting} photo(s) have no full-size file on this phone. Retake or remove them.` };
+  try {
+    await call(`/v1/inspector/jobs/${encodeURIComponent(jobId)}/submit`, { method: "POST" });
+    await changeDraft(jobId, (d) => ({ ...d, submittedAt: new Date().toISOString() }));
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Submit failed" };
+  }
+}
+
+/** The server's copy, for "use the server version" after a conflict. Photos come back without previews. */
+export async function fetchServerDraft(call: Call, jobId: string): Promise<InspectionDraft | null> {
+  try {
+    return fromApiDraft(await call<ApiDraft>(`/v1/inspector/jobs/${encodeURIComponent(jobId)}/draft`));
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+/** "Keep mine": stamp the phone's copy as newest so the next sync replaces the server's. */
+export const keepMine = (jobId: string) => changeDraft(jobId, (d) => ({ ...d, updatedAt: new Date().toISOString() }));

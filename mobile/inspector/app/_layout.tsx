@@ -20,7 +20,10 @@ export default function RootLayout() {
             }}
           >
             <Stack.Screen name="index" options={{ title: "Your inspections" }} />
-            <Stack.Screen name="jobs/[jobId]" options={{ title: "Inspection" }} />
+            <Stack.Screen name="jobs/[jobId]/index" options={{ title: "Inspection" }} />
+            <Stack.Screen name="jobs/[jobId]/inspect" options={{ title: "Record the inspection" }} />
+            <Stack.Screen name="jobs/[jobId]/items/[itemId]" options={{ title: "Checklist item" }} />
+            <Stack.Screen name="jobs/[jobId]/rooms" options={{ title: "Rooms" }} />
             <Stack.Screen name="settings" options={{ title: "Settings" }} />
             <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
           </Stack>

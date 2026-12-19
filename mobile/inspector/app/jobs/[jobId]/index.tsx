@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
 import { formatDateTime } from "@pi/domain/format";
 import type { ChecklistItem, InspectionJob } from "@pi/domain/inspection";
@@ -12,8 +12,8 @@ import { Banner, Button, Loading, SampleTag } from "@/components/ui";
 /** One inspection: where, when, access, the customer's concerns and the checklist (SSOT 34, 141.3). */
 export default function JobDetail() {
   const { jobId = "" } = useLocalSearchParams<{ jobId: string }>();
-  const jobs = useResource<InspectionJob[]>("/v1/inspector/jobs", sampleJobs);
-  const checklist = useResource<ChecklistItem[]>(jobId ? `/v1/inspector/jobs/${encodeURIComponent(jobId)}/checklist` : null, residentialChecklist);
+  const jobs = useResource<InspectionJob[]>("/v1/inspector/jobs", sampleJobs, true);
+  const checklist = useResource<ChecklistItem[]>(jobId ? `/v1/inspector/jobs/${encodeURIComponent(jobId)}/checklist` : null, residentialChecklist, true);
   const job = sampleMode ? getInspectionJob(jobId) : jobs.data?.find((j) => j.id === jobId);
   const error = jobs.error ?? checklist.error;
 
@@ -37,8 +37,7 @@ export default function JobDetail() {
       <Fact label="Access" value={job.accessContact || "Not given. Ask operations before you go."} />
       {job.customerNotes ? <Fact label="The buyer asked" value={job.customerNotes} /> : null}
       {error && <Banner tone="bad">{error.message}</Banner>}
-      <Banner tone="info">Capturing the inspection on this phone (checklist, photos, measurements, offline) arrives in the next version of the app. Until then, use the inspector page of the staff web app.</Banner>
-      <Button label="Start inspection" disabled accessibilityHint="Available in the next version of the app" />
+      <Button label="Open the inspection" onPress={() => router.push({ pathname: "/jobs/[jobId]/inspect", params: { jobId: job.id } })} accessibilityHint="Check in, record each checklist item, take photos and submit" />
       <Text style={type.heading} accessibilityRole="header">Checklist ({checklist.data?.length ?? 0} items)</Text>
       {checklist.data === null && checklist.loading ? <Loading label="Loading the checklist…" /> : null}
       {sections(checklist.data ?? []).map((s) => (
