@@ -1,13 +1,14 @@
 import { useLocalSearchParams } from "expo-router";
-import { ScrollView, Text, View } from "react-native";
+import { Image, ScrollView, Text, View } from "react-native";
 import { formatDateTime } from "@pi/domain/format";
-import type { PropertyWorkspace } from "@pi/domain/property";
+import type { EvidenceItem, PropertyWorkspace } from "@pi/domain/property";
 import { confidenceLabel, formatInrRange, issueLabel, verificationLabel } from "@pi/domain/trust";
 import { severityLabel } from "@pi/domain/inspection-sync";
 import { useResource } from "@pi/mobile-kit/api";
 import { color, space, type } from "@pi/mobile-kit/theme";
 import { Banner, Loading, SampleTag } from "@pi/mobile-kit/ui";
 import { sampleMode } from "@/lib/config";
+import { useProtectedImage } from "@/lib/files";
 import { samplePropertyWorkspace } from "@/lib/sample";
 
 const REVIEW: Record<string, string> = { NOT_REQUIRED: "Not required", REQUIRED: "Recommended before deciding", COMPLETED: "Completed" };
@@ -17,6 +18,19 @@ function Row({ label, value }: { label: string; value: string }) {
     <View style={{ gap: 2, paddingVertical: space.xs }}>
       <Text style={type.kicker}>{label.toUpperCase()}</Text>
       <Text style={[type.body, { color: color.text }]}>{value}</Text>
+    </View>
+  );
+}
+
+/** One piece of evidence; a stored photo is fetched with the customer's token and shown from the phone's cache. */
+function EvidenceCard({ e }: { e: EvidenceItem }) {
+  const photo = useProtectedImage(e.kind === "PHOTO" ? e.contentPath : undefined);
+  return (
+    <View style={{ borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, padding: space.md, gap: space.xs }}>
+      {photo.uri && <Image source={{ uri: photo.uri }} style={{ width: "100%", aspectRatio: 4 / 3, backgroundColor: color.raised }} resizeMode="cover" accessibilityLabel={e.caption} />}
+      {photo.failed && <Text style={type.small}>The photo could not be loaded. Check the connection.</Text>}
+      <Text style={type.strong}>{e.caption}</Text>
+      <Text style={type.small}>{e.kind} · {verificationLabel[e.verification]} · {formatDateTime(e.capturedAt)} · {e.capturedBy}</Text>
     </View>
   );
 }
@@ -53,7 +67,7 @@ export default function FindingDetail() {
         <View style={{ gap: 4 }}>
           <Text style={type.kicker}>PLATFORM ESTIMATE</Text>
           <Text style={type.strong}>{formatInrRange(f.estimate)}</Text>
-          <Text style={type.small}>{f.estimateBasis ? `${f.estimateBasis} ` : ""}An estimate, not a quote. Ask vendors for quotes on the website.</Text>
+          <Text style={type.small}>{f.estimateBasis ? `${f.estimateBasis} ` : ""}An estimate, not a quote. You can ask approved vendors for quotes on the website.</Text>
         </View>
       )}
 
@@ -71,13 +85,7 @@ export default function FindingDetail() {
 
       <View style={{ gap: space.sm }}>
         <Text style={type.heading} accessibilityRole="header">Evidence ({f.evidence.length})</Text>
-        {f.evidence.map((e) => (
-          <View key={e.id} style={{ borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, padding: space.md, gap: 2 }}>
-            <Text style={type.strong}>{e.caption}</Text>
-            <Text style={type.small}>{e.kind} · {verificationLabel[e.verification]} · {formatDateTime(e.capturedAt)} · {e.capturedBy}</Text>
-          </View>
-        ))}
-        <Text style={type.small}>Photos open in the report on the website; viewing them in the app comes next.</Text>
+        {f.evidence.map((e) => <EvidenceCard key={e.id} e={e} />)}
       </View>
     </ScrollView>
   );

@@ -12,6 +12,7 @@ import type { AggregateStore } from "../../platform/store.ts";
 import { reportDocument } from "../../domain/report-document.ts";
 import { renderReportPdf } from "../../platform/pdf.ts";
 import { mergePassport, type PassportEntry } from "../../domain/passport-entries.ts";
+import { INTAKE_INTENTS, INTAKE_PROPERTY_TYPES } from "../../domain/intake.ts";
 
 /** Property context (SSOT A.8): canonical Property ID and intake. Workspace is a read model (A.36). */
 
@@ -31,8 +32,9 @@ export type PropertyRecord = PropertySummary & {
 export const intakeSchema = z.object({
   sourceMode: z.enum(["url", "address", "id"]),
   source: z.string().trim().min(3).max(500),
-  propertyType: z.enum(["Apartment", "Independent home", "Villa", "Plot / land", "Plot"]),
-  intent: z.enum(["Considering purchase", "Already own it", "Preparing to sell", "Advising a client"]),
+  // "Plot" is accepted from older clients.
+  propertyType: z.enum([...INTAKE_PROPERTY_TYPES, "Plot"]),
+  intent: z.enum(INTAKE_INTENTS),
   city: z.string().trim().min(2).max(80).optional(),
   bedrooms: z.string().trim().max(10).optional(),
   area: z.string().trim().max(40).optional(),

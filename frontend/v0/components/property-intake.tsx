@@ -11,10 +11,12 @@ import { CUSTOMER_ACCOUNTS } from '@/lib/config'
 import { customerAuth, useCustomer } from '@/lib/auth'
 import { customerApi, errorText } from '@/lib/api'
 import { quoteAll, type BookingQuote } from '@pi/web-auth/customer'
+import { INTAKE_INTENTS, INTAKE_PROPERTY_TYPES } from '@pi/domain/intake'
 
 const steps = ['Property', 'Details', 'Documents', 'Review', 'Book'] as const
-const TYPES = ['Apartment', 'Independent home', 'Villa', 'Plot / land'] as const
-const INTENTS = ['Considering purchase', 'Already own it', 'Preparing to sell', 'Advising a client'] as const
+// Shared with the Figma site, the customer app and the API (@pi/domain/intake).
+const TYPES = INTAKE_PROPERTY_TYPES
+const INTENTS = INTAKE_INTENTS
 const DRAFT_KEY = 'pi.v0.intake'
 
 type Draft = { url: string; address: string; propertyId: string; city: string; type: (typeof TYPES)[number]; intent: (typeof INTENTS)[number]; bedrooms: string; area: string }

@@ -1,12 +1,12 @@
-import { Link, Stack } from "expo-router";
-import { FlatList, Linking, Pressable, RefreshControl, Text, View } from "react-native";
+import { Link, router, Stack } from "expo-router";
+import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { formatDate } from "@pi/domain/format";
 import type { JobStatus } from "@pi/domain/operations";
 import type { MyProperty } from "@pi/web-auth/customer";
 import { useResource } from "@pi/mobile-kit/api";
 import { color, space, type } from "@pi/mobile-kit/theme";
 import { Banner, Button, Loading, SampleTag } from "@pi/mobile-kit/ui";
-import { sampleMode, websiteUrl } from "@/lib/config";
+import { sampleMode } from "@/lib/config";
 import { sampleProperties } from "@/lib/sample";
 
 const JOB_STATUS: Record<JobStatus, string> = {
@@ -26,7 +26,7 @@ function status(p: MyProperty): string {
   return job ? JOB_STATUS[job.status] : "No inspection booked yet";
 }
 
-/** The customer's properties (SSOT 141.4). Adding a property and booking come in the next version of the app. */
+/** The customer's properties (SSOT 141.4), and adding a new one. */
 export default function MyProperties() {
   const { data, error, loading, reload } = useResource<MyProperty[]>("/v1/me/properties", sampleProperties, true);
   return (
@@ -61,14 +61,13 @@ export default function MyProperties() {
               {error && <Banner tone="bad">{error.message}</Banner>}
             </View>
           }
-          ListEmptyComponent={error ? undefined : <Text style={type.body}>No properties yet. Add one and book an inspection on the website; it appears here.</Text>}
+          ListEmptyComponent={error ? undefined : <Text style={type.body}>No properties yet. Add one to book an inspection.</Text>}
           ListFooterComponent={
-            websiteUrl ? (
-              <View style={{ marginTop: space.lg, gap: space.sm }}>
-                <Text style={type.small}>Adding a property and booking an inspection arrive in the next version of the app.</Text>
-                <Button label="Add a property on the website" kind="ghost" onPress={() => void Linking.openURL(`${websiteUrl}/properties/new`)} />
+            sampleMode ? undefined : (
+              <View style={{ marginTop: space.lg }}>
+                <Button label="Add a property" onPress={() => router.push("/add-property")} />
               </View>
-            ) : undefined
+            )
           }
           renderItem={({ item }) => (
             <Link href={{ pathname: "/properties/[propertyId]", params: { propertyId: item.id } }} asChild>

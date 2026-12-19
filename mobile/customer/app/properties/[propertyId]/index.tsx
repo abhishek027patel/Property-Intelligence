@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { formatDate } from "@pi/domain/format";
@@ -9,10 +10,11 @@ import { useResource } from "@pi/mobile-kit/api";
 import type { ApiError } from "@pi/mobile-kit/api-core";
 import { color, space, type } from "@pi/mobile-kit/theme";
 import { Banner, Button, Loading, SampleTag } from "@pi/mobile-kit/ui";
+import type { MyProperty } from "@pi/web-auth/customer";
 import { sampleMode } from "@/lib/config";
-import { downloadReport } from "@/lib/customer";
+import { downloadReport, useCustomerApi } from "@/lib/customer";
 import { bySeverity, hasReport, severityCounts } from "@/lib/report-core";
-import { samplePropertyWorkspace } from "@/lib/sample";
+import { sampleProperties, samplePropertyWorkspace } from "@/lib/sample";
 
 const SEVERITY_COLOR = { CRITICAL: color.red, HIGH: color.orange, MEDIUM: color.cyan, LOW: color.soft } as const;
 
@@ -33,10 +35,28 @@ export default function PropertyReport() {
   const { propertyId = "" } = useLocalSearchParams<{ propertyId: string }>();
   const { data: w, error, loading } = useResource<PropertyWorkspace>(`/v1/properties/${encodeURIComponent(propertyId)}/workspace`, samplePropertyWorkspace, true);
   const [pdf, setPdf] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const mine = useResource<MyProperty[]>("/v1/me/properties", sampleProperties, true);
+  const api = useCustomerApi();
+  const [payError, setPayError] = useState<string | null>(null);
 
   if (!w && loading) return <Loading label="Loading the report…" />;
   if (!w) return <View style={{ flex: 1, backgroundColor: color.canvas, padding: space.md }}><Banner tone="bad">{error?.message ?? "This property could not be loaded."}</Banner></View>;
   const r = w.report;
+  const property = mine.data?.find((p) => p.id === w.property.id);
+  const activeJob = property?.jobs.find((j) => j.status !== "CANCELLED" && j.status !== "DELIVERED");
+  const unpaid = property?.jobs.find((j) => j.payOnline && j.payment === "PENDING" && j.status !== "CANCELLED");
+  const go = (pathname: "/properties/[propertyId]/book" | "/properties/[propertyId]/documents" | "/properties/[propertyId]/assistant" | "/properties/[propertyId]/passport") =>
+    router.push({ pathname, params: { propertyId: w.property.id } });
+  const pay = async (jobId: string) => {
+    setPayError(null);
+    try {
+      // The payment provider's page in the phone's browser; the app never sees card details.
+      await WebBrowser.openBrowserAsync(await api.paymentLink(jobId));
+      await mine.reload();
+    } catch (e) {
+      setPayError((e as ApiError).message);
+    }
+  };
 
   const share = () => {
     setPdf({ busy: true, error: null });
@@ -53,6 +73,15 @@ export default function PropertyReport() {
         <Text style={type.title} accessibilityRole="header">{w.property.title}</Text>
         <Text style={type.body}>{w.property.location}</Text>
       </View>
+
+      {unpaid && (
+        <View style={{ gap: space.sm }}>
+          <Banner tone="info">Your {unpaid.product} request is waiting for payment.</Banner>
+          {payError && <Banner tone="bad">{payError}</Banner>}
+          <Button label="Pay online" onPress={() => void pay(unpaid.id)} />
+        </View>
+      )}
+      {!sampleMode && property && !activeJob && !hasReport(w) && <Button label="Book an inspection" onPress={() => go("/properties/[propertyId]/book")} />}
 
       {!hasReport(w) ? (
         <Banner tone="info">The report appears here once the inspection is done and quality review has approved it. We will notify you.</Banner>
@@ -123,7 +152,11 @@ export default function PropertyReport() {
         </>
       )}
 
-      <Button label={`Property Passport (${w.records.passport.length})`} kind="ghost" onPress={() => router.push({ pathname: "/properties/[propertyId]/passport", params: { propertyId: w.property.id } })} />
+      <View style={{ gap: space.sm }}>
+        <Button label="Ask about this property" kind="ghost" onPress={() => go("/properties/[propertyId]/assistant")} />
+        <Button label="Documents" kind="ghost" onPress={() => go("/properties/[propertyId]/documents")} />
+        <Button label={`Property Passport (${w.records.passport.length})`} kind="ghost" onPress={() => go("/properties/[propertyId]/passport")} />
+      </View>
     </ScrollView>
   );
 }
