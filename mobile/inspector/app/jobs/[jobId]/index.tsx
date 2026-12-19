@@ -3,11 +3,11 @@ import { ScrollView, Text, View } from "react-native";
 import { formatDateTime } from "@pi/domain/format";
 import type { ChecklistItem, InspectionJob } from "@pi/domain/inspection";
 import { getInspectionJob, residentialChecklist, sampleJobs } from "@pi/domain/sample-inspection";
-import { useResource } from "@/lib/api";
+import { useResource } from "@pi/mobile-kit/api";
 import { sections } from "@/lib/checklist-core";
 import { sampleMode } from "@/lib/config";
-import { color, space, type } from "@/lib/theme";
-import { Banner, Button, Loading, SampleTag } from "@/components/ui";
+import { color, space, type } from "@pi/mobile-kit/theme";
+import { Banner, Button, Loading, SampleTag } from "@pi/mobile-kit/ui";
 
 /** One inspection: where, when, access, the customer's concerns and the checklist (SSOT 34, 141.3). */
 export default function JobDetail() {

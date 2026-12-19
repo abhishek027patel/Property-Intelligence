@@ -2,7 +2,7 @@ import { useBatteryLevel, useLowPowerMode } from "expo-battery";
 import { useNetworkState } from "expo-network";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
-import { useCall } from "./api";
+import { useCall } from "@pi/mobile-kit/api";
 import { sampleMode } from "./config";
 import { freeSpace } from "./photos";
 import { syncDraft, type SyncOutcome } from "./sync";

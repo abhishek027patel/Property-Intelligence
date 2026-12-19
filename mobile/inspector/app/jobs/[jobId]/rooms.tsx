@@ -5,8 +5,8 @@ import { roomProblems } from "@pi/domain/inspection-rules";
 import type { RoomDimension } from "@pi/domain/inspection";
 import { addRoom, removeRoom, updateRoom } from "@/lib/draft-core";
 import { useDraft } from "@/lib/drafts";
-import { color, space, type } from "@/lib/theme";
-import { Button, Loading } from "@/components/ui";
+import { color, space, type } from "@pi/mobile-kit/theme";
+import { Button, Loading } from "@pi/mobile-kit/ui";
 
 const FIELDS: { key: keyof Omit<RoomDimension, "id" | "room">; label: string }[] = [
   { key: "lengthM", label: "Length (m)" },

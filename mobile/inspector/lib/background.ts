@@ -2,11 +2,11 @@ import * as BackgroundTask from "expo-background-task";
 import * as Network from "expo-network";
 import * as TaskManager from "expo-task-manager";
 import { pendingPhotos } from "./draft-core";
-import { makeCall } from "./api";
+import { makeCall } from "@pi/mobile-kit/api";
 import { sampleMode } from "./config";
 import { draftJobIds, lastSynced, loadDraft } from "./drafts";
 import { syncDraft } from "./sync";
-import { accessToken, endSession } from "./tokens";
+import { accessToken, endSession } from "@pi/mobile-kit/tokens";
 
 /**
  * Uploads while the app is closed (SSOT 141.3): the phone runs this every 15 minutes or more, when it decides

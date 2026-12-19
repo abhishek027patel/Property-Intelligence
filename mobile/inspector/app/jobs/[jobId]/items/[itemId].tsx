@@ -7,12 +7,12 @@ import { emptyResult, type ChecklistItem, type CapturedPhoto, type ItemResult } 
 import { itemProblems, problemText } from "@pi/domain/inspection-rules";
 import { severityLabel } from "@pi/domain/inspection-sync";
 import { residentialChecklist } from "@pi/domain/sample-inspection";
-import { useResource } from "@/lib/api";
+import { useResource } from "@pi/mobile-kit/api";
 import { addPhoto, patchResult, removePhoto } from "@/lib/draft-core";
 import { useDraft } from "@/lib/drafts";
 import { discardPhoto, takePhoto } from "@/lib/photos";
-import { color, space, type } from "@/lib/theme";
-import { Banner, Button, Loading } from "@/components/ui";
+import { color, space, type } from "@pi/mobile-kit/theme";
+import { Banner, Button, Loading } from "@pi/mobile-kit/ui";
 
 const COVERAGES: AssessmentCoverage[] = ["ASSESSED", "LIMITED", "NOT_ACCESSIBLE", "NOT_ASSESSED"];
 const SEVERITIES: Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];

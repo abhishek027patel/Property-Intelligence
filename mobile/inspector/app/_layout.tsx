@@ -1,18 +1,30 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+// Configures the shared mobile kit; must come first.
+import "@/lib/config";
 // Defines the background upload task at start-up (the OS may start the app just to run it).
-import "@/lib/background";
-import { AuthProvider } from "@/lib/auth";
-import { SessionGate } from "@/lib/session";
-import { color } from "@/lib/theme";
+import { enableBackgroundSync } from "@/lib/background";
+import { AuthProvider } from "@pi/mobile-kit/auth";
+import type { NotificationRoute } from "@pi/mobile-kit/push";
+import { SessionGate } from "@pi/mobile-kit/session";
+import { color } from "@pi/mobile-kit/theme";
+
+/** A job notification opens that job. */
+const notificationRoute: NotificationRoute = (data) => {
+  if (typeof data.jobId !== "string" || !data.jobId) return false;
+  router.push({ pathname: "/jobs/[jobId]", params: { jobId: data.jobId } });
+  return true;
+};
+const backgroundOn = () => enableBackgroundSync(true);
+const backgroundOff = () => enableBackgroundSync(false);
 
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
         <StatusBar style="light" />
-        <SessionGate>
+        <SessionGate notificationRoute={notificationRoute} onReady={backgroundOn} onSignedOut={backgroundOff}>
           <Stack
             screenOptions={{
               headerStyle: { backgroundColor: color.canvas },

@@ -3,10 +3,10 @@ import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { formatDateTime } from "@pi/domain/format";
 import type { InspectionJob } from "@pi/domain/inspection";
 import { sampleJobs } from "@pi/domain/sample-inspection";
-import { useResource } from "@/lib/api";
+import { useResource } from "@pi/mobile-kit/api";
 import { sampleMode } from "@/lib/config";
-import { color, space, type } from "@/lib/theme";
-import { Banner, Loading, SampleTag } from "@/components/ui";
+import { color, space, type } from "@pi/mobile-kit/theme";
+import { Banner, Loading, SampleTag } from "@pi/mobile-kit/ui";
 
 /** Jobs assigned to this inspector (the API returns only their own, SSOT 34). */
 export default function Jobs() {

@@ -3,7 +3,7 @@ import Storage from "expo-sqlite/kv-store";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./auth";
 import { apiError, joinUrl, offlineError, type ApiError } from "./api-core";
-import { config } from "./config";
+import { kit } from "./config";
 import { loadTokens } from "./tokens";
 
 export type Call = <T>(path: string, init?: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown }) => Promise<T>;
@@ -14,14 +14,15 @@ export type Call = <T>(path: string, init?: { method?: "GET" | "POST" | "PUT" | 
  */
 export function makeCall(getToken: () => Promise<string | null>, onUnauthorized: () => Promise<void>): Call {
   return async <T,>(path: string, init: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown } = {}): Promise<T> => {
-    if (!config.apiUrl) throw offlineError();
+    const apiUrl = kit().apiUrl;
+    if (!apiUrl) throw offlineError();
     const token = await getToken();
     // No token: either signed out, or it expired while offline (the session is kept until it can be refreshed).
     if (!token) throw (await loadTokens()) ? offlineError() : apiError(401, null);
     const method = init.method ?? "GET";
     let res: Response;
     try {
-      res = await fetch(joinUrl(config.apiUrl, path), {
+      res = await fetch(joinUrl(apiUrl, path), {
         method,
         headers: {
           accept: "application/json",
@@ -58,11 +59,12 @@ export function useCall(): Call {
  */
 export function useResource<T>(path: string | null, sample: T | null, cache = false) {
   const call = useCall();
-  const [data, setData] = useState<T | null>(config.apiUrl ? null : sample);
+  const live = !kit().sampleMode;
+  const [data, setData] = useState<T | null>(live ? null : sample);
   const [error, setError] = useState<ApiError | null>(null);
-  const [loading, setLoading] = useState(Boolean(config.apiUrl && path));
+  const [loading, setLoading] = useState(Boolean(live && path));
   const load = useCallback(async () => {
-    if (!config.apiUrl || !path) return;
+    if (!live || !path) return;
     setLoading(true);
     const key = `cache:${path}`;
     try {
@@ -78,7 +80,7 @@ export function useResource<T>(path: string | null, sample: T | null, cache = fa
     } finally {
       setLoading(false);
     }
-  }, [cache, call, path]);
+  }, [cache, call, live, path]);
   useEffect(() => {
     void load();
   }, [load]);

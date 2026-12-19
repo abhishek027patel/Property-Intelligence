@@ -4,7 +4,7 @@ import { randomUUID } from "expo-crypto";
 import * as Device from "expo-device";
 import { Platform } from "react-native";
 import type { AppUpdate } from "@pi/domain/mobile";
-import { config } from "./config";
+import { kit } from "./config";
 import { KEYS, secure } from "./secure";
 
 /** This app's version, e.g. "0.1.0" (the store version on a real build). */
@@ -21,11 +21,11 @@ export async function installationId(): Promise<string> {
   return id;
 }
 
-/** What the API needs for a check-in (POST /v1/me/devices). Notifications come in a later release. */
+/** What the API needs for a check-in (POST /v1/me/devices); the notification token is added by the caller. */
 export async function checkInBody() {
   return {
     installationId: await installationId(),
-    app: "inspector" as const,
+    app: kit().app,
     platform: platform(),
     appVersion: appVersion(),
     name: (Device.modelName ?? (platform() === "ios" ? "iPhone" : "Android phone")).slice(0, 60),
@@ -37,10 +37,11 @@ export type AppConfig = { minimumVersion: string; latestVersion: string; update:
 
 /** Before sign-in: is this version still supported? Null when offline (the app then carries on). */
 export async function fetchAppConfig(): Promise<AppConfig | null> {
-  if (!config.apiUrl) return null;
+  const { apiUrl, app } = kit();
+  if (!apiUrl) return null;
   try {
-    const q = new URLSearchParams({ app: "inspector", platform: platform(), version: appVersion() });
-    const res = await fetch(`${config.apiUrl}/v1/app-config?${q.toString()}`);
+    const q = new URLSearchParams({ app, platform: platform(), version: appVersion() });
+    const res = await fetch(`${apiUrl}/v1/app-config?${q.toString()}`);
     return res.ok ? ((await res.json()) as AppConfig) : null;
   } catch {
     return null;

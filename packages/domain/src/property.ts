@@ -187,6 +187,14 @@ export type CostIntelligence = {
 
 export type RecordVerification = "OWNER_REPORTED" | "DOCUMENT_RECORDED" | "INSPECTOR_OBSERVED" | "PROFESSIONALLY_VERIFIED";
 
+/** How a Passport record is known (never merged with the report's evidence verification). */
+export const recordVerificationLabel: Record<RecordVerification, string> = {
+  OWNER_REPORTED: "Owner-reported · not verified",
+  DOCUMENT_RECORDED: "Document on record",
+  INSPECTOR_OBSERVED: "Inspector observed",
+  PROFESSIONALLY_VERIFIED: "Professionally verified",
+};
+
 export type PassportEvent = {
   id: string;
   date: string; // ISO date
