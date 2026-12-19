@@ -3,10 +3,15 @@
 The customer app (SSOT 141.4). Expo SDK 58 + React Native, sharing `@pi/mobile-kit` with the inspector app, the
 customer API client with the websites (`@pi/web-auth/customer`), and the rules with everyone (`@pi/domain`).
 
-**This version (0.1):**
+**This version (0.2):**
 
 - **Sign-in** with the customer account (Keycloak realm `pi-customers`, client `pi-customer-mobile`, PKCE).
-- **My properties**, each with where its inspection stands. Jobs and reports open offline once loaded.
+- **Add a property** with the same choices and confirmation as the websites (`@pi/domain/intake`).
+- **Book an inspection:** the admin's products and city prices, offers, a coupon the API checks before it counts, a
+  preferred date (in India's calendar), access details, WhatsApp updates by opt-in, and the terms when a new version
+  needs accepting.
+- **Pay online:** the payment provider's page opens in the phone's browser; the app never sees card details.
+- **My properties**, each with where its inspection stands; screens open offline once loaded.
 - **The Property Health Report:**
   - the decision signal and confidence band;
   - repairs as an INR estimate range;
@@ -14,15 +19,16 @@ customer API client with the websites (`@pi/web-auth/customer`), and the rules w
   - findings, most serious first.
 - **Each finding:**
   - how it is known, where the issue stands, the confidence and professional review, kept as separate items;
-  - the recommendation, the estimate with its basis, the reasoning and the evidence list.
-- **Report PDF** to save, print or send.
-- **The Passport:** every record says how it is known; owner-reported records are never shown as verified.
+  - the recommendation, the estimate with its basis and the reasoning;
+  - the evidence with its photos, fetched with the customer's token into the phone's cache.
+- **Documents:** upload PDF, JPEG or PNG from the phone (SHA-256 checked by the server), see each document's status,
+  what is usually needed and not received yet, and summaries staff have accepted. Not a title guarantee.
+- **Ask about this property:** answers from the property's own records, with where they come from, how well
+  supported and how sure they are.
+- **Report PDF** to save, print or send; **the Passport**, where every record says how it is known.
 - **Notifications** ("inspection scheduled", "report ready") open the property, in builds with an Expo project id.
 - **Settings:** your phones (remove a lost one), the privacy policy, sign out, and account deletion in the app
   (required by both stores; it uses the same privacy flow as the website).
-
-**Next:** adding a property and booking and paying for an inspection in the app, document upload, evidence photos,
-the assistant. Until then the app links to the website for adding a property.
 
 ## Sample mode
 

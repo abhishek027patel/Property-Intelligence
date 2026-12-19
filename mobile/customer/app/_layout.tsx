@@ -33,6 +33,10 @@ export default function RootLayout() {
             <Stack.Screen name="properties/[propertyId]/index" options={{ title: "Property report" }} />
             <Stack.Screen name="properties/[propertyId]/findings/[findingId]" options={{ title: "Finding" }} />
             <Stack.Screen name="properties/[propertyId]/passport" options={{ title: "Property Passport" }} />
+            <Stack.Screen name="properties/[propertyId]/book" options={{ title: "Book an inspection" }} />
+            <Stack.Screen name="properties/[propertyId]/documents" options={{ title: "Documents" }} />
+            <Stack.Screen name="properties/[propertyId]/assistant" options={{ title: "Ask about this property" }} />
+            <Stack.Screen name="add-property" options={{ title: "Add a property" }} />
             <Stack.Screen name="settings" options={{ title: "Settings" }} />
             <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
           </Stack>
