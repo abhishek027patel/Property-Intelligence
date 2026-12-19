@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import type { CaseKind, SupportCase } from "@pi/domain/support";
-import { outcomeLabel, stageLabel } from "@pi/domain/support";
+import { caseStatusLabel, outcomeLabel, stageLabel } from "@pi/domain/support";
 import { formatDateTime } from "@pi/domain/format";
 import { CUSTOMER_ACCOUNTS } from "@/lib/config";
 import { customerAuth, useCustomer } from "@/lib/customer/auth";
 import { customerApi, errorText, type MyProperty } from "@/lib/customer/api";
 import { AccountHeader } from "./my-properties";
 
-const statusText: Record<SupportCase["status"], string> = { OPEN: "Open", WAITING_ON_CUSTOMER: "Waiting for your reply", IN_PROGRESS: "We are working on it", RESOLVED: "Resolved", CLOSED: "Closed" };
+const statusText = caseStatusLabel;
 
 /** Help & requests (SSOT 90): questions, complaints and disputes about an inspection. */
 export default function MyCases() {

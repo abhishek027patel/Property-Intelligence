@@ -25,21 +25,26 @@ export function useCustomerApi() {
   return useMemo(() => createCustomerApi(adapt(call)), [call]);
 }
 
-/** Downloads the report PDF with the customer's token and opens the share sheet (save, print, send). */
-export async function downloadReport(propertyId: string, title: string): Promise<void> {
+/** Downloads a file with the customer's token into the cache and opens the share sheet (save, print, send). */
+export async function downloadAndShare(path: string, fileName: string, title: string, mimeType?: string): Promise<void> {
   const { apiUrl } = kit();
   const token = await accessToken();
   if (!apiUrl || !token) throw offlineError();
-  const dir = new Directory(Paths.cache, "reports");
+  const dir = new Directory(Paths.cache, "downloads");
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
   let file: File;
   try {
-    file = await File.downloadFileAsync(`${apiUrl}/v1/properties/${encodeURIComponent(propertyId)}/report.pdf`, new File(dir, `${propertyId}.pdf`), {
-      headers: { authorization: `Bearer ${token}`, accept: "application/pdf" },
+    file = await File.downloadFileAsync(`${apiUrl}${path}`, new File(dir, fileName.replace(/[^\w.-]/g, "_")), {
+      headers: { authorization: `Bearer ${token}`, ...(mimeType ? { accept: mimeType } : {}) },
       idempotent: true,
     });
   } catch {
-    throw new ApiError(0, "The report could not be downloaded. Check the connection and try again.", "offline");
+    throw new ApiError(0, "The file could not be downloaded. Check the connection and try again.", "offline");
   }
-  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf", dialogTitle: title });
+  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri, { mimeType, dialogTitle: title });
+}
+
+/** The report PDF. */
+export function downloadReport(propertyId: string, title: string): Promise<void> {
+  return downloadAndShare(`/v1/properties/${encodeURIComponent(propertyId)}/report.pdf`, `${propertyId}.pdf`, title, "application/pdf");
 }

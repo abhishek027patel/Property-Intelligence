@@ -26,6 +26,10 @@ export type SupportCase = {
   updatedAt: string;
 };
 
+/** Customer-facing wording (websites and app). */
+export const caseStatusLabel: Record<CaseStatus, string> = { OPEN: "Open", WAITING_ON_CUSTOMER: "Waiting for your reply", IN_PROGRESS: "We are working on it", RESOLVED: "Resolved", CLOSED: "Closed" };
+export const caseKindLabel: Record<CaseKind, string> = { QUESTION: "A question", COMPLAINT: "A complaint about our service", DISPUTE: "I disagree with something in my report" };
+
 export const STAGE_ORDER: DisputeStage[] = ["COMPLAINT", "EVIDENCE_COLLECTION", "PROVIDER_RESPONSE", "PLATFORM_REVIEW", "REINSPECTION", "RESOLUTION", "CLOSED"];
 
 export const stageLabel: Record<DisputeStage, string> = {
