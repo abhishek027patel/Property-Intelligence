@@ -228,6 +228,14 @@ export type TransformationScope = {
 
 export type AnswerState = "GROUNDED" | "PARTIAL_EVIDENCE" | "INSUFFICIENT_DATA" | "REVIEW_REQUIRED";
 
+/** How well an assistant answer is supported (shown with every answer). */
+export const answerStateLabel: Record<AnswerState, string> = {
+  GROUNDED: "Grounded in property records",
+  PARTIAL_EVIDENCE: "Partial evidence",
+  INSUFFICIENT_DATA: "Not enough data",
+  REVIEW_REQUIRED: "Professional review required",
+};
+
 export type AssistantAnswer = {
   question: string;
   state: AnswerState;

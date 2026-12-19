@@ -43,7 +43,8 @@
     "./sample-quotes": "./src/sample/sample-quotes.ts",
     "./mobile": "./src/mobile.ts",
     "./sample-inspection": "./src/sample/sample-inspection.ts",
-    "./inspection-sync": "./src/inspection-sync.ts"
+    "./inspection-sync": "./src/inspection-sync.ts",
+    "./intake": "./src/intake.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -13,6 +13,7 @@ import { CUSTOMER_ACCOUNTS } from "@/lib/config";
 import { customerAuth, useCustomer } from "@/lib/customer/auth";
 import { customerApi, errorText } from "@/lib/customer/api";
 import BookInspection from "@/components/account/book-inspection";
+import { INTAKE_CONSENT, INTAKE_INTENTS, INTAKE_PROPERTY_TYPES } from "@pi/domain/intake";
 
 type SourceMode = "url" | "address" | "id";
 type UploadedFile = { name: string; size: string; type: string; url?: string };
@@ -367,7 +368,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
               <div className="selection-block">
                 <span className="selection-label" id="intake-property-type">What kind of property is this?</span>
                 <div className="choice-grid" role="group" aria-labelledby="intake-property-type">
-                  {["Apartment", "Independent home", "Villa", "Plot / land"].map((item) => (
+                  {INTAKE_PROPERTY_TYPES.map((item) => (
                     <button key={item} className={propertyType === item ? "is-selected" : ""} onClick={() => setPropertyType(item)}><span className="choice-shape" /><strong>{item}</strong>{propertyType === item && <i>✓</i>}</button>
                   ))}
                 </div>
@@ -375,7 +376,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
               <div className="selection-block">
                 <span className="selection-label" id="intake-intent">What are you doing with this property?</span>
                 <div className="intent-grid" role="group" aria-labelledby="intake-intent">
-                  {["Considering purchase", "Already own it", "Preparing to sell", "Advising a client"].map((item) => (
+                  {INTAKE_INTENTS.map((item) => (
                     <button key={item} className={intent === item ? "is-selected" : ""} onClick={() => setIntent(item)}><i /><span>{item}</span></button>
                   ))}
                 </div>
@@ -495,7 +496,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
                     </span>
                     <i>→</i>
                   </button>
-                  <p className="consent">By continuing, you confirm you are authorized to upload the information provided.</p>
+                  <p className="consent">{INTAKE_CONSENT}</p>
                 </>
               ) : createdId ? (
                 <div className="success-view">

@@ -420,5 +420,6 @@ Built ahead of the plan's Phase 3 at the owner's request. Owner decisions: every
   - Offline copies of loaded screens; sample mode with the labelled sample property.
 - ✅ API: customers' phones get "inspection scheduled", "report ready" and "inspection cancelled" (property and time only).
 - ✅ CI: the customer app in the Mobile job and the APK workflow (a pull request builds both apps).
-- ⏳ Part 2: add a property and book and pay in the app, document upload, evidence photos, the assistant.
+- ✅ Part 2 (app 0.2): add a property; book an inspection (products, city prices, offers, coupon, preferred date, access, WhatsApp opt-in, terms); pay online in the phone's browser; upload documents with a SHA-256 check and see their status and what is missing; evidence photos fetched with the customer's token; the assistant with sources, support and confidence. The intake choices are now shared by both websites, the app and the API (`@pi/domain/intake`).
+- ⏳ Still to do in the customer app: owner entries in the Passport, vendor quotes, support cases, compare properties (all on the websites already).
 - 👤 Confirm the bundle id `com.propertyintelligence.app`; the privacy policy page must be final before store submission.
