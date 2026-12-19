@@ -45,7 +45,7 @@ export default function PropertyReport() {
   const property = mine.data?.find((p) => p.id === w.property.id);
   const activeJob = property?.jobs.find((j) => j.status !== "CANCELLED" && j.status !== "DELIVERED");
   const unpaid = property?.jobs.find((j) => j.payOnline && j.payment === "PENDING" && j.status !== "CANCELLED");
-  const go = (pathname: "/properties/[propertyId]/book" | "/properties/[propertyId]/documents" | "/properties/[propertyId]/assistant" | "/properties/[propertyId]/passport") =>
+  const go = (pathname: "/properties/[propertyId]/book" | "/properties/[propertyId]/documents" | "/properties/[propertyId]/assistant" | "/properties/[propertyId]/passport" | "/properties/[propertyId]/quotes") =>
     router.push({ pathname, params: { propertyId: w.property.id } });
   const pay = async (jobId: string) => {
     setPayError(null);
@@ -156,6 +156,7 @@ export default function PropertyReport() {
         <Button label="Ask about this property" kind="ghost" onPress={() => go("/properties/[propertyId]/assistant")} />
         <Button label="Documents" kind="ghost" onPress={() => go("/properties/[propertyId]/documents")} />
         <Button label={`Property Passport (${w.records.passport.length})`} kind="ghost" onPress={() => go("/properties/[propertyId]/passport")} />
+        {hasReport(w) && <Button label="Vendor quotes" kind="ghost" onPress={() => go("/properties/[propertyId]/quotes")} />}
       </View>
     </ScrollView>
   );

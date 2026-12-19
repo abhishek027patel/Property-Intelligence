@@ -63,11 +63,11 @@ export default function MyProperties() {
           }
           ListEmptyComponent={error ? undefined : <Text style={type.body}>No properties yet. Add one to book an inspection.</Text>}
           ListFooterComponent={
-            sampleMode ? undefined : (
-              <View style={{ marginTop: space.lg }}>
-                <Button label="Add a property" onPress={() => router.push("/add-property")} />
-              </View>
-            )
+            <View style={{ marginTop: space.lg, gap: space.sm }}>
+              {!sampleMode && <Button label="Add a property" onPress={() => router.push("/add-property")} />}
+              {(data ?? []).filter((p) => p.reportAvailable).length >= 2 && <Button label="Compare properties" kind="ghost" onPress={() => router.push("/compare")} />}
+              {!sampleMode && <Button label="Help and requests" kind="ghost" onPress={() => router.push("/help")} />}
+            </View>
           }
           renderItem={({ item }) => (
             <Link href={{ pathname: "/properties/[propertyId]", params: { propertyId: item.id } }} asChild>

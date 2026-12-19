@@ -3,7 +3,7 @@
 The customer app (SSOT 141.4). Expo SDK 58 + React Native, sharing `@pi/mobile-kit` with the inspector app, the
 customer API client with the websites (`@pi/web-auth/customer`), and the rules with everyone (`@pi/domain`).
 
-**This version (0.2):**
+**This version (0.3):**
 
 - **Sign-in** with the customer account (Keycloak realm `pi-customers`, client `pi-customer-mobile`, PKCE).
 - **Add a property** with the same choices and confirmation as the websites (`@pi/domain/intake`).
@@ -25,7 +25,18 @@ customer API client with the websites (`@pi/web-auth/customer`), and the rules w
   what is usually needed and not received yet, and summaries staff have accepted. Not a title guarantee.
 - **Ask about this property:** answers from the property's own records, with where they come from, how well
   supported and how sure they are.
-- **Report PDF** to save, print or send; **the Passport**, where every record says how it is known.
+- **Report PDF** to save, print or send.
+- **The Passport**, where every record says how it is known. Add repairs, renovations, maintenance and warranties
+  yourself (shown as owner reported until staff check an attached document), and withdraw your own entries.
+- **Vendor quotes** (SSOT 37), as on the websites:
+  - ask approved vendors to quote for a finding, choosing which photos to share and agreeing to what is shared;
+  - compare each quote with the platform estimate, with the vendor's five states on separate lines, never one badge;
+  - accept a quote (only then does the vendor get your contact details) or close the request;
+  - follow the project: confirm milestones, mark invoices paid or dispute them, open invoices and completion
+    evidence, confirm completion, or raise a dispute. Estimate, quote and amount paid stay separate.
+- **Compare properties:** two to four delivered reports, measure by measure; anything missing says so.
+- **Help and requests:** ask a question, complain about our service, or dispute something in a report; follow the
+  replies and, for a dispute, each step and the decision.
 - **Notifications** ("inspection scheduled", "report ready") open the property, in builds with an Expo project id.
 - **Settings:** your phones (remove a lost one), the privacy policy, sign out, and account deletion in the app
   (required by both stores; it uses the same privacy flow as the website).

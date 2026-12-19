@@ -21,3 +21,23 @@ test("visit dates start tomorrow in India, whatever the phone's time zone", () =
   // 21 Dec 00:30 IST (19:00 UTC on the 20th) is already the 21st in India.
   assert.equal(nextDates(1, Date.UTC(2026, 11, 20, 19, 0))[0], "2026-12-22");
 });
+
+test("form helpers: Indian date, rupees and capped toggles", async () => {
+  const { parseRupees, todayInIndia, toggleId } = await import("../lib/entry-core.ts");
+  assert.equal(todayInIndia(Date.parse("2026-12-20T19:00:00Z")), "2026-12-21");
+  assert.equal(todayInIndia(Date.parse("2026-12-20T18:00:00Z")), "2026-12-20");
+  assert.equal(parseRupees(""), null);
+  assert.equal(parseRupees("₹1,25,000"), 125000);
+  assert.ok(Number.isNaN(parseRupees("12k") ?? 0));
+  assert.deepEqual(toggleId(["a"], "b", 2), ["a", "b"]);
+  assert.deepEqual(toggleId(["a", "b"], "c", 2), ["a", "b"]);
+  assert.deepEqual(toggleId(["a", "b"], "a", 2), ["b"]);
+});
+
+test("an owner entry with an unparseable amount is refused by the shared rules", async () => {
+  const { ownerEntryProblems } = await import("@pi/domain/passport-entries");
+  const { parseRupees } = await import("../lib/entry-core.ts");
+  const input = { date: "2026-12-01", kind: "Repair" as const, title: "Fixed the leak", provider: null, actualCost: parseRupees("12k"), warranty: null, documentIds: [] };
+  assert.ok(ownerEntryProblems(input, "2026-12-20", []).length > 0);
+  assert.deepEqual(ownerEntryProblems({ ...input, actualCost: parseRupees("12,000") }, "2026-12-20", []), []);
+});
