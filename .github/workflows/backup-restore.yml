@@ -32,7 +32,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U pi" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      AREAS: platform property passport inspection operations reports evidence documents privacy partners
+      AREAS: platform property passport inspection operations reports evidence documents privacy partners design
       ADMIN: postgres://pi:pi@localhost:5432/pi
       PG: docker run --rm --network host -v ${{ github.workspace }}:/work -w /work postgres:16-alpine
       STORAGE: postgres
@@ -49,6 +49,7 @@ jobs:
       DATABASE_URL_DOCUMENTS: postgres://pi_documents:area-ci@localhost:5432/pi_documents
       DATABASE_URL_PRIVACY: postgres://pi_privacy:area-ci@localhost:5432/pi_privacy
       DATABASE_URL_PARTNERS: postgres://pi_partners:area-ci@localhost:5432/pi_partners
+      DATABASE_URL_DESIGN: postgres://pi_design:area-ci@localhost:5432/pi_design
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

@@ -11,7 +11,7 @@ import type { DomainEvent } from "./events.ts";
  * Settings: DATABASE_URL_<AREA> (e.g. DATABASE_URL_PROPERTY). Any area without one uses DATABASE_URL, which keeps
  * development and tests on a single database. Production refuses that unless ALLOW_SHARED_DATABASE=true.
  */
-export const DATABASE_AREAS = ["platform", "property", "passport", "inspection", "operations", "reports", "evidence", "documents", "privacy", "partners"] as const;
+export const DATABASE_AREAS = ["platform", "property", "passport", "inspection", "operations", "reports", "evidence", "documents", "privacy", "partners", "design"] as const;
 export type DatabaseArea = (typeof DATABASE_AREAS)[number];
 
 export type DatabaseUrls = Record<DatabaseArea, string>;

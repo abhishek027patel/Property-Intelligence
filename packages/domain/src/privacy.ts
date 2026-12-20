@@ -112,6 +112,8 @@ export type DeletionOutcome = {
   decisionInputsErased?: number;
   /** Passport links withdrawn and cleared. */
   passportLinksErased?: number;
+  /** Design Studio designs erased with every saved version. */
+  designsErased?: number;
 };
 
 export type DeletionRequest = {
