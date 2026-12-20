@@ -10,6 +10,7 @@ import { createApp, memoryStores, seedSampleData } from "../src/app.ts";
 import type { Config } from "../src/config.ts";
 import { createIntegrations } from "../src/platform/integrations.ts";
 import type { PropertyWorkspace } from "../src/domain/property.ts";
+import type { SharedPassportView } from "../src/domain/passport-sharing.ts";
 
 process.env.NODE_ENV = "test";
 
@@ -74,7 +75,7 @@ test("owners share a Passport by link, see each view, and withdraw it; the recip
   assert.equal(opened.status, 200);
   assert.equal(opened.headers.get("referrer-policy"), "no-referrer");
   assert.match(opened.headers.get("x-robots-tag") ?? "", /noindex/);
-  const view = await opened.json();
+  const view = (await opened.json()) as SharedPassportView;
   const text = JSON.stringify(view);
   assert.equal(view.recipientName, "Anita Rao");
   assert.equal(view.report.findings.length, real.report.findings.length);
