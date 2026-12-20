@@ -28,7 +28,7 @@ export type SystemAssessment = {
   tone: "good" | "warn" | "blue";
 };
 
-export type EvidenceKind = "PHOTO" | "MEASUREMENT" | "DOCUMENT" | "AI_ANALYSIS";
+export type EvidenceKind = "PHOTO" | "VIDEO" | "MEASUREMENT" | "DOCUMENT" | "AI_ANALYSIS";
 
 export type EvidenceItem = {
   id: string;

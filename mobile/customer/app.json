@@ -3,7 +3,7 @@
     "name": "Property Intelligence",
     "slug": "pi-customer",
     "scheme": "pi-customer",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#000000",

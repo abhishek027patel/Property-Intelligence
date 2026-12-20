@@ -1,12 +1,12 @@
 import { digest, CryptoDigestAlgorithm } from "expo-crypto";
 import { fetch as expoFetch } from "expo/fetch";
-import type { InspectionDraft } from "@pi/domain/inspection";
+import type { CapturedPhoto, InspectionDraft } from "@pi/domain/inspection";
 import { fromApiDraft, toApiDraft, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
 import type { Call } from "@pi/mobile-kit/api";
 import { ApiError } from "@pi/mobile-kit/api-core";
 import { pendingPhotos, setEvidence } from "./draft-core";
 import { changeDraft, markSynced, pendingUpload } from "./drafts";
-import { discardFullSize, fullSize } from "./photos";
+import { discardFullSize, mediaFile, thumbnailFile } from "./photos";
 import { hex, partRange } from "./upload-core";
 
 /**
@@ -21,8 +21,27 @@ type Slot = { evidenceId: string; parts: { partSize: number; partCount: number }
 type Parts = { missing: number[]; status: "UPLOAD_PENDING" | "STORED" };
 type PartLink = { uploadUrl: string; contentType: string };
 
-async function uploadPhoto(call: Call, jobId: string, itemId: string, photoId: string, name: string): Promise<string | null> {
-  const file = fullSize(photoId);
+/**
+ * A photo's small preview goes up as its thumbnail, so lists elsewhere load quickly on mobile data. Best effort:
+ * the photo is already stored and checked, so a failed thumbnail never holds anything up.
+ */
+async function uploadThumbnail(call: Call, evidenceId: string, photoId: string): Promise<void> {
+  try {
+    const file = thumbnailFile(photoId);
+    if (!file.exists) return;
+    const bytes = await file.bytes();
+    const sha256 = hex(await digest(CryptoDigestAlgorithm.SHA256, bytes));
+    const slot = await call<{ uploadUrl: string; contentType: string }>(`/v1/evidence/${encodeURIComponent(evidenceId)}/thumbnail`, { method: "POST", body: { sizeBytes: bytes.length, sha256 } });
+    const res = await expoFetch(slot.uploadUrl, { method: "PUT", headers: { "content-type": slot.contentType }, body: bytes });
+    if (res.ok) await call(`/v1/evidence/${encodeURIComponent(evidenceId)}/thumbnail/complete`, { method: "POST" });
+  } catch {
+    // Lists fall back to the full photo.
+  }
+}
+
+async function uploadPhoto(call: Call, jobId: string, itemId: string, photo: CapturedPhoto): Promise<string | null> {
+  const { id: photoId, name } = photo;
+  const file = mediaFile(photo);
   if (!file.exists) return null; // taken on another phone, or already uploaded
   const bytes = await file.bytes();
   let evidenceId = await pendingUpload.get(photoId);
@@ -42,7 +61,7 @@ async function uploadPhoto(call: Call, jobId: string, itemId: string, photoId: s
     const sha256 = hex(await digest(CryptoDigestAlgorithm.SHA256, bytes));
     const slot = await call<Slot>("/v1/evidence/uploads", {
       method: "POST",
-      body: { jobId, checklistItemId: itemId, fileName: name.slice(0, 200), contentType: "image/jpeg", sizeBytes: bytes.length, sha256, resumable: true },
+      body: { jobId, checklistItemId: itemId, fileName: name.slice(0, 200), contentType: photo.media?.contentType ?? "image/jpeg", sizeBytes: bytes.length, sha256, resumable: true },
     });
     evidenceId = slot.evidenceId;
     await pendingUpload.set(photoId, evidenceId);
@@ -55,7 +74,7 @@ async function uploadPhoto(call: Call, jobId: string, itemId: string, photoId: s
     try {
       res = await expoFetch(link.uploadUrl, { method: "PUT", headers: { "content-type": link.contentType }, body: bytes.subarray(start, end) });
     } catch {
-      throw new ApiError(0, "No connection. Photos will finish uploading when you are back online.", "offline");
+      throw new ApiError(0, "No connection. Photos and videos will finish uploading when you are back online.", "offline");
     }
     if (!res.ok) throw new ApiError(res.status, `A photo upload was refused (${res.status}). It will be tried again.`, null);
   }
@@ -70,7 +89,8 @@ async function uploadPhoto(call: Call, jobId: string, itemId: string, photoId: s
     throw e;
   }
   await pendingUpload.clear(photoId);
-  discardFullSize(photoId);
+  if (!photo.media) await uploadThumbnail(call, evidenceId, photoId);
+  discardFullSize(photo);
   return evidenceId;
 }
 
@@ -91,7 +111,7 @@ export function syncDraft(call: Call, jobId: string): Promise<SyncOutcome> {
       const start = await changeDraft(jobId, (d) => d);
       if (start.submittedAt) return { ok: true, uploaded: 0, waiting: 0 };
       for (const { itemId, photo } of pendingPhotos(start)) {
-        const evidenceId = await uploadPhoto(call, jobId, itemId, photo.id, photo.name);
+        const evidenceId = await uploadPhoto(call, jobId, itemId, photo);
         if (!evidenceId) continue;
         uploaded += 1;
         await changeDraft(jobId, (d) => setEvidence(d, photo.id, evidenceId));

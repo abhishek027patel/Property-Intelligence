@@ -269,7 +269,7 @@ export async function prepareDelivery(
   const workspace = publishWorkspace({
     draft: report.data.current,
     property: { id: property.data.id, title: property.data.title, location: property.data.location, type: property.data.type },
-    evidence: evidence.map((e) => ({ id: e.id, checklistItemId: e.checklistItemId, fileName: e.fileName, capturedAt: e.storedAt ?? e.createdAt, capturedBy: e.createdBy })),
+    evidence: evidence.map((e) => ({ id: e.id, checklistItemId: e.checklistItemId, fileName: e.fileName, capturedAt: e.storedAt ?? e.createdAt, capturedBy: e.createdBy, contentType: e.contentType })),
     deliveredAt: new Date().toISOString(),
     inspectorLabel: job.inspectorId ?? "Inspector",
   });

@@ -11,7 +11,7 @@ import { newEvent } from "../../platform/events.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
 import type { AggregateStore } from "../../platform/store.ts";
 import type { AiPhotoNote } from "../../domain/ai-photo-check.ts";
-import { missingParts, partCount, partSize, RESUMABLE_MAX_BYTES, UPLOAD_PART_BYTES } from "../../domain/mobile.ts";
+import { isJpeg, missingParts, partCount, partSize, RESUMABLE_MAX_BYTES, THUMBNAIL_MAX_BYTES, UPLOAD_PART_BYTES } from "../../domain/mobile.ts";
 
 /** Evidence context (SSOT A.10, 72): metadata here, binaries go straight to object storage. */
 
@@ -33,13 +33,15 @@ export type EvidenceRecord = {
   aiNote?: AiPhotoNote;
   /** Set when the file goes up in parts (resumable upload, SSOT 141.5). */
   uploadId?: string;
+  /** A small JPEG made on the capturing phone, checked and stored next to the file (SSOT 141.5). */
+  thumbnail?: { objectKey: string; sizeBytes: number; sha256: string; status: "UPLOAD_PENDING" | "STORED" };
 };
 
 export const uploadSchema = z.object({
   jobId: z.string().min(1).max(40),
   checklistItemId: z.string().min(1).max(40),
   fileName: z.string().min(1).max(200),
-  contentType: z.enum(["image/jpeg", "image/png", "image/heic", "video/mp4", "application/pdf"]),
+  contentType: z.enum(["image/jpeg", "image/png", "image/heic", "video/mp4", "video/quicktime", "application/pdf"]),
   sizeBytes: z.number().int().min(1).max(RESUMABLE_MAX_BYTES),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   /** Upload in 5 MiB parts that can be resumed (the mobile app). Required above 25 MB. */
@@ -47,6 +49,21 @@ export const uploadSchema = z.object({
 });
 
 const SINGLE_MAX_BYTES = 25 * 1024 * 1024;
+const thumbnailSchema = z.object({ sizeBytes: z.number().int().min(100).max(THUMBNAIL_MAX_BYTES), sha256: z.string().regex(/^[a-f0-9]{64}$/) });
+
+/** The first bytes of a stored object (to check what it really is). */
+async function head(stream: NodeJS.ReadableStream, n: number): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let got = 0;
+  for await (const chunk of stream as AsyncIterable<Buffer | string>) {
+    const b = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    chunks.push(b);
+    got += b.length;
+    if (got >= n) break;
+  }
+  (stream as NodeJS.ReadableStream & { destroy?: () => void }).destroy?.();
+  return Buffer.concat(chunks).subarray(0, n);
+}
 
 export function evidenceRouter(deps: {
   evidence: AggregateStore<EvidenceRecord>;
@@ -153,6 +170,46 @@ export function evidenceRouter(deps: {
     res.status(201).json({ partNumber, sizeBytes: size, uploadUrl: slot.uploadUrl, expiresAt: slot.expiresAt, contentType: "application/octet-stream" });
   });
 
+  /**
+   * Thumbnail (SSOT 141.5): the capturing phone already makes a small JPEG; it goes up next to the photo so lists on
+   * phones load a few kilobytes instead of the full file. Optional: without one the full file is served.
+   */
+  router.post("/v1/evidence/:evidenceId/thumbnail", requirePermission("inspector_app.use"), async (req, res) => {
+    const id = param(req, "evidenceId");
+    const stored = await ownEvidence(res.locals.actor as Actor, id);
+    if (!stored.data.contentType.startsWith("image/")) throw new ProblemError(422, "not-an-image", "No thumbnail for this file", "Thumbnails are for photos.");
+    if (stored.data.thumbnail?.status === "STORED") throw conflict("This photo already has a thumbnail.");
+    const body = parse(thumbnailSchema, req.body);
+    const objectKey = `${stored.data.objectKey}.thumb.jpg`;
+    const slot = await deps.storage.createUploadSlot(objectKey, "image/jpeg", body.sizeBytes);
+    await deps.evidence.save(id, { ...stored.data, thumbnail: { objectKey, sizeBytes: body.sizeBytes, sha256: body.sha256, status: "UPLOAD_PENDING" } }, stored.version);
+    res.status(201).json({ uploadUrl: slot.uploadUrl, expiresAt: slot.expiresAt, contentType: "image/jpeg" });
+  });
+
+  router.post("/v1/evidence/:evidenceId/thumbnail/complete", requirePermission("inspector_app.use"), async (req, res) => {
+    const id = param(req, "evidenceId");
+    const stored = await ownEvidence(res.locals.actor as Actor, id);
+    const t = stored.data.thumbnail;
+    if (!t) throw conflict("Ask for a thumbnail upload first.");
+    if (t.status === "STORED") {
+      res.json(stored.data);
+      return;
+    }
+    const object = await deps.storage.stat(t.objectKey);
+    if (!object) throw conflict("The thumbnail has not been uploaded yet.");
+    const stream = await deps.storage.read(t.objectKey);
+    const first = stream ? await head(stream, 3) : Buffer.alloc(0);
+    if (object.sizeBytes !== t.sizeBytes || object.sha256 !== t.sha256 || !isJpeg(first)) {
+      await deps.storage.delete(t.objectKey);
+      const rest: EvidenceRecord = { ...stored.data };
+      delete rest.thumbnail;
+      await deps.evidence.save(id, rest, stored.version);
+      throw new ProblemError(422, "invalid-thumbnail", "The thumbnail was not accepted", "It must be the JPEG declared (size and SHA-256). The photo itself is not affected.");
+    }
+    const saved = await deps.evidence.save(id, { ...stored.data, thumbnail: { ...t, status: "STORED" } }, stored.version);
+    res.json(saved.data);
+  });
+
   router.get("/v1/evidence/:evidenceId", requirePermission("inspector_app.use", "jobs.view"), async (req, res) => {
     const stored = await ownEvidence(res.locals.actor as Actor, param(req, "evidenceId"));
     res.json(stored.data);
@@ -178,9 +235,12 @@ export function evidenceRouter(deps: {
     const stored = customerMayView ? record : await ownEvidence(actor, id);
     if (!customerMayView && !actorCan(actor, "jobs.view") && !actorCan(actor, "inspector_app.use")) throw notFound(`Evidence ${id}`);
     if (stored.data.status !== "STORED") throw notFound(`Evidence ${id}`);
-    const stream = await deps.storage.read(stored.data.objectKey);
+    // ?variant=thumb: the small JPEG when there is one, otherwise the file itself (so callers need no fallback).
+    const thumb = req.query.variant === "thumb" && stored.data.thumbnail?.status === "STORED" ? stored.data.thumbnail : null;
+    const stream = await deps.storage.read(thumb ? thumb.objectKey : stored.data.objectKey);
     if (!stream) throw notFound("Evidence file");
-    res.setHeader("content-type", stored.data.contentType);
+    res.setHeader("content-type", thumb ? "image/jpeg" : stored.data.contentType);
+    res.setHeader("x-evidence-variant", thumb ? "thumb" : "full");
     res.setHeader("cache-control", "private, no-store");
     res.setHeader("x-content-type-options", "nosniff");
     res.setHeader("content-disposition", `inline; filename="${stored.data.id}"`);

@@ -41,3 +41,32 @@ test("an owner entry with an unparseable amount is refused by the shared rules",
   assert.ok(ownerEntryProblems(input, "2026-12-20", []).length > 0);
   assert.deepEqual(ownerEntryProblems({ ...input, actualCost: parseRupees("12,000") }, "2026-12-20", []), []);
 });
+
+test("website links open the same place in the app; shared links stay in the browser", async () => {
+  const { appPathFor, hostOf } = await import("../lib/links-core.ts");
+  assert.equal(appPathFor("/properties/PI-PUN-2026-000123/report"), "/properties/PI-PUN-2026-000123");
+  assert.equal(appPathFor("/property/PI-PUN-2026-000123/costs"), "/properties/PI-PUN-2026-000123/decision");
+  assert.equal(appPathFor("/properties/PI-PUN-2026-000123/passport/"), "/properties/PI-PUN-2026-000123/passport");
+  assert.equal(appPathFor("/properties/PI-PUN-2026-000123/report/F-001"), "/properties/PI-PUN-2026-000123/findings/F-001");
+  assert.equal(appPathFor("/properties/PI-PUN-2026-000123/unknown-section"), "/properties/PI-PUN-2026-000123");
+  assert.equal(appPathFor("/account"), "/");
+  assert.equal(appPathFor("/shared/passport/abc"), null);
+  assert.equal(appPathFor("/properties/../../etc"), "/");
+  assert.equal(appPathFor("/help/C-1"), "/help/C-1");
+  assert.equal(appPathFor("/anything?x=1#y"), "/");
+  assert.equal(hostOf("https://pi.example.in/"), "pi.example.in");
+  assert.equal(hostOf("http://localhost:3000"), null);
+  assert.equal(hostOf(""), null);
+});
+
+test("the app-link paths in app.config.ts match the app's own list", async () => {
+  const links = await import("../lib/links-core.ts");
+  const cfg = await import("../app.config.ts");
+  assert.deepEqual([...cfg.APP_LINK_PATH_PREFIXES], [...links.APP_LINK_PATH_PREFIXES]);
+  process.env.EXPO_PUBLIC_WEBSITE_URL = "https://pi.example.in";
+  const out = cfg.default({ config: { name: "x", slug: "x" } } as never) as { android?: { intentFilters?: { data?: { host?: string; pathPrefix?: string }[] }[] }; ios?: { associatedDomains?: string[] } };
+  assert.equal(out.ios?.associatedDomains?.[0], "applinks:pi.example.in");
+  assert.deepEqual(out.android?.intentFilters?.[0]?.data?.map((d) => d.pathPrefix), [...links.APP_LINK_PATH_PREFIXES]);
+  process.env.EXPO_PUBLIC_WEBSITE_URL = "http://localhost:3000";
+  assert.equal((cfg.default({ config: { name: "x", slug: "x" } } as never) as { ios?: unknown }).ios, undefined, "no app links without https");
+});

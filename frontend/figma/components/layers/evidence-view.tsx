@@ -11,6 +11,7 @@ import SectionTitle from "./section-title";
 const filters: { label: string; kind: EvidenceKind | "ALL" }[] = [
   { label: "All", kind: "ALL" },
   { label: "Photos", kind: "PHOTO" },
+  { label: "Videos", kind: "VIDEO" },
   { label: "Measurements", kind: "MEASUREMENT" },
   { label: "Documents", kind: "DOCUMENT" },
   { label: "AI analysis", kind: "AI_ANALYSIS" },
@@ -18,6 +19,7 @@ const filters: { label: string; kind: EvidenceKind | "ALL" }[] = [
 
 const kindLabel: Record<EvidenceKind, string> = {
   PHOTO: "Photograph",
+  VIDEO: "Video",
   MEASUREMENT: "Measurement",
   DOCUMENT: "Document",
   AI_ANALYSIS: "AI analysis",
@@ -123,7 +125,7 @@ export default function EvidenceView({ evidence, totalCount }: { evidence: Evide
                 aria-label={`${item.id}, ${item.caption}${findingId ? `, open evidence chain for ${findingId}` : ""}`}
               >
                 <div className={`pi-evidence-image evidence-image-${index % 3}${item.kind === "AI_ANALYSIS" ? " is-ai" : ""}`}>
-                  <EvidencePhoto path={item.contentPath} alt={`${item.caption} — evidence ${item.id}`} />
+                  <EvidencePhoto path={item.contentPath} alt={`${item.caption} — evidence ${item.id}`} variant="thumb" video={item.kind === "VIDEO"} playable={false} />
                   {!item.contentPath && <span />}
                   <i>{item.id}</i>
                   <b>{verificationShort[item.verification].toUpperCase()}</b>

@@ -3,7 +3,7 @@
     "name": "PI Inspector",
     "slug": "pi-inspector",
     "scheme": "pi-inspector",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#000000",
@@ -22,9 +22,9 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "PI Inspector takes photos of what you inspect, as evidence for the report.",
+          "cameraPermission": "PI Inspector takes photos and short videos of what you inspect, as evidence for the report.",
           "photosPermission": false,
-          "microphonePermission": false
+          "microphonePermission": "PI Inspector records sound with short inspection videos (for example a running pump). Film the defect only, not people or conversations."
         }
       ],
       "expo-background-task",

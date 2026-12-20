@@ -3,9 +3,9 @@
 The inspector app (SSOT 34, 141). Expo SDK 58 + React Native, TypeScript, sharing `@pi/domain` with the web apps
 and the API, so the rules on the phone are the server's rules.
 
-**This version (0.3):** sign-in with the staff account, the inspections assigned to you, and recording an
+**This version (0.4):** sign-in with the staff account, the inspections assigned to you, and recording an
 inspection on the phone: check in on arrival, each checklist item's coverage (with a reason when not fully
-assessed), issues with severity, observations, measurements, photos from the camera, room sizes, and submit. Work is
+assessed), issues with severity, observations, measurements, photos and short videos (up to 60 seconds, with sound: film the defect, not people) from the camera, room sizes, and submit. Work is
 saved on the phone first (SQLite and app files) and syncs on its own: a few seconds after a change, when the app
 comes back to the front and when the connection returns. Photos go up in resumable parts (after a break only the
 missing parts are sent again) and leave the phone once the server has checked them. Jobs and checklists open
@@ -56,6 +56,8 @@ addresses, or sample mode, on a phone.
   when an update is required), then checks the phone in (`POST /v1/me/devices`). A phone removed in Settings — here or
   on another phone — gets `410 device-removed` and is signed out.
 - **API** (`lib/api.ts`): bearer token, `Idempotency-Key` on every write, the server's own error text.
+- **Links**: `/inspector/jobs/ID` (the staff site) and `pi-inspector://jobs/ID` open that job (`app/+native-intent.tsx`, `lib/links-core.ts`).
+- **Thumbnails**: after a photo is stored and checked, its 320 px preview goes up as the evidence thumbnail, so lists elsewhere load quickly (best effort).
 - **Capture** (`lib/drafts.ts`, `lib/photos.ts`, `lib/sync.ts`): drafts in SQLite (`expo-sqlite/kv-store`), full-size
   JPEGs in the app's documents folder with a 320 px preview, sync per job (photos in 5 MiB parts with SHA-256, then the
   draft; the server refuses an older copy). The conversion to the API's draft is shared with the web inspector

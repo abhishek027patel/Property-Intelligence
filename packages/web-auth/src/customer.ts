@@ -115,10 +115,13 @@ export function createCustomerApi(api: ApiCall) {
     myProjects: async () => (await api<Project[]>("/v1/me/projects")).data,
     projectAction: async (projectId: string, action: ProjectAction) =>
       (await api<Project>(`/v1/projects/${encodeURIComponent(projectId)}/actions`, { method: "POST", body: action })).data,
-    /** A protected file (evidence photo, or a vendor's invoice or completion file) by its API path. */
-    file: async (path: string) => {
+    /**
+     * A protected file (evidence photo or video, or a vendor's invoice or completion file) by its API path.
+     * `thumb` asks for an evidence photo's small version (the full file when there is none).
+     */
+    file: async (path: string, variant: "full" | "thumb" = "full") => {
       if (!/^\/v1\/(evidence|partner-files)\/[\w-]+\/content$/.test(path)) throw new ApiError(400, "Invalid file path", []);
-      return (await api<Blob>(path, { as: "blob" })).data;
+      return (await api<Blob>(variant === "thumb" && path.startsWith("/v1/evidence/") ? `${path}?variant=thumb` : path, { as: "blob" })).data;
     },
   };
 }

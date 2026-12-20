@@ -3,7 +3,7 @@
 The customer app (SSOT 141.4). Expo SDK 58 + React Native, sharing `@pi/mobile-kit` with the inspector app, the
 customer API client with the websites (`@pi/web-auth/customer`), and the rules with everyone (`@pi/domain`).
 
-**This version (0.5):**
+**This version (0.6):**
 
 - **Sign-in** with the customer account (Keycloak realm `pi-customers`, client `pi-customer-mobile`, PKCE).
 - **Add a property** with the same choices and confirmation as the websites (`@pi/domain/intake`).
@@ -28,6 +28,10 @@ customer API client with the websites (`@pi/web-auth/customer`), and the rules w
 - **Report PDF** to save, print or send.
 - **The Passport**, where every record says how it is known. Add repairs, renovations, maintenance and warranties
   yourself (shown as owner reported until staff check an attached document), and withdraw your own entries.
+- **Evidence** loads small thumbnails on mobile data; tap for the full photo. Inspection videos open in the phone's
+  player.
+- **Links** to a property on the website open the same screen in the app (with `EXPO_PUBLIC_WEBSITE_URL` set at
+  build time and the website's `/.well-known` files configured). Shared Passport links stay in the browser.
 - **Share the Passport** with one person for a set time through the phone's share sheet; see when it is opened and
   withdraw it. Purchase figures, contact details, quotes, photos and document files are never shared.
 - **Ask for a correction** to a published Passport record; accepted corrections show on the record with the date.

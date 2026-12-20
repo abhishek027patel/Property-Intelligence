@@ -101,3 +101,17 @@ export function missingParts(sizeBytes: number, uploaded: { partNumber: number; 
   for (let n = 1; n <= partCount(sizeBytes); n++) if (have.get(n) !== partSize(sizeBytes, n)) missing.push(n);
   return missing;
 }
+
+
+/** Thumbnails made on the phone (SSOT 141.5): small JPEGs, so evidence lists load quickly on mobile data. */
+export const THUMBNAIL_MAX_BYTES = 256 * 1024;
+
+/** JPEG files start with FF D8 FF. */
+export const isJpeg = (firstBytes: Uint8Array) => firstBytes.length >= 3 && firstBytes[0] === 0xff && firstBytes[1] === 0xd8 && firstBytes[2] === 0xff;
+
+/** Inspection videos (SSOT 141.3): short clips, sent in resumable parts like photos. */
+export const VIDEO_MAX_SECONDS = 60;
+/** Clips are read into memory to check them before upload, so they are kept small. */
+export const VIDEO_MAX_BYTES = 80 * 1024 * 1024;
+export const VIDEO_CONTENT_TYPES = ["video/mp4", "video/quicktime"] as const;
+export const isVideoType = (contentType: string) => (VIDEO_CONTENT_TYPES as readonly string[]).includes(contentType);

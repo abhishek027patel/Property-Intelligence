@@ -10,7 +10,8 @@ import { residentialChecklist } from "@pi/domain/sample-inspection";
 import { useResource } from "@pi/mobile-kit/api";
 import { addPhoto, patchResult, removePhoto } from "@/lib/draft-core";
 import { useDraft } from "@/lib/drafts";
-import { discardPhoto, takePhoto } from "@/lib/photos";
+import { VIDEO_MAX_SECONDS } from "@pi/domain/mobile";
+import { discardPhoto, recordVideo, takePhoto } from "@/lib/photos";
 import { color, space, type } from "@pi/mobile-kit/theme";
 import { Banner, Button, Loading } from "@pi/mobile-kit/ui";
 
@@ -86,7 +87,12 @@ function DraftText({ label, value, onSave, multiline = true, placeholder, keyboa
 function Photo({ photo, onRemove, disabled }: { photo: CapturedPhoto; onRemove: () => void; disabled: boolean }) {
   return (
     <View style={{ width: 104, gap: 4 }}>
-      {photo.thumbnail ? (
+      {photo.media ? (
+        <View style={{ width: 104, height: 104, backgroundColor: color.raised, alignItems: "center", justifyContent: "center", gap: 2 }} accessibilityLabel={`Video, ${photo.media.durationSeconds} seconds, recorded ${photo.capturedAt.slice(11, 16)}`}>
+          <Text style={type.strong}>Video</Text>
+          <Text style={type.small}>{Math.floor(photo.media.durationSeconds / 60)}:{String(photo.media.durationSeconds % 60).padStart(2, "0")}</Text>
+        </View>
+      ) : photo.thumbnail ? (
         <Image source={{ uri: photo.thumbnail }} style={{ width: 104, height: 104, backgroundColor: color.raised }} accessibilityLabel={`Photo taken ${photo.capturedAt.slice(11, 16)}`} />
       ) : (
         <View style={{ width: 104, height: 104, backgroundColor: color.raised, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Photo stored on the server">
@@ -115,16 +121,16 @@ export default function ItemEditor() {
   const patch = (p: Partial<ItemResult>) => void change((d) => patchResult(d, itemId, p, now()));
   const problems = itemProblems(draft.results[itemId]);
 
-  const shoot = async () => {
+  const shoot = async (kind: "photo" | "video") => {
     setTaking(true);
     setPhotoError(null);
-    const shot = await takePhoto(itemId);
+    const shot = kind === "video" ? await recordVideo(itemId) : await takePhoto(itemId);
     setTaking(false);
     if (shot.ok) await change((d) => addPhoto(d, itemId, shot.photo, now()));
     else if (shot.reason !== "cancelled") setPhotoError(shot.message);
   };
   const remove = (photo: CapturedPhoto) =>
-    Alert.alert("Remove this photo?", photo.evidenceId ? "It stays on the server as evidence but is no longer attached here." : "It has not been uploaded yet and will be deleted from this phone.", [
+    Alert.alert(photo.media ? "Remove this video?" : "Remove this photo?", photo.evidenceId ? "It stays on the server as evidence but is no longer attached here." : "It has not been uploaded yet and will be deleted from this phone.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Remove",
@@ -170,12 +176,18 @@ export default function ItemEditor() {
       )}
 
       <View style={{ gap: space.sm }}>
-        <Text style={type.kicker}>PHOTOS ({r.photos.length})</Text>
+        <Text style={type.kicker}>PHOTOS AND VIDEOS ({r.photos.length})</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
           {r.photos.map((p) => <Photo key={p.id} photo={p} onRemove={() => remove(p)} disabled={locked} />)}
         </View>
         {photoError && <Banner tone="bad">{photoError}</Banner>}
-        {!locked && <Button label="Take a photo" kind="ghost" busy={taking} onPress={() => void shoot()} />}
+        {!locked && (
+          <View style={{ flexDirection: "row", gap: space.sm }}>
+            <View style={{ flex: 1 }}><Button label="Take a photo" kind="ghost" busy={taking} onPress={() => void shoot("photo")} /></View>
+            <View style={{ flex: 1 }}><Button label="Record a video" kind="ghost" disabled={taking} onPress={() => void shoot("video")} /></View>
+          </View>
+        )}
+        {!locked && <Text style={type.small}>Videos: up to {VIDEO_MAX_SECONDS} seconds, with sound. Film the defect only; do not record people or conversations.</Text>}
       </View>
       {r.severity !== null && r.photos.length === 0 && (
         <DraftText label="Why there is no photo" value={r.noEvidenceReason} onSave={(noEvidenceReason) => patch({ noEvidenceReason })} placeholder="e.g. Owner did not allow photos" disabled={locked} />

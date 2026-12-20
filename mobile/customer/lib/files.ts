@@ -22,13 +22,14 @@ const PROTECTED = /^\/v1\/evidence\/[\w-]+\/content$/;
  * An evidence photo, fetched with the customer's token into the phone's cache (never a public link) and shown from
  * there. Null while loading or when it cannot be fetched.
  */
-export function useProtectedImage(contentPath: string | undefined): { uri: string | null; failed: boolean } {
+export function useProtectedImage(contentPath: string | undefined, variant: "full" | "thumb" = "thumb"): { uri: string | null; failed: boolean } {
   const [state, setState] = useState<{ uri: string | null; failed: boolean }>({ uri: null, failed: false });
   useEffect(() => {
     const { apiUrl } = kit();
     if (!contentPath || !apiUrl || !PROTECTED.test(contentPath)) return;
     let live = true;
-    const target = new File(cacheDir("evidence"), `${contentPath.split("/")[3]}.img`);
+    // Phones load the small version (made on the inspector's phone); the server sends the full file when there is none.
+    const target = new File(cacheDir("evidence"), `${contentPath.split("/")[3]}.${variant}.img`);
     if (target.exists) {
       setState({ uri: target.uri, failed: false });
       return;
@@ -37,7 +38,7 @@ export function useProtectedImage(contentPath: string | undefined): { uri: strin
       try {
         const token = await accessToken();
         if (!token) throw offlineError();
-        const f = await File.downloadFileAsync(`${apiUrl}${contentPath}`, target, { headers: { authorization: `Bearer ${token}` }, idempotent: true });
+        const f = await File.downloadFileAsync(`${apiUrl}${contentPath}${variant === "thumb" ? "?variant=thumb" : ""}`, target, { headers: { authorization: `Bearer ${token}` }, idempotent: true });
         if (live) setState({ uri: f.uri, failed: false });
       } catch {
         if (live) setState({ uri: null, failed: true });
@@ -46,7 +47,7 @@ export function useProtectedImage(contentPath: string | undefined): { uri: strin
     return () => {
       live = false;
     };
-  }, [contentPath]);
+  }, [contentPath, variant]);
   return state;
 }
 
