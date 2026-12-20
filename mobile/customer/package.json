@@ -1,6 +1,6 @@
 {
   "name": "@pi/mobile-customer",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Property Intelligence for customers on Android and iOS (SSOT 141.4). Expo + React Native.",
   "main": "expo-router/entry",

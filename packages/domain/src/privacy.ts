@@ -110,6 +110,8 @@ export type DeletionOutcome = {
   devicesErased?: number;
   /** Purchase figures entered for the decision engine. */
   decisionInputsErased?: number;
+  /** Passport links withdrawn and cleared. */
+  passportLinksErased?: number;
 };
 
 export type DeletionRequest = {

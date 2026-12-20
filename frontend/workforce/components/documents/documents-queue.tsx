@@ -11,6 +11,7 @@ import { act, useApi, usingApi } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
 import AiReviewPanel from "@/components/documents/ai-review-panel";
 import PassportEntriesQueue from "@/components/documents/passport-entries-queue";
+import PassportCorrectionsQueue from "@/components/documents/passport-corrections-queue";
 import { TableScroll } from "@/components/shell/table-scroll";
 
 type Row = StoredDocument & { propertyTitle: string };
@@ -69,6 +70,7 @@ export default function DocumentsQueue() {
         </tbody>
       </table></TableScroll>
       <PassportEntriesQueue />
+      <PassportCorrectionsQueue />
     </main>
   );
 }

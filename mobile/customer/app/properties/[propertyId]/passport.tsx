@@ -14,6 +14,7 @@ import { sampleMode } from "@/lib/config";
 import { useCustomerApi } from "@/lib/customer";
 import { parseRupees, todayInIndia, toggleId } from "@/lib/entry-core";
 import { Chip, Choices, Field } from "@/lib/form";
+import { CorrectionSection, ShareSection } from "@/lib/sharing";
 import { samplePropertyWorkspace } from "@/lib/sample";
 
 const blank = (): OwnerEntryInput => ({ date: todayInIndia(), kind: "Repair", title: "", provider: null, actualCost: null, warranty: null, documentIds: [] });
@@ -105,11 +106,14 @@ export default function Passport() {
           {e.actualCost !== null && <Text style={type.small}>Actual cost {formatInr(e.actualCost)}{e.verification === "OWNER_REPORTED" ? " (owner reported)" : ""}</Text>}
           {e.warranty && <Text style={type.small}>Warranty: {e.warranty}</Text>}
           {e.documents.length > 0 && <Text style={type.small}>Documents: {e.documents.join(", ")}</Text>}
+          {e.corrections?.map((c) => <Text key={c.acceptedAt} style={[type.small, { color: color.cyan }]}>Corrected {formatDate(c.acceptedAt)}: {c.text}</Text>)}
           {editable && e.ownerEntry && <Button label="Withdraw my entry" kind="ghost" busy={busy === e.id} disabled={busy !== null} onPress={() => void withdraw(e.id)} />}
         </View>
       ))}
       {withdrawError && <Banner tone="bad">{withdrawError}</Banner>}
       {editable && <AddEntry propertyId={w.property.id} documents={w.records.documents} onChanged={reload} />}
+      {editable && <ShareSection propertyId={w.property.id} />}
+      {editable && <CorrectionSection propertyId={w.property.id} events={w.records.passport} documents={w.records.documents} onChanged={reload} />}
     </ScrollView>
   );
 }

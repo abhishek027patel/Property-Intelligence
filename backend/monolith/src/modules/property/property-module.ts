@@ -13,6 +13,7 @@ import { reportDocument } from "../../domain/report-document.ts";
 import { renderReportPdf } from "../../platform/pdf.ts";
 import { mergePassport, type PassportEntry } from "../../domain/passport-entries.ts";
 import { decide, withDecision } from "../../domain/decision.ts";
+import { withCorrections, type PassportCorrection } from "../../domain/passport-sharing.ts";
 import { storedInputs, todayInIndia, type StoredDecisionInputs } from "../decision/decision-module.ts";
 import { INTAKE_INTENTS, INTAKE_PROPERTY_TYPES } from "../../domain/intake.ts";
 
@@ -50,7 +51,7 @@ export function newPropertyId(city: string | undefined, now = new Date()): strin
   return `PI-${code}-${now.getUTCFullYear()}-${String(randomInt(0, 1_000_000)).padStart(6, "0")}`;
 }
 
-type LiveDeps = { documents?: AggregateStore<StoredDocument>; passportEntries?: AggregateStore<PassportEntry>; decisionInputs?: AggregateStore<StoredDecisionInputs> };
+type LiveDeps = { documents?: AggregateStore<StoredDocument>; passportEntries?: AggregateStore<PassportEntry>; decisionInputs?: AggregateStore<StoredDecisionInputs>; passportCorrections?: AggregateStore<PassportCorrection> };
 
 /**
  * A delivered report as it stands now: documents keep moving after delivery (uploads, professional review), owner
@@ -63,10 +64,12 @@ export async function currentWorkspace(deps: LiveDeps, w: PropertyWorkspace, opt
   const id = w.property.id;
   const docs = (await deps.documents.find({ propertyId: id, stored: true })).map((d) => d.data);
   const entries = deps.passportEntries ? (await deps.passportEntries.find({ propertyId: id })).map((e) => e.data) : [];
+  // Accepted corrections are shown with their record (SSOT 130.11), never as a silent rewrite.
+  const corrections = deps.passportCorrections ? (await deps.passportCorrections.find({ propertyId: id, status: "ACCEPTED" })).map((c) => c.data) : [];
   const base: PropertyWorkspace = {
     ...w,
     report: { ...w.report, documentCount: docs.length },
-    records: { ...w.records, documents: docs.map(toPropertyDocument), missingDocuments: missingDocuments(docs), passport: mergePassport(w.records.passport, entries) },
+    records: { ...w.records, documents: docs.map(toPropertyDocument), missingDocuments: missingDocuments(docs), passport: withCorrections(mergePassport(w.records.passport, entries), corrections) },
   };
   const inputs = opts.ownerView ? await storedInputs(deps.decisionInputs, id) : null;
   if (!inputs) return base;
@@ -79,6 +82,7 @@ export function propertyRouter(deps: {
   documents?: AggregateStore<StoredDocument>;
   passportEntries?: AggregateStore<PassportEntry>;
   decisionInputs?: AggregateStore<StoredDecisionInputs>;
+  passportCorrections?: AggregateStore<PassportCorrection>;
 }) {
   const router = Router();
 

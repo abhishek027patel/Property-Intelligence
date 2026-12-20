@@ -208,6 +208,8 @@ export type PassportEvent = {
   warranty: string | null;
   /** Added by the owner (shown as owner reported until staff check it); the owner may withdraw it. */
   ownerEntry?: boolean;
+  /** Corrections accepted by staff after an owner's request, shown with the record (never a silent rewrite). */
+  corrections?: { acceptedAt: string; text: string }[];
 };
 
 /* ---------------- Transformation (SSOT 17, Phase 9) ---------------- */

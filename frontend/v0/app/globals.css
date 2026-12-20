@@ -313,6 +313,12 @@ button, a, input, select, textarea { min-height:40px; }
 .v0-passport-own ul { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:8px; }
 .v0-passport-own li { display:flex; justify-content:space-between; align-items:center; gap:12px; color:var(--soft); }
 @media (max-width: 900px) { .v0-passport-add-grid { grid-template-columns:1fr; } }
+.v0-passport-add textarea { padding:10px; border:1px solid #333; background:#000; color:#fff; font:inherit; font-size:14px; }
+.v0-passport-add > label { margin-top:12px; }
+.v0-passport-add textarea:focus-visible, .v0-passport-add input:focus-visible, .v0-passport-add select:focus-visible, .v0-passport-add button:focus-visible { outline:2px solid #3b82f6; outline-offset:2px; }
+.v0-share-link { margin-top:16px; padding:14px; border:1px solid rgba(59,130,246,.45); display:grid; gap:10px; }
+.v0-share-link p { margin:0; color:var(--soft); font-size:14px; }
+.v0-correction b { color:#22d3ee; }
 /* Sample labels on the homepage's illustrative panels (AGENTS.md: illustrative figures are labelled). */
 .v0-sample-tag--overlay { position:absolute; top:12px; left:12px; z-index:3; margin:0; background:rgba(0,0,0,.72); }
 .v0-sample-tag--inline { margin:0 0 0 auto; padding:2px 6px; }

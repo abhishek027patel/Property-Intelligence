@@ -442,3 +442,17 @@ Built ahead of the plan's Phase 3 at the owner's request. Owner decisions: every
 - ✅ Compare: "Five-year ownership cost" is now the full total (price, buying costs, repairs, five years of running costs) and is shown only when the price is known.
 - 👤 Before launch: legal review of the negotiation wording (SSOT 16: valuation can be regulated). Confirm the minimum of 3 comparable sales and the 12-month freshness rule; both are constants in `decision.ts`.
 - ⏳ Later: staff-entered comparable sales with checked sources; stamp duty rates per state in settings (with source and date) instead of the buyer's own rate.
+
+## 34. Passport sharing and correction requests (SSOT 12, 59, 130.11) — 20 Dec 2026
+
+- ✅ `@pi/domain/passport-sharing`: one set of rules for the API, both websites, the app and the staff app.
+  - **Links**: one named recipient (name only, never an e-mail or phone number), who they are to the owner, scope (Passport only, or Passport and Health Report), document names and statuses only when ticked, 1/7/30/90 days, explicit consent. Up to 10 active links per property.
+  - **Never shared**: purchase figures, the owner's contact details and payments, vendor quotes and projects, inspection photos and document files. The recipient's view is built from an allow-list (`toSharedView`), with tests that look for leaks.
+  - **Owner control**: status (active, expired, withdrawn), view count and the last 50 view times (time only: no addresses or devices), withdraw at once.
+  - **Corrections**: the owner names a published record, says what is wrong and can attach documents; one open request per record. Staff accept (their note is shown on the record with the date; the original is kept) or decline with a reason the owner reads.
+- ✅ API: owner routes for links and corrections, a public `GET /v1/shared/passport/{token}` (no account; 404 unknown, 410 expired or withdrawn; `no-store`, `no-referrer`, `noindex`), and the staff queue (`documents.review`). The link's secret is 32 random bytes, returned once and stored only as a SHA-256 hash; it is redacted from request logs and traces. Events and the audit log never carry recipients' names or secrets. Rate limits for opening links (per address), creating links and corrections. Tables `passport.shares` and `passport.corrections` (`passport/002_sharing.sql`). Data export includes links and corrections; account deletion withdraws and clears links and removes the owner's words from corrections. OpenAPI, the gateway plan and the gateway rate limits updated.
+- ✅ Figma site: share and correction panels on the Passport, corrections shown on records, and the public page `/shared/passport/[token]` (not indexed, no referrer).
+- ✅ v0 site: share and correction panels on the Passport page.
+- ✅ Staff app: correction requests under Documents, next to owner entries.
+- ✅ Customer app 0.5: share through the phone's share sheet, see views, withdraw; correction requests; corrections shown on records.
+- 👤 The shared page lives on the Figma site (`CUSTOMER_APP_URL`); confirm that is the public address recipients should see.
