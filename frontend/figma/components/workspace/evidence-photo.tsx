@@ -36,6 +36,7 @@ export default function EvidencePhoto({ path, alt, variant = "full", video = fal
     // Inside another control (the gallery's button), say what it is; it plays in the evidence chain.
     if (!playable) return <small className="pi-evidence-missing">Video</small>;
     if (!wanted) return <button type="button" className="pi-evidence-play" onClick={() => setWanted(true)} aria-label={`Play video: ${alt}`}>Play video</button>;
+    // eslint-disable-next-line jsx-a11y/media-has-caption -- inspection evidence clip with no speech; the finding text beside it describes what it shows
     return url ? <video className="pi-evidence-photo" src={url} controls preload="metadata" aria-label={alt} /> : <small className="pi-evidence-missing">Loading video…</small>;
   }
   // eslint-disable-next-line @next/next/no-img-element -- object URL of a protected file

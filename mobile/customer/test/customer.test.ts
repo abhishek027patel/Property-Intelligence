@@ -58,3 +58,15 @@ test("website links open the same place in the app; shared links stay in the bro
   assert.equal(hostOf("http://localhost:3000"), null);
   assert.equal(hostOf(""), null);
 });
+
+test("the app-link paths in app.config.ts match the app's own list", async () => {
+  const links = await import("../lib/links-core.ts");
+  const cfg = await import("../app.config.ts");
+  assert.deepEqual([...cfg.APP_LINK_PATH_PREFIXES], [...links.APP_LINK_PATH_PREFIXES]);
+  process.env.EXPO_PUBLIC_WEBSITE_URL = "https://pi.example.in";
+  const out = cfg.default({ config: { name: "x", slug: "x" } } as never) as { android?: { intentFilters?: { data?: { host?: string; pathPrefix?: string }[] }[] }; ios?: { associatedDomains?: string[] } };
+  assert.equal(out.ios?.associatedDomains?.[0], "applinks:pi.example.in");
+  assert.deepEqual(out.android?.intentFilters?.[0]?.data?.map((d) => d.pathPrefix), [...links.APP_LINK_PATH_PREFIXES]);
+  process.env.EXPO_PUBLIC_WEBSITE_URL = "http://localhost:3000";
+  assert.equal((cfg.default({ config: { name: "x", slug: "x" } } as never) as { ios?: unknown }).ios, undefined, "no app links without https");
+});

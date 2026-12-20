@@ -52,6 +52,7 @@ export default function EvidenceThumb({ item }: { item: JobEvidence }) {
 
   if (video) {
     return full ? (
+      // eslint-disable-next-line jsx-a11y/media-has-caption -- inspection evidence clip with no speech; the finding text beside it describes what it shows
       <video className="ops-thumb ops-thumb--video" src={full} controls preload="metadata" aria-label={`${item.fileName} (${item.id})`} />
     ) : (
       <button type="button" className="ops-thumb" onClick={() => setWantFull(true)} aria-label={`Play video ${item.fileName} (${item.id})`}>

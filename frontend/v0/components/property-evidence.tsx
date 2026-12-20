@@ -23,6 +23,7 @@ function Photo({ item }: { item: EvidenceRecord }) {
     customerApi.file(item.contentPath).then((blob) => { objectUrl = URL.createObjectURL(blob); setUrl(objectUrl) }).catch(() => setUrl(null))
     return () => { if (objectUrl) URL.revokeObjectURL(objectUrl) }
   }, [item.contentPath])
+  // eslint-disable-next-line jsx-a11y/media-has-caption -- inspection evidence clip with no speech; the finding text beside it describes what it shows
   if (url && item.kind === 'VIDEO') return <video src={url} controls preload="metadata" className="v0-evidence-photo" aria-label={item.caption} />
   // eslint-disable-next-line @next/next/no-img-element -- authenticated blob URL; next/image cannot load it
   return url ? <img src={url} alt={item.caption} className="v0-evidence-photo" /> : <div className={`evidence-large-preview ${item.kind.toLowerCase()}`}><FileImage /><span>{item.kind} / {item.id}</span></div>
