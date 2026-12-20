@@ -7,6 +7,7 @@ import { confidenceLabel, verificationShort } from "@pi/domain/trust";
 
 const kindLabel: Record<EvidenceKind, string> = {
   PHOTO: "Inspector photograph",
+  VIDEO: "Inspector video",
   MEASUREMENT: "Measurement",
   DOCUMENT: "Property document",
   AI_ANALYSIS: "AI analysis",
@@ -66,7 +67,7 @@ export default function EvidenceDrawer({ finding, onClose }: { finding: Finding;
           {finding.evidence.map((item, index) => (
             <article key={item.id}>
               <div className={`pi-evidence-image evidence-image-${index % 3}`}>
-                <EvidencePhoto path={item.contentPath} alt={`${item.caption} — evidence ${item.id}`} />
+                <EvidencePhoto path={item.contentPath} alt={`${item.caption} — evidence ${item.id}`} variant="full" video={item.kind === "VIDEO"} />
                 {!item.contentPath && <span />}
                 <i>{item.id}</i>
                 <b>{verificationShort[item.verification].toUpperCase()}</b>

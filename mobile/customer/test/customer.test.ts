@@ -41,3 +41,20 @@ test("an owner entry with an unparseable amount is refused by the shared rules",
   assert.ok(ownerEntryProblems(input, "2026-12-20", []).length > 0);
   assert.deepEqual(ownerEntryProblems({ ...input, actualCost: parseRupees("12,000") }, "2026-12-20", []), []);
 });
+
+test("website links open the same place in the app; shared links stay in the browser", async () => {
+  const { appPathFor, hostOf } = await import("../lib/links-core.ts");
+  assert.equal(appPathFor("/properties/PI-PUN-2026-000123/report"), "/properties/PI-PUN-2026-000123");
+  assert.equal(appPathFor("/property/PI-PUN-2026-000123/costs"), "/properties/PI-PUN-2026-000123/decision");
+  assert.equal(appPathFor("/properties/PI-PUN-2026-000123/passport/"), "/properties/PI-PUN-2026-000123/passport");
+  assert.equal(appPathFor("/properties/PI-PUN-2026-000123/report/F-001"), "/properties/PI-PUN-2026-000123/findings/F-001");
+  assert.equal(appPathFor("/properties/PI-PUN-2026-000123/unknown-section"), "/properties/PI-PUN-2026-000123");
+  assert.equal(appPathFor("/account"), "/");
+  assert.equal(appPathFor("/shared/passport/abc"), null);
+  assert.equal(appPathFor("/properties/../../etc"), "/");
+  assert.equal(appPathFor("/help/C-1"), "/help/C-1");
+  assert.equal(appPathFor("/anything?x=1#y"), "/");
+  assert.equal(hostOf("https://pi.example.in/"), "pi.example.in");
+  assert.equal(hostOf("http://localhost:3000"), null);
+  assert.equal(hostOf(""), null);
+});

@@ -163,6 +163,8 @@
 .ops-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .ops-thumb { display: grid; place-items: center; width: 88px; height: 66px; overflow: hidden; border: 1px solid var(--line2); border-radius: 4px; background: var(--s3); color: var(--muted); font-size: 12px; text-align: center; }
 .ops-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.ops-thumb--video { width: 220px; height: auto; background: #000; }
+button.ops-thumb { cursor: pointer; padding: 0; }
 .ops-thumb:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 /* Support threads and dispute stages */

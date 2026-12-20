@@ -396,6 +396,47 @@ test("evidence: inspectors upload only for their own jobs", async () => {
   assert.equal((await call("POST", "/v1/evidence/uploads", "operations", { ...body, jobId: "JOB-9999" })).status, 404, "unknown job");
 });
 
+test("evidence: the phone's thumbnail is checked and served for lists; videos are accepted", async () => {
+  const ins = { "x-actor-id": "INS-03" };
+  const put = async (uploadUrl: string, type: string, body: Buffer) => {
+    const u = new URL(uploadUrl);
+    return fetch(`${base}${u.pathname}${u.search}`, { method: "PUT", headers: { "content-type": type }, body });
+  };
+  const photo = Buffer.from("full-size photo bytes");
+  const slot = await call("POST", "/v1/evidence/uploads", "inspector", { jobId: "JOB-2042", checklistItemId: "STR-04", fileName: "crack.jpg", contentType: "image/jpeg", sizeBytes: photo.length, sha256: createHash("sha256").update(photo).digest("hex") }, randomUUID(), ins);
+  assert.equal((await put(slot.body.uploadUrl, "image/jpeg", photo)).status, 201);
+  assert.equal((await call("POST", `/v1/evidence/${slot.body.evidenceId}/complete`, "inspector", undefined, randomUUID(), ins)).status, 200);
+  const id = slot.body.evidenceId as string;
+
+  // No thumbnail yet: the list asks for one and gets the full file.
+  const before = await fetch(`${base}/v1/evidence/${id}/content?variant=thumb`, { headers: { "x-actor-role": "operations" } });
+  assert.equal(before.headers.get("x-evidence-variant"), "full");
+
+  // Not a JPEG: refused, and the photo itself is untouched.
+  const fake = Buffer.alloc(200, 1);
+  const bad = await call("POST", `/v1/evidence/${id}/thumbnail`, "inspector", { sizeBytes: fake.length, sha256: createHash("sha256").update(fake).digest("hex") }, randomUUID(), ins);
+  assert.equal(bad.status, 201);
+  assert.equal((await put(bad.body.uploadUrl, "image/jpeg", fake)).status, 201);
+  assert.equal((await call("POST", `/v1/evidence/${id}/thumbnail/complete`, "inspector", undefined, randomUUID(), ins)).status, 422);
+
+  const thumb = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(300, 7)]);
+  const t = await call("POST", `/v1/evidence/${id}/thumbnail`, "inspector", { sizeBytes: thumb.length, sha256: createHash("sha256").update(thumb).digest("hex") }, randomUUID(), ins);
+  assert.equal(t.status, 201);
+  assert.equal((await call("POST", `/v1/evidence/${id}/thumbnail`, "inspector", { sizeBytes: 999_999, sha256: "a".repeat(64) }, randomUUID(), ins)).status, 400, "thumbnails are small");
+  assert.equal((await put(t.body.uploadUrl, "image/jpeg", thumb)).status, 201);
+  assert.equal((await call("POST", `/v1/evidence/${id}/thumbnail/complete`, "inspector", undefined, randomUUID(), ins)).status, 200);
+  const small = await fetch(`${base}/v1/evidence/${id}/content?variant=thumb`, { headers: { "x-actor-role": "operations" } });
+  assert.equal(small.headers.get("x-evidence-variant"), "thumb");
+  assert.deepEqual(Buffer.from(await small.arrayBuffer()), thumb);
+  const full = await fetch(`${base}/v1/evidence/${id}/content`, { headers: { "x-actor-role": "operations" } });
+  assert.deepEqual(Buffer.from(await full.arrayBuffer()), photo, "the full file is unchanged");
+  assert.equal((await call("POST", `/v1/evidence/${id}/thumbnail`, "inspector", { sizeBytes: thumb.length, sha256: "a".repeat(64) }, randomUUID(), { "x-actor-id": "INS-01" })).status, 404, "only for own jobs");
+
+  const clip = await call("POST", "/v1/evidence/uploads", "inspector", { jobId: "JOB-2042", checklistItemId: "PLB-01", fileName: "leak.mov", contentType: "video/quicktime", sizeBytes: 12_000_000, sha256: "d".repeat(64), resumable: true }, randomUUID(), ins);
+  assert.equal(clip.status, 201, JSON.stringify(clip.body));
+  assert.equal((await call("POST", `/v1/evidence/${clip.body.evidenceId}/thumbnail`, "inspector", { sizeBytes: 300, sha256: "a".repeat(64) }, randomUUID(), ins)).status, 422, "thumbnails are for photos");
+});
+
 test("customer journey: intake → booking → payment → schedule → inspection → QA → report → delivered to the customer only", async () => {
   const as = (who: string) => ({ "x-actor-id": who, "x-actor-name": `Buyer ${who}`, "x-actor-email": `${who}@example.test` });
   const cust = (method: string, path: string, body?: unknown, who = "cust-A") => call(method, path, "customer", body, randomUUID(), as(who));

@@ -199,7 +199,7 @@ paths:
                 jobId: { type: string }
                 checklistItemId: { type: string }
                 fileName: { type: string, maxLength: 200 }
-                contentType: { type: string, enum: [image/jpeg, image/png, image/heic, video/mp4, application/pdf] }
+                contentType: { type: string, enum: [image/jpeg, image/png, image/heic, video/mp4, video/quicktime, application/pdf] }
                 sizeBytes: { type: integer, minimum: 1, maximum: 209715200, description: "At most 25 MB (26214400) unless resumable" }
                 sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
                 resumable: { type: boolean, description: "Upload in 5 MiB parts that can be resumed (mobile app, SSOT 141.5). Required above 25 MB" }
@@ -604,11 +604,15 @@ paths:
   /v1/evidence/{evidenceId}:
     get: { tags: [Evidence], summary: "Evidence metadata", operationId: getEvidence, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/evidence/{evidenceId}/content:
-    get: { tags: [Evidence], summary: "Signed download link for an evidence object", operationId: evidenceContent, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+    get: { tags: [Evidence], summary: "The evidence file (staff with access, the inspector of the job, or the customer of a delivered report). variant=thumb returns the photo's small JPEG when there is one, otherwise the file; the x-evidence-variant header says which", operationId: evidenceContent, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }, { name: variant, in: query, required: false, schema: { type: string, enum: [full, thumb] } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/evidence/{evidenceId}/complete:
     post: { tags: [Evidence], summary: "Mark an evidence upload as finished", operationId: completeEvidence, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/evidence/{evidenceId}/parts:
     get: { tags: [Evidence], summary: "Resumable upload: parts already in storage and part numbers still missing (to resume after a break)", operationId: listEvidenceParts, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/evidence/{evidenceId}/thumbnail:
+    post: { tags: [Evidence], summary: "A photo's small JPEG, made on the capturing phone (SSOT 141.5): returns a signed upload link. Up to 256 KB; photos only (inspector_app.use, own jobs)", operationId: requestEvidenceThumbnail, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [sizeBytes, sha256], properties: { sizeBytes: { type: integer, minimum: 100, maximum: 262144 }, sha256: { type: string, pattern: "^[a-f0-9]{64}$" } } } } } }, responses: { "201": { description: Upload link }, "409": { description: Already has one }, "422": { description: Not a photo }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/evidence/{evidenceId}/thumbnail/complete:
+    post: { tags: [Evidence], summary: "Checks the uploaded thumbnail (declared size, SHA-256, JPEG); refused ones are removed and the photo is unaffected. GET /v1/evidence/{evidenceId}/content?variant=thumb then serves it (the full file when there is none; header x-evidence-variant says which)", operationId: completeEvidenceThumbnail, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, "422": { description: Not accepted }, default: { $ref: "#/components/responses/Error" } } }
   /v1/evidence/{evidenceId}/parts/{partNumber}:
     post: { tags: [Evidence], summary: "A fresh signed upload link for one part (1-based; 5 MiB except the last), and the Content-Type to send it with. Ask again whenever a link expires", operationId: createEvidencePartUpload, parameters: [{ name: evidenceId, in: path, required: true, schema: { type: string } }, { name: partNumber, in: path, required: true, schema: { type: integer, minimum: 1 } }], responses: { "201": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/storage/objects/{key}:

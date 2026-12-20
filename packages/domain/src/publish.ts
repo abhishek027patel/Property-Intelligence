@@ -7,7 +7,10 @@ import type { CostLine, EvidenceRecord, Finding, PassportEvent, PropertySummary,
 import { remediationRange, type ReportDraft } from "./report.ts";
 import type { ConfidenceBand, Confidence } from "./trust.ts";
 
-export type StoredEvidence = { id: string; checklistItemId: string; fileName: string; capturedAt: string; capturedBy: string };
+export type StoredEvidence = { id: string; checklistItemId: string; fileName: string; capturedAt: string; capturedBy: string; contentType?: string };
+
+/** Inspection videos are their own kind, so every viewer shows a player instead of an image. */
+const kindOf = (e: StoredEvidence): "PHOTO" | "VIDEO" => (e.contentType?.startsWith("video/") ? "VIDEO" : "PHOTO");
 
 /** Report findings started from the inspection carry the checklist item in their id (F-<item>); its photos belong to it. */
 export function findingIdForChecklistItem(checklistItemId: string): string {
@@ -59,7 +62,7 @@ export function publishWorkspace(input: {
     // Photos taken for the checklist item this finding came from: the evidence behind the claim.
     evidence: evidence
       .filter((e) => findingIdForChecklistItem(e.checklistItemId) === f.id)
-      .map((e) => ({ id: e.id, kind: "PHOTO" as const, caption: e.fileName, capturedAt: e.capturedAt, capturedBy: e.capturedBy, verification: "EVIDENCE_RECORDED" as const, contentPath: `/v1/evidence/${e.id}/content` })),
+      .map((e) => ({ id: e.id, kind: kindOf(e), caption: e.fileName, capturedAt: e.capturedAt, capturedBy: e.capturedBy, verification: "EVIDENCE_RECORDED" as const, contentPath: `/v1/evidence/${e.id}/content` })),
     conclusionChain: [
       { label: "Observation", text: f.summary },
       { label: "Finding", text: f.title },
@@ -87,7 +90,7 @@ export function publishWorkspace(input: {
 
   const evidenceRecords: EvidenceRecord[] = evidence.map((e) => ({
     id: e.id,
-    kind: "PHOTO",
+    kind: kindOf(e),
     caption: e.fileName,
     capturedAt: e.capturedAt,
     capturedBy: e.capturedBy,

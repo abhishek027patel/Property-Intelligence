@@ -9,6 +9,21 @@ const finding = (o: Partial<DraftFinding>): DraftFinding => ({
   recommendation: "Specialist review.", professionalReview: "REQUIRED", ...o,
 });
 
+test("videos are published as video evidence, photos as photos", () => {
+  const ws = publishWorkspace({
+    draft: draft({ findings: [finding({ id: "F-PLB-01" })] }),
+    property: { id: "P", title: "T", location: "L", type: "Apartment" },
+    evidence: [
+      { id: "EV-1", checklistItemId: "PLB-01", fileName: "a.jpg", capturedAt: "2026-12-01T10:00:00Z", capturedBy: "INS-01", contentType: "image/jpeg" },
+      { id: "EV-2", checklistItemId: "PLB-01", fileName: "leak.mov", capturedAt: "2026-12-01T10:01:00Z", capturedBy: "INS-01", contentType: "video/quicktime" },
+    ],
+    deliveredAt: "2026-12-03T12:00:00Z",
+    inspectorLabel: "Inspector",
+  });
+  assert.deepEqual(ws.report.findings[0]?.evidence.map((e) => e.kind), ["PHOTO", "VIDEO"]);
+  assert.deepEqual(ws.records.evidence.map((e) => e.kind), ["PHOTO", "VIDEO"]);
+});
+
 test("photos are attached to the finding that came from their checklist item", () => {
   const ws = publishWorkspace({
     draft: draft({ findings: [finding({ id: "F-PLB-01" })] }),

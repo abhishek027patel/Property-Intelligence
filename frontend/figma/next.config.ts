@@ -46,6 +46,13 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // Monorepo: trace dependencies from the repository root.
   outputFileTracingRoot: path.join(__dirname, "../.."),
+  /** App-link files must live under /.well-known (served by app/well-known route handlers). */
+  async rewrites() {
+    return [
+      { source: "/.well-known/assetlinks.json", destination: "/well-known/assetlinks" },
+      { source: "/.well-known/apple-app-site-association", destination: "/well-known/apple-app-site-association" },
+    ];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

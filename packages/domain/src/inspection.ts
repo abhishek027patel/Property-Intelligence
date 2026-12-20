@@ -31,6 +31,8 @@ export type CapturedPhoto = {
   capturedAt: string;
   /** Set once the full-size file is stored and its SHA-256 checked by the server (evidence record id). */
   evidenceId?: string | null;
+  /** A short video clip instead of a photo (absent for photos). */
+  media?: { kind: "video"; contentType: "video/mp4" | "video/quicktime"; durationSeconds: number; sizeBytes: number };
 };
 
 export type ItemResult = {

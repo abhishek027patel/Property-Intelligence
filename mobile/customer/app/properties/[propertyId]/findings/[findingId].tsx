@@ -1,4 +1,5 @@
 import { useLocalSearchParams } from "expo-router";
+import { useState } from "react";
 import { Image, ScrollView, Text, View } from "react-native";
 import { formatDateTime } from "@pi/domain/format";
 import type { EvidenceItem, PropertyWorkspace } from "@pi/domain/property";
@@ -6,8 +7,9 @@ import { confidenceLabel, formatInrRange, issueLabel, verificationLabel } from "
 import { severityLabel } from "@pi/domain/inspection-sync";
 import { useResource } from "@pi/mobile-kit/api";
 import { color, space, type } from "@pi/mobile-kit/theme";
-import { Banner, Loading, SampleTag } from "@pi/mobile-kit/ui";
+import { Banner, Button, Loading, SampleTag } from "@pi/mobile-kit/ui";
 import { sampleMode } from "@/lib/config";
+import { downloadAndShare } from "@/lib/customer";
 import { useProtectedImage } from "@/lib/files";
 import { samplePropertyWorkspace } from "@/lib/sample";
 
@@ -22,13 +24,34 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** One piece of evidence; a stored photo is fetched with the customer's token and shown from the phone's cache. */
+/**
+ * One piece of evidence. A stored photo shows its small version from the phone's cache; tap for the full file.
+ * A video is downloaded only when asked and opened with the phone's own player.
+ */
 function EvidenceCard({ e }: { e: EvidenceItem }) {
-  const photo = useProtectedImage(e.kind === "PHOTO" ? e.contentPath : undefined);
+  const photo = useProtectedImage(e.kind === "PHOTO" ? e.contentPath : undefined, "thumb");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const open = async () => {
+    if (!e.contentPath) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      await downloadAndShare(e.contentPath, `${e.id}${e.kind === "VIDEO" ? ".mp4" : ".jpg"}`, e.caption, e.kind === "VIDEO" ? undefined : "image/jpeg");
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <View style={{ borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, padding: space.md, gap: space.xs }}>
       {photo.uri && <Image source={{ uri: photo.uri }} style={{ width: "100%", aspectRatio: 4 / 3, backgroundColor: color.raised }} resizeMode="cover" accessibilityLabel={e.caption} />}
       {photo.failed && <Text style={type.small}>The photo could not be loaded. Check the connection.</Text>}
+      {e.contentPath && (e.kind === "PHOTO" || e.kind === "VIDEO") && (
+        <Button label={e.kind === "VIDEO" ? "Play the video" : "Open the full photo"} kind="ghost" busy={busy} onPress={() => void open()} />
+      )}
+      {failed && <Text style={type.small}>It could not be downloaded. Check the connection and try again.</Text>}
       <Text style={type.strong}>{e.caption}</Text>
       <Text style={type.small}>{e.kind} · {verificationLabel[e.verification]} · {formatDateTime(e.capturedAt)} · {e.capturedBy}</Text>
     </View>

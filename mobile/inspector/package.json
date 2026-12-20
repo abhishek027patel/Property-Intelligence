@@ -1,6 +1,6 @@
 {
   "name": "@pi/mobile-inspector",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "PI Inspector: the inspector app for Android and iOS (SSOT 34, 141). Expo + React Native.",
   "main": "expo-router/entry",

@@ -102,6 +102,8 @@
     {"op": "PUT /v1/storage/objects/{key}", "cluster": "evidence", "group": "evidence"},
     {"op": "GET /v1/evidence/{evidenceId}/parts", "cluster": "evidence", "group": "evidence"},
     {"op": "POST /v1/evidence/{evidenceId}/parts/{partNumber}", "cluster": "evidence", "group": "evidence"},
+    {"op": "POST /v1/evidence/{evidenceId}/thumbnail", "cluster": "evidence", "group": "evidence"},
+    {"op": "POST /v1/evidence/{evidenceId}/thumbnail/complete", "cluster": "evidence", "group": "evidence"},
     {"op": "GET /v1/admin/jobs/{jobId}/evidence", "cluster": "evidence", "group": "evidence"},
     {"op": "GET /v1/admin/cases/{caseId}", "cluster": "documents", "group": "support"},
     {"op": "POST /v1/admin/cases/{caseId}/messages", "cluster": "documents", "group": "support"},

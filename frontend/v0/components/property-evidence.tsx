@@ -14,7 +14,7 @@ const tone: Record<VerificationLevel, string> = { AI_DETECTED: 'blue', EVIDENCE_
 
 function Status({ level }: { level: VerificationLevel }) { return <span className={`evidence-status ${tone[level]}`}><i />{verificationLabel[level]}</span> }
 
-/** The stored photo, loaded with the customer's token (sample evidence has no file). */
+/** The stored photo or video, loaded with the customer's token when the detail opens (sample evidence has no file). */
 function Photo({ item }: { item: EvidenceRecord }) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
@@ -23,6 +23,7 @@ function Photo({ item }: { item: EvidenceRecord }) {
     customerApi.file(item.contentPath).then((blob) => { objectUrl = URL.createObjectURL(blob); setUrl(objectUrl) }).catch(() => setUrl(null))
     return () => { if (objectUrl) URL.revokeObjectURL(objectUrl) }
   }, [item.contentPath])
+  if (url && item.kind === 'VIDEO') return <video src={url} controls preload="metadata" className="v0-evidence-photo" aria-label={item.caption} />
   // eslint-disable-next-line @next/next/no-img-element -- authenticated blob URL; next/image cannot load it
   return url ? <img src={url} alt={item.caption} className="v0-evidence-photo" /> : <div className={`evidence-large-preview ${item.kind.toLowerCase()}`}><FileImage /><span>{item.kind} / {item.id}</span></div>
 }

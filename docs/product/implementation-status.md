@@ -260,7 +260,7 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 
 - ✅ One table (`packages/domain/src/rate-limits.json`) for the monolith and the gateway (generated `RateLimits.cs`): 600 requests a minute per client address before sign-in, 300 a minute per account after it, and stricter per-account limits for coupon checks (10 per 10 minutes, so codes cannot be guessed), quotes, bookings, new properties, the AI assistant (10 a minute, 100 a day), document uploads, payment links, data export, deletion requests, support, staff invitations and audit exports. Over a limit: 429 with `Retry-After` and a plain message.
 - ✅ The real client address: the web apps' servers pass the ingress's `X-Forwarded-For` on, and the API and gateway believe it only from trusted networks (`TRUSTED_PROXIES`). Payment webhooks and health checks are not limited. Keycloak's brute-force protection still guards sign-in.
-- ⏳ Counters are per running copy (in memory): with several copies the effective limit is that many times higher. A shared store (Redis) if that matters later. The Kong alternative has only the general per-address limit.
+- ✅ Counters are shared by every copy of the API in PostgreSQL since #89 (`RATE_LIMIT_STORE`, the default with `STORAGE=postgres`; an unlogged table), falling back to each copy's own counters if the database cannot be reached. A Redis store is not needed. The Kong alternative has only the general per-address limit.
 
 
 ## 21. Motion: foundation and scenes (customer sites) — 15 Dec 2026
@@ -392,7 +392,7 @@ Built ahead of the plan's Phase 3 at the owner's request. Owner decisions: every
 - ✅ **Resumable uploads:** evidence can go up in 5 MiB parts (required above 25 MB, up to 200 MB). Fresh signed link per part, a list of what is still missing to resume after a break, join and SHA-256 check on completion. Local disk and any S3-compatible store (multipart); no new dependency.
 - ✅ **App version:** `GET /v1/app-config` before sign-in says whether an update is required or available, with the store link. Versions come from `MOBILE_*` settings.
 - ✅ **Devices:** each app checks in on start (installation, version, notification token). People list and remove their devices; a removed device gets 410 and signs out. Tokens are never returned. Customers' devices are in their data export and erased with their account.
-- ⏳ Still to do for mobile: image thumbnails on the server, deep links. (Push: done in app 0.3.)
+- ✅ Thumbnails and deep links: see section 35. (Push: done in app 0.3.)
 
 ## 31. Mobile apps, part 2: inspector app shell (SSOT 34, 141.3) — 18 Dec 2026
 
@@ -405,7 +405,7 @@ Built ahead of the plan's Phase 3 at the owner's request. Owner decisions: every
 - ✅ Part 3 (capture, app 0.2): check-in, coverage with reasons, issues and severity, observations, measurements, camera photos stamped with time and item, room sizes, submit with the server's own completeness check. Drafts in SQLite and photos as files on the phone; sync after changes, on returning to the app and on reconnecting; photos in resumable parts, removed from the phone once checked; jobs and checklists open offline; battery and storage warnings; conflict choice that keeps photos still on the phone. Draft conversion shared with the web inspector (`@pi/domain/inspection-sync`).
 - ✅ App 0.3: uploads continue while the app is closed (background task, every 15 minutes or more as the phone allows); job notifications when a job is scheduled, sent back by QA or cancelled, opening the job when tapped. API: push port (`PUSH_PROVIDER=expo`, otherwise logged), messages with property and time only, dead tokens cleared. The session moved out of React so the background task shares it.
 - 👤 For notifications to reach phones: Expo account and project (its id goes into the build), Firebase project for Android (FCM) and Apple push key for iOS, uploaded to the Expo project; then `PUSH_PROVIDER=expo` on the API.
-- ⏳ Still to do in the inspector app: video capture.
+- ✅ Video capture: see section 35.
 - 👤 Bundle id `com.propertyintelligence.inspector` is a placeholder: confirm the real one before the first store build.
 
 ## 32. Customer mobile app, part 1 (SSOT 141.4) — 19 Dec 2026
@@ -456,3 +456,13 @@ Built ahead of the plan's Phase 3 at the owner's request. Owner decisions: every
 - ✅ Staff app: correction requests under Documents, next to owner entries.
 - ✅ Customer app 0.5: share through the phone's share sheet, see views, withdraw; correction requests; corrections shown on records.
 - 👤 The shared page lives on the Figma site (`CUSTOMER_APP_URL`); confirm that is the public address recipients should see.
+
+## 35. Mobile: thumbnails, video evidence, deep links (SSOT 141.3, 141.4, 141.5) — 20 Dec 2026
+
+- ✅ **Thumbnails.** The inspector's phone already makes a 320 px preview of each photo. After the photo is stored and checked, that preview goes up as its thumbnail: `POST /v1/evidence/{id}/thumbnail` (signed link, up to 256 KB), then `/thumbnail/complete` (size, SHA-256 and JPEG checked; a refused one is removed and the photo is untouched). `GET /v1/evidence/{id}/content?variant=thumb` serves it, or the full file when there is none (`x-evidence-variant`). Made on the phone, not the server, so the API needs no image library. Used by the customer app, the Figma evidence gallery and the staff job screen (which opens the full photo on click).
+- ✅ **Video evidence.** The inspector app records clips of up to 60 seconds and 80 MB (phones check them in memory before upload) for things a photo cannot show. Clips go up in resumable parts like photos (`video/mp4`, or `video/quicktime` from iPhones). Published as `VIDEO` evidence, so the Figma and v0 sites play them in the evidence detail, the staff app plays them on request, and the customer app opens them in the phone's player. Videos load only when someone asks to play them.
+- ✅ **Deep links.** Customer app: website links to a property (`/properties/…` and `/property/…`, and `/account`) open the same screen in the app (`+native-intent`, `lib/links-core.ts`, tested); shared Passport links stay in the browser. With `EXPO_PUBLIC_WEBSITE_URL` (https) at build time the app declares Android app links and iOS associated domains (`app.config.ts`); the Figma site serves `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association` once `ANDROID_CERT_SHA256` and `APPLE_TEAM_ID` are set (404 until then). Inspector app: `/inspector/jobs/ID` and `pi-inspector://jobs/ID` open the job.
+- ✅ Customer app 0.6, inspector app 0.4.
+- 👤 **Sound in inspection videos**: the phone's recorder needs microphone permission, so clips record sound. The app tells inspectors to film the defect only, not people or conversations; confirm this fits the inspection consent the customer gives, or ask for silent recording (needs a different camera library).
+- 👤 For app links: the release signing certificate's SHA-256 (`ANDROID_CERT_SHA256`), the Apple team id (`APPLE_TEAM_ID`), and the public website address for app builds (`EXPO_PUBLIC_WEBSITE_URL`).
+- ⏳ Later: stream very large clips from storage instead of loading them whole in the browser; hash clips in parts on the phone so longer videos fit.

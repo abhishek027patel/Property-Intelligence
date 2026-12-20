@@ -76,3 +76,12 @@ test("taking the server copy keeps photos still waiting on the phone", () => {
   assert.deepEqual(merged.results["PLB-01"]?.photos.map((p) => p.id), ["p9"], "the waiting photo stays");
   assert.equal(merged.updatedAt, "t9");
 });
+
+test("job links open the job; anything else the job list", async () => {
+  const { appPathFor } = await import("../lib/links-core.ts");
+  assert.equal(appPathFor("/inspector/jobs/JOB-12345"), "/jobs/JOB-12345");
+  assert.equal(appPathFor("/jobs/JOB-12345/inspect/"), "/jobs/JOB-12345/inspect");
+  assert.equal(appPathFor("/jobs/../../x"), "/");
+  assert.equal(appPathFor("/ops/jobs/JOB-1"), "/");
+  assert.equal(appPathFor("/settings?x=1"), "/settings");
+});
