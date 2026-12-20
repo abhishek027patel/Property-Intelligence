@@ -30,6 +30,7 @@
     "./passport-entries": "./src/passport-entries.ts",
     "./passport-sharing": "./src/passport-sharing.ts",
     "./decision": "./src/decision.ts",
+    "./design": "./src/design.ts",
     "./vendors": "./src/vendors.ts",
     "./property-records": "./src/property-records.ts",
     "./checklists": "./src/checklists.ts",

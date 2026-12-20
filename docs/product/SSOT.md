@@ -5667,6 +5667,13 @@ MEASURE IN REAL USAGE
 
 **Status:** Approved future product line (added v2.1). Not part of Phase 0 or the initial MVP build, apart from an optional concept test (Section 138.5).
 
+**Owner decisions, 21 Dec 2026:**
+
+- Building starts now, ahead of the plan, **behind a switch that stays off** (`STUDIO_ENABLED`) until the owner judges the Studio complete. While off, its pages and API answer as if they did not exist.
+- **Two applications in one repository:** a standalone Design Studio that anyone can use without an inspection, and the same Studio as a feature of Property Intelligence for linked properties. One customer account; using a property's report in a design needs the owner's agreement.
+- **No custom-trained model for now** (Section 137.17 is set aside): only existing AI services, open-source models or third-party APIs, behind the provider-neutral port.
+- The Studio is chat first: the customer describes changes in a chat beside the design; every result is a saved version that opens again without being generated twice.
+
 **Purpose:** let customers design or redesign homes freely with AI help — from styling a single room to planning a whole new home — and turn a chosen design into a scope, a parts list, a cost range and quotes. It is to homes what Figma or v0 is to websites: describe, generate, refine, save, share.
 
 It serves both:
@@ -5876,9 +5883,11 @@ Established Indian interior companies already offer design tools, usually tied t
 | 3 | Modular kitchen and wardrobe designer with parts list and quote requests | Phase 3 |
 | 4 | Whole-home / new-home design from prompts; platform, private and shared templates | Phase 3 |
 | 5 | Consultation mode with professionals | With the Professional Portal |
-| 6 | Custom-trained model (Section 137.17) | Very late, after revenue |
+| 6 | ~~Custom-trained model (Section 137.17)~~ | Set aside by the owner on 21 Dec 2026: existing AI services only |
 
 ## 137.17 Future custom model
+
+> **Set aside (owner, 21 Dec 2026):** no custom model is planned for now. Kept for reference only.
 
 Build only when all are true: the business has revenue; enough consented data exists; evaluation shows off-the-shelf models are insufficient for quality, cost or latency.
 

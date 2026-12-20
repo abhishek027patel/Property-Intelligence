@@ -65,7 +65,7 @@ The biggest remaining **MVP code gap** is AI (SSOT 84): only the report assistan
 | 15 Motion | ✅ scroll scenes, flows, reduced motion (section 21); hero video waits for a clip | ✅ |
 | 16 Accessibility + performance audit | ❌ (basics only: labels, focus, zoom) | ❌ |
 | 17 Final QA / handoff | ❌ | ❌ |
-| 20 AI Designer | ⏸ later (SSOT 137) | ⏸ |
+| 20 AI Designer | 🟡 started early, switched off (section 36) | 🟡 |
 
 v0 visual identity (green accent, light auth pages, Arial): **kept as is for now** (product owner, 6 Dec 2026; SSOT 141.7).
 
@@ -466,3 +466,19 @@ Built ahead of the plan's Phase 3 at the owner's request. Owner decisions: every
 - 👤 **Sound in inspection videos**: the phone's recorder needs microphone permission, so clips record sound. The app tells inspectors to film the defect only, not people or conversations; confirm this fits the inspection consent the customer gives, or ask for silent recording (needs a different camera library).
 - 👤 For app links: the release signing certificate's SHA-256 (`ANDROID_CERT_SHA256`), the Apple team id (`APPLE_TEAM_ID`), and the public website address for app builds (`EXPO_PUBLIC_WEBSITE_URL`).
 - ⏳ Later: stream very large clips from storage instead of loading them whole in the browser; hash clips in parts on the phone so longer videos fit.
+
+## 36. Design Studio, part 1: design files and the API, switched off (SSOT 137) — 21 Dec 2026
+
+Started ahead of the plan at the owner's request, behind `STUDIO_ENABLED` (off by default; every route answers 404 while off). Recorded in SSOT 137.1 with the owner's other decisions: two applications in one repository (a standalone Studio, and a Property Intelligence feature for linked properties), no custom-trained model, chat first.
+
+- ✅ `@pi/domain/design`: a design is data, not a picture (SSOT 137.4). Rooms, doors and windows, and items as rectangles on one plan in millimetres; 24 item kinds with typical sizes; templates (blank, one room, 1BHK, 2BHK).
+- ✅ Checks: errors stop a save (sizes, items past the walls, overlaps, rooms over the carpet area, items taller than the ceiling, ids); warnings never block (door and drawer space, estimated rooms). Customers keep full freedom of style: nothing checks taste.
+- ✅ "Measured by the inspector" can only come from the platform; an edit cannot add or change it. Labels: Conceptual always; Approximate until measured (SSOT 137.2).
+- ✅ Patches: a change names only what changes (add, update or remove rooms, openings and items; set the style). Unknown ids are refused, never ignored. This is the form AI changes will take (SSOT 137.4–137.5).
+- ✅ API: `GET /v1/design-templates`, `GET|POST /v1/designs`, `GET|PATCH|DELETE /v1/designs/{id}`, `GET|POST /v1/designs/{id}/versions`, `GET /v1/designs/{id}/versions/{n}`. Owner only. Every save is a new version; an edit on an old version is refused (409), so two tabs never overwrite each other. Linking a property needs the owner's agreement and only works for their own properties.
+- ✅ Privacy: plan data never goes into events or the audit log (SSOT 137.13, 59). Deleting a design clears every version's plan. Data export includes designs; account deletion erases them.
+- ✅ Its own database and login, `design` (ADR-005): migration, Docker, CI, backup check, Kubernetes notes. Request limits: 30 new designs a day, 600 saves an hour.
+- ✅ OpenAPI and `routes.json` (group `design`, planned next to DesignAIService on the AI service; the monolith serves it).
+
+Next: the Studio web app (`frontend/studio`, chat beside the design, version history, the same switch); then AI changes through a provider-neutral `DesignAIService` using `LLM_PROVIDER`; then the 3D view and condition notes from linked reports.
+

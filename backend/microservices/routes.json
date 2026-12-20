@@ -20,7 +20,8 @@
     "analytics": {"live": false, "about": "Business analytics read models", "reads": ["core", "support", "documents"]},
     "platform": {"live": false, "about": "/v1/me and the audit log", "reads": ["core", "evidence", "documents", "assistant", "support", "privacy", "configuration", "analytics"]},
     "partners": {"live": false, "about": "Vendors (SSOT 37, A.22): partner portal, quote requests, quotes, projects. To be owned by the Django services (A.22: Django + Spring Boot); not implemented there yet, so the monolith serves them", "reads": ["core", "evidence", "configuration"]},
-    "mobile": {"live": false, "about": "Mobile apps (SSOT 141.5): supported versions and the devices people sign in on, with their notification tokens. To be owned by notification-service; the monolith serves them until then", "reads": []}
+    "mobile": {"live": false, "about": "Mobile apps (SSOT 141.5): supported versions and the devices people sign in on, with their notification tokens. To be owned by notification-service; the monolith serves them until then", "reads": []},
+    "design": {"live": false, "about": "Design Studio, the AI Designer (SSOT 137): designs and their versions, off unless STUDIO_ENABLED=true. Planned next to DesignAIService on the AI service (SSOT 137.18); the monolith serves them until then", "reads": ["core"]}
   },
   "operations": [
     {"op": "POST /v1/properties", "cluster": "property", "group": "core"},
@@ -169,7 +170,16 @@
     {"op": "GET /v1/app-config", "cluster": "notifications", "group": "mobile"},
     {"op": "POST /v1/me/devices", "cluster": "notifications", "group": "mobile"},
     {"op": "GET /v1/me/devices", "cluster": "notifications", "group": "mobile"},
-    {"op": "DELETE /v1/me/devices/{deviceId}", "cluster": "notifications", "group": "mobile"}
+    {"op": "DELETE /v1/me/devices/{deviceId}", "cluster": "notifications", "group": "mobile"},
+    {"op": "GET /v1/design-templates", "cluster": "ai", "group": "design"},
+    {"op": "GET /v1/designs", "cluster": "ai", "group": "design"},
+    {"op": "POST /v1/designs", "cluster": "ai", "group": "design"},
+    {"op": "GET /v1/designs/{designId}", "cluster": "ai", "group": "design"},
+    {"op": "PATCH /v1/designs/{designId}", "cluster": "ai", "group": "design"},
+    {"op": "DELETE /v1/designs/{designId}", "cluster": "ai", "group": "design"},
+    {"op": "GET /v1/designs/{designId}/versions", "cluster": "ai", "group": "design"},
+    {"op": "POST /v1/designs/{designId}/versions", "cluster": "ai", "group": "design"},
+    {"op": "GET /v1/designs/{designId}/versions/{version}", "cluster": "ai", "group": "design"}
   ],
   "fallback": "monolith"
 }

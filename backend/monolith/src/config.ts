@@ -94,6 +94,11 @@ export type Config = {
    * unless AI_ALLOW_UNEVALUATED=true, which is for development and tests only, never production.
    */
   ai?: { allowUnevaluated: boolean };
+  /**
+   * Design Studio (SSOT 137): off unless STUDIO_ENABLED=true. While off, its routes answer 404. Optional so hand-built
+   * test configs stay short; loadConfig always sets it.
+   */
+  studio?: { enabled: boolean };
 };
 
 function env(name: string): string | null {
@@ -245,6 +250,7 @@ export function loadConfig(): Config {
     // Connections per database: 20 with one shared database, 5 per database when areas have their own.
     database: { poolMax: positiveInt("DB_POOL_MAX", areaUrls.urls && new Set(Object.values(areaUrls.urls)).size > 1 ? 5 : 20), statementTimeoutMs: positiveInt("DB_STATEMENT_TIMEOUT_MS", 15_000) },
     ai: { allowUnevaluated: env("AI_ALLOW_UNEVALUATED") === "true" },
+    studio: { enabled: env("STUDIO_ENABLED") === "true" },
     mobile: mobileConfig(),
     push: { provider: env("PUSH_PROVIDER") === "expo" ? "expo" : null, accessToken: env("EXPO_ACCESS_TOKEN") },
   };

@@ -1,0 +1,353 @@
+/**
+ * AI Designer (SSOT 137): a design is structured data, not a picture. Rooms, openings and items are rectangles on one
+ * plan in millimetres, so sizes and areas are exact and checkable, a change touches only what was asked, and costs
+ * and parts lists can come straight from the data (SSOT 137.4).
+ *
+ * Rules, in short:
+ * - Customers have full creative freedom (SSOT 137.2). Nothing here judges style; checks are about geometry only.
+ * - Errors (bad sizes, items outside their room, overlaps) stop a version from being saved, whether the change came
+ *   from a person or from AI (SSOT 137.5: keep the previous version and say why). Warnings (door space, unmeasured
+ *   rooms) are shown and never block.
+ * - "Measured by the inspector" can only come from the platform, never from an edit (SSOT 137.6).
+ * - Every design is labelled Conceptual; unmeasured designs are also labelled Approximate (SSOT 137.2).
+ * - Pure functions: the API, the Studio and the apps compute the same result.
+ *
+ * Plan coordinates: x grows to the right, y grows downwards (as drawn on screen). An item's rotation is clockwise in
+ * quarter turns; at 0 its front faces +y. Rotated 90 or 270 degrees, its width and depth swap on the plan.
+ */
+
+export const DESIGN_RULES_VERSION = "design-rules-2026-12-21";
+
+/** Limits that keep a design file small enough to send to an AI model whole (SSOT 137.5: compact context). */
+export const DESIGN_LIMITS = { rooms: 40, items: 400, openings: 200, roomMm: 30_000, itemMm: 8_000, planMm: 200_000, titleChars: 80, patchOps: 60 } as const;
+
+export const ROOM_TYPES = ["LIVING", "DINING", "KITCHEN", "BEDROOM", "BATHROOM", "UTILITY", "BALCONY", "PASSAGE", "STUDY", "POOJA", "STORE", "OTHER"] as const;
+export type RoomType = (typeof ROOM_TYPES)[number];
+
+/** Best first (SSOT 137.6). INSPECTOR is set by the platform from an inspection, never by an edit. */
+export const MEASUREMENT_SOURCES = ["INSPECTOR", "SCAN", "MANUAL", "ESTIMATED"] as const;
+export type MeasurementSource = (typeof MEASUREMENT_SOURCES)[number];
+
+export const measurementLabel: Record<MeasurementSource, string> = {
+  INSPECTOR: "Measured by the inspector",
+  SCAN: "Scanned on a phone",
+  MANUAL: "Measured by you",
+  ESTIMATED: "Estimated · confirm on site",
+};
+
+export type ItemSpec = { name: string; width: number; depth: number; height: number; frontClearance: number; overlay?: boolean };
+
+/** Item kinds the Studio knows, with typical sizes in mm. frontClearance: space needed in front (doors, drawers, sitting). overlay: may lie over other items (rugs). */
+export const ITEM_TYPES = {
+  SOFA: { name: "Sofa", width: 2200, depth: 900, height: 800, frontClearance: 0 },
+  ARMCHAIR: { name: "Armchair", width: 850, depth: 850, height: 800, frontClearance: 0 },
+  COFFEE_TABLE: { name: "Coffee table", width: 1200, depth: 600, height: 400, frontClearance: 0 },
+  TV_UNIT: { name: "TV unit", width: 1800, depth: 400, height: 450, frontClearance: 0 },
+  DINING_TABLE: { name: "Dining table", width: 1400, depth: 900, height: 750, frontClearance: 0 },
+  CHAIR: { name: "Chair", width: 450, depth: 500, height: 850, frontClearance: 0 },
+  BED_KING: { name: "King bed", width: 1800, depth: 2000, height: 450, frontClearance: 0 },
+  BED_QUEEN: { name: "Queen bed", width: 1500, depth: 2000, height: 450, frontClearance: 0 },
+  BED_SINGLE: { name: "Single bed", width: 900, depth: 1900, height: 450, frontClearance: 0 },
+  NIGHTSTAND: { name: "Bedside table", width: 450, depth: 400, height: 500, frontClearance: 0 },
+  WARDROBE: { name: "Wardrobe", width: 1200, depth: 600, height: 2100, frontClearance: 600 },
+  DESK: { name: "Desk", width: 1200, depth: 600, height: 750, frontClearance: 0 },
+  BOOKSHELF: { name: "Bookshelf", width: 900, depth: 350, height: 1800, frontClearance: 0 },
+  STORAGE: { name: "Storage unit", width: 900, depth: 450, height: 900, frontClearance: 0 },
+  KITCHEN_COUNTER: { name: "Kitchen counter", width: 2000, depth: 600, height: 860, frontClearance: 900 },
+  FRIDGE: { name: "Refrigerator", width: 650, depth: 700, height: 1800, frontClearance: 600 },
+  WASHING_MACHINE: { name: "Washing machine", width: 600, depth: 600, height: 850, frontClearance: 600 },
+  TOILET: { name: "Toilet", width: 400, depth: 650, height: 800, frontClearance: 0 },
+  BASIN: { name: "Wash basin", width: 600, depth: 450, height: 850, frontClearance: 0 },
+  SHOWER: { name: "Shower area", width: 1000, depth: 1000, height: 2100, frontClearance: 0 },
+  BATHTUB: { name: "Bathtub", width: 1600, depth: 750, height: 550, frontClearance: 0 },
+  PLANT: { name: "Plant", width: 450, depth: 450, height: 1200, frontClearance: 0 },
+  RUG: { name: "Rug", width: 2000, depth: 1400, height: 10, frontClearance: 0, overlay: true },
+  OTHER: { name: "Item", width: 600, depth: 600, height: 600, frontClearance: 0 },
+} as const satisfies Record<string, ItemSpec>;
+export type ItemType = keyof typeof ITEM_TYPES;
+export const ITEM_TYPE_KEYS = Object.keys(ITEM_TYPES) as ItemType[];
+
+export type DesignRoom = { id: string; name: string; type: RoomType; x: number; y: number; width: number; depth: number; ceilingHeight: number | null; measurement: MeasurementSource };
+export const OPENING_KINDS = ["DOOR", "WINDOW", "OPENING"] as const;
+export type OpeningKind = (typeof OPENING_KINDS)[number];
+export const WALLS = ["N", "E", "S", "W"] as const;
+export type Wall = (typeof WALLS)[number];
+/** An opening on one wall of a room; offset is measured from the wall's left end (N, S: from x; E, W: from y). */
+export type DesignOpening = { id: string; roomId: string; kind: OpeningKind; wall: Wall; offset: number; width: number };
+export const ROTATIONS = [0, 90, 180, 270] as const;
+export type Rotation = (typeof ROTATIONS)[number];
+/** EXISTING: the customer already owns it (keep it); PROPOSED: suggested in this design. */
+export type DesignItem = { id: string; roomId: string; type: ItemType; name: string; x: number; y: number; width: number; depth: number; height: number; rotation: Rotation; status: "EXISTING" | "PROPOSED"; finish: string | null };
+export type DesignStyle = { name: string; notes: string };
+export type DesignData = { rooms: DesignRoom[]; openings: DesignOpening[]; items: DesignItem[]; style: DesignStyle | null };
+
+/** SSOT 137.10. Only CONCEPT is used until professional review, quotes and execution are built. */
+export const DESIGN_STATUSES = ["CONCEPT", "PROFESSIONALLY_REVIEWED", "APPROVED_FOR_QUOTE", "QUOTED", "ORDERED", "IN_EXECUTION", "COMPLETED", "COMPLETION_VERIFIED", "WARRANTY"] as const;
+export type DesignStatus = (typeof DESIGN_STATUSES)[number];
+export type VersionSource = "TEMPLATE" | "MANUAL" | "PROMPT";
+
+export type Design = {
+  id: string;
+  ownerId: string;
+  title: string;
+  status: DesignStatus;
+  /** Set only when the owner chose to use their property's report, with the time they agreed (SSOT 137.7, DPDP). */
+  link: { propertyId: string; consentAt: string } | null;
+  latestVersion: number;
+  createdAt: string;
+  updatedAt: string;
+  /** DELETED by the owner or ERASED with the account: plan data is cleared from every version. */
+  state: "ACTIVE" | "DELETED" | "ERASED";
+};
+
+export type DesignVersion = {
+  designId: string;
+  ownerId: string;
+  version: number;
+  data: DesignData | null;
+  source: VersionSource;
+  /** What changed, in a sentence, for the version list. */
+  summary: string;
+  createdBy: string;
+  createdAt: string;
+};
+
+export type DesignProblem = { code: string; message: string; ids: string[] };
+export type DesignCheck = { errors: DesignProblem[]; warnings: DesignProblem[] };
+
+/* ---------- Geometry ---------- */
+
+type Rect = { x: number; y: number; w: number; h: number };
+const EPS = 1; // mm: touching edges are not overlaps
+export const footprint = (i: Pick<DesignItem, "x" | "y" | "width" | "depth" | "rotation">): Rect =>
+  i.rotation === 90 || i.rotation === 270 ? { x: i.x, y: i.y, w: i.depth, h: i.width } : { x: i.x, y: i.y, w: i.width, h: i.depth };
+const roomRect = (r: DesignRoom): Rect => ({ x: r.x, y: r.y, w: r.width, h: r.depth });
+const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w - EPS && b.x < a.x + a.w - EPS && a.y < b.y + b.h - EPS && b.y < a.y + a.h - EPS;
+const inside = (a: Rect, b: Rect) => a.x >= b.x - EPS && a.y >= b.y - EPS && a.x + a.w <= b.x + b.w + EPS && a.y + a.h <= b.y + b.h + EPS;
+
+/** The space in front of an item, by its rotation (0: +y, 90: −x, 180: −y, 270: +x). */
+export function frontZone(i: DesignItem, depth: number): Rect {
+  const f = footprint(i);
+  switch (i.rotation) {
+    case 0: return { x: f.x, y: f.y + f.h, w: f.w, h: depth };
+    case 90: return { x: f.x - depth, y: f.y, w: depth, h: f.h };
+    case 180: return { x: f.x, y: f.y - depth, w: f.w, h: depth };
+    default: return { x: f.x + f.w, y: f.y, w: depth, h: f.h };
+  }
+}
+
+export const roomAreaM2 = (r: Pick<DesignRoom, "width" | "depth">) => (r.width * r.depth) / 1_000_000;
+
+/* ---------- Checks ---------- */
+
+const posInt = (n: number, max: number) => Number.isFinite(n) && n > 0 && n <= max;
+const coord = (n: number) => Number.isFinite(n) && Math.abs(n) <= DESIGN_LIMITS.planMm;
+
+/**
+ * Geometry checks for one version. carpetAreaM2: when known (a linked property), the rooms may not add up to more.
+ * Pass the version it was made from as `base`, so a room's inspector measurement cannot be edited or invented.
+ */
+export function checkDesign(data: DesignData, opts: { base?: DesignData | null; carpetAreaM2?: number | null } = {}): DesignCheck {
+  const errors: DesignProblem[] = [];
+  const warnings: DesignProblem[] = [];
+  const err = (code: string, message: string, ...ids: string[]) => errors.push({ code, message, ids });
+  const warn = (code: string, message: string, ...ids: string[]) => warnings.push({ code, message, ids });
+  const L = DESIGN_LIMITS;
+
+  if (data.rooms.length > L.rooms) err("too-many-rooms", `A design can have up to ${L.rooms} rooms.`);
+  if (data.items.length > L.items) err("too-many-items", `A design can have up to ${L.items} items.`);
+  if (data.openings.length > L.openings) err("too-many-openings", `A design can have up to ${L.openings} doors and windows.`);
+
+  const seen = new Set<string>();
+  for (const x of [...data.rooms, ...data.openings, ...data.items]) {
+    if (seen.has(x.id)) err("duplicate-id", `Two parts of the design share the id ${x.id}.`, x.id);
+    seen.add(x.id);
+  }
+
+  const rooms = new Map(data.rooms.map((r) => [r.id, r]));
+  for (const r of data.rooms) {
+    if (!r.name.trim()) err("room-name", "Every room needs a name.", r.id);
+    if (!posInt(r.width, L.roomMm) || !posInt(r.depth, L.roomMm)) err("room-size", `${r.name || "A room"} needs a size between 1 mm and ${L.roomMm / 1000} m.`, r.id);
+    if (!coord(r.x) || !coord(r.y)) err("room-position", `${r.name || "A room"} is placed outside the plan.`, r.id);
+    if (r.ceilingHeight !== null && !posInt(r.ceilingHeight, 10_000)) err("ceiling-height", `${r.name}: the ceiling height must be between 1 mm and 10 m.`, r.id);
+  }
+  for (let i = 0; i < data.rooms.length; i++)
+    for (let j = i + 1; j < data.rooms.length; j++) {
+      const a = data.rooms[i]!, b = data.rooms[j]!;
+      if (overlaps(roomRect(a), roomRect(b))) err("room-overlap", `${a.name} and ${b.name} overlap.`, a.id, b.id);
+    }
+
+  // Inspector measurements come only from the platform: an edit may not add one or change a measured room's size or place.
+  const baseRooms = new Map((opts.base?.rooms ?? []).map((r) => [r.id, r]));
+  for (const r of data.rooms) {
+    if (r.measurement !== "INSPECTOR") continue;
+    const b = baseRooms.get(r.id);
+    if (!b || b.measurement !== "INSPECTOR" || b.x !== r.x || b.y !== r.y || b.width !== r.width || b.depth !== r.depth)
+      err("measurement-source", `${r.name}: only the platform can mark a room as measured by the inspector. Choose “Measured by you” or “Estimated”.`, r.id);
+  }
+
+  for (const o of data.openings) {
+    const r = rooms.get(o.roomId);
+    if (!r) { err("unknown-room", "A door or window belongs to a room that is not in the design.", o.id); continue; }
+    const len = o.wall === "N" || o.wall === "S" ? r.width : r.depth;
+    if (!posInt(o.width, L.roomMm) || !Number.isFinite(o.offset) || o.offset < 0 || o.offset + o.width > len + EPS) err("opening-outside-wall", `A ${o.kind.toLowerCase()} in ${r.name} does not fit on its wall.`, o.id);
+  }
+
+  const solid: { item: DesignItem; rect: Rect }[] = [];
+  for (const i of data.items) {
+    const r = rooms.get(i.roomId);
+    const label = i.name || ITEM_TYPES[i.type]?.name || "An item";
+    if (!ITEM_TYPES[i.type]) err("item-type", `${label} has an unknown type.`, i.id);
+    if (!r) { err("unknown-room", `${label} belongs to a room that is not in the design.`, i.id); continue; }
+    if (!posInt(i.width, L.itemMm) || !posInt(i.depth, L.itemMm) || !posInt(i.height, L.itemMm)) { err("item-size", `${label} needs a size between 1 mm and ${L.itemMm / 1000} m.`, i.id); continue; }
+    if (!(ROTATIONS as readonly number[]).includes(i.rotation)) { err("item-rotation", `${label} can only turn in quarter turns.`, i.id); continue; }
+    const f = footprint(i);
+    if (!inside(f, roomRect(r))) err("outside-room", `${label} goes past the walls of ${r.name}.`, i.id);
+    if (r.ceilingHeight !== null && i.height > r.ceilingHeight + EPS) err("too-tall", `${label} (${i.height} mm) is taller than the ceiling of ${r.name} (${r.ceilingHeight} mm).`, i.id);
+    if (!ITEM_TYPES[i.type] || !("overlay" in ITEM_TYPES[i.type])) solid.push({ item: i, rect: f });
+  }
+  for (let a = 0; a < solid.length; a++)
+    for (let b = a + 1; b < solid.length; b++) {
+      const A = solid[a]!, B = solid[b]!;
+      if (A.item.roomId === B.item.roomId && overlaps(A.rect, B.rect)) err("item-overlap", `${A.item.name} overlaps ${B.item.name}.`, A.item.id, B.item.id);
+    }
+
+  // Warnings: space in front of doors and drawers.
+  for (const { item } of solid) {
+    const need = ITEM_TYPES[item.type]?.frontClearance ?? 0;
+    const r = rooms.get(item.roomId);
+    if (!need || !r) continue;
+    const z = frontZone(item, need);
+    const blocked = !inside(z, roomRect(r)) || solid.some((s) => s.item !== item && s.item.roomId === item.roomId && overlaps(z, s.rect));
+    if (blocked) warn("front-clearance", `${item.name} needs ${need} mm clear in front to open or use.`, item.id);
+  }
+
+  const total = data.rooms.reduce((s, r) => s + roomAreaM2(r), 0);
+  if (opts.carpetAreaM2 && total > opts.carpetAreaM2 * 1.02) err("over-area", `The rooms add up to ${total.toFixed(1)} m², more than the ${opts.carpetAreaM2.toFixed(1)} m² carpet area.`);
+
+  const unmeasured = data.rooms.filter((r) => r.measurement === "ESTIMATED");
+  if (unmeasured.length) warn("approximate", `${unmeasured.length === data.rooms.length ? "All rooms are" : `${unmeasured.length} room${unmeasured.length > 1 ? "s are" : " is"}`} estimated. Confirm sizes on site before ordering anything.`, ...unmeasured.map((r) => r.id));
+
+  return { errors, warnings };
+}
+
+/* ---------- Labels and summary ---------- */
+
+export type DesignLabel = "CONCEPTUAL" | "APPROXIMATE";
+export const designLabelText: Record<DesignLabel, string> = {
+  CONCEPTUAL: "Conceptual",
+  APPROXIMATE: "Approximate — confirm on site before ordering",
+};
+/** SSOT 137.2: every design is conceptual; any room not measured by an inspector or a scan makes it approximate. */
+export function designLabels(data: DesignData): DesignLabel[] {
+  return data.rooms.some((r) => r.measurement === "MANUAL" || r.measurement === "ESTIMATED") || data.rooms.length === 0 ? ["CONCEPTUAL", "APPROXIMATE"] : ["CONCEPTUAL"];
+}
+
+export type DesignSummary = { rooms: number; areaM2: number; items: number; proposedItems: number };
+export function designSummary(data: DesignData): DesignSummary {
+  return {
+    rooms: data.rooms.length,
+    areaM2: Math.round(data.rooms.reduce((s, r) => s + roomAreaM2(r), 0) * 10) / 10,
+    items: data.items.length,
+    proposedItems: data.items.filter((i) => i.status === "PROPOSED").length,
+  };
+}
+
+export function designTitleProblem(title: string): string | null {
+  const t = title.trim();
+  if (!t) return "Give the design a name.";
+  if (t.length > DESIGN_LIMITS.titleChars) return `Keep the name under ${DESIGN_LIMITS.titleChars} characters.`;
+  return null;
+}
+
+/* ---------- Patches: a change touches only what it names (SSOT 137.4) ---------- */
+
+export type DesignPatchOp =
+  | { op: "addRoom"; room: DesignRoom }
+  | { op: "updateRoom"; id: string; set: Partial<Omit<DesignRoom, "id">> }
+  | { op: "removeRoom"; id: string }
+  | { op: "addOpening"; opening: DesignOpening }
+  | { op: "removeOpening"; id: string }
+  | { op: "addItem"; item: DesignItem }
+  | { op: "updateItem"; id: string; set: Partial<Omit<DesignItem, "id">> }
+  | { op: "removeItem"; id: string }
+  | { op: "setStyle"; style: DesignStyle | null };
+
+/**
+ * Applies a patch to a copy of the data. Unknown ids are problems, not silent no-ops, so a stale AI answer or a
+ * double click never changes the wrong thing. Removing a room removes its doors, windows and items. Geometry is not
+ * checked here: run checkDesign on the result.
+ */
+export function applyDesignPatch(data: DesignData, ops: readonly DesignPatchOp[]): { data: DesignData; problems: DesignProblem[] } {
+  const problems: DesignProblem[] = [];
+  if (ops.length > DESIGN_LIMITS.patchOps) return { data, problems: [{ code: "patch-too-large", message: `One change can have up to ${DESIGN_LIMITS.patchOps} steps.`, ids: [] }] };
+  let rooms = [...data.rooms], openings = [...data.openings], items = [...data.items], style = data.style;
+  const missing = (what: string, id: string) => problems.push({ code: "unknown-id", message: `There is no ${what} ${id} in this version.`, ids: [id] });
+  for (const p of ops) {
+    switch (p.op) {
+      case "addRoom": rooms.push({ ...p.room }); break;
+      case "updateRoom": { const i = rooms.findIndex((r) => r.id === p.id); if (i < 0) missing("room", p.id); else rooms[i] = { ...rooms[i]!, ...p.set, id: p.id }; break; }
+      case "removeRoom": {
+        if (!rooms.some((r) => r.id === p.id)) { missing("room", p.id); break; }
+        rooms = rooms.filter((r) => r.id !== p.id); openings = openings.filter((o) => o.roomId !== p.id); items = items.filter((x) => x.roomId !== p.id); break;
+      }
+      case "addOpening": openings.push({ ...p.opening }); break;
+      case "removeOpening": if (!openings.some((o) => o.id === p.id)) missing("door or window", p.id); else openings = openings.filter((o) => o.id !== p.id); break;
+      case "addItem": items.push({ ...p.item }); break;
+      case "updateItem": { const i = items.findIndex((x) => x.id === p.id); if (i < 0) missing("item", p.id); else items[i] = { ...items[i]!, ...p.set, id: p.id }; break; }
+      case "removeItem": if (!items.some((x) => x.id === p.id)) missing("item", p.id); else items = items.filter((x) => x.id !== p.id); break;
+      case "setStyle": style = p.style ? { ...p.style } : null; break;
+    }
+  }
+  return { data: { rooms, openings, items, style }, problems };
+}
+
+/* ---------- Starting points (platform templates, SSOT 137.8) ---------- */
+
+const room = (id: string, name: string, type: RoomType, x: number, y: number, width: number, depth: number): DesignRoom => ({ id, name, type, x, y, width, depth, ceilingHeight: 2900, measurement: "ESTIMATED" });
+const item = (id: string, roomId: string, type: ItemType, x: number, y: number, rotation: Rotation = 0, size: Partial<Pick<DesignItem, "width" | "depth" | "height" | "name">> = {}): DesignItem => {
+  const s = ITEM_TYPES[type];
+  return { id, roomId, type, name: size.name ?? s.name, x, y, width: size.width ?? s.width, depth: size.depth ?? s.depth, height: size.height ?? s.height, rotation, status: "PROPOSED", finish: null };
+};
+
+export type DesignTemplate = { id: string; name: string; description: string; data: DesignData };
+export const DESIGN_TEMPLATES: DesignTemplate[] = [
+  { id: "blank", name: "Blank plan", description: "An empty plan to draw your own rooms.", data: { rooms: [], openings: [], items: [], style: null } },
+  {
+    id: "room",
+    name: "One room",
+    description: "A 4 × 3.5 m room to furnish.",
+    data: { rooms: [room("r1", "Room", "LIVING", 0, 0, 4000, 3500)], openings: [{ id: "o1", roomId: "r1", kind: "DOOR", wall: "S", offset: 400, width: 900 }], items: [], style: null },
+  },
+  {
+    id: "1bhk",
+    name: "1BHK",
+    description: "Living, kitchen, one bedroom and a bath · about 41 m².",
+    data: {
+      rooms: [room("living", "Living and dining", "LIVING", 0, 0, 4200, 4200), room("kitchen", "Kitchen", "KITCHEN", 4200, 0, 2400, 2600), room("bath", "Bathroom", "BATHROOM", 4200, 2600, 2400, 1600), room("bed", "Bedroom", "BEDROOM", 0, 4200, 4200, 3400)],
+      openings: [{ id: "d1", roomId: "living", kind: "DOOR", wall: "W", offset: 600, width: 1000 }, { id: "d2", roomId: "bed", kind: "DOOR", wall: "N", offset: 3000, width: 900 }],
+      items: [item("sofa", "living", "SOFA", 600, 3100), item("tv", "living", "TV_UNIT", 800, 150), item("qbed", "bed", "BED_QUEEN", 300, 4900), item("wr", "bed", "WARDROBE", 2700, 7000, 180, { width: 1300 }), item("ctr", "kitchen", "KITCHEN_COUNTER", 4250, 0, 0, { width: 2300 })],
+      style: null,
+    },
+  },
+  {
+    id: "2bhk",
+    name: "2BHK",
+    description: "Living and dining, kitchen, two bedrooms, two baths · about 80 m².",
+    data: {
+      rooms: [
+        room("living", "Living and dining", "LIVING", 0, 0, 5600, 4600), room("kitchen", "Kitchen", "KITCHEN", 5600, 0, 2800, 3000), room("bath2", "Bathroom", "BATHROOM", 8400, 0, 1600, 3000),
+        room("passage", "Passage", "PASSAGE", 5600, 3000, 4400, 1600), room("bed2", "Bedroom 2", "BEDROOM", 0, 4600, 4200, 3400), room("master", "Master bedroom", "BEDROOM", 4200, 4600, 4200, 3400), room("bath1", "Master bath", "BATHROOM", 8400, 4600, 1600, 3400),
+      ],
+      openings: [{ id: "d-main", roomId: "passage", kind: "DOOR", wall: "E", offset: 400, width: 1000 }, { id: "d-bed2", roomId: "bed2", kind: "DOOR", wall: "N", offset: 3000, width: 900 }, { id: "d-master", roomId: "master", kind: "DOOR", wall: "N", offset: 1800, width: 900 }],
+      items: [
+        item("sofa", "living", "SOFA", 800, 3400), item("tv", "living", "TV_UNIT", 900, 150), item("dining", "living", "DINING_TABLE", 3700, 1300),
+        item("counter", "kitchen", "KITCHEN_COUNTER", 5600, 0), item("fridge", "kitchen", "FRIDGE", 7700, 0),
+        item("bed2bed", "bed2", "BED_QUEEN", 400, 5400), item("bed2wr", "bed2", "WARDROBE", 2800, 7400, 180, { width: 1300 }),
+        item("mbed", "master", "BED_KING", 5200, 5700), item("mwr", "master", "WARDROBE", 7300, 4600, 0, { width: 1100 }),
+      ],
+      style: null,
+    },
+  },
+];
+export const templateById = (id: string) => DESIGN_TEMPLATES.find((t) => t.id === id) ?? null;
