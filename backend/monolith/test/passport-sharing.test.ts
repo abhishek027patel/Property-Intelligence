@@ -78,7 +78,7 @@ test("owners share a Passport by link, see each view, and withdraw it; the recip
   const view = (await opened.json()) as SharedPassportView;
   const text = JSON.stringify(view);
   assert.equal(view.recipientName, "Anita Rao");
-  assert.equal(view.report.findings.length, real.report.findings.length);
+  assert.equal(view.report?.findings.length, real.report.findings.length);
   assert.equal(view.documents, null);
   assert.ok(!text.includes("8765432"), "no purchase figures");
   assert.ok(!text.includes(owner), "no owner id");
