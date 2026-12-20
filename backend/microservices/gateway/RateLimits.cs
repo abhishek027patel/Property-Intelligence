@@ -30,6 +30,9 @@ public static class RateLimits
         new("support-cases", "Opening support cases", ["POST"], new Regex("^/v1/me/cases$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)), null, "user", 10, 3600),
         new("support-messages", "Support messages", ["POST"], new Regex("^/v1/me/cases/[^/]+/messages$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)), null, "user", 60, 3600),
         new("staff-invites", "Staff invitations", ["POST"], new Regex("^/v1/admin/staff(/[^/]+/invite)?$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)), null, "user", 20, 3600),
+        new("shared-passport-views", "Opening shared Passport links", ["GET"], new Regex("^/v1/shared/passport/[^/]+$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)), null, "ip", 60, 600),
+        new("passport-shares", "Creating Passport links", ["POST"], new Regex("^/v1/properties/[^/]+/passport/shares$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)), null, "user", 20, 86400),
+        new("passport-corrections", "Passport correction requests", ["POST"], new Regex("^/v1/properties/[^/]+/passport/corrections$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)), null, "user", 20, 86400),
         new("audit-exports", "Audit log exports", ["POST"], new Regex("^/v1/admin/audit/export$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)), null, "user", 10, 3600),
     ];
 }

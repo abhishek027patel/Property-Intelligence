@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { PassportEvent, PropertyDocument, PropertySummary, RecordVerification } from "@pi/domain/property";
 import PassportEntryForm from "./passport-entry-form";
+import { PassportCorrections, PassportShares } from "./passport-sharing";
 import { formatInr } from "@pi/domain/trust";
 import { formatDate, formatYear } from "@pi/domain/format";
 import SectionTitle from "./section-title";
@@ -112,6 +113,12 @@ export default function PassportView({
                       <b>Warranty</b>
                       {event.warranty ?? "Not applicable"}
                     </p>
+                    {event.corrections?.map((c) => (
+                      <p key={c.acceptedAt} className="passport-correction">
+                        <b>Corrected {formatDate(c.acceptedAt)}</b>
+                        {c.text}
+                      </p>
+                    ))}
                   </section>
                 )}
               </div>
@@ -121,12 +128,16 @@ export default function PassportView({
       </div>
 
       {!isSample && onChanged && (
-        <PassportEntryForm propertyId={property.id} documents={documents} ownEntries={events.filter((e) => e.ownerEntry)} onChanged={onChanged} />
+        <>
+          <PassportEntryForm propertyId={property.id} documents={documents} ownEntries={events.filter((e) => e.ownerEntry)} onChanged={onChanged} />
+          <PassportShares propertyId={property.id} />
+          <PassportCorrections propertyId={property.id} events={events} documents={documents} />
+        </>
       )}
 
       <p className="layer-note">
         The Passport records what is known and how it is known. It is not a legal title certificate and does not prove that
-        every past event is listed. Sharing controls arrive with accounts.
+        every past event is listed.
       </p>
     </section>
   );

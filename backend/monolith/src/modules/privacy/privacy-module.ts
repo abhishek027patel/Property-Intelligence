@@ -2,6 +2,7 @@ import { pageParams, setNextCursor } from "../../http/paging.ts";
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import type { StoredDecisionInputs } from "../decision/decision-module.ts";
+import { ownerShareView, type PassportCorrection, type PassportShare } from "../../domain/passport-sharing.ts";
 import { z } from "zod";
 import type { StoredDocument } from "../../domain/documents.ts";
 import type { OpsJob } from "../../domain/operations.ts";
@@ -53,6 +54,9 @@ export type PrivacyDeps = {
   devices?: AggregateStore<Device>;
   /** Purchase figures for the decision engine (personal financial data). */
   decisionInputs?: AggregateStore<StoredDecisionInputs>;
+  /** Passport links (recipient names) and correction requests. */
+  passportShares?: AggregateStore<PassportShare>;
+  passportCorrections?: AggregateStore<PassportCorrection>;
   /** Vendor quote requests and projects (SSOT 37); optional so older wiring keeps working. */
   quoteRequests?: AggregateStore<QuoteRequest>;
   vendorProjects?: AggregateStore<Project>;
@@ -98,9 +102,13 @@ export function privacyRouter(deps: PrivacyDeps) {
       ? { ...plan, erase: [...plan.erase, `${devices} phone${devices === 1 ? "" : "s"} or tablet${devices === 1 ? "" : "s"} you signed in on: name, app version and notification token.`], counts: { ...plan.counts, devicesErased: devices } }
       : plan;
     const figures = deps.decisionInputs ? (await findEvery(deps.decisionInputs, { ownerId: customerId })).filter((f) => f.data.status === "ACTIVE").length : 0;
-    const withFigures = figures
+    const figuresPlan = figures
       ? { ...withDevices, erase: [...withDevices.erase, `Purchase figures you entered for ${figures} propert${figures === 1 ? "y" : "ies"} (price, costs, loan, comparable sales).`], counts: { ...withDevices.counts, decisionInputsErased: figures } }
       : withDevices;
+    const links = deps.passportShares ? (await findEvery(deps.passportShares, { ownerId: customerId })).filter((x) => x.data.status === "LIVE").length : 0;
+    const withFigures = links
+      ? { ...figuresPlan, erase: [...figuresPlan.erase, `${links} Passport link${links === 1 ? "" : "s"} you created: withdrawn, with the recipients' names and the view log.`], counts: { ...figuresPlan.counts, passportLinksErased: links } }
+      : figuresPlan;
     if (!requests.length && !projects.length) return withFigures;
     return {
       ...withFigures,
@@ -168,6 +176,8 @@ export function privacyRouter(deps: PrivacyDeps) {
       quoteRequests: deps.quoteRequests ? (await findEvery(deps.quoteRequests, { customerId: actor.id })).map(({ data: { invitedVendorIds: _v, ...mine } }) => mine) : [],
       vendorProjects: deps.vendorProjects ? (await findEvery(deps.vendorProjects, { customerId: actor.id })).map((p) => p.data) : [],
       devices: deps.devices ? (await findEvery(deps.devices, { userId: actor.id })).map((d) => deviceView(d.data)) : [],
+      passportLinks: deps.passportShares ? (await findEvery(deps.passportShares, { ownerId: actor.id })).filter((x) => x.data.status === "LIVE").map((x) => ownerShareView(x.data, new Date().toISOString())) : [],
+      passportCorrections: deps.passportCorrections ? (await findEvery(deps.passportCorrections, { ownerId: actor.id })).map((x) => x.data) : [],
       purchaseFigures: deps.decisionInputs ? (await findEvery(deps.decisionInputs, { ownerId: actor.id })).filter((f) => f.data.status === "ACTIVE").map(({ data: { propertyId, inputs, updatedAt } }) => ({ propertyId, inputs, updatedAt })) : [],
     });
   });
@@ -237,6 +247,18 @@ export function privacyRouter(deps: PrivacyDeps) {
     for (const c of await findEvery(deps.consents, { customerId })) await deps.consents.save(c.id, { ...c.data, customerId: pseudonym(id) }, c.version);
     if (deps.passportEntries) {
       for (const e of await findEvery(deps.passportEntries, { ownerId: customerId })) if (e.data.status !== "ERASED") await deps.passportEntries.save(e.id, { ...eraseEntry(e.data), ownerId: pseudonym(id) }, e.version);
+    }
+    if (deps.passportShares) {
+      const at = new Date().toISOString();
+      for (const x of await findEvery(deps.passportShares, { ownerId: customerId })) {
+        await deps.passportShares.save(x.id, { ...x.data, ownerId: pseudonym(id), recipientName: "", views: [], revokedAt: x.data.revokedAt ?? at, status: "ERASED" }, x.version);
+      }
+    }
+    if (deps.passportCorrections) {
+      // The decision stays with the property record; the owner's link to it and their words do not.
+      for (const x of await findEvery(deps.passportCorrections, { ownerId: customerId })) {
+        await deps.passportCorrections.save(x.id, { ...x.data, ownerId: pseudonym(id), text: "", documentIds: [], status: x.data.status === "OPEN" ? "WITHDRAWN" : x.data.status }, x.version);
+      }
     }
     if (deps.decisionInputs) {
       for (const f of await findEvery(deps.decisionInputs, { ownerId: customerId })) await deps.decisionInputs.save(f.id, { ...f.data, ownerId: pseudonym(id), inputs: null, status: "ERASED" }, f.version);

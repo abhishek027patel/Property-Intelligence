@@ -1,0 +1,19 @@
+/* A Passport shared by its owner (SSOT 130.11). Platform tokens only. */
+.shared { max-width: 880px; margin: 0 auto; padding: 72px 24px 96px; color: var(--text); font-size: 15px; line-height: 1.6 }
+.shared h1 { margin: 12px 0 6px; color: var(--white); font-size: 32px }
+.shared h2 { margin: 40px 0 12px; color: var(--white); font-size: 20px }
+.shared h3 { margin: 24px 0 8px; color: var(--white); font-size: 16px }
+.shared-kicker { color: var(--blue); font: 12px var(--mono); letter-spacing: .08em }
+.shared-lead { color: var(--text); font-size: 16px }
+.shared-muted { color: var(--muted); font-size: 13px }
+.shared-notice { padding: 14px 16px; border: 1px solid var(--line2); background: var(--s1); font-size: 14px }
+.shared-timeline { margin: 0; padding: 0; list-style: none; border-left: 1px solid var(--line2) }
+.shared-timeline li { display: grid; grid-template-columns: 120px 1fr; gap: 16px; padding: 12px 0 12px 16px; border-bottom: 1px solid var(--line) }
+.shared-timeline strong, .shared-finding strong { color: var(--white) }
+.shared-timeline small, .shared-finding small { display: block; color: var(--muted); font-size: 13px }
+.shared-date { color: var(--muted); font: 13px var(--mono) }
+.shared-correction { color: var(--cyan) !important }
+.shared-systems { padding-left: 18px }
+.shared-finding { margin: 12px 0; padding: 14px 16px; border: 1px solid var(--line); background: var(--s1) }
+.shared-finding p { margin: 6px 0 }
+@media (max-width: 640px) { .shared-timeline li { grid-template-columns: 1fr; gap: 4px } }

@@ -26,7 +26,19 @@ if (endpoint && process.env.NODE_ENV !== "test") {
     traceExporter: new OTLPTraceExporter(),
     metricReaders: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter(), exportIntervalMillis: 30_000 })],
     instrumentations: [
-      new HttpInstrumentation({ ignoreIncomingRequestHook: (req) => req.url === "/healthz" || req.url === "/readyz" }),
+      new HttpInstrumentation({
+        ignoreIncomingRequestHook: (req) => req.url === "/healthz" || req.url === "/readyz",
+        // A shared Passport link carries its secret in the path: keep it out of traces.
+        requestHook: (span, req) => {
+          const url = "url" in req && typeof req.url === "string" ? req.url : "";
+          if (url.startsWith("/v1/shared/passport/")) {
+            const safe = url.replace(/^(\/v1\/shared\/passport\/)[^/?#]+/, "$1:token");
+            span.setAttribute("http.target", safe);
+            span.setAttribute("url.path", safe);
+            span.updateName("GET /v1/shared/passport/:token");
+          }
+        },
+      }),
       new ExpressInstrumentation(),
       // Statement text only, never the parameter values.
       new PgInstrumentation({ enhancedDatabaseReporting: false }),

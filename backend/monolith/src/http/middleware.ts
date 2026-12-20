@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
+import { redactSharePath } from "./redact.ts";
 import { ZodError, type ZodType } from "zod";
 import { ProblemError } from "./problem.ts";
 import type { Config } from "../config.ts";
@@ -40,7 +41,7 @@ export function requestLog(req: Request, res: Response, next: NextFunction) {
     const ms = Number(process.hrtime.bigint() - start) / 1e6;
     if (process.env.NODE_ENV === "test") return;
     console.log(
-      JSON.stringify({ level: "info", msg: "http", method: req.method, path: req.path, status: res.statusCode, ms: Math.round(ms), correlationId: res.locals.correlationId, traceId: res.locals.traceId ?? undefined }),
+      JSON.stringify({ level: "info", msg: "http", method: req.method, path: redactSharePath(req.path), status: res.statusCode, ms: Math.round(ms), correlationId: res.locals.correlationId, traceId: res.locals.traceId ?? undefined }),
     );
   });
   next();
