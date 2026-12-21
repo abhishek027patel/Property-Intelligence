@@ -86,7 +86,7 @@ jobs:
 
       - name: Browser check screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-checks-${{ matrix.app }}
           path: e2e/results/
