@@ -1,0 +1,14 @@
+{
+  "id": "desk-by-window",
+  "description": "A place described by something else.",
+  "template": "2bhk",
+  "request": "Add a study desk near the window in bedroom 2.",
+  "expect": {
+    "added": [
+      {
+        "match": "DESK",
+        "room": "bed2"
+      }
+    ]
+  }
+}

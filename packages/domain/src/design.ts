@@ -78,13 +78,16 @@ export const ROTATIONS = [0, 90, 180, 270] as const;
 export type Rotation = (typeof ROTATIONS)[number];
 /** EXISTING: the customer already owns it (keep it); PROPOSED: suggested in this design. */
 export type DesignItem = { id: string; roomId: string; type: ItemType; name: string; x: number; y: number; width: number; depth: number; height: number; rotation: Rotation; status: "EXISTING" | "PROPOSED"; finish: string | null };
-export type DesignStyle = { name: string; notes: string };
+/** The customer's finishes, as #RRGGBB, to draw the design with. The platform's own palette does not apply to them. */
+export type StylePalette = { floor: string; tile: string; wood: string; fabric: string; stone: string };
+export type DesignStyle = { name: string; notes: string; palette?: StylePalette | null };
 export type DesignData = { rooms: DesignRoom[]; openings: DesignOpening[]; items: DesignItem[]; style: DesignStyle | null };
 
 /** SSOT 137.10. Only CONCEPT is used until professional review, quotes and execution are built. */
 export const DESIGN_STATUSES = ["CONCEPT", "PROFESSIONALLY_REVIEWED", "APPROVED_FOR_QUOTE", "QUOTED", "ORDERED", "IN_EXECUTION", "COMPLETED", "COMPLETION_VERIFIED", "WARRANTY"] as const;
 export type DesignStatus = (typeof DESIGN_STATUSES)[number];
-export type VersionSource = "TEMPLATE" | "MANUAL" | "PROMPT";
+/** PROMPT: asked in chat, done by the fixed rules. AI: asked in chat, proposed by a model and checked by the rules. */
+export type VersionSource = "TEMPLATE" | "MANUAL" | "PROMPT" | "AI";
 
 export type Design = {
   id: string;

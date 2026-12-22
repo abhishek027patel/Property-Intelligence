@@ -1,0 +1,15 @@
+{
+  "id": "dont-move",
+  "description": "A negative together with a request.",
+  "template": "2bhk",
+  "request": "Don't touch the bed in the master bedroom, but add two bedside tables there.",
+  "expect": {
+    "added": [
+      {
+        "match": "NIGHTSTAND",
+        "room": "master",
+        "min": 2
+      }
+    ]
+  }
+}

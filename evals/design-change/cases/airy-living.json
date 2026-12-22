@@ -1,0 +1,17 @@
+{
+  "id": "airy-living",
+  "description": "A vague wish: fewer or smaller things in one room, nothing else.",
+  "template": "2bhk",
+  "mayTouch": [
+    "tv"
+  ],
+  "request": "The living room feels crowded. Make the sofa smaller so there is more space to walk.",
+  "expect": {
+    "changed": [
+      {
+        "id": "sofa",
+        "what": "narrower"
+      }
+    ]
+  }
+}

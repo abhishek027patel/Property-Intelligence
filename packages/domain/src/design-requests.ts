@@ -9,27 +9,11 @@
  * - Each part of a request is applied only if the design still passes checkDesign; the others still go through.
  * - Pure function: the same request on the same design gives the same result.
  */
-import {
-  applyDesignPatch,
-  checkDesign,
-  DESIGN_LIMITS,
-  footprint,
-  frontZone,
-  ITEM_TYPES,
-  ROTATIONS,
-  type DesignData,
-  type DesignItem,
-  type DesignPatchOp,
-  type DesignRoom,
-  type DesignStyle,
-  type ItemType,
-  type Rotation,
-  type RoomType,
-} from "./design.ts";
+import { createDesignEditor, homeRooms, lower } from "./design-editor.ts";
+import { DESIGN_LIMITS, ITEM_TYPES, type DesignData, type DesignItem, type DesignPatchOp, type DesignRoom, type DesignStyle, type ItemType, type RoomType, type StylePalette } from "./design.ts";
 
 /* ---------- Styles the rules know. Customer finishes: the platform palette does not apply to them. ---------- */
 
-export type StylePalette = { floor: string; tile: string; wood: string; fabric: string; stone: string };
 export type StylePreset = DesignStyle & { id: string; words: RegExp; palette: StylePalette };
 export const STYLE_PRESETS: StylePreset[] = [
   { id: "walnut", name: "Warm walnut", notes: "Walnut floor and joinery, deep green fabric, warm lights.", words: /\b(walnut|dark(er)? (wood|finish|colou?rs?|tones?)|classic)\b/i, palette: { floor: "#6E4A33", tile: "#9EA3A3", wood: "#8A5E42", fabric: "#4F5B54", stone: "#2F3236" } },
@@ -38,7 +22,7 @@ export const STYLE_PRESETS: StylePreset[] = [
 ];
 /** Shown until a style is chosen. */
 export const NEUTRAL_PALETTE: StylePalette = { floor: "#3F434A", tile: "#4A4F57", wood: "#8B919B", fabric: "#6B7280", stone: "#2A2D33" };
-export const paletteFor = (style: DesignStyle | null): StylePalette => STYLE_PRESETS.find((p) => p.name === style?.name)?.palette ?? NEUTRAL_PALETTE;
+export const paletteFor = (style: DesignStyle | null): StylePalette => style?.palette ?? STYLE_PRESETS.find((p) => p.name === style?.name)?.palette ?? NEUTRAL_PALETTE;
 
 /* ---------- Words for items and rooms. Order matters: the most specific first. ---------- */
 
@@ -83,85 +67,6 @@ const ROOM_WORDS: [RoomType, RegExp][] = [
   ["DINING", /\bdining (room|area)\b/i],
 ];
 
-/** Where an item goes when the request names no room, best first. */
-const HOME_ROOMS: Partial<Record<ItemType, RoomType[]>> = {
-  DESK: ["STUDY", "BEDROOM", "LIVING"], WARDROBE: ["BEDROOM"], NIGHTSTAND: ["BEDROOM"], BED_KING: ["BEDROOM"], BED_QUEEN: ["BEDROOM"], BED_SINGLE: ["BEDROOM"],
-  FRIDGE: ["KITCHEN"], KITCHEN_COUNTER: ["KITCHEN"], WASHING_MACHINE: ["UTILITY", "BALCONY", "BATHROOM", "KITCHEN"], DINING_TABLE: ["DINING", "LIVING"],
-  TOILET: ["BATHROOM"], BASIN: ["BATHROOM"], SHOWER: ["BATHROOM"], BATHTUB: ["BATHROOM"], STORAGE: ["LIVING", "PASSAGE", "BEDROOM"],
-};
-const ANY_ROOM: RoomType[] = ["LIVING", "BEDROOM", "OTHER"];
-
-/* ---------- Finding a free spot ---------- */
-
-const STEP = 100;
-/** Clear floor kept inside a door. */
-const DOOR_CLEAR = 800;
-
-/** The floor on both sides of every door (or window) in the home, so a door belonging to the next room counts too. */
-function openingZones(data: DesignData, windows: boolean) {
-  return data.openings
-    .filter((o) => (o.kind === "WINDOW") === windows)
-    .flatMap((o) => {
-      const r = data.rooms.find((x) => x.id === o.roomId);
-      if (!r) return [];
-      const d = windows ? 300 : DOOR_CLEAR;
-      if (o.wall === "N" || o.wall === "S") return [{ x: r.x + o.offset, y: (o.wall === "N" ? r.y : r.y + r.depth) - d, w: o.width, h: 2 * d }];
-      return [{ x: (o.wall === "W" ? r.x : r.x + r.width) - d, y: r.y + o.offset, w: 2 * d, h: o.width }];
-    });
-}
-
-/**
- * The first place in the room where the item fits: back to a wall, clear of doors, with nobody's door space blocked;
- * then the same with door space or a covered window ignored. `avoid` is a place not to choose again.
- */
-export function findSpot(data: DesignData, room: DesignRoom, item: DesignItem, avoid?: { x: number; y: number }): DesignItem | null {
-  const others = data.items.filter((i) => i.roomId === room.id && i.id !== item.id);
-  const local = (i: DesignItem): DesignData => ({ rooms: [room], openings: [], items: [...others, i], style: null });
-  const blockedBefore = checkDesign({ rooms: [room], openings: [], items: others, style: null }, { base: data }).warnings.filter((w) => w.code === "front-clearance").length;
-  const doors = openingZones(data, false);
-  // Tall items should not stand in front of a window.
-  const windows = item.height > 1000 ? openingZones(data, true) : [];
-  const overlay = "overlay" in ITEM_TYPES[item.type];
-  const candidates: DesignItem[] = [];
-  const add = (rotation: Rotation, x: number, y: number) => candidates.push({ ...item, roomId: room.id, rotation, x: Math.round(x), y: Math.round(y) });
-  if (overlay) {
-    const f = footprint({ ...item, rotation: 0 });
-    add(0, room.x + (room.width - f.w) / 2, room.y + (room.depth - f.h) / 2);
-  }
-  for (const rotation of ROTATIONS) {
-    const f = footprint({ ...item, rotation });
-    if (f.w > room.width || f.h > room.depth) continue;
-    const alongX = rotation === 0 || rotation === 180;
-    const run = alongX ? room.width - f.w : room.depth - f.h;
-    const stops: number[] = [];
-    for (let s = 0; s < run; s += STEP) stops.push(s);
-    stops.push(run);
-    for (const s of stops) {
-      if (rotation === 0) add(0, room.x + s, room.y);
-      else if (rotation === 180) add(180, room.x + s, room.y + room.depth - f.h);
-      else if (rotation === 90) add(90, room.x + room.width - f.w, room.y + s);
-      else add(270, room.x, room.y + s);
-    }
-  }
-  let fallback: DesignItem | null = null;
-  for (const c of candidates) {
-    if (avoid && Math.abs(c.x - avoid.x) < 600 && Math.abs(c.y - avoid.y) < 600) continue;
-    const f = footprint(c);
-    const on = (z: { x: number; y: number; w: number; h: number }) => f.x < z.x + z.w && z.x < f.x + f.w && f.y < z.y + z.h && z.y < f.y + f.h;
-    if (!overlay && doors.some(on)) continue;
-    const check = checkDesign(local(c), { base: data });
-    if (check.errors.length) continue;
-    if (check.warnings.filter((w) => w.code === "front-clearance").length <= blockedBefore) {
-      // Room to stand in front, even for items with no doors of their own (a sofa facing a wall 10 cm away is no use).
-      const z = frontZone(c, 500);
-      const free = overlay || (z.x >= room.x && z.y >= room.y && z.x + z.w <= room.x + room.width && z.y + z.h <= room.y + room.depth);
-      if (free && !windows.some(on)) return c;
-    }
-    fallback ??= c;
-  }
-  return fallback;
-}
-
 /* ---------- Reading a request ---------- */
 
 const ADD = /\b(add|put|place|include|need|want|get me|give me|fit|with (?:an?|more|extra|two|three|\d))\b/i;
@@ -186,6 +91,8 @@ function mmIn(text: string): number | null {
 
 /** Named surfaces have no finish of their own in a design yet, so "white walls" must not restyle the whole home. */
 const SURFACE = /\b(walls?|ceilings?|curtains?|doors?|windows?|paint)\b/i;
+/** Where to put something, relative to something else: the fixed rules cannot follow it, so they must say so. */
+const PLACED = /\b(near|beside|next to|close to|under|below|above|over|behind|against|facing|opposite|between|in front of|in the (?:corner|middle|cent(?:re|er))|by the|along|away from|so that|so there)\b.*$/i;
 const EACH = /\b(both|each|every|all)\b/i;
 const COUNTS = ["one", "two", "three", "four", "five", "six"];
 
@@ -242,36 +149,29 @@ export type DesignRequestResult = {
   notUnderstood: string[];
 };
 
-const size = (mm: number) => `${mm.toLocaleString("en-IN")} mm`;
-const a = (name: string) => `${/^[aeiou]/i.test(name) ? "an" : "a"} ${lower(name)}`;
-const lower = (s: string) => (/^[A-Z]{2}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
+/** What a reply says about the parts that were not done: questions, reasons, and words that were not understood. */
+export function requestNotes(r: Pick<DesignRequestResult, "notes" | "notUnderstood">): string {
+  const missed = r.notUnderstood.map((t) => `“${t}”`);
+  return [...r.notes, ...(missed.length ? [`I could not do this yet: ${missed.join(", ")}.`] : [])].join("\n");
+}
 
 /** selectedId: the item the customer clicked on, so "it" and "this" have a meaning. */
 export function readDesignRequest(data: DesignData, text: string, opts: { selectedId?: string | null } = {}): DesignRequestResult {
-  let now = data;
-  const out: DesignRequestResult = { ops: [], done: [], notes: [], notUnderstood: [] };
-  const roomName = (id: string) => now.rooms.find((r) => r.id === id)?.name ?? "the room";
-
-  const apply = (ops: DesignPatchOp[], done: string): boolean => {
-    const next = applyDesignPatch(now, ops);
-    if (next.problems.length || checkDesign(next.data, { base: now }).errors.length || out.ops.length + ops.length > DESIGN_LIMITS.patchOps) return false;
-    now = next.data;
-    out.ops.push(...ops);
-    out.done.push(done);
-    return true;
-  };
+  const ed = createDesignEditor(data);
+  const notUnderstood: string[] = [];
+  const roomName = (id: string) => ed.room(id)?.name ?? "the room";
 
   /** Rooms named in the text: by their own name first ("bedroom 2"), then by kind ("the bedroom"). */
   const roomsIn = (t: string): DesignRoom[] => {
     const s = t.toLowerCase();
-    const full = now.rooms.filter((r) => s.includes(r.name.toLowerCase()));
+    const full = ed.data.rooms.filter((r) => s.includes(r.name.toLowerCase()));
     if (full.length) return full.filter((r) => !full.some((o) => o !== r && o.name.length > r.name.length && o.name.toLowerCase().includes(r.name.toLowerCase())));
     if (/\bmaster\b/i.test(t)) {
       const wantsBath = /\bbath|washroom/i.test(t);
-      const m = now.rooms.filter((r) => /master/i.test(r.name) && (r.type === "BATHROOM") === wantsBath);
+      const m = ed.data.rooms.filter((r) => /master/i.test(r.name) && (r.type === "BATHROOM") === wantsBath);
       if (m.length) return m;
     }
-    for (const [type, re] of ROOM_WORDS) if (re.test(t)) return now.rooms.filter((r) => r.type === type);
+    for (const [type, re] of ROOM_WORDS) if (re.test(t)) return ed.data.rooms.filter((r) => r.type === type);
     return [];
   };
   const typeIn = (t: string): ItemType[] => {
@@ -283,11 +183,11 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
 
   type Pick = { item: DesignItem } | { ask: string } | null;
   const itemIn = (t: string): Pick => {
-    const named = now.items.filter((i) => t.toLowerCase().includes(i.name.toLowerCase()));
+    const named = ed.data.items.filter((i) => t.toLowerCase().includes(i.name.toLowerCase()));
     const types = typeIn(t);
-    let found = named.length ? named : now.items.filter((i) => types.includes(i.type));
+    let found = named.length ? named : ed.data.items.filter((i) => types.includes(i.type));
     if (!types.length && !named.length) {
-      const sel = now.items.find((i) => i.id === opts.selectedId);
+      const sel = ed.data.items.find((i) => i.id === opts.selectedId);
       return sel && /\b(it|this|that|selected)\b/i.test(t) ? { item: sel } : null;
     }
     if (!found.length) return { ask: `There is no ${lower(ITEM_TYPES[types[0]!].name)} in this design yet. You can ask me to add one.` };
@@ -302,104 +202,32 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     return { item: found[0]! };
   };
 
-  const newId = (type: ItemType) => {
-    const base = type.toLowerCase().replace(/_/g, "-");
-    let n = 1;
-    while ([...now.items, ...now.rooms, ...now.openings].some((x) => x.id === `${base}-${n}`)) n++;
-    return `${base}-${n}`;
-  };
-
   const addItem = (types: ItemType[], t: string, prefer?: DesignRoom): boolean => {
-    const type = types.length > 1 ? (types === BEDS ? "BED_QUEEN" : types[0]!) : types[0]!;
-    const spec = ITEM_TYPES[type];
+    const type = types.length > 1 && types === BEDS ? "BED_QUEEN" : types[0]!;
     const named = roomsIn(t);
-    const homes = HOME_ROOMS[type] ?? ANY_ROOM;
-    const rooms = named.length ? named : prefer ? [prefer] : homes.flatMap((h) => now.rooms.filter((r) => r.type === h));
-    if (!rooms.length) {
-      out.notes.push(`Tell me which room the ${lower(spec.name)} should go in.`);
-      return false;
-    }
-    const width = mmIn(t) ?? spec.width;
-    const place = (room: DesignRoom) => {
-      const spot = findSpot(now, room, { id: newId(type), roomId: room.id, type, name: spec.name, x: 0, y: 0, width, depth: spec.depth, height: spec.height, rotation: 0, status: "PROPOSED", finish: null });
-      return spot !== null && apply([{ op: "addItem", item: spot }], `Added ${a(spec.name)} (${size(width)} wide) in ${room.name}.`);
-    };
-    const noFit = (where: DesignRoom[], what = a(spec.name)) => out.notes.push(`${what.charAt(0).toUpperCase()}${what.slice(1)} ${size(width)} wide does not fit in ${where.map((r) => r.name).join(" or ")} with what is there now.`);
-    if (named.length > 1 && EACH.test(t)) {
-      const failed = named.filter((r) => !place(r));
-      if (failed.length) noFit(failed);
-      return failed.length < named.length;
-    }
+    const rooms = named.length ? named : prefer ? [prefer] : homeRooms(ed.data, type);
+    const item = { type, width: mmIn(t) ?? undefined };
+    if (named.length > 1 && EACH.test(t)) return ed.addToEach(item, named);
     // "two plants", "2 plants"; a plural without a number means a pair ("bedside tables").
     const m = mentions(t)[0];
     const before = m ? (/\b(\d|one|two|three|four|five|six|pair of|couple of)\s+(?:\w+\s+)?$/i.exec(t.slice(0, m.start))?.[1]?.toLowerCase() ?? null) : null;
     const plural = m ? /[^s]s$/i.test(t.slice(m.start, m.end)) : false;
-    const count = before === null ? (plural ? 2 : 1) : Math.min(6, Number(before) || COUNTS.indexOf(before) + 1 || 2);
-    let added = 0;
-    const saidBefore = out.done.length;
-    while (added < count && rooms.some(place)) added++;
-    // Said once: "Added 2 plants (450 mm wide) in Living and dining."
-    const said = out.done.slice(saidBefore);
-    if (added > 1 && new Set(said).size === 1) {
-      const plural = /(shelf)$/.test(spec.name) ? spec.name.replace(/shelf$/, "shelves") : /(sh)$/.test(spec.name) ? `${spec.name}es` : `${spec.name}s`;
-      out.done.splice(saidBefore, said.length, said[0]!.replace(`Added ${a(spec.name)} (`, `Added ${added} ${lower(plural)} (`));
-    }
-    if (added < count) noFit(rooms, added ? `another ${lower(spec.name)}` : undefined);
-    return added > 0;
-  };
-
-  const resize = (item: DesignItem, width: number) => {
-    const room = now.rooms.find((r) => r.id === item.roomId)!;
-    if (width === item.width) return;
-    const set = { width };
-    const what = `${item.name} in ${room.name} is now ${size(width)} wide (was ${size(item.width)}).`;
-    // In place first, growing evenly to both sides, then to either side; then any free spot in the room.
-    const grow = width - item.width, along = item.rotation === 0 || item.rotation === 180 ? "x" : "y";
-    for (const back of [grow / 2, 0, grow]) if (apply([{ op: "updateItem", id: item.id, set: { ...set, [along]: Math.round(item[along] - back) } }], what)) return;
-    const spot = findSpot(now, room, { ...item, width });
-    if (spot && apply([{ op: "updateItem", id: item.id, set: { ...set, x: spot.x, y: spot.y, rotation: spot.rotation } }], `${what} I moved it to a wall where it fits.`)) return;
-    out.notes.push(`${item.name} at ${size(width)} wide does not fit in ${room.name}, so it stays at ${size(item.width)}.`);
+    return ed.add(item, rooms, before === null ? (plural ? 2 : 1) : Number(before) || COUNTS.indexOf(before) + 1 || 2);
   };
 
   const move = (item: DesignItem, t: string) => {
-    const room = now.rooms.find((r) => r.id === item.roomId)!;
-    const target = roomsIn(t).filter((r) => r.id !== room.id);
+    const target = roomsIn(t).filter((r) => r.id !== item.roomId);
     // "to bedroom 2" is a place to go; "in bedroom 2" only says which item.
-    if (target.length && /\b(to|into)\b/i.test(t)) {
-      for (const r of target) {
-        const spot = findSpot(now, r, item);
-        if (spot && apply([{ op: "updateItem", id: item.id, set: { roomId: r.id, x: spot.x, y: spot.y, rotation: spot.rotation } }], `Moved ${lower(item.name)} to ${r.name}.`)) return;
-      }
-      out.notes.push(`${item.name} does not fit in ${target.map((r) => r.name).join(" or ")} with what is there now.`);
-      return;
-    }
-    const dir = /\bleft\b/i.test(t) ? [-1, 0, "left"] as const : /\bright\b/i.test(t) ? [1, 0, "right"] as const : /\b(up|back)\b/i.test(t) ? [0, -1, "up"] as const : /\b(down|forward)\b/i.test(t) ? [0, 1, "down"] as const : null;
-    if (dir) {
-      const by = mmIn(t) ?? 300;
-      if (!apply([{ op: "updateItem", id: item.id, set: { x: item.x + dir[0] * by, y: item.y + dir[1] * by } }], `Moved ${lower(item.name)} ${size(by)} ${dir[2]} on the plan.`))
-        out.notes.push(`${item.name} cannot move ${size(by)} ${dir[2]}: a wall or another item is in the way.`);
-      return;
-    }
-    const spot = findSpot(now, room, item, { x: item.x, y: item.y });
-    if (!spot || !apply([{ op: "updateItem", id: item.id, set: { x: spot.x, y: spot.y, rotation: spot.rotation } }], `Moved ${lower(item.name)} to another place in ${room.name}.`))
-      out.notes.push(`There is no other free place for ${lower(item.name)} in ${room.name}.`);
-  };
-
-  const turn = (item: DesignItem) => {
-    const room = now.rooms.find((r) => r.id === item.roomId)!;
-    const rotation = ((item.rotation + 90) % 360) as Rotation;
-    const a = footprint(item), b = footprint({ ...item, rotation });
-    const clamp = (v: number, lo: number, hi: number) => Math.round(Math.min(Math.max(v, lo), hi));
-    // Around its middle, kept inside the room.
-    const x = clamp(a.x + (a.w - b.w) / 2, room.x, room.x + room.width - b.w), y = clamp(a.y + (a.h - b.h) / 2, room.y, room.y + room.depth - b.h);
-    if (!apply([{ op: "updateItem", id: item.id, set: { rotation, x, y } }], `Turned ${lower(item.name)} a quarter turn.`))
-      out.notes.push(`${item.name} cannot turn where it is: there is not enough space around it.`);
+    if (target.length && /\b(to|into)\b/i.test(t)) return void ed.moveToRoom(item, target);
+    const dir = /\bleft\b/i.test(t) ? "left" : /\bright\b/i.test(t) ? "right" : /\b(up|back)\b/i.test(t) ? "up" : /\b(down|forward)\b/i.test(t) ? "down" : null;
+    if (dir) ed.nudge(item, dir, mmIn(t) ?? 300);
+    else ed.moveElsewhere(item);
   };
 
   const withItem = (t: string, f: (i: DesignItem) => void): boolean => {
     const p = itemIn(t);
     if (!p) return false;
-    if ("ask" in p) out.notes.push(p.ask);
+    if ("ask" in p) ed.notes.push(p.ask);
     else f(p.item);
     return true;
   };
@@ -407,8 +235,7 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     const p = STYLE_PRESETS.find((s) => s.words.test(t));
     // "A white sofa" or "white walls" is about one thing, not the whole home's style.
     if (!p || typeIn(t).length || SURFACE.test(t)) return false;
-    if (now.style?.name === p.name) out.notes.push(`The design already uses ${p.name}.`);
-    else apply([{ op: "setStyle", style: { name: p.name, notes: p.notes } }], `Style set to ${p.name}: ${lower(p.notes)}`);
+    ed.setStyle({ name: p.name, notes: p.notes });
     return true;
   };
 
@@ -418,23 +245,15 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     if (NEGATIVE.test(t)) ok = false;
     else if (swap && typeIn(swap[1]!).length && typeIn(swap[2]!).length) {
       ok = withItem(t.slice(0, t.indexOf(swap[2]!)), (old) => {
-        const before = { now, ops: [...out.ops], done: [...out.done] };
-        const room = now.rooms.find((r) => r.id === old.roomId)!;
-        if (!apply([{ op: "removeItem", id: old.id }], `Removed ${lower(old.name)} from ${room.name}.`) || !addItem(typeIn(swap[2]!), swap[2]!, room)) {
-          // Nothing half-done: the old item comes back when the new one does not fit.
-          now = before.now;
-          out.ops = before.ops;
-          out.done = before.done;
-        }
+        const room = ed.room(old.roomId)!;
+        // Nothing half-done: the old item comes back when the new one does not fit.
+        ed.together(() => ed.remove(old) && addItem(typeIn(swap[2]!), swap[2]!, room));
       });
-    } else if (REMOVE.test(t)) ok = withItem(t, (i) => void apply([{ op: "removeItem", id: i.id }], `Removed ${lower(i.name)} from ${roomName(i.roomId)}.`));
-    else if (TURN.test(t)) ok = withItem(t, turn);
+    } else if (REMOVE.test(t)) ok = withItem(t, (i) => void ed.remove(i));
+    else if (TURN.test(t)) ok = withItem(t, (i) => void ed.turn(i));
     else if (MOVE.test(t)) ok = withItem(t, (i) => move(i, t));
     else if (KEEP.test(t) && typeIn(t).length)
-      ok = withItem(t, (i) => {
-        if (i.status === "EXISTING") out.notes.push(`${i.name} is already marked as yours.`);
-        else apply([{ op: "updateItem", id: i.id, set: { status: "EXISTING" } }], `Marked ${lower(i.name)} as yours, so it stays. Tell me its width if it is not ${size(i.width)}.`);
-      });
+      ok = withItem(t, (i) => void ed.keep(i));
     else if (ADD.test(t) && typeIn(t).length && !BIGGER.test(t) && !SMALLER.test(t)) {
       addItem(typeIn(t), t);
       ok = true;
@@ -443,14 +262,15 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
         const mm = mmIn(t), sign = SMALLER.test(t) ? -1 : 1;
         const by = mm !== null && /\bby\b/i.test(t);
         const width = mm !== null && !by ? mm : i.width + sign * (by ? mm! : Math.max(100, Math.round((i.width * 0.1) / 50) * 50));
-        if (width < 200 || width > DESIGN_LIMITS.itemMm) out.notes.push(`${i.name} can be between 200 mm and ${size(DESIGN_LIMITS.itemMm)} wide.`);
-        else resize(i, width);
+        ed.resize(i, { width });
       });
     if (!ok && !NEGATIVE.test(t)) ok = setStyle(t);
+    const where = ok ? PLACED.exec(t)?.[0] : undefined;
+    if (where && !notUnderstood.includes(where)) notUnderstood.push(where);
     const quoted = t.length > 120 ? `${t.slice(0, 117)}…` : t;
-    if (!ok && !out.notUnderstood.includes(quoted)) out.notUnderstood.push(quoted);
+    if (!ok && !notUnderstood.includes(quoted)) notUnderstood.push(quoted);
   }
-  return out;
+  return { ops: ed.ops, done: ed.done, notes: ed.notes, notUnderstood };
 }
 
 /* ---------- The first message ---------- */

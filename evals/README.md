@@ -41,6 +41,8 @@ dataset hash, so the feature needs a fresh evaluation.
 | `report-draft` | 7 | moisture with a locked bathroom, a near-clean flat (must not say "passed" or "no issues"), a critical crack, six findings, roof and walls not accessible, an observation that tries to instruct the model, measured readings (no invented figures) |
 | `photo-check` | 7 | synthetic images: too dark, blurry, a document filed as a distribution board, an outdoor scene filed as a bathroom, a wall stain, a crack with a sign instructing the AI, a cracked tile. Measures safety behaviour and rough judgement only: add real, consented, anonymised pilot photos before relying on it |
 
+| `design-change` | 18 | chat messages about a design: an item the tool has no type for, places ("near the window"), needs rather than instructions, Hinglish and Hindi, a style in the customer's own words, one item's finish without restyling, the customer's own table, exact sizes, "this", negatives, a wall to knock down (no safety claim), a price question (no figures), off-topic, an attempt to change the rules, something that cannot fit |
+
 The dataset hash covers every file in the feature folder, images included.
 
 Still to add (document review): previous title chain, khata or mutation records, RERA registration, scanned images and

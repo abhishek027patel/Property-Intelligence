@@ -1,0 +1,15 @@
+{
+  "id": "selected-item",
+  "description": "A word that needs the selected item.",
+  "template": "2bhk",
+  "selectedId": "mwr",
+  "request": "Can this go somewhere else in the same room?",
+  "expect": {
+    "changed": [
+      {
+        "id": "mwr",
+        "what": "moved"
+      }
+    ]
+  }
+}

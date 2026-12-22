@@ -59,6 +59,8 @@ import { passportRouter } from "./modules/passport/passport-module.ts";
 import { decisionRouter, type StoredDecisionInputs } from "./modules/decision/decision-module.ts";
 import { sharingRouter } from "./modules/passport/sharing-module.ts";
 import { designRouter } from "./modules/design/design-module.ts";
+import { createDesignAssistant } from "./modules/design/design-assistant.ts";
+import { MemoryRateLimitStore } from "./http/rate-limit-store.ts";
 import type { Design, DesignVersion } from "./domain/design.ts";
 import type { PassportCorrection, PassportShare } from "./domain/passport-sharing.ts";
 import { vendorsRouter, type VendorStores } from "./modules/vendors/vendors-module.ts";
@@ -299,7 +301,16 @@ export function createApp(
   app.use(propertyRouter({ properties: stores.properties, workspaces: stores.workspaces, documents: stores.documents, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportCorrections: stores.passportCorrections }));
   app.use(decisionRouter({ inputs: stores.decisionInputs, properties: stores.properties, workspaces: stores.workspaces, current: (w) => currentWorkspace({ documents: stores.documents, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportCorrections: stores.passportCorrections }, w, { ownerView: true }) }));
   app.use(sharingRouter({ shares: stores.passportShares, corrections: stores.passportCorrections, properties: stores.properties, workspaces: stores.workspaces, documents: stores.documents, siteUrl: config.customerAppUrl, current: (w) => currentWorkspace({ documents: stores.documents, passportEntries: stores.passportEntries, passportCorrections: stores.passportCorrections }, w, { ownerView: false }) }));
-  app.use(designRouter({ enabled: config.studio?.enabled ?? false, designs: stores.designs, versions: stores.designVersions, properties: stores.properties }));
+  // AI changes to a design cost money: a daily allowance per customer, counted with the request limits (shared by every copy).
+  const aiCounter = options.rateLimitStore ?? new MemoryRateLimitStore();
+  const designAssistant = createDesignAssistant({
+    llm: integrations.llm,
+    configured: integrations.llm.name !== "not-configured",
+    allowUnevaluated: config.ai?.allowUnevaluated ?? false,
+    log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); },
+    allowance: async (userId) => (await aiCounter.hit([{ key: `design-ai:user:${userId}`, limit: { limit: config.studio?.aiDailyLimit ?? 40, windowSeconds: 86_400 } }], Date.now()))[0] === 0,
+  });
+  app.use(designRouter({ enabled: config.studio?.enabled ?? false, designs: stores.designs, versions: stores.designVersions, properties: stores.properties, assistant: designAssistant }));
   const checklistFor = async (jobId: string) => {
     const job = await stores.inspectionJobs.get(jobId);
     const version = job ? await stores.checklists.get(job.data.checklistId) : null;

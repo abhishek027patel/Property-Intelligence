@@ -1,0 +1,14 @@
+{
+  "id": "pooja-unit",
+  "description": "An item the platform has no type for, with an Indian home's habits.",
+  "template": "2bhk",
+  "request": "We need a small pooja unit, about 600 mm wide, in the living room.",
+  "expect": {
+    "added": [
+      {
+        "match": "pooja|puja|mandir",
+        "room": "living"
+      }
+    ]
+  }
+}

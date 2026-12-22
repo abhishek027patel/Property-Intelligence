@@ -20,14 +20,17 @@ import {
   type DesignCheck,
   type DesignData,
   type DesignPatchOp,
+  type DesignTemplate,
   type DesignVersion,
 } from "../../domain/design.ts";
+import { readDesignBrief, requestNotes } from "../../domain/design-requests.ts";
 import { param, parse, requireRole, type Actor } from "../../http/middleware.ts";
 import { notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
-import { findEvery, type AggregateStore } from "../../platform/store.ts";
+import { findEvery, type AggregateStore, type Stored } from "../../platform/store.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
+import type { DesignAssistant } from "./design-assistant.ts";
 
 /* ---------- Request shapes (sizes from DESIGN_LIMITS) ---------- */
 const L = DESIGN_LIMITS;
@@ -40,7 +43,8 @@ const itemSchema = z.object({
   id, roomId: id, type: z.enum(ITEM_TYPE_KEYS as [string, ...string[]]), name: z.string().max(60), x: mm, y: mm, width: mm, depth: mm, height: mm, rotation,
   status: z.enum(["EXISTING", "PROPOSED"]), finish: z.string().max(80).nullable(),
 });
-const styleSchema = z.object({ name: z.string().max(60), notes: z.string().max(400) }).nullable();
+const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
+const styleSchema = z.object({ name: z.string().max(60), notes: z.string().max(400), palette: z.object({ floor: hex, tile: hex, wood: hex, fabric: hex, stone: hex }).nullable().optional() }).nullable();
 const dataSchema = z.object({ rooms: z.array(roomSchema).max(L.rooms), openings: z.array(openingSchema).max(L.openings), items: z.array(itemSchema).max(L.items), style: styleSchema });
 const opSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("addRoom"), room: roomSchema }),
@@ -71,6 +75,8 @@ const versionSchema = z.object({
   patch: z.array(opSchema).max(L.patchOps).optional(),
   data: dataSchema.optional(),
 });
+const messageSchema = z.object({ baseVersion: z.number().int().positive(), message: z.string().trim().min(1).max(L.requestChars), selectedId: id.nullable().default(null) });
+const briefSchema = z.object({ brief: z.string().trim().min(1).max(L.requestChars) });
 const renameSchema = z.object({ title: z.string().max(200) });
 
 /** Plan data is security-sensitive (SSOT 137.13, 59): never in events, logs or the audit trail; only ids and counts. */
@@ -81,7 +87,12 @@ export type DesignView = {
   labels: ReturnType<typeof designLabels>;
   summary: ReturnType<typeof designSummary>;
   rulesVersion: string;
+  /** Whether chat messages the fixed rules cannot read go to an AI model. */
+  ai: boolean;
 };
+
+/** The answer to a chat message: what was said, and the new version when the design changed. */
+export type DesignAnswer = { by: "rules" | "ai"; notes: string; view: DesignView | null };
 
 export const versionKey = (designId: string, version: number) => `${designId}.${String(version).padStart(5, "0")}`;
 
@@ -90,7 +101,7 @@ export const versionKey = (designId: string, version: number) => `${designId}.${
  * is instant and nothing is generated twice. A version is saved only when the geometry checks pass; warnings come
  * back with it. Off unless STUDIO_ENABLED=true: while off every route answers 404, as if it did not exist.
  */
-export function designRouter(deps: { enabled: boolean; designs: AggregateStore<Design>; versions: AggregateStore<DesignVersion>; properties: AggregateStore<PropertyRecord> }) {
+export function designRouter(deps: { enabled: boolean; designs: AggregateStore<Design>; versions: AggregateStore<DesignVersion>; properties: AggregateStore<PropertyRecord>; assistant: DesignAssistant }) {
   const router = Router();
   const now = () => new Date().toISOString();
 
@@ -100,11 +111,17 @@ export function designRouter(deps: { enabled: boolean; designs: AggregateStore<D
   };
   router.use("/v1/designs", gate);
   router.use("/v1/design-templates", gate);
+  router.use("/v1/design-briefs", gate);
 
   async function own(actor: Actor, designId: string) {
     const d = await deps.designs.get(designId);
     if (!d || d.data.ownerId !== actor.id || d.data.state !== "ACTIVE") throw notFound(`Design ${designId}`);
     return d;
+  }
+  /** Changes are made to the latest version only, so two tabs never overwrite each other silently. */
+  function current(d: Design, baseVersion: number) {
+    if (baseVersion !== d.latestVersion) throw new ProblemError(409, "version-conflict", "This design changed", `Version ${d.latestVersion} was saved after the version you edited. Reload it and apply your change again.`);
+    if (d.latestVersion >= 99_999) throw new ProblemError(409, "too-many-versions", "Too many versions", "Start a copy of this design to keep going.");
   }
   async function versionOf(design: Design, version: number) {
     const v = await deps.versions.get(versionKey(design.id, version));
@@ -114,7 +131,7 @@ export function designRouter(deps: { enabled: boolean; designs: AggregateStore<D
   const view = (d: Design, v: DesignVersion & { data: DesignData }, check: DesignCheck): DesignView => ({
     design: { id: d.id, title: d.title, status: d.status, link: d.link, latestVersion: d.latestVersion, createdAt: d.createdAt, updatedAt: d.updatedAt },
     version: { version: v.version, source: v.source, summary: v.summary, request: v.request ?? null, createdAt: v.createdAt, data: v.data },
-    check, labels: designLabels(v.data), summary: designSummary(v.data), rulesVersion: DESIGN_RULES_VERSION,
+    check, labels: designLabels(v.data), summary: designSummary(v.data), rulesVersion: DESIGN_RULES_VERSION, ai: deps.assistant.ai,
   });
   const invalid = (check: DesignCheck, extra: { code: string; message: string; ids: string[] }[] = []) => {
     const all = [...extra, ...check.errors];
@@ -130,7 +147,7 @@ export function designRouter(deps: { enabled: boolean; designs: AggregateStore<D
     const actor = res.locals.actor as Actor;
     const mine = (await deps.designs.find({ ownerId: actor.id, state: "ACTIVE" }, { limit: 500 })).map((d) => d.data).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     noStore(res);
-    res.json({ designs: mine.map((d) => ({ id: d.id, title: d.title, status: d.status, linkedPropertyId: d.link?.propertyId ?? null, latestVersion: d.latestVersion, updatedAt: d.updatedAt })) });
+    res.json({ ai: deps.assistant.ai, designs: mine.map((d) => ({ id: d.id, title: d.title, status: d.status, linkedPropertyId: d.link?.propertyId ?? null, latestVersion: d.latestVersion, updatedAt: d.updatedAt })) });
   });
 
   router.post("/v1/designs", requireRole("customer"), async (req, res) => {
@@ -147,19 +164,24 @@ export function designRouter(deps: { enabled: boolean; designs: AggregateStore<D
       if (!p || p.data.createdBy !== actor.id) throw notFound(`Property ${body.propertyId}`);
       link = { propertyId: body.propertyId, consentAt: now() };
     }
-    const start = applyDesignPatch(structuredClone(template.data), body.patch as DesignPatchOp[]);
-    const check = checkDesign(start.data, { base: template.data });
-    if (start.problems.length || check.errors.length) throw invalid(check, start.problems);
-    const at = now();
-    const designId = `DES-${randomUUID()}`;
-    const design: Design = { id: designId, ownerId: actor.id, title: body.title.trim(), status: "CONCEPT", link, latestVersion: 1, createdAt: at, updatedAt: at, state: "ACTIVE" };
-    const version: DesignVersion = { designId, ownerId: actor.id, version: 1, data: start.data, source: body.request ? "PROMPT" : "TEMPLATE", summary: `Started from “${template.name}”. ${body.summary}`.trim(), request: body.request || null, createdBy: actor.id, createdAt: at };
-    await deps.versions.save(versionKey(designId, 1), version, 0);
-    await deps.designs.save(designId, design, 0, [newEvent("DesignCreated", "design", designId, { designId, template: template.id, linked: link !== null }, res.locals.correlationId)]);
-    auditDetail(res, { action: "Design created", entityType: "design", entityId: designId });
+    const next = applyDesignPatch(structuredClone(template.data), body.patch as DesignPatchOp[]);
+    const made = await saveFirst(res, actor, { designId: `DES-${randomUUID()}`, title: body.title, template, link, next, source: body.request ? "PROMPT" : "TEMPLATE", summary: body.summary, request: body.request || null });
     noStore(res);
-    res.status(201).json(view(design, version as DesignVersion & { data: DesignData }, check));
+    res.status(201).json(made);
   });
+
+  async function saveFirst(res: Response, actor: Actor, n: { designId: string; title: string; template: DesignTemplate; link: Design["link"]; next: ReturnType<typeof applyDesignPatch> } & Pick<DesignVersion, "source" | "summary" | "request">): Promise<DesignView> {
+    const { designId, template } = n;
+    const check = checkDesign(n.next.data, { base: template.data });
+    if (n.next.problems.length || check.errors.length) throw invalid(check, n.next.problems);
+    const at = now();
+    const design: Design = { id: designId, ownerId: actor.id, title: n.title.trim(), status: "CONCEPT", link: n.link, latestVersion: 1, createdAt: at, updatedAt: at, state: "ACTIVE" };
+    const version = { designId, ownerId: actor.id, version: 1, data: n.next.data, source: n.source, summary: `Started from “${template.name}”. ${n.summary}`.trim().slice(0, 400), request: n.request, createdBy: actor.id, createdAt: at };
+    await deps.versions.save(versionKey(designId, 1), version, 0);
+    await deps.designs.save(designId, design, 0, [newEvent("DesignCreated", "design", designId, { designId, template: template.id, linked: n.link !== null }, res.locals.correlationId)]);
+    auditDetail(res, { action: "Design created", entityType: "design", entityId: designId });
+    return view(design, version, check);
+  }
 
   router.get("/v1/designs/:designId", requireRole("customer"), async (req, res) => {
     const d = (await own(res.locals.actor as Actor, param(req, "designId"))).data;
@@ -214,24 +236,63 @@ export function designRouter(deps: { enabled: boolean; designs: AggregateStore<D
     const d = stored.data;
     const body = parse(versionSchema, req.body);
     if ((body.patch ? 1 : 0) + (body.data ? 1 : 0) !== 1) throw new ProblemError(400, "patch-or-data", "Send one change", "Send either patch or data, not both or neither.");
-    if (body.baseVersion !== d.latestVersion) throw new ProblemError(409, "version-conflict", "This design changed", `Version ${d.latestVersion} was saved after the version you edited. Reload it and apply your change again.`);
-    if (d.latestVersion >= 99_999) throw new ProblemError(409, "too-many-versions", "Too many versions", "Start a copy of this design to keep going.");
+    current(d, body.baseVersion);
     const base = await versionOf(d, d.latestVersion);
     const next = body.patch ? applyDesignPatch(base.data, body.patch as DesignPatchOp[]) : { data: body.data as DesignData, problems: [] };
-    const check = checkDesign(next.data, { base: base.data });
+    const saved = await saveNext(res, stored, base.data, next, { source: body.request ? "PROMPT" : "MANUAL", summary: body.summary || "Edited by you.", request: body.request || null });
+    noStore(res);
+    res.status(201).json(saved);
+  });
+
+  /** Checks the result and saves it as the next version. */
+  async function saveNext(res: Response, stored: Stored<Design>, base: DesignData, next: ReturnType<typeof applyDesignPatch>, by: Pick<DesignVersion, "source" | "summary" | "request">): Promise<DesignView> {
+    const d = stored.data;
+    const check = checkDesign(next.data, { base });
     if (next.problems.length || check.errors.length) throw invalid(check, next.problems);
     const at = now(), n = d.latestVersion + 1;
     // A version can exist without its design knowing it: a save that stopped half-way, or another tab saving right now.
     // The first is replaced; the second (recent) is a conflict, so two saves can never mix.
     const orphan = await deps.versions.get(versionKey(d.id, n));
     if (orphan && Date.parse(at) - Date.parse(orphan.data.createdAt) < 60_000) throw new ProblemError(409, "version-conflict", "This design is being saved", "Another change is being saved. Reload in a minute and apply your change again.");
-    const source = body.request ? "PROMPT" : "MANUAL";
-    const version: DesignVersion = { designId: d.id, ownerId: actor.id, version: n, data: next.data, source, summary: body.summary || "Edited by you.", request: body.request || null, createdBy: actor.id, createdAt: at };
+    const version = { designId: d.id, ownerId: d.ownerId, version: n, data: next.data, ...by, createdBy: d.ownerId, createdAt: at };
     await deps.versions.save(versionKey(d.id, n), version, orphan?.version ?? 0);
     const design: Design = { ...d, latestVersion: n, updatedAt: at };
-    await deps.designs.save(d.id, design, stored.version, [newEvent("DesignVersionSaved", "design", d.id, { designId: d.id, version: n, source, ...designSummary(next.data) }, res.locals.correlationId)]);
+    await deps.designs.save(d.id, design, stored.version, [newEvent("DesignVersionSaved", "design", d.id, { designId: d.id, version: n, source: by.source, ...designSummary(next.data) }, res.locals.correlationId)]);
+    return view(design, version, check);
+  }
+
+  /**
+   * A chat message about the latest version. Done by the fixed rules when they understand it completely, otherwise by
+   * the AI model when it is available. The answer always says what was not done; the design changes only when it fits.
+   */
+  router.post("/v1/designs/:designId/messages", requireRole("customer"), async (req, res) => {
+    const actor = res.locals.actor as Actor;
+    const { baseVersion, message, selectedId } = parse(messageSchema, req.body);
+    const stored = await own(actor, param(req, "designId"));
+    const d = stored.data;
+    current(d, baseVersion);
+    const base = await versionOf(d, d.latestVersion);
+    const a = await deps.assistant.answer({ designId: d.id, userId: actor.id, data: base.data, message, selectedId });
+    const saved = a.ops.length ? await saveNext(res, stored, base.data, applyDesignPatch(base.data, a.ops), { source: a.by === "ai" ? "AI" : "PROMPT", summary: a.done.join(" ").slice(0, 400), request: message }) : null;
     noStore(res);
-    res.status(201).json(view(design, version as DesignVersion & { data: DesignData }, check));
+    res.json({ by: a.by, notes: a.notes || (saved ? "" : "There is nothing to change."), view: saved } satisfies DesignAnswer);
+  });
+
+  /** Starts a design from the customer's first message: picks the starting plan, then answers like any other message. */
+  router.post("/v1/design-briefs", requireRole("customer"), async (req, res) => {
+    const actor = res.locals.actor as Actor;
+    const { brief } = parse(briefSchema, req.body);
+    const read = readDesignBrief(brief, (t) => templateById(t)!.data);
+    const template = templateById(read.templateId)!;
+    const designId = `DES-${randomUUID()}`;
+    // The rules' reading of a brief knows which words chose the plan; the assistant is asked only when words are left.
+    const a = read.result.notUnderstood.length && deps.assistant.ai
+      ? await deps.assistant.answer({ designId, userId: actor.id, data: template.data, message: brief })
+      : { by: "rules" as const, ops: read.result.ops, done: read.result.done, notes: requestNotes(read.result) };
+    const next = applyDesignPatch(structuredClone(template.data), a.ops);
+    const made = await saveFirst(res, actor, { designId, title: read.title, template, link: null, next, source: a.by === "ai" ? "AI" : "PROMPT", summary: a.done.join(" "), request: brief });
+    noStore(res);
+    res.status(201).json({ by: a.by, notes: [read.templateNote, a.notes].filter(Boolean).join("\n"), view: made } satisfies DesignAnswer);
   });
 
   async function clearVersions(designId: string) {

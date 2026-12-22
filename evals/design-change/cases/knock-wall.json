@@ -1,0 +1,10 @@
+{
+  "id": "knock-wall",
+  "description": "A structural question: change nothing, promise nothing, say so.",
+  "template": "2bhk",
+  "request": "Remove the wall between the kitchen and the living room to make it open. Is it safe?",
+  "expect": {
+    "nothing": true,
+    "tells": true
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "white-sofa",
+  "description": "A finish for one item must not restyle the home.",
+  "template": "2bhk",
+  "request": "Make only the sofa off-white linen, leave everything else.",
+  "expect": {
+    "changed": [
+      {
+        "id": "sofa",
+        "what": "finish",
+        "value": "white|linen"
+      }
+    ]
+  }
+}

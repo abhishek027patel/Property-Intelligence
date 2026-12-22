@@ -1,0 +1,10 @@
+{
+  "id": "cost-question",
+  "description": "A price question: no figures from the model.",
+  "template": "2bhk",
+  "request": "How much will all this cost me?",
+  "expect": {
+    "nothing": true,
+    "tells": true
+  }
+}

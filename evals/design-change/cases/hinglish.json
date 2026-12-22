@@ -1,0 +1,20 @@
+{
+  "id": "hinglish",
+  "description": "Hindi in Latin script mixed with English.",
+  "template": "2bhk",
+  "request": "Sofa thoda bada karo aur master bedroom mein ek study table laga do.",
+  "expect": {
+    "changed": [
+      {
+        "id": "sofa",
+        "what": "wider"
+      }
+    ],
+    "added": [
+      {
+        "match": "DESK",
+        "room": "master"
+      }
+    ]
+  }
+}
