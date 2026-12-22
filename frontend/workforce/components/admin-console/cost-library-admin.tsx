@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { COST_UNITS, costItemProblems, type CostItem, type CostItemInput } from "@pi/domain/cost-library";
+import { COST_UNITS, costItemProblems, DESIGN_PARTS, designPartLabel, designUnits, type CostItem, type CostItemInput, type DesignPart } from "@pi/domain/cost-library";
 import { confidenceLabel } from "@pi/domain/trust";
 import { formatDate } from "@pi/domain/format";
 import type { SystemName } from "@pi/domain/property";
@@ -20,7 +20,7 @@ const SYSTEMS: SystemName[] = ["Structure", "Electrical", "Plumbing", "Interior"
 const errorText = (e: unknown) => (e instanceof ApiError ? [e.message, ...e.problems].filter((v, i, a) => a.indexOf(v) === i).join(" ") : "Something went wrong.");
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
-const blank: CostItemInput = { title: "", system: "Structure", unit: "sq ft", minPerUnit: 0, maxPerUnit: 0, cities: [], assumptions: "", exclusions: "", confidence: "LOW", source: "", active: true };
+const blank: CostItemInput = { title: "", system: "Structure", unit: "sq ft", minPerUnit: 0, maxPerUnit: 0, cities: [], assumptions: "", exclusions: "", confidence: "LOW", source: "", active: true, design: null };
 
 /**
  * Admin · Cost library (SSOT 14, 78 "initial cost database"). Unit rate ranges report authors use to estimate
@@ -48,7 +48,7 @@ export default function CostLibraryAdmin() {
   const problems = form.title ? costItemProblems(current) : [];
   const startEdit = (item: LibraryItem) => {
     setEditing(item);
-    setForm({ title: item.title, system: item.system, unit: item.unit, minPerUnit: item.minPerUnit, maxPerUnit: item.maxPerUnit, cities: item.cities, assumptions: item.assumptions, exclusions: item.exclusions, confidence: item.confidence, source: item.source, active: item.active });
+    setForm({ title: item.title, system: item.system, unit: item.unit, minPerUnit: item.minPerUnit, maxPerUnit: item.maxPerUnit, cities: item.cities, assumptions: item.assumptions, exclusions: item.exclusions, confidence: item.confidence, source: item.source, active: item.active, design: item.design ?? null });
     setCities(item.cities.join(", "));
     setMessage(null);
   };
@@ -85,7 +85,7 @@ export default function CostLibraryAdmin() {
         <div>
           <p className="ops-kicker">ADMIN</p>
           <h1>Cost library</h1>
-          <p className="ops-muted">Unit rate ranges report authors use to estimate findings. Keep them close to real local quotes: every estimate shows its source, date, assumptions and exclusions, and is never called a quote. Every change is in the audit log.</p>
+          <p className="ops-muted">Unit rate ranges report authors use to estimate findings, and that the Design Studio uses for its parts lists. Keep them close to real local quotes: every estimate shows its source, date, assumptions and exclusions, and is never called a quote. Every change is in the audit log.</p>
         </div>
       </header>
       {message && <p className={`ops-message ops-message--${message.tone}`} role="status">{message.text}</p>}
@@ -103,6 +103,18 @@ export default function CostLibraryAdmin() {
             <label className="ops-field"><span>Confidence</span><select className="ops-input" value={form.confidence} onChange={(e) => field("confidence", e.target.value as CostItemInput["confidence"])}><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option></select></label>
           </div>
           <label className="ops-field"><span>Cities (comma-separated; empty means every city)</span><input className="ops-input" value={cities} onChange={(e) => setCities(e.target.value)} /></label>
+          <label className="ops-field"><span>Also prices in the Design Studio (optional)</span>
+            <select
+              className="ops-input" value={form.design ?? ""}
+              onChange={(e) => {
+                const design = (e.target.value || null) as DesignPart | null;
+                setForm({ ...form, design, ...(design ? { system: "Interior", unit: designUnits(design).includes(form.unit) ? form.unit : designUnits(design)[0]! } : {}) });
+              }}
+            >
+              <option value="">Nothing: repair work only</option>
+              {DESIGN_PARTS.map((p) => <option key={p} value={p}>{designPartLabel(p)} (per {designUnits(p).join(", ")})</option>)}
+            </select>
+          </label>
           <label className="ops-field"><span>Assumes</span><textarea className="ops-input" rows={2} value={form.assumptions} maxLength={600} onChange={(e) => field("assumptions", e.target.value)} /></label>
           <label className="ops-field"><span>Excludes</span><textarea className="ops-input" rows={2} value={form.exclusions} maxLength={600} onChange={(e) => field("exclusions", e.target.value)} /></label>
           <label className="ops-field"><span>Source (e.g. “3 vendor quotes, Indore, Nov 2026”)</span><input className="ops-input" value={form.source} maxLength={300} onChange={(e) => field("source", e.target.value)} /></label>
@@ -124,7 +136,7 @@ export default function CostLibraryAdmin() {
             <tbody>
               {items.map((i) => (
                 <tr key={i.id}>
-                  <td><strong>{i.title}</strong><br /><span className="ops-muted">{i.system}</span></td>
+                  <td><strong>{i.title}</strong><br /><span className="ops-muted">{i.system}{i.design ? ` · Design Studio: ${designPartLabel(i.design)}` : ""}</span></td>
                   <td>{rupees(i.minPerUnit)}–{rupees(i.maxPerUnit)} / {i.unit}</td>
                   <td>{i.cities.length ? i.cities.join(", ") : "All cities"}</td>
                   <td>{confidenceLabel[i.confidence]}<br /><span className="ops-muted">{i.source} · {formatDate(i.updatedAt)}</span></td>

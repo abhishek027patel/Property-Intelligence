@@ -311,7 +311,7 @@ export function createApp(
     log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); },
     allowance: async (userId) => (await aiCounter.hit([{ key: `design-ai:user:${userId}`, limit: { limit: config.studio?.aiDailyLimit ?? 40, windowSeconds: 86_400 } }], Date.now()))[0] === 0,
   });
-  app.use(designRouter({ enabled: config.studio?.enabled ?? false, designs: stores.designs, versions: stores.designVersions, properties: stores.properties, assistant: designAssistant, report: createReportSource({ workspaces: stores.workspaces, jobs: stores.opsJobs, drafts: stores.drafts }), customerAppUrl: config.customerAppUrl }));
+  app.use(designRouter({ enabled: config.studio?.enabled ?? false, designs: stores.designs, versions: stores.designVersions, properties: stores.properties, assistant: designAssistant, report: createReportSource({ workspaces: stores.workspaces, jobs: stores.opsJobs, drafts: stores.drafts }), customerAppUrl: config.customerAppUrl, rates: stores.costLibrary }));
   const checklistFor = async (jobId: string) => {
     const job = await stores.inspectionJobs.get(jobId);
     const version = job ? await stores.checklists.get(job.data.checklistId) : null;

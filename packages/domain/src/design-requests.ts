@@ -121,6 +121,9 @@ const SIDES: [Wall | null, RegExp][] = [
 const WALL_WORDS: [Wall, RegExp][] = [["W", /\bleft\b/i], ["E", /\bright\b/i], ["N", /\b(top|upper)\b/i], ["S", /\b(bottom|lower)\b/i]];
 const COMPASS = /\b(north|south|east|west)(ern|[- ]?facing)?\b/i;
 
+/** Prices come from the cost library, never from a chat reply. */
+const PRICE = /\b(how much|costs?|prices?|budget|estimate)\b/i;
+
 /** Every item named in the text, with where it is; "coffee table" is one mention, not also "table". */
 function mentions(text: string): { start: number; end: number }[] {
   let rest = text;
@@ -172,8 +175,8 @@ export type DesignRequestResult = {
   notes: string[];
   /** The parts that were not understood, quoted as written. */
   notUnderstood: string[];
-  /** The message was about rooms, doors or windows, which only the rules may change (never an AI model). */
-  aboutRooms: boolean;
+  /** Rooms, doors, windows and prices: only the rules answer about these, never an AI model. */
+  rulesOnly: boolean;
 };
 
 /** What a reply says about the parts that were not done: questions, reasons, and words that were not understood. */
@@ -290,7 +293,7 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
   const withoutRooms = (t: string) => ed.data.rooms.reduce((s, r) => s.replace(r.name.toLowerCase(), " "), ownNames(t).toLowerCase());
   const which = (g: DesignRoom[]) => (g.length === 1 ? g[0]! : (ed.notes.push(`Which room do you mean: ${g.map((r) => r.name).join(" or ")}?`), null));
   const noCompass = (t: string) => COMPASS.test(t) && ed.notes.push("The plan does not know where north is. Say left, right, top or bottom, as drawn.") > 0;
-  let aboutRooms = false, lastRoom: DesignRoom | null = null;
+  let rulesOnly = false, lastRoom: DesignRoom | null = null;
 
   /** "The kitchen is to the right of the living room", "turn the kitchen". True when it was about a room, done or not. */
   const readRoom = (t: string): boolean => {
@@ -340,9 +343,10 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     return true;
   };
 
-  for (const t of parts(tidy(text))) {
+  const said = parts(tidy(text));
+  for (const t of said) {
     if (!NEGATIVE.test(t) && (readOpening(t) || readRoom(t))) {
-      aboutRooms = true;
+      rulesOnly = true;
       continue;
     }
     const swap = SWAP.exec(t);
@@ -370,12 +374,17 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
         ed.resize(i, { width });
       });
     if (!ok && !NEGATIVE.test(t)) ok = setStyle(t);
+    if (!ok && PRICE.test(t)) {
+      ed.notes.push("Open “Parts and cost” under the plan to see what this design needs and what it may cost. I cannot design to a budget yet.");
+      rulesOnly = said.length === 1;
+      continue;
+    }
     const where = ok ? PLACED.exec(t)?.[0] : undefined;
     if (where && !notUnderstood.includes(where)) notUnderstood.push(where);
     const quoted = t.length > 120 ? `${t.slice(0, 117)}…` : t;
     if (!ok && !notUnderstood.includes(quoted)) notUnderstood.push(quoted);
   }
-  return { ops: ed.ops, done: ed.done, notes: ed.notes, notUnderstood, aboutRooms };
+  return { ops: ed.ops, done: ed.done, notes: ed.notes, notUnderstood, rulesOnly };
 }
 
 /* ---------- The first message ---------- */

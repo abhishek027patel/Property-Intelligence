@@ -10,6 +10,7 @@ import { AI_NOTICE, designs, errorMessage, errorStatus, takeNote, type DesignVie
 import { signIn, useWho } from "@/lib/session";
 import Arrange from "./arrange";
 import Composer from "./composer";
+import Parts from "./parts";
 import Plan from "./plan";
 import Top, { SampleNotice } from "./top";
 
@@ -283,6 +284,7 @@ export default function Workspace({ designId }: { designId: string }) {
               <ul>{data.rooms.map((r) => <li key={r.id}>{r.name}: {(r.width / 1000).toFixed(1)} × {(r.depth / 1000).toFixed(1)} m <small>{measurementLabel[r.measurement]}</small></li>)}</ul>
             </section>
           </div>
+          <Parts designId={designId} version={shown.version.version} title={latest.design.title} />
           <p className="st-delete">
             {confirmDelete ? (
               <>Delete this design and all {latest.version.version} versions? This cannot be undone.

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
-import { COST_UNITS, costItemProblems, type CostItem, type CostItemInput } from "../../domain/cost-library.ts";
+import { COST_UNITS, costItemProblems, DESIGN_PARTS, type CostItem, type CostItemInput } from "../../domain/cost-library.ts";
 import { param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
 import { notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
@@ -20,6 +20,7 @@ const inputSchema = z.object({
   confidence: z.enum(["LOW", "MEDIUM", "HIGH"]),
   source: z.string().max(300),
   active: z.boolean(),
+  design: z.enum(DESIGN_PARTS as [string, ...string[]]).nullable().optional(),
 });
 
 /**

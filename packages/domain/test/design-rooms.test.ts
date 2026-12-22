@@ -89,7 +89,7 @@ test("windows: asks which wall, refuses inside walls, takes a size, never guesse
 
 test("requests about furniture near doors and windows are still about furniture", () => {
   const r = readDesignRequest(templateById("2bhk")!.data, "Add a study desk to bedroom 2 near the window");
-  assert.equal(r.aboutRooms, false);
+  assert.equal(r.rulesOnly, false);
   assert.equal(r.ops[0]?.op, "addItem");
   assert.deepEqual(readDesignRequest(templateById("2bhk")!.data, "Make the windows bigger").ops, []);
   assert.deepEqual(readDesignRequest(templateById("2bhk")!.data, "Don't add a door to the kitchen").ops, []);
