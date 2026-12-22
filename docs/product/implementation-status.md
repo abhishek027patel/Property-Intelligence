@@ -508,3 +508,16 @@ Built and tested with a stand-in model. **Not released:** it needs a passing eva
 - ✅ API: `POST /v1/designs/{id}/messages`, `POST /v1/design-briefs`.
 
 👤 To release: choose a provider and run the "AI evaluation" workflow for `design-change` (or `eval:ai design-change` locally), then merge the result. Counsel to review the notice about the AI provider.
+
+## 39. Design Studio, part 4: designing from the property's report (SSOT 137.6–137.7) — 23 Dec 2026
+
+Behind the same switch (`STUDIO_ENABLED`). Needs no AI.
+
+- ✅ A customer with a delivered report can start a design from it, after a plain agreement that says what is used. Only their own property, and only after QA and delivery.
+- ✅ The plan starts from the room sizes the inspector measured, marked "Measured by the inspector", and nobody can edit those sizes. An inspection does not record how rooms connect or where doors and windows are, so rooms are shown side by side and the design says so. No floor plan is invented.
+- ✅ Open findings show next to the design with what they mean for it (damp, electrical, structure and cracks, others use the report's own recommendation). Severity, verification and issue status stay separate. Items concerned are marked on the plan, and the chat says so when a change puts something there. Notes inform, never block, and never lead to products.
+- ✅ A finding is tied to a room only when its location clearly names one; otherwise it is listed as not matched.
+- ✅ Findings are read from the report each time, never stored in the design and never sent to the AI provider. The owner can stop using the report at any time.
+- ✅ API: `GET /v1/design-properties`, `DELETE /v1/designs/{id}/report`, `propertyId` and `useReportData` on `POST /v1/design-briefs`.
+
+Not done: arranging the measured rooms into the real plan (needs the customer's floor plan or a way to place rooms and doors); matching "north wall" to a side of the plan (needs the plan's direction); notes for ceiling height against full-height wardrobes; linking a report to a design that already exists.

@@ -81,7 +81,14 @@ export type DesignItem = { id: string; roomId: string; type: ItemType; name: str
 /** The customer's finishes, as #RRGGBB, to draw the design with. The platform's own palette does not apply to them. */
 export type StylePalette = { floor: string; tile: string; wood: string; fabric: string; stone: string };
 export type DesignStyle = { name: string; notes: string; palette?: StylePalette | null };
-export type DesignData = { rooms: DesignRoom[]; openings: DesignOpening[]; items: DesignItem[]; style: DesignStyle | null };
+export type DesignData = {
+  rooms: DesignRoom[];
+  openings: DesignOpening[];
+  items: DesignItem[];
+  style: DesignStyle | null;
+  /** SIDE_BY_SIDE: room sizes are known but not how the rooms connect, so the plan must not look like a floor plan. */
+  layout?: "SIDE_BY_SIDE";
+};
 
 /** SSOT 137.10. Only CONCEPT is used until professional review, quotes and execution are built. */
 export const DESIGN_STATUSES = ["CONCEPT", "PROFESSIONALLY_REVIEWED", "APPROVED_FOR_QUOTE", "QUOTED", "ORDERED", "IN_EXECUTION", "COMPLETED", "COMPLETION_VERIFIED", "WARRANTY"] as const;
@@ -182,12 +189,13 @@ export function checkDesign(data: DesignData, opts: { base?: DesignData | null; 
       if (overlaps(roomRect(a), roomRect(b))) err("room-overlap", `${a.name} and ${b.name} overlap.`, a.id, b.id);
     }
 
-  // Inspector measurements come only from the platform: an edit may not add one or change a measured room's size or place.
+  // Inspector measurements come only from the platform: an edit may not add one or change a measured
+  // room's size. Where the room sits on the plan is not measured, so it may move.
   const baseRooms = new Map((opts.base?.rooms ?? []).map((r) => [r.id, r]));
   for (const r of data.rooms) {
     if (r.measurement !== "INSPECTOR") continue;
     const b = baseRooms.get(r.id);
-    if (!b || b.measurement !== "INSPECTOR" || b.x !== r.x || b.y !== r.y || b.width !== r.width || b.depth !== r.depth)
+    if (!b || b.measurement !== "INSPECTOR" || b.width !== r.width || b.depth !== r.depth || b.ceilingHeight !== r.ceilingHeight)
       err("measurement-source", `${r.name}: only the platform can mark a room as measured by the inspector. Choose “Measured by you” or “Estimated”.`, r.id);
   }
 
@@ -229,6 +237,8 @@ export function checkDesign(data: DesignData, opts: { base?: DesignData | null; 
 
   const total = data.rooms.reduce((s, r) => s + roomAreaM2(r), 0);
   if (opts.carpetAreaM2 && total > opts.carpetAreaM2 * 1.02) err("over-area", `The rooms add up to ${total.toFixed(1)} m², more than the ${opts.carpetAreaM2.toFixed(1)} m² carpet area.`);
+
+  if (data.layout === "SIDE_BY_SIDE") warn("arrangement", "Rooms are shown side by side. The inspection recorded their sizes, not how they connect or where doors and windows are.");
 
   const unmeasured = data.rooms.filter((r) => r.measurement === "ESTIMATED");
   if (unmeasured.length) warn("approximate", `${unmeasured.length === data.rooms.length ? "All rooms are" : `${unmeasured.length} room${unmeasured.length > 1 ? "s are" : " is"}`} estimated. Confirm sizes on site before ordering anything.`, ...unmeasured.map((r) => r.id));
@@ -304,7 +314,7 @@ export function applyDesignPatch(data: DesignData, ops: readonly DesignPatchOp[]
       case "setStyle": style = p.style ? { ...p.style } : null; break;
     }
   }
-  return { data: { rooms, openings, items, style }, problems };
+  return { data: { ...(data.layout ? { layout: data.layout } : {}), rooms, openings, items, style }, problems };
 }
 
 /* ---------- Starting points (platform templates, SSOT 137.8) ---------- */

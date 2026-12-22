@@ -4,7 +4,9 @@ import {
   applyDesignPatch, checkDesign, designLabels, designSummary, templateById,
   type DesignCheck, type DesignData, type DesignLabel, type DesignPatchOp, type DesignSummary, type VersionSource,
 } from "@pi/domain/design";
+import { conditionNotes, designFromInspection, measuredRooms, notesForChange, openFindings, type ConditionNote } from "@pi/domain/design-report";
 import { readDesignBrief, readDesignRequest, requestNotes } from "@pi/domain/design-requests";
+import { samplePropertyWorkspace } from "@pi/domain/sample";
 import { ApiError, createApiClient } from "@pi/web-auth/api";
 import { CSRF_HEADERS } from "@pi/web-auth/session";
 import { API_URL, SIGN_IN_ENABLED, usingApi } from "@/lib/config";
@@ -21,14 +23,22 @@ export type DesignView = {
   summary: DesignSummary;
   /** Whether messages the fixed rules cannot read go to an AI model. */
   ai: boolean;
+  /** The linked property's report: open findings and what they mean for this design. Null when none is linked. */
+  report: DesignReport | null;
 };
+export type DesignReport = { propertyId: string; title: string; url: string | null; notes: ConditionNote[] };
+/** A property with a delivered report that a design can start from. */
+export type ReportOffer = { propertyId: string; title: string; location: string; measuredRooms: number; openFindings: number };
 /** The answer to a message: what was said (questions, what was not done), and the new version if the design changed. */
 export type DesignAnswer = { by: "rules" | "ai"; notes: string; view: DesignView | null };
 type Change = { request?: string | null; summary: string; patch?: DesignPatchOp[]; data?: DesignData };
 
 export interface Designs {
   list(): Promise<{ ai: boolean; designs: DesignListItem[] }>;
-  start(brief: string): Promise<DesignAnswer>;
+  reports(): Promise<ReportOffer[]>;
+  /** propertyId only after the customer agreed to use that property's report. */
+  start(brief: string, propertyId: string | null): Promise<DesignAnswer>;
+  stopReport(id: string): Promise<void>;
   send(id: string, input: { baseVersion: number; message: string; selectedId: string | null }): Promise<DesignAnswer>;
   get(id: string): Promise<DesignView>;
   versions(id: string): Promise<VersionItem[]>;
@@ -47,7 +57,9 @@ const at = (id: string) => `/v1/designs/${encodeURIComponent(id)}`;
 
 const remote: Designs = {
   list: async () => (await api<{ ai: boolean; designs: DesignListItem[] }>("/v1/designs")).data,
-  start: async (brief) => (await api<DesignAnswer>("/v1/design-briefs", { method: "POST", body: { brief } })).data,
+  reports: async () => (await api<{ properties: ReportOffer[] }>("/v1/design-properties")).data.properties,
+  start: async (brief, propertyId) => (await api<DesignAnswer>("/v1/design-briefs", { method: "POST", body: { brief, propertyId, useReportData: propertyId !== null } })).data,
+  stopReport: async (id) => void (await api(`${at(id)}/report`, { method: "DELETE" })),
   send: async (id, body) => (await api<DesignAnswer>(`${at(id)}/messages`, { method: "POST", body })).data,
   get: async (id) => (await api<DesignView>(at(id))).data,
   versions: async (id) => (await api<{ versions: VersionItem[] }>(`${at(id)}/versions`)).data.versions,
@@ -59,18 +71,23 @@ const remote: Designs = {
 
 /* ---------- Sample mode: the same rules, kept in this tab's memory ---------- */
 
-type Kept = { title: string; updatedAt: string; versions: (VersionItem & { data: DesignData })[] };
+type Kept = { title: string; updatedAt: string; report?: boolean; versions: (VersionItem & { data: DesignData })[] };
 const kept = new Map<string, Kept>();
 export const SAMPLE_ID = "DES-SAMPLE";
+export const SAMPLE_REPORT_ID = "DES-SAMPLE-REPORT";
+/** SAMPLE room sizes for the sample property. */
+const sampleRooms = ([["Living and dining", "6.4", "4.2"], ["Kitchen", "3.2", "2.7"], ["Primary bedroom", "4.3", "3.7"], ["Bedroom 2", "3.7", "3.4"], ["Bedroom 3", "3.4", "3.2"], ["Primary bathroom", "2.5", "1.7"], ["Bathroom", "2.3", "1.6"], ["Utility", "2.0", "1.5"]] as const)
+  .map(([room, lengthM, widthM], i) => ({ id: `R-${i}`, room, lengthM, widthM, heightM: "2.9" }));
+const sampleReport = (data: DesignData): DesignReport => ({ propertyId: samplePropertyWorkspace.property.id, title: samplePropertyWorkspace.property.title, url: null, notes: conditionNotes(data, samplePropertyWorkspace.report.findings) });
 
 function sampleView(id: string, n?: number): DesignView {
   const k = kept.get(id);
   const v = k?.versions[(n ?? k.versions.length) - 1];
   if (!k || !v) throw new ApiError(404, "This design was not found.", []);
-  const base = k.versions[v.version - 2]?.data ?? null;
   return structuredClone({
     design: { id, title: k.title, latestVersion: k.versions.length, updatedAt: k.updatedAt },
-    version: v, check: checkDesign(v.data, { base }), labels: designLabels(v.data), summary: designSummary(v.data), ai: false,
+    version: v, check: checkDesign(v.data, { base: k.versions[0]!.data }), labels: designLabels(v.data), summary: designSummary(v.data), ai: false,
+    report: k.report ? sampleReport(v.data) : null,
   });
 }
 function keepVersion(id: string, base: DesignData, c: Change) {
@@ -83,17 +100,21 @@ function keepVersion(id: string, base: DesignData, c: Change) {
 }
 const sample: Designs = {
   list: async () => ({ ai: false, designs: [...kept].map(([id, k]) => ({ id, title: k.title, latestVersion: k.versions.length, updatedAt: k.updatedAt })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) }),
-  start: async (brief) => {
-    const id = `DES-${crypto.randomUUID()}`, read = readDesignBrief(brief, (t) => templateById(t)!.data), t = templateById(read.templateId)!;
-    kept.set(id, { title: read.title, updatedAt: "", versions: [] });
-    keepVersion(id, t.data, { request: brief, patch: read.result.ops, summary: `Started from “${t.name}”. ${read.result.done.join(" ")}`.trim() });
+  reports: async () => [{ ...samplePropertyWorkspace.property, propertyId: samplePropertyWorkspace.property.id, measuredRooms: measuredRooms(sampleRooms).length, openFindings: openFindings(samplePropertyWorkspace.report.findings).length }],
+  stopReport: async (id) => void (kept.get(id)!.report = false),
+  start: async (brief, propertyId) => {
+    const measured = propertyId ? designFromInspection(sampleRooms) : null;
+    const id = `DES-${crypto.randomUUID()}`, read = readDesignBrief(brief, (t) => templateById(t)!.data, measured), t = templateById(read.templateId)!;
+    kept.set(id, { title: read.title, updatedAt: "", versions: [], report: measured !== null });
+    keepVersion(id, measured ?? t.data, { request: brief, patch: read.result.ops, summary: `${measured ? "Started from the room sizes your inspector measured." : `Started from “${t.name}”.`} ${read.result.done.join(" ")}`.trim() });
     return { by: "rules", notes: [read.templateNote, requestNotes(read.result)].filter(Boolean).join("\n"), view: sampleView(id) };
   },
   send: async (id, { message, selectedId }) => {
     const data = sampleView(id).version.data, r = readDesignRequest(data, message, { selectedId }), notes = requestNotes(r);
     if (!r.ops.length) return { by: "rules", notes: notes || "There is nothing to change.", view: null };
     keepVersion(id, data, { request: message, patch: r.ops, summary: r.done.join(" ") });
-    return { by: "rules", notes, view: sampleView(id) };
+    const view = sampleView(id);
+    return { by: "rules", notes: [notes, view.report ? notesForChange(view.report.notes, data) : ""].filter(Boolean).join("\n"), view };
   },
   get: async (id) => sampleView(id),
   versions: async (id) => sampleView(id) && kept.get(id)!.versions.map(({ data: _data, ...v }) => v).reverse(),
@@ -113,6 +134,13 @@ if (!usingApi) {
   keepVersion(SAMPLE_ID, kept.get(SAMPLE_ID)!.versions[0]!.data, { request: "Make the sofa bigger", summary: "Sofa in Living and dining is now 2,400 mm wide (was 2,200 mm).", patch: [{ op: "updateItem", id: "sofa", set: { width: 2400, x: 700 } }] });
 }
 
+if (!usingApi) {
+  // The sample property's report in a design, for the same reason.
+  const measured = designFromInspection(sampleRooms)!;
+  kept.set(SAMPLE_REPORT_ID, { title: "3BHK from its report", updatedAt: "", versions: [], report: true });
+  keepVersion(SAMPLE_REPORT_ID, measured, { request: "Calm light oak for the whole home.", summary: "Started from the room sizes your inspector measured. Style set to Calm light oak.", patch: [{ op: "setStyle", style: { name: "Calm light oak", notes: "Light oak floor and joinery, soft grey fabric, warm lights." } }] });
+}
+
 export const designs: Designs = usingApi ? remote : sample;
 
 export function errorMessage(e: unknown): string {
@@ -121,7 +149,7 @@ export function errorMessage(e: unknown): string {
 export const errorStatus = (e: unknown): number => (e instanceof ApiError ? e.status : 0);
 
 /** Shown wherever a message can be sent, while AI is on (DPDP: say what goes where before it goes). */
-export const AI_NOTICE = "Your message and the plan are sent to our AI provider, without your name or account. Leave out addresses and phone numbers.";
+export const AI_NOTICE = "Your message and the plan are sent to our AI provider, without your name, account or report findings. Leave out addresses and phone numbers.";
 
 /** What the assistant adds to the first reply (parts of the brief it could not use), shown once after opening. */
 const firstNotes = new Map<string, string>();

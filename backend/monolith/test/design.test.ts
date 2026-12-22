@@ -160,13 +160,16 @@ test("a save that stopped half-way does not block the design", async () => {
   assert.equal(saved.body.version.data.items.some((i: { id: string }) => i.id === "tv"), false);
 });
 
-test("using a property's report needs ownership and the owner's agreement", async () => {
+test("using a property's report needs ownership, the owner's agreement and a delivered report", async () => {
   const owner = "cust-design-link";
   const p = await call(on, "POST", "/v1/properties", owner, { sourceMode: "address", source: `Flat ${randomUUID().slice(0, 6)}, Lake View`, propertyType: "Apartment", intent: "Considering purchase", city: "Pune", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } });
   assert.equal(p.status, 201, JSON.stringify(p.body));
   const propertyId = p.body.id as string;
   assert.equal((await call(on, "POST", "/v1/designs", owner, { title: "Linked", template: "2bhk", propertyId })).status, 422, "agreement needed");
   assert.equal((await call(on, "POST", "/v1/designs", "not-the-owner", { title: "Linked", template: "2bhk", propertyId, useReportData: true })).status, 404);
+  assert.equal((await call(on, "POST", "/v1/designs", owner, { title: "Linked", template: "2bhk", propertyId, useReportData: true })).status, 409, "nothing delivered yet");
+  const sample = (await stores.workspaces.get("PI-IND-2026-000184"))!.data;
+  await stores.workspaces.save(propertyId, { ...sample, isSample: false, property: { ...sample.property, id: propertyId } }, 0);
   const linked = await call(on, "POST", "/v1/designs", owner, { title: "Linked", template: "2bhk", propertyId, useReportData: true });
   assert.equal(linked.status, 201);
   assert.equal(linked.body.design.link.propertyId, propertyId);

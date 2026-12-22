@@ -67,6 +67,17 @@ const ROOM_WORDS: [RoomType, RegExp][] = [
   ["DINING", /\bdining (room|area)\b/i],
 ];
 
+/** The kind of a room from its name, for rooms named by people ("Primary bedroom", "Utility"). */
+export function roomTypeOf(name: string): RoomType {
+  if (/\b(store|storage)\b/i.test(name)) return "STORE";
+  if (/\bstudy\b/i.test(name)) return "STUDY";
+  if (/\bdining\b/i.test(name) && !/\bliving\b/i.test(name)) return "DINING";
+  return ROOM_WORDS.find(([, re]) => re.test(name))?.[0] ?? "OTHER";
+}
+
+/** Every kind of room a text mentions. */
+export const roomTypesIn = (text: string): RoomType[] => ROOM_WORDS.filter(([, re]) => re.test(text)).map(([type]) => type);
+
 /* ---------- Reading a request ---------- */
 
 const ADD = /\b(add|put|place|include|need|want|get me|give me|fit|with (?:an?|more|extra|two|three|\d))\b/i;
@@ -93,6 +104,8 @@ function mmIn(text: string): number | null {
 const SURFACE = /\b(walls?|ceilings?|curtains?|doors?|windows?|paint)\b/i;
 /** Where to put something, relative to something else: the fixed rules cannot follow it, so they must say so. */
 const PLACED = /\b(near|beside|next to|close to|under|below|above|over|behind|against|facing|opposite|between|in front of|in the (?:corner|middle|cent(?:re|er))|by the|along|away from|so that|so there)\b.*$/i;
+/** Reports say "primary", plans say "master": the same room. */
+export const MAIN_ROOM = /\b(master|primary|main) (bed|bath|wash)/i;
 const EACH = /\b(both|each|every|all)\b/i;
 const COUNTS = ["one", "two", "three", "four", "five", "six"];
 
@@ -166,9 +179,9 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     const s = t.toLowerCase();
     const full = ed.data.rooms.filter((r) => s.includes(r.name.toLowerCase()));
     if (full.length) return full.filter((r) => !full.some((o) => o !== r && o.name.length > r.name.length && o.name.toLowerCase().includes(r.name.toLowerCase())));
-    if (/\bmaster\b/i.test(t)) {
+    if (MAIN_ROOM.test(t)) {
       const wantsBath = /\bbath|washroom/i.test(t);
-      const m = ed.data.rooms.filter((r) => /master/i.test(r.name) && (r.type === "BATHROOM") === wantsBath);
+      const m = ed.data.rooms.filter((r) => MAIN_ROOM.test(r.name) && (r.type === "BATHROOM") === wantsBath);
       if (m.length) return m;
     }
     for (const [type, re] of ROOM_WORDS) if (re.test(t)) return ed.data.rooms.filter((r) => r.type === type);
@@ -277,18 +290,18 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
 
 export type DesignBrief = { title: string; templateId: string; templateNote: string | null; result: DesignRequestResult };
 
-/** Reads a first brief ("A calm 2BHK in light oak…"): picks the starting plan and applies what the rules understand. */
-export function readDesignBrief(message: string, dataFor: (templateId: string) => DesignData): DesignBrief {
+/** Reads a first brief ("A calm 2BHK in light oak…"): picks the starting plan (or uses the measured rooms, when there are any) and applies what the rules understand. */
+export function readDesignBrief(message: string, dataFor: (templateId: string) => DesignData, measured: DesignData | null = null): DesignBrief {
   const text = tidy(message);
   const m = /\b(\d)[ -]?(bhk|bed ?rooms?)\b/i.exec(text) ?? /\b(one|two|three|four|five)[- ](bhk|bed ?rooms?)\b/i.exec(text);
   const beds = m ? (Number(m[1]) || ["one", "two", "three", "four", "five"].indexOf(m[1]!.toLowerCase()) + 1) : null;
   const single = beds === null && /\b(my|a|one|this|the|our) (small |big |large )?(room|bed ?room|living room|study)\b/i.test(text);
   const templateId = beds === 1 ? "1bhk" : beds ? "2bhk" : single ? "room" : "2bhk";
-  const templateNote =
+  const templateNote = measured ? null :
     beds && beds > 2 ? `I can start from 1BHK and 2BHK plans today, so this begins as a 2BHK, not a ${beds}BHK.` : beds === null && !single ? "You did not say how big the home is, so this starts from a 2BHK plan." : null;
   const firstLine = text.trim().split(/[.\n!?]/)[0]!.trim();
   const title = (firstLine || "New design").slice(0, 60).trim();
   // The words that chose the plan are used up; what is left is the request.
   const rest = m ? text.replace(m[0], "home") : text;
-  return { title, templateId, templateNote, result: readDesignRequest(dataFor(templateId), rest) };
+  return { title, templateId, templateNote, result: readDesignRequest(measured ?? dataFor(templateId), rest) };
 }
