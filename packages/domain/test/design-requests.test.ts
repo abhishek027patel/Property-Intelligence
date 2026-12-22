@@ -153,6 +153,16 @@ test("every style has its colours; an unknown style is neutral", () => {
   assert.equal(paletteFor(null), NEUTRAL_PALETTE);
 });
 
+test("input built to be slow is not", () => {
+  const started = performance.now();
+  for (const t of ["1" + " ".repeat(50_000) + "x", "add " + "the ".repeat(20_000), "a sofa" + " and".repeat(20_000), ", ".repeat(30_000), "table ".repeat(10_000)]) {
+    readDesignBrief(t, () => plan());
+    readDesignRequest(plan(), t);
+  }
+  assert.ok(performance.now() - started < 3000);
+  assert.equal(readDesignBrief("a  2   BHK", () => plan()).templateNote, null);
+});
+
 test("odd input is safe", () => {
   for (const t of ["", "   ", "...", "🙂", "a".repeat(5000), "add add add", "move", "replace with"]) assert.deepEqual(readDesignRequest(plan(), t).ops, []);
   assert.deepEqual(readDesignRequest(plan("blank"), "add a sofa").ops, []);

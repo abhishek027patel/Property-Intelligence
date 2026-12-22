@@ -211,6 +211,14 @@ function perItem(part: string): string[] {
   return m.map((x, i) => (i === 0 ? head : `${head.replace(/\b(an?|the|our|my|one|two|three|four|five|six|\d)\s+$/i, "")}${part.slice(m[i - 1]!.end, x.start).replace(/^[\s,&+]*(and\b)?\s*/i, "")}`) + part.slice(x.start, x.end) + tail);
 }
 
+/**
+ * Bounded length and single spaces (line breaks kept), done without patterns that can backtrack: the readers below may
+ * then assume one space between words, so odd input with thousands of spaces costs nothing.
+ */
+function tidy(text: string): string {
+  return text.slice(0, DESIGN_LIMITS.requestChars).split("\n").map((l) => l.split(/[^\S\n]/).filter(Boolean).join(" ")).join("\n");
+}
+
 /** Sentences, then parts joined by "and", "then" or a comma when a new instruction starts. */
 function parts(text: string): string[] {
   const joiner = new RegExp(`\\s*(?:,|\\band\\b|\\bthen\\b|\\balso\\b)\\s*(?:(?:and|then|also|please)\\s+)*(?=(?:${VERBS})\\b)`, "i");
@@ -404,7 +412,7 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     return true;
   };
 
-  for (const t of parts(text.slice(0, 2000))) {
+  for (const t of parts(tidy(text))) {
     const swap = SWAP.exec(t);
     let ok = false;
     if (NEGATIVE.test(t)) ok = false;
@@ -450,8 +458,9 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
 export type DesignBrief = { title: string; templateId: string; templateNote: string | null; result: DesignRequestResult };
 
 /** Reads a first brief ("A calm 2BHK in light oak…"): picks the starting plan and applies what the rules understand. */
-export function readDesignBrief(text: string, dataFor: (templateId: string) => DesignData): DesignBrief {
-  const m = /\b(\d)\s*-?\s*(bhk|bed ?rooms?)\b/i.exec(text) ?? /\b(one|two|three|four|five)[- ](bhk|bed ?rooms?)\b/i.exec(text);
+export function readDesignBrief(message: string, dataFor: (templateId: string) => DesignData): DesignBrief {
+  const text = tidy(message);
+  const m = /\b(\d)[ -]?(bhk|bed ?rooms?)\b/i.exec(text) ?? /\b(one|two|three|four|five)[- ](bhk|bed ?rooms?)\b/i.exec(text);
   const beds = m ? (Number(m[1]) || ["one", "two", "three", "four", "five"].indexOf(m[1]!.toLowerCase()) + 1) : null;
   const single = beds === null && /\b(my|a|one|this|the|our) (small |big |large )?(room|bed ?room|living room|study)\b/i.test(text);
   const templateId = beds === 1 ? "1bhk" : beds ? "2bhk" : single ? "room" : "2bhk";
