@@ -89,6 +89,21 @@ test("a design uses the measured rooms, carries the report's notes, and can go b
   assert.equal((await call("POST", `/v1/designs/${id}/versions`, { baseVersion: 3, patch: [{ op: "updateRoom", id: "room-1", set: { width: 5000 } }] })).status, 422);
 });
 
+test("the owner joins the rooms up; the plan then says who arranged it, and a saved size still cannot change", async () => {
+  const id = (await call("POST", "/v1/design-briefs", brief)).body.view.design.id as string;
+  const said = await call("POST", `/v1/designs/${id}/messages`, { baseVersion: 1, message: "The kitchen is to the right of the living room and the primary bedroom is below the living room" });
+  assert.equal(said.body.by, "rules");
+  assert.equal(said.body.view.version.data.layout, "BY_OWNER");
+  const door = await call("POST", `/v1/designs/${id}/messages`, { baseVersion: 2, message: "Add a door between the kitchen and the living room" });
+  assert.equal(door.body.view.version.data.openings.length, 1);
+  const bedroom = door.body.view.version.data.rooms[2];
+  const apart = await call("POST", `/v1/designs/${id}/versions`, { baseVersion: 3, patch: [{ op: "turnRoom", id: bedroom.id }, { op: "moveRoom", id: bedroom.id, x: 20000, y: 20000 }] });
+  assert.equal(apart.status, 201, JSON.stringify(apart.body));
+  assert.equal(apart.body.version.data.layout, "SIDE_BY_SIDE");
+  assert.deepEqual([apart.body.version.data.rooms[2].width, apart.body.version.data.rooms[2].depth], [bedroom.depth, bedroom.width]);
+  assert.equal((await call("POST", `/v1/designs/${id}/versions`, { baseVersion: 4, patch: [{ op: "moveRoom", id: "ghost", x: 0, y: 0 }] })).status, 422);
+});
+
 test("findings are never stored in the design, and leave when the owner stops using the report", async () => {
   const id = (await call("POST", "/v1/design-briefs", brief)).body.view.design.id as string;
   assert.doesNotMatch(JSON.stringify((await stores.designVersions.list()).map((v) => v.data)), /moisture/i);
