@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  simple-plist>plist: 5.1.2
+
 importers:
 
   .:
@@ -148,6 +151,43 @@ importers:
         version: 7.0.2
 
   frontend/partners:
+    dependencies:
+      '@fontsource-variable/inter':
+        specifier: ^5.2.5
+        version: 5.3.1
+      '@fontsource/jetbrains-mono':
+        specifier: ^5.2.5
+        version: 5.3.1
+      '@pi/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@pi/web-auth':
+        specifier: workspace:*
+        version: link:../../packages/web-auth
+      next:
+        specifier: ^16.4.1
+        version: 16.5.1(@babel/core@7.29.17)(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: ^19
+        version: 19.3.1
+      react-dom:
+        specifier: ^19
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@types/node':
+        specifier: ^24
+        version: 24.19.4
+      '@types/react':
+        specifier: ^19
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19
+        version: 19.3.0(@types/react@19.3.3)
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+
+  frontend/studio:
     dependencies:
       '@fontsource-variable/inter':
         specifier: ^5.2.5
@@ -4705,9 +4745,9 @@ packages:
     resolution: {integrity: sha512-nDywThFk1i4BQK4twPQ6TA4RT8bDY96yeuCVBWL3ePARCiEKDRSrNGbFIgUJpLp+XeIR65v8ra7WuJOFUBtkMA==}
     engines: {node: '>=8'}
 
-  plist@3.1.1:
-    resolution: {integrity: sha512-ZIfcLJC+7E7FBFnDxm9MPmt7D+DidyQ26lewieO75AdhA2ayMtsJSES0iWzqJQbcVRSrTufQoy0DR94xHue0oA==}
-    engines: {node: '>=10.4.0'}
+  plist@5.1.2:
+    resolution: {integrity: sha512-sAsRKAzFGIdewBCE1IptS7Ncvi0JTjTkFrhjwjT6dDS+R3PIrSLosErSJCfpfnpJ1v5lRh7ZLQnERZnEiUDj/A==}
+    engines: {node: '>=18'}
 
   pngjs@3.4.0:
     resolution: {integrity: sha512-NCrCHhWmnQklfH4MtJMRjZ2a8c80qXeMlQMv2uVp9ISJMTt562SbGd6n2oq0PaPgKm7Z6pL9E2UlLIhC+SHL3w==}
@@ -10346,10 +10386,9 @@ snapshots:
     dependencies:
       find-up: 3.0.0
 
-  plist@3.1.1:
+  plist@5.1.2:
     dependencies:
       '@xmldom/xmldom': 0.9.12
-      base64-js: 1.5.1
       xmlbuilder: 15.1.1
 
   pngjs@3.4.0: {}
@@ -10926,7 +10965,7 @@ snapshots:
     dependencies:
       bplist-creator: 0.1.0
       bplist-parser: 0.3.1
-      plist: 3.1.1
+      plist: 5.1.2
 
   sisteransi@1.0.5: {}
 

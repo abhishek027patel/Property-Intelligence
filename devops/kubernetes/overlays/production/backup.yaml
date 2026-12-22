@@ -52,7 +52,7 @@ spec:
                   set -eu
                   run="$(date -u +%Y-%m-%dT%H%MZ)"
                   mkdir -p "/backup/$run"
-                  for area in platform property passport inspection operations reports evidence documents privacy partners keycloak_customers keycloak_staff keycloak_partners; do
+                  for area in platform property passport inspection operations reports evidence documents privacy partners design keycloak_customers keycloak_staff keycloak_partners; do
                     var="DATABASE_URL_$(echo "$area" | tr '[:lower:]' '[:upper:]')"
                     url="$(printenv "$var" || true)"
                     [ -n "$url" ] || { echo "$var is not set" >&2; exit 1; }

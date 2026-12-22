@@ -18,6 +18,10 @@ export const TARGETS = {
     port: 3003,
     pages: ["/", "/register", "/profile", "/leads", "/leads/QR-SAMPLE1", "/projects", "/projects/PRJ-SAMPLE"],
   },
+  studio: {
+    port: 3004,
+    pages: ["/", "/d/DES-SAMPLE"],
+  },
 };
 
 export const VIEWPORTS = [

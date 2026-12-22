@@ -119,6 +119,47 @@ test("owners create designs from templates, save checked versions and go back to
   assert.equal((await stores.designVersions.get(versionKey(id, 2)))!.data.data, null);
 });
 
+test("the chat message is kept with its version, exported, and cleared with the design", async () => {
+  const owner = "cust-design-chat";
+  const patch = [{ op: "setStyle", style: { name: "Calm light oak", notes: "" } }];
+  const created = await call(on, "POST", "/v1/designs", owner, { title: "Chat", template: "2bhk", request: "A calm 2BHK in oak", patch, summary: "Style set to Calm light oak." });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const id = created.body.design.id as string;
+  assert.equal(created.body.version.source, "PROMPT");
+  assert.equal(created.body.version.request, "A calm 2BHK in oak");
+  assert.equal(created.body.version.data.style.name, "Calm light oak");
+  assert.equal(created.body.version.summary, "Started from “2BHK”. Style set to Calm light oak.");
+  // A first change that does not fit is refused before anything is saved.
+  const before = (await call(on, "GET", "/v1/designs", owner)).body.designs.length;
+  assert.equal((await call(on, "POST", "/v1/designs", owner, { title: "Bad", template: "2bhk", patch: [{ op: "updateItem", id: "sofa", set: { x: 5000 } }] })).status, 422);
+  assert.equal((await call(on, "GET", "/v1/designs", owner)).body.designs.length, before);
+
+  await call(on, "POST", `/v1/designs/${id}/versions`, owner, { baseVersion: 1, request: "secret words about my home", patch: [{ op: "removeItem", id: "tv" }] });
+  const versions = await call(on, "GET", `/v1/designs/${id}/versions`, owner);
+  assert.deepEqual(versions.body.versions.map((v: { request: string }) => v.request), ["secret words about my home", "A calm 2BHK in oak"]);
+  assert.ok(!JSON.stringify((stores.outbox as unknown as { events: unknown[] }).events).includes("secret words"), "not in events");
+  const exported = await call(on, "POST", "/v1/me/data-export", owner);
+  assert.deepEqual(exported.body.designs[0].messages, ["A calm 2BHK in oak", "secret words about my home"]);
+  await call(on, "DELETE", `/v1/designs/${id}`, owner);
+  assert.equal((await stores.designVersions.get(versionKey(id, 2)))!.data.request, null);
+});
+
+test("a save that stopped half-way does not block the design", async () => {
+  const owner = "cust-design-orphan";
+  const id = (await call(on, "POST", "/v1/designs", owner, { title: "Orphan", template: "2bhk" })).body.design.id as string;
+  const v1 = (await stores.designVersions.get(versionKey(id, 1)))!.data;
+  const save = () => call(on, "POST", `/v1/designs/${id}/versions`, owner, { baseVersion: 1, patch: [{ op: "removeItem", id: "tv" }] });
+  // Version 2 exists but the design still says 1. Recent: it may be another tab, so this is a conflict.
+  await stores.designVersions.save(versionKey(id, 2), { ...v1, version: 2, createdAt: new Date().toISOString() }, 0);
+  assert.equal((await save()).status, 409);
+  // Old: nobody is coming back for it, so it is replaced.
+  await stores.designVersions.save(versionKey(id, 2), { ...v1, version: 2, createdAt: "2026-12-01T00:00:00.000Z" }, 1);
+  const saved = await save();
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  assert.equal(saved.body.design.latestVersion, 2);
+  assert.equal(saved.body.version.data.items.some((i: { id: string }) => i.id === "tv"), false);
+});
+
 test("using a property's report needs ownership and the owner's agreement", async () => {
   const owner = "cust-design-link";
   const p = await call(on, "POST", "/v1/properties", owner, { sourceMode: "address", source: `Flat ${randomUUID().slice(0, 6)}, Lake View`, propertyType: "Apartment", intent: "Considering purchase", city: "Pune", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } });

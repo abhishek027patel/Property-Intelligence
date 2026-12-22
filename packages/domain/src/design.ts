@@ -19,7 +19,7 @@
 export const DESIGN_RULES_VERSION = "design-rules-2026-12-21";
 
 /** Limits that keep a design file small enough to send to an AI model whole (SSOT 137.5: compact context). */
-export const DESIGN_LIMITS = { rooms: 40, items: 400, openings: 200, roomMm: 30_000, itemMm: 8_000, planMm: 200_000, titleChars: 80, patchOps: 60 } as const;
+export const DESIGN_LIMITS = { rooms: 40, items: 400, openings: 200, roomMm: 30_000, itemMm: 8_000, planMm: 200_000, titleChars: 80, patchOps: 60, requestChars: 2000 } as const;
 
 export const ROOM_TYPES = ["LIVING", "DINING", "KITCHEN", "BEDROOM", "BATHROOM", "UTILITY", "BALCONY", "PASSAGE", "STUDY", "POOJA", "STORE", "OTHER"] as const;
 export type RoomType = (typeof ROOM_TYPES)[number];
@@ -108,6 +108,8 @@ export type DesignVersion = {
   source: VersionSource;
   /** What changed, in a sentence, for the version list. */
   summary: string;
+  /** The customer's own words when the change was asked for in chat; cleared with the plan. */
+  request: string | null;
   createdBy: string;
   createdAt: string;
 };
@@ -304,6 +306,7 @@ export function applyDesignPatch(data: DesignData, ops: readonly DesignPatchOp[]
 
 /* ---------- Starting points (platform templates, SSOT 137.8) ---------- */
 
+const opening = (id: string, roomId: string, kind: OpeningKind, wall: Wall, offset: number, width: number): DesignOpening => ({ id, roomId, kind, wall, offset, width });
 const room = (id: string, name: string, type: RoomType, x: number, y: number, width: number, depth: number): DesignRoom => ({ id, name, type, x, y, width, depth, ceilingHeight: 2900, measurement: "ESTIMATED" });
 const item = (id: string, roomId: string, type: ItemType, x: number, y: number, rotation: Rotation = 0, size: Partial<Pick<DesignItem, "width" | "depth" | "height" | "name">> = {}): DesignItem => {
   const s = ITEM_TYPES[type];
@@ -325,7 +328,10 @@ export const DESIGN_TEMPLATES: DesignTemplate[] = [
     description: "Living, kitchen, one bedroom and a bath · about 41 m².",
     data: {
       rooms: [room("living", "Living and dining", "LIVING", 0, 0, 4200, 4200), room("kitchen", "Kitchen", "KITCHEN", 4200, 0, 2400, 2600), room("bath", "Bathroom", "BATHROOM", 4200, 2600, 2400, 1600), room("bed", "Bedroom", "BEDROOM", 0, 4200, 4200, 3400)],
-      openings: [{ id: "d1", roomId: "living", kind: "DOOR", wall: "W", offset: 600, width: 1000 }, { id: "d2", roomId: "bed", kind: "DOOR", wall: "N", offset: 3000, width: 900 }],
+      openings: [
+        opening("d1", "living", "DOOR", "W", 600, 1000), opening("d2", "bed", "DOOR", "N", 3000, 900), opening("d-kitchen", "kitchen", "OPENING", "W", 1300, 900), opening("d-bath", "bath", "DOOR", "W", 300, 750),
+        opening("w-living", "living", "WINDOW", "W", 2200, 1400), opening("w-kitchen", "kitchen", "WINDOW", "N", 700, 1000), opening("w-bath", "bath", "WINDOW", "E", 500, 600), opening("w-bed", "bed", "WINDOW", "S", 500, 1600),
+      ],
       items: [item("sofa", "living", "SOFA", 600, 3100), item("tv", "living", "TV_UNIT", 800, 150), item("qbed", "bed", "BED_QUEEN", 300, 4900), item("wr", "bed", "WARDROBE", 2700, 7000, 180, { width: 1300 }), item("ctr", "kitchen", "KITCHEN_COUNTER", 4250, 0, 0, { width: 2300 })],
       style: null,
     },
@@ -339,7 +345,12 @@ export const DESIGN_TEMPLATES: DesignTemplate[] = [
         room("living", "Living and dining", "LIVING", 0, 0, 5600, 4600), room("kitchen", "Kitchen", "KITCHEN", 5600, 0, 2800, 3000), room("bath2", "Bathroom", "BATHROOM", 8400, 0, 1600, 3000),
         room("passage", "Passage", "PASSAGE", 5600, 3000, 4400, 1600), room("bed2", "Bedroom 2", "BEDROOM", 0, 4600, 4200, 3400), room("master", "Master bedroom", "BEDROOM", 4200, 4600, 4200, 3400), room("bath1", "Master bath", "BATHROOM", 8400, 4600, 1600, 3400),
       ],
-      openings: [{ id: "d-main", roomId: "passage", kind: "DOOR", wall: "E", offset: 400, width: 1000 }, { id: "d-bed2", roomId: "bed2", kind: "DOOR", wall: "N", offset: 3000, width: 900 }, { id: "d-master", roomId: "master", kind: "DOOR", wall: "N", offset: 1800, width: 900 }],
+      openings: [
+        opening("d-main", "passage", "DOOR", "E", 400, 1000), opening("d-living", "living", "OPENING", "E", 3200, 1200), opening("d-kitchen", "kitchen", "DOOR", "S", 900, 900), opening("d-bath2", "bath2", "DOOR", "S", 500, 750),
+        opening("d-bed2", "bed2", "DOOR", "N", 3000, 900), opening("d-master", "master", "DOOR", "N", 1800, 900), opening("d-bath1", "bath1", "DOOR", "W", 2300, 750),
+        opening("w-living", "living", "WINDOW", "W", 1000, 2000), opening("w-kitchen", "kitchen", "WINDOW", "N", 700, 1200), opening("w-bath2", "bath2", "WINDOW", "E", 1000, 600),
+        opening("w-bed2", "bed2", "WINDOW", "S", 600, 1600), opening("w-master", "master", "WINDOW", "S", 1000, 2000), opening("w-bath1", "bath1", "WINDOW", "E", 1000, 600),
+      ],
       items: [
         item("sofa", "living", "SOFA", 800, 3400), item("tv", "living", "TV_UNIT", 900, 150), item("dining", "living", "DINING_TABLE", 3700, 1300),
         item("counter", "kitchen", "KITCHEN_COUNTER", 5600, 0), item("fridge", "kitchen", "FRIDGE", 7700, 0),

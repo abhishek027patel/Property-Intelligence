@@ -4,6 +4,9 @@ out/
 dist/
 *.tsbuildinfo
 next-env.d.ts
+# Written by `next dev` in each app; the project instructions are the root AGENTS.md.
+frontend/*/AGENTS.md
+frontend/*/CLAUDE.md
 .env
 .env.*
 !.env.example

@@ -65,7 +65,7 @@ The biggest remaining **MVP code gap** is AI (SSOT 84): only the report assistan
 | 15 Motion | ✅ scroll scenes, flows, reduced motion (section 21); hero video waits for a clip | ✅ |
 | 16 Accessibility + performance audit | ❌ (basics only: labels, focus, zoom) | ❌ |
 | 17 Final QA / handoff | ❌ | ❌ |
-| 20 AI Designer | 🟡 started early, switched off (section 36) | 🟡 |
+| 20 AI Designer | 🟡 started early, switched off (sections 36–37) | 🟡 |
 
 v0 visual identity (green accent, light auth pages, Arial): **kept as is for now** (product owner, 6 Dec 2026; SSOT 141.7).
 
@@ -480,5 +480,15 @@ Started ahead of the plan at the owner's request, behind `STUDIO_ENABLED` (off b
 - ✅ Its own database and login, `design` (ADR-005): migration, Docker, CI, backup check, Kubernetes notes. Request limits: 30 new designs a day, 600 saves an hour.
 - ✅ OpenAPI and `routes.json` (group `design`, planned next to DesignAIService on the AI service; the monolith serves it).
 
-Next: the Studio web app (`frontend/studio`, chat beside the design, version history, the same switch); then AI changes through a provider-neutral `DesignAIService` using `LLM_PROVIDER`; then the 3D view and condition notes from linked reports.
+## 37. Design Studio, part 2: the web app, chat first (SSOT 137) — 23 Dec 2026
 
+Still switched off: with `STUDIO_ENABLED` unset, every page of the app answers 404 (except `/healthz`), and so does the API.
+
+- ✅ `frontend/studio` (port 3004): the start screen (one prompt box, every past design beside it by date) and the design (chat on the left, the plan on the right; tabs on a phone). Same customer account as Property Intelligence, its own session.
+- ✅ The plan is drawn to scale from the design's data, in the chosen style's colours. Clicking an item makes it the subject ("make it bigger"). Labels, checks, room sizes and where each size came from are beside it.
+- ✅ Chat by fixed rules (`@pi/domain/design-requests`), not AI, and the screen says so: add (with counts, "both bedrooms"), remove, bigger, smaller, exact sizes, move (a distance, another wall, another room), turn, swap, "keep ours", three styles. New items get a free spot against a wall, clear of doors on both sides and of windows for tall items. It asks when two items match, never acts on a negative, and quotes back what it did not understand.
+- ✅ Every change is a saved version with the message that asked for it, so the conversation comes back with the design. Old versions open without generating anything; "Continue from this one" adds a version, so nothing is lost. Messages are exported with the account's data and cleared with the design.
+- ✅ Fixed on the way: a save interrupted half-way blocked the design for good; the home templates had no doors to kitchens and bathrooms, and no windows; the production backup job left out the design database; the browser could not use `PATCH` on the API directly; the partner portal's security policy blocked vendors' file uploads to storage.
+- ✅ CI: typecheck, build, browser and accessibility checks (switched on for the check only), Docker image. Compose profile `studio`.
+
+Not built yet: AI changes (`DesignAIService` through `LLM_PROVIDER`, with a golden set and release gate, SSOT 25), attachments (floor plans, photos), linking a property's report in the app (measured rooms and condition notes), 3D view, renders, cost range and parts list, Kubernetes deployment (waits for the opening).
