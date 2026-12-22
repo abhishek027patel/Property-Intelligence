@@ -119,6 +119,16 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .st-item[aria-disabled="true"] { cursor: default; }
 .st-item:not([aria-disabled="true"]):hover rect { filter: brightness(1.1); }
 .st-item:focus-visible rect { stroke: var(--blue); stroke-opacity: 1; stroke-width: 100; }
+.st-arrange { display: grid; gap: 10px; color: var(--text); font-size: 14px; }
+.st-arrange h2 { color: var(--white); font-size: 16px; }
+.st-arrange .st-chips { align-items: center; }
+.st-arrange .st-plan { min-width: 860px; }
+.st-room { fill: #3b82f6; fill-opacity: 0; stroke: var(--blue); stroke-opacity: 0; stroke-width: 90; cursor: grab; outline: none; touch-action: none; }
+.st-room:hover { fill-opacity: 0.12; }
+.st-room[aria-pressed="true"], .st-room:focus-visible { stroke-opacity: 1; }
+.st-room[data-moving] { fill-opacity: 0.35; cursor: grabbing; }
+.st-arrange-offer.open { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 16px; border: 1px solid var(--blue); border-radius: 14px; background: var(--s1); color: var(--text); font-size: 14px; }
+.st-arrange-offer.open p { flex: 1 1 320px; }
 .st-empty { padding: 48px; text-align: center; }
 .st-labels { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .st-labels li { padding: 4px 12px; border: 1px solid var(--line2); border-radius: 999px; background: var(--s1); color: var(--text); font-size: 12px; }

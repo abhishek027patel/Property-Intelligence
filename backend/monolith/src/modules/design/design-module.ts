@@ -11,6 +11,7 @@ import {
   designSummary,
   designTitleProblem,
   ITEM_TYPE_KEYS,
+  layoutOf,
   MEASUREMENT_SOURCES,
   OPENING_KINDS,
   ROOM_TYPES,
@@ -51,6 +52,8 @@ const opSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("addRoom"), room: roomSchema }),
   z.object({ op: z.literal("updateRoom"), id, set: roomSchema.omit({ id: true }).partial() }),
   z.object({ op: z.literal("removeRoom"), id }),
+  z.object({ op: z.literal("moveRoom"), id, x: mm, y: mm }),
+  z.object({ op: z.literal("turnRoom"), id }),
   z.object({ op: z.literal("addOpening"), opening: openingSchema }),
   z.object({ op: z.literal("removeOpening"), id }),
   z.object({ op: z.literal("addItem"), item: itemSchema }),
@@ -293,7 +296,7 @@ export function designRouter(deps: { enabled: boolean; designs: AggregateStore<D
     const d = stored.data;
     // How the rooms were laid out is the platform's to say: a whole design file cannot drop the notice.
     const { layout: _sent, ...rest } = next.data;
-    next = { ...next, data: base.layout ? { layout: base.layout, ...rest } : rest };
+    next = { ...next, data: base.layout ? { layout: layoutOf(rest.rooms), ...rest } : rest };
     const check = await checkAgainstFirst(d, next.data);
     if (next.problems.length || check.errors.length) throw invalid(check, next.problems);
     const at = now(), n = d.latestVersion + 1;

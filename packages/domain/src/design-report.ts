@@ -11,6 +11,7 @@
  * the moment the owner withdraws their agreement.
  */
 import { createDesignEditor, lower } from "./design-editor.ts";
+import { layInRows } from "./design-rooms.ts";
 import { MAIN_ROOM, roomTypeOf, roomTypesIn } from "./design-requests.ts";
 import { DESIGN_LIMITS, type DesignData, type DesignRoom, type ItemType, type RoomType } from "./design.ts";
 import type { RoomDimension } from "./inspection.ts";
@@ -18,8 +19,6 @@ import type { Finding } from "./property.ts";
 
 /* ---------- Rooms ---------- */
 
-/** Clear space between rooms on the plan, so nobody reads two rooms as neighbours. */
-const GAP = 900;
 const metres = (v: string): number | null => {
   const n = Number(v.trim());
   return v.trim() && Number.isFinite(n) && n > 0 ? Math.round(n * 1000) : null;
@@ -36,20 +35,9 @@ export function measuredRooms(rooms: readonly RoomDimension[]): DesignRoom[] {
     const height = metres(r.heightM);
     return [{ name: n > 1 ? `${given} ${n}` : given, width, depth, ceilingHeight: height && height <= 10_000 ? height : null }];
   });
-  // Rows, in the inspector's order, about as wide as they are tall.
-  const rowWidth = Math.max(...sized.map((r) => r.width), Math.sqrt(sized.reduce((s, r) => s + (r.width + GAP) * (r.depth + GAP), 0)) * 1.25);
-  let x = 0, y = 0, tallest = 0;
-  return sized.slice(0, DESIGN_LIMITS.rooms).map((r, i) => {
-    if (x > 0 && x + r.width > rowWidth) {
-      x = 0;
-      y += tallest + GAP;
-      tallest = 0;
-    }
-    const room: DesignRoom = { id: `room-${i + 1}`, name: r.name, type: roomTypeOf(r.name), x, y, width: r.width, depth: r.depth, ceilingHeight: r.ceilingHeight, measurement: "INSPECTOR" };
-    x += r.width + GAP;
-    tallest = Math.max(tallest, r.depth);
-    return room;
-  });
+  // In the inspector's order.
+  const kept = sized.slice(0, DESIGN_LIMITS.rooms), at = layInRows(kept);
+  return kept.map((r, i) => ({ id: `room-${i + 1}`, name: r.name, type: roomTypeOf(r.name), ...at[i]!, width: r.width, depth: r.depth, ceilingHeight: r.ceilingHeight, measurement: "INSPECTOR" }));
 }
 
 /** What a room of each kind starts with, like the platform templates; only what fits is placed. */

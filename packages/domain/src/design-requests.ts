@@ -9,8 +9,8 @@
  * - Each part of a request is applied only if the design still passes checkDesign; the others still go through.
  * - Pure function: the same request on the same design gives the same result.
  */
-import { createDesignEditor, homeRooms, lower } from "./design-editor.ts";
-import { DESIGN_LIMITS, ITEM_TYPES, type DesignData, type DesignItem, type DesignPatchOp, type DesignRoom, type DesignStyle, type ItemType, type RoomType, type StylePalette } from "./design.ts";
+import { createDesignEditor, homeRooms, lower, MAIN_DOOR } from "./design-editor.ts";
+import { DESIGN_LIMITS, ITEM_TYPES, type DesignData, type DesignItem, type DesignPatchOp, type DesignRoom, type DesignStyle, type ItemType, type OpeningKind, type RoomType, type StylePalette, type Wall } from "./design.ts";
 
 /* ---------- Styles the rules know. Customer finishes: the platform palette does not apply to them. ---------- */
 
@@ -109,6 +109,18 @@ export const MAIN_ROOM = /\b(master|primary|main) (bed|bath|wash)/i;
 const EACH = /\b(both|each|every|all)\b/i;
 const COUNTS = ["one", "two", "three", "four", "five", "six"];
 
+/* Rooms, doors and windows: where they are, said the way people say it. Left, right, top and bottom are as drawn. */
+const OPENING = /\b(?:(main|front|entrance) )?(door ?way|door|window|opening)s?\b/i;
+const SIDES: [Wall | null, RegExp][] = [
+  ["W", /\b(?:(?:on|at|to|is|towards) )*(?:the )?left(?: hand)?(?: side)? of\b/i],
+  ["E", /\b(?:(?:on|at|to|is|towards) )*(?:the )?right(?: hand)?(?: side)? of\b/i],
+  ["N", /\b(?:(?:on|at|to|is) )*(?:the )?(?:top of|above|over)\b/i],
+  ["S", /\b(?:(?:on|at|to|is) )*(?:the )?(?:bottom of|below|under|beneath)\b/i],
+  [null, /\b(?:(?:is|right) )*(?:next to|beside|adjacent to|attached to|adjoining|touching|joined to|connected to)\b/i],
+];
+const WALL_WORDS: [Wall, RegExp][] = [["W", /\bleft\b/i], ["E", /\bright\b/i], ["N", /\b(top|upper)\b/i], ["S", /\b(bottom|lower)\b/i]];
+const COMPASS = /\b(north|south|east|west)(ern|[- ]?facing)?\b/i;
+
 /** Every item named in the text, with where it is; "coffee table" is one mention, not also "table". */
 function mentions(text: string): { start: number; end: number }[] {
   let rest = text;
@@ -141,7 +153,7 @@ function tidy(text: string): string {
 
 /** Sentences, then parts joined by "and", "then" or a comma when a new instruction starts. */
 function parts(text: string): string[] {
-  const joiner = new RegExp(`\\s*(?:,|\\band\\b|\\bthen\\b|\\balso\\b)\\s*(?:(?:and|then|also|please)\\s+)*(?=(?:${VERBS})\\b)`, "i");
+  const joiner = new RegExp(`\\s*(?:,|\\band\\b|\\bthen\\b|\\balso\\b)\\s*(?:(?:and|then|also|please)\\s+)*(?=(?:${VERBS}|(?:(?:the|my|our) )?(?:\\w+ ){1,3}(?:is|goes)|an? (?:\\w+ )?(?:door|window|opening))\\b)`, "i");
   return text
     .split(/[;\n!?]+|\.(?=\s|$)/)
     .flatMap((s) => s.split(joiner))
@@ -160,6 +172,8 @@ export type DesignRequestResult = {
   notes: string[];
   /** The parts that were not understood, quoted as written. */
   notUnderstood: string[];
+  /** The message was about rooms, doors or windows, which only the rules may change (never an AI model). */
+  aboutRooms: boolean;
 };
 
 /** What a reply says about the parts that were not done: questions, reasons, and words that were not understood. */
@@ -174,9 +188,15 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
   const notUnderstood: string[] = [];
   const roomName = (id: string) => ed.room(id)?.name ?? "the room";
 
+  /** "Master bathroom" as this design calls it ("Primary bathroom"), so it is never read as the other bathroom. */
+  const ownNames = (t: string) =>
+    t.replace(/\b(master|primary|main) (bath ?room|bath|washroom|bed ?room)\b/gi, (said, _main, kind: string) => {
+      const m = ed.data.rooms.filter((r) => MAIN_ROOM.test(r.name) && (r.type === "BATHROOM") === !/^bed/i.test(kind));
+      return m.length === 1 ? m[0]!.name : said;
+    });
   /** Rooms named in the text: by their own name first ("bedroom 2"), then by kind ("the bedroom"). */
-  const roomsIn = (t: string): DesignRoom[] => {
-    const s = t.toLowerCase();
+  const roomsIn = (text: string): DesignRoom[] => {
+    const t = ownNames(text), s = t.toLowerCase();
     const full = ed.data.rooms.filter((r) => s.includes(r.name.toLowerCase()));
     if (full.length) return full.filter((r) => !full.some((o) => o !== r && o.name.length > r.name.length && o.name.toLowerCase().includes(r.name.toLowerCase())));
     if (MAIN_ROOM.test(t)) {
@@ -252,7 +272,79 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     return true;
   };
 
+  /** Rooms named in the text, in order, one group per name; "bedroom" with two bedrooms is one group of two. */
+  const namedRooms = (t: string): DesignRoom[][] => {
+    let s = ownNames(t).toLowerCase();
+    const found: { at: number; rooms: DesignRoom[] }[] = [];
+    const take = (at: number, length: number, rooms: DesignRoom[]) => {
+      if (at < 0 || !rooms.length) return;
+      found.push({ at, rooms });
+      s = s.slice(0, at) + "#".repeat(length) + s.slice(at + length);
+    };
+    for (const r of [...ed.data.rooms].sort((a, b) => b.name.length - a.name.length)) take(s.indexOf(r.name.toLowerCase()), r.name.length, [r]);
+    const main = /\b(master|primary|main) (bath ?room|bed ?room|bath|washroom)\b/.exec(s);
+    if (main) take(main.index, main[0].length, roomsIn(main[0]));
+    for (const [type, re] of ROOM_WORDS) { const m = re.exec(s); if (m) take(m.index, m[0].length, ed.data.rooms.filter((r) => r.type === type)); }
+    return found.sort((a, b) => a.at - b.at).map((f) => f.rooms);
+  };
+  const withoutRooms = (t: string) => ed.data.rooms.reduce((s, r) => s.replace(r.name.toLowerCase(), " "), ownNames(t).toLowerCase());
+  const which = (g: DesignRoom[]) => (g.length === 1 ? g[0]! : (ed.notes.push(`Which room do you mean: ${g.map((r) => r.name).join(" or ")}?`), null));
+  const noCompass = (t: string) => COMPASS.test(t) && ed.notes.push("The plan does not know where north is. Say left, right, top or bottom, as drawn.") > 0;
+  let aboutRooms = false, lastRoom: DesignRoom | null = null;
+
+  /** "The kitchen is to the right of the living room", "turn the kitchen". True when it was about a room, done or not. */
+  const readRoom = (t: string): boolean => {
+    if (typeIn(withoutRooms(t)).length || OPENING.test(t)) return false;
+    const side = SIDES.flatMap(([wall, re]) => { const m = re.exec(t); return m ? [{ wall, at: m.index, end: m.index + m[0].length }] : []; })[0];
+    if (side) {
+      const a = namedRooms(t.slice(0, side.at)), after = t.slice(side.end), b = namedRooms(after);
+      if (a.length !== 1) return false;
+      const it = !b.length && /\b(it|that)\b/i.test(after) ? lastRoom : null;
+      if (b.length !== 1 && !it) return false;
+      const room = which(a[0]!), other = room && (it ?? which(b[0]!));
+      if (room && other) { ed.placeRoom(ed.room(room.id)!, ed.room(other.id)!, side.wall); lastRoom = room; }
+      return true;
+    }
+    const named = namedRooms(t);
+    if (named.length === 2 && COMPASS.test(t)) return noCompass(t);
+    if (named.length !== 1 || /\binto\b/i.test(t) || !(TURN.test(t) || MOVE.test(t))) return false;
+    const room = which(named[0]!), dir = WALL_WORDS.find(([, re]) => re.test(t))?.[0] ?? (/\bup\b/i.test(t) ? "N" : /\bdown\b/i.test(t) ? "S" : null);
+    if (!TURN.test(t) && !dir) return false;
+    if (!room) return true;
+    const by = mmIn(t) ?? 500;
+    if (TURN.test(t)) ed.turnRoom(room);
+    else ed.moveRoomTo(room, room.x + (dir === "E" ? by : dir === "W" ? -by : 0), room.y + (dir === "S" ? by : dir === "N" ? -by : 0));
+    return true;
+  };
+
+  /** "Add a door between the kitchen and the living room", "a window on the left wall of bedroom 2". */
+  const readOpening = (t: string): boolean => {
+    const m = OPENING.exec(t);
+    if (!m || typeIn(withoutRooms(t)).length) return false;
+    const remove = REMOVE.test(t);
+    if (!remove && !ADD.test(t) && !/\b(is|are|has|have|there)\b/i.test(t) && !/^an? /i.test(t)) return false;
+    if (noCompass(t)) return true;
+    const word = m[2]!.toLowerCase(), kind: OpeningKind = word === "window" ? "WINDOW" : word === "door" ? "DOOR" : "OPENING";
+    const name = m[1] ? MAIN_DOOR : kind.toLowerCase(), groups = namedRooms(t.replace(m[0], " "));
+    const wall = WALL_WORDS.find(([, re]) => re.test(t))?.[0] ?? null;
+    const rooms = groups.map(which);
+    if (rooms.some((r) => !r)) return true;
+    const [a, b] = rooms as DesignRoom[];
+    if (remove) return void ed.removeOpening(kind, rooms as DesignRoom[], wall, name), true;
+    if (!a) return ed.notes.push(`Which room is the ${name} in, and on which wall?`) > 0;
+    const width = mmIn(t) ?? (m[1] ? 1000 : undefined);
+    const count = Math.min(3, Math.max(1, COUNTS.indexOf(/\b(one|two|three)\b/i.exec(t)?.[1]?.toLowerCase() ?? "one") + 1));
+    if (b && kind === "WINDOW") return ed.notes.push("Tell me about one window at a time: the room and the wall it is on.") > 0;
+    for (let i = 0; i < count && ed.addOpening({ kind, name, width }, ed.room(a.id)!, { other: b && ed.room(b.id), wall }); i++);
+    lastRoom = a;
+    return true;
+  };
+
   for (const t of parts(tidy(text))) {
+    if (!NEGATIVE.test(t) && (readOpening(t) || readRoom(t))) {
+      aboutRooms = true;
+      continue;
+    }
     const swap = SWAP.exec(t);
     let ok = false;
     if (NEGATIVE.test(t)) ok = false;
@@ -283,7 +375,7 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     const quoted = t.length > 120 ? `${t.slice(0, 117)}…` : t;
     if (!ok && !notUnderstood.includes(quoted)) notUnderstood.push(quoted);
   }
-  return { ops: ed.ops, done: ed.done, notes: ed.notes, notUnderstood };
+  return { ops: ed.ops, done: ed.done, notes: ed.notes, notUnderstood, aboutRooms };
 }
 
 /* ---------- The first message ---------- */

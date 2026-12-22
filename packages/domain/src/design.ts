@@ -86,8 +86,11 @@ export type DesignData = {
   openings: DesignOpening[];
   items: DesignItem[];
   style: DesignStyle | null;
-  /** SIDE_BY_SIDE: room sizes are known but not how the rooms connect, so the plan must not look like a floor plan. */
-  layout?: "SIDE_BY_SIDE";
+  /**
+   * Only for rooms that came from an inspection, which records sizes but not how rooms connect. SIDE_BY_SIDE: not all
+   * joined up yet, so this is not a floor plan. BY_OWNER: joined up by the owner. Worked out from the rooms, never sent.
+   */
+  layout?: "SIDE_BY_SIDE" | "BY_OWNER";
 };
 
 /** SSOT 137.10. Only CONCEPT is used until professional review, quotes and execution are built. */
@@ -148,6 +151,50 @@ export function frontZone(i: DesignItem, depth: number): Rect {
   }
 }
 
+/* ---------- Walls ---------- */
+
+/** One wall as a line on the plan: at `at`, from `from` to `to` (x along N and S, y along E and W). */
+export type WallLine = { across: "x" | "y"; at: number; from: number; to: number };
+export function wallLine(r: DesignRoom, wall: Wall): WallLine {
+  return wall === "N" || wall === "S"
+    ? { across: "x", at: wall === "N" ? r.y : r.y + r.depth, from: r.x, to: r.x + r.width }
+    : { across: "y", at: wall === "W" ? r.x : r.x + r.width, from: r.y, to: r.y + r.depth };
+}
+export function openingLine(o: DesignOpening, r: DesignRoom): WallLine {
+  const l = wallLine(r, o.wall);
+  return { ...l, from: l.from + o.offset, to: l.from + o.offset + o.width };
+}
+/** The length two lines share, when they lie on each other. */
+export const sharedLength = (a: WallLine, b: WallLine) => (a.across === b.across && Math.abs(a.at - b.at) <= EPS ? Math.min(a.to, b.to) - Math.max(a.from, b.from) : 0);
+const OPPOSITE: Record<Wall, Wall> = { N: "S", S: "N", E: "W", W: "E" };
+/** The wall of `a` that `b` stands against, and the part they share; null when they do not touch. */
+export function sharedWall(a: DesignRoom, b: DesignRoom): { wall: Wall; from: number; to: number } | null {
+  for (const wall of WALLS) {
+    const la = wallLine(a, wall), lb = wallLine(b, OPPOSITE[wall]);
+    if (sharedLength(la, lb) > EPS) return { wall, from: Math.max(la.from, lb.from), to: Math.min(la.to, lb.to) };
+  }
+  return null;
+}
+/** Rooms joined by shared walls, as groups. */
+export function roomGroups(rooms: readonly DesignRoom[]): DesignRoom[][] {
+  const left = new Set(rooms), groups: DesignRoom[][] = [];
+  for (const first of rooms) {
+    if (!left.delete(first)) continue;
+    const group = [first];
+    for (const r of group) for (const o of [...left]) if (sharedWall(r, o)) { left.delete(o); group.push(o); }
+    groups.push(group);
+  }
+  return groups;
+}
+/** How an inspected home is laid out now (see DesignData.layout). */
+export const layoutOf = (rooms: readonly DesignRoom[]): NonNullable<DesignData["layout"]> => (rooms.length > 1 && roomGroups(rooms).length === 1 ? "BY_OWNER" : "SIDE_BY_SIDE");
+/** Doors, openings and windows on any of the room's walls, including those that belong to the room next door. */
+export const openingsAt = (data: Pick<DesignData, "rooms" | "openings">, room: DesignRoom): DesignOpening[] =>
+  data.openings.filter((o) => {
+    const r = data.rooms.find((x) => x.id === o.roomId);
+    return r && (r.id === room.id || WALLS.some((w) => sharedLength(openingLine(o, r), wallLine(room, w)) > EPS));
+  });
+
 export const roomAreaM2 = (r: Pick<DesignRoom, "width" | "depth">) => (r.width * r.depth) / 1_000_000;
 
 /* ---------- Checks ---------- */
@@ -190,12 +237,12 @@ export function checkDesign(data: DesignData, opts: { base?: DesignData | null; 
     }
 
   // Inspector measurements come only from the platform: an edit may not add one or change a measured
-  // room's size. Where the room sits on the plan is not measured, so it may move.
+  // room's size. Where the room sits on the plan, and which way round, is not measured, so it may move and turn.
   const baseRooms = new Map((opts.base?.rooms ?? []).map((r) => [r.id, r]));
   for (const r of data.rooms) {
     if (r.measurement !== "INSPECTOR") continue;
     const b = baseRooms.get(r.id);
-    if (!b || b.measurement !== "INSPECTOR" || b.width !== r.width || b.depth !== r.depth || b.ceilingHeight !== r.ceilingHeight)
+    if (!b || b.measurement !== "INSPECTOR" || !(b.width === r.width && b.depth === r.depth) && !(b.width === r.depth && b.depth === r.width) || b.ceilingHeight !== r.ceilingHeight)
       err("measurement-source", `${r.name}: only the platform can mark a room as measured by the inspector. Choose “Measured by you” or “Estimated”.`, r.id);
   }
 
@@ -238,7 +285,17 @@ export function checkDesign(data: DesignData, opts: { base?: DesignData | null; 
   const total = data.rooms.reduce((s, r) => s + roomAreaM2(r), 0);
   if (opts.carpetAreaM2 && total > opts.carpetAreaM2 * 1.02) err("over-area", `The rooms add up to ${total.toFixed(1)} m², more than the ${opts.carpetAreaM2.toFixed(1)} m² carpet area.`);
 
-  if (data.layout === "SIDE_BY_SIDE") warn("arrangement", "Rooms are shown side by side. The inspection recorded their sizes, not how they connect or where doors and windows are.");
+  if (data.layout === "SIDE_BY_SIDE" && data.rooms.length > 1) warn("arrangement", "The rooms are not joined up yet. The inspection recorded their sizes, not how they connect or where doors and windows are.");
+  if (data.layout === "BY_OWNER") {
+    warn("arrangement", "You arranged these rooms. The inspector measured their sizes, not how they connect, so check the arrangement on site.");
+    const shut = data.rooms.filter((r) => !openingsAt(data, r).some((o) => o.kind !== "WINDOW"));
+    if (shut.length) warn("no-door", `No door yet: ${shut.map((r) => r.name).join(", ")}.`, ...shut.map((r) => r.id));
+  }
+  for (const o of data.openings) {
+    const r = o.kind === "WINDOW" ? rooms.get(o.roomId) : undefined;
+    const other = r && data.rooms.find((x) => x !== r && WALLS.some((w) => sharedLength(openingLine(o, r), wallLine(x, w)) > EPS));
+    if (r && other) warn("window-inside", `The window in ${r.name} looks into ${other.name}.`, o.id);
+  }
 
   const unmeasured = data.rooms.filter((r) => r.measurement === "ESTIMATED");
   if (unmeasured.length) warn("approximate", `${unmeasured.length === data.rooms.length ? "All rooms are" : `${unmeasured.length} room${unmeasured.length > 1 ? "s are" : " is"}`} estimated. Confirm sizes on site before ordering anything.`, ...unmeasured.map((r) => r.id));
@@ -281,6 +338,10 @@ export type DesignPatchOp =
   | { op: "addRoom"; room: DesignRoom }
   | { op: "updateRoom"; id: string; set: Partial<Omit<DesignRoom, "id">> }
   | { op: "removeRoom"; id: string }
+  /** Moves a room with everything in it; its doors and windows stay on their walls. */
+  | { op: "moveRoom"; id: string; x: number; y: number }
+  /** Turns a room a quarter turn clockwise about its top left corner, with its doors, windows and items. */
+  | { op: "turnRoom"; id: string }
   | { op: "addOpening"; opening: DesignOpening }
   | { op: "removeOpening"; id: string }
   | { op: "addItem"; item: DesignItem }
@@ -306,6 +367,19 @@ export function applyDesignPatch(data: DesignData, ops: readonly DesignPatchOp[]
         if (!rooms.some((r) => r.id === p.id)) { missing("room", p.id); break; }
         rooms = rooms.filter((r) => r.id !== p.id); openings = openings.filter((o) => o.roomId !== p.id); items = items.filter((x) => x.roomId !== p.id); break;
       }
+      case "moveRoom": {
+        const i = rooms.findIndex((r) => r.id === p.id), r = rooms[i];
+        if (!r) { missing("room", p.id); break; }
+        rooms[i] = { ...r, x: p.x, y: p.y };
+        items = items.map((x) => (x.roomId === r.id ? { ...x, x: x.x + p.x - r.x, y: x.y + p.y - r.y } : x)); break;
+      }
+      case "turnRoom": {
+        const i = rooms.findIndex((r) => r.id === p.id), r = rooms[i];
+        if (!r) { missing("room", p.id); break; }
+        rooms[i] = { ...r, width: r.depth, depth: r.width };
+        items = items.map((x) => { if (x.roomId !== r.id) return x; const f = footprint(x); return { ...x, x: r.x + r.depth - (x.y - r.y) - f.h, y: r.y + x.x - r.x, rotation: ((x.rotation + 90) % 360) as Rotation }; });
+        openings = openings.map((o) => (o.roomId !== r.id ? o : { ...o, wall: ({ N: "E", E: "S", S: "W", W: "N" } as const)[o.wall], offset: o.wall === "N" || o.wall === "S" ? o.offset : r.depth - o.offset - o.width })); break;
+      }
       case "addOpening": openings.push({ ...p.opening }); break;
       case "removeOpening": if (!openings.some((o) => o.id === p.id)) missing("door or window", p.id); else openings = openings.filter((o) => o.id !== p.id); break;
       case "addItem": items.push({ ...p.item }); break;
@@ -314,7 +388,7 @@ export function applyDesignPatch(data: DesignData, ops: readonly DesignPatchOp[]
       case "setStyle": style = p.style ? { ...p.style } : null; break;
     }
   }
-  return { data: { ...(data.layout ? { layout: data.layout } : {}), rooms, openings, items, style }, problems };
+  return { data: { ...(data.layout ? { layout: layoutOf(rooms) } : {}), rooms, openings, items, style }, problems };
 }
 
 /* ---------- Starting points (platform templates, SSOT 137.8) ---------- */

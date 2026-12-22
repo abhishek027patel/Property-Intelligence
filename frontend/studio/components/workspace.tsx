@@ -8,6 +8,7 @@ import { issueLabel, verificationLabel } from "@pi/domain/trust";
 import { paletteFor, readDesignRequest } from "@pi/domain/design-requests";
 import { AI_NOTICE, designs, errorMessage, errorStatus, takeNote, type DesignView, type VersionItem } from "@/lib/designs";
 import { signIn, useWho } from "@/lib/session";
+import Arrange from "./arrange";
 import Composer from "./composer";
 import Plan from "./plan";
 import Top, { SampleNotice } from "./top";
@@ -15,6 +16,11 @@ import Top, { SampleNotice } from "./top";
 /** Messages of this visit that made no version (questions, refusals), shown after the version they followed. */
 type Aside = { after: number; request: string | null; reply: string };
 const severityText = { CRITICAL: "Critical severity", HIGH: "High severity", MEDIUM: "Medium severity", LOW: "Low severity" } as const;
+/** Shown first while an inspected home is not joined up, or has rooms without doors. */
+const ROOM_IDEAS = [
+  "The kitchen is to the right of the living room", "The primary bedroom is below the living room", "The primary bathroom is next to the primary bedroom", "Bedroom 2 is next to the primary bedroom",
+  "Add a door between the kitchen and the living room", "Add a door between the living room and the primary bedroom", "Add a main door on the left wall of the living room",
+];
 const IDEAS = ["Make the sofa bigger", "Add a study desk", "Try darker wood", "Try light oak", "Add 2 plants in the living room"];
 
 /** Chat on the left, the design on the right; every change is a saved version (SSOT 137.1, 137.4). */
@@ -32,6 +38,7 @@ export default function Workspace({ designId }: { designId: string }) {
   const [tab, setTab] = useState<"chat" | "design">("chat");
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [arranging, setArranging] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const log = useRef<HTMLOListElement>(null);
 
@@ -64,7 +71,7 @@ export default function Workspace({ designId }: { designId: string }) {
   }, [versions, asides, busy, tab]);
 
   // Only ideas that would work on this design as it is now.
-  const ideas = useMemo(() => (latest ? IDEAS.filter((t) => { const r = readDesignRequest(latest.version.data, t); return r.ops.length > 0 && !r.notes.length; }).slice(0, 4) : []), [latest]);
+  const ideas = useMemo(() => (latest ? (latest.version.data.layout ? [...ROOM_IDEAS, ...IDEAS] : IDEAS).filter((t) => { const r = readDesignRequest(latest.version.data, t); return r.ops.length > 0 && !r.notes.length && !versions.some((v) => v.request === t); }).slice(0, 4) : []), [latest, versions]);
 
   /** Runs one action at a time and shows what went wrong. A newer version elsewhere (409) is loaded, never overwritten. */
   async function run(f: () => Promise<void>) {
@@ -91,6 +98,7 @@ export default function Workspace({ designId }: { designId: string }) {
   function send(text: string) {
     const request = text.trim();
     if (!request || !latest) return;
+    if (arranging) return setProblem("Save or cancel the arrangement on the plan first.");
     void run(async () => {
       const { view, notes } = await designs.send(designId, { baseVersion: latest.version.version, message: request, selectedId });
       if (!view) {
@@ -106,6 +114,7 @@ export default function Workspace({ designId }: { designId: string }) {
 
   const show = (n: number) => void run(async () => {
     setSelectedId(null);
+    setArranging(false);
     setShown(n === latest?.version.version ? latest : await designs.version(designId, n));
     setTab("design");
   });
@@ -216,9 +225,22 @@ export default function Workspace({ designId }: { designId: string }) {
             </p>
           )}
           {/* On a phone the plan is wider than the screen and scrolls, so its words stay readable. */}
-          <div className="st-canvas" role="region" aria-label="Plan" tabIndex={0}>
-            <Plan data={data} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} flagged={flagged} />
-          </div>
+          {arranging && !old ? (
+            <Arrange
+              data={data} busy={busy} onCancel={() => setArranging(false)}
+              onSave={(patch, summary) => void run(async () => { saved(await designs.save(designId, { baseVersion: latest.version.version, patch, summary })); setArranging(false); })}
+            />
+          ) : (
+            <div className="st-canvas" role="region" aria-label="Plan" tabIndex={0}>
+              <Plan data={data} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} flagged={flagged} />
+            </div>
+          )}
+          {!old && !arranging && data.rooms.length > 1 && (
+            <div className={data.layout === "SIDE_BY_SIDE" ? "st-arrange-offer open" : "st-arrange-offer"}>
+              {data.layout === "SIDE_BY_SIDE" && <p>These rooms have their real sizes, but the plan does not know how they connect. Drag them into place, or say it in the chat: “The kitchen is to the right of the living room.”</p>}
+              <button type="button" className={data.layout === "SIDE_BY_SIDE" ? "st-button" : "st-link"} disabled={busy} onClick={() => { setSelectedId(null); setArranging(true); }}>Arrange rooms</button>
+            </div>
+          )}
           <ul className="st-labels" aria-label="About this design">{shown.labels.map((l) => <li key={l}>{designLabelText[l]}</li>)}</ul>
           {report && (
             <section className="st-report" aria-labelledby="report-title">

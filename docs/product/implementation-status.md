@@ -520,4 +520,18 @@ Behind the same switch (`STUDIO_ENABLED`). Needs no AI.
 - ✅ Findings are read from the report each time, never stored in the design and never sent to the AI provider. The owner can stop using the report at any time.
 - ✅ API: `GET /v1/design-properties`, `DELETE /v1/designs/{id}/report`, `propertyId` and `useReportData` on `POST /v1/design-briefs`.
 
-Not done: arranging the measured rooms into the real plan (needs the customer's floor plan or a way to place rooms and doors); matching "north wall" to a side of the plan (needs the plan's direction); notes for ceiling height against full-height wardrobes; linking a report to a design that already exists.
+Not done: matching "north wall" to a side of the plan (needs the plan's direction); notes for ceiling height against full-height wardrobes; linking a report to a design that already exists.
+
+## 40. Design Studio, part 5: putting the home together (SSOT 137.4, 137.6) — 23 Dec 2026
+
+Behind the same switch (`STUDIO_ENABLED`). Needs no AI.
+
+- ✅ In the chat: "The kitchen is to the right of the living room", "Turn the kitchen", "Add a door between the kitchen and the living room", "Add a 1.5 m window on the left wall of bedroom 2", "Remove the main door". Unclear rooms or walls are asked about.
+- ✅ On the plan: "Arrange rooms" to drag rooms (they snap to their neighbours) with mouse, touch or arrow keys, turn, undo, and save as one version.
+- ✅ Inspector's sizes stay locked: a room can move and turn, never stretch. Doors, windows and furniture go with their room. Rooms not joined up yet make way; joined rooms are never covered.
+- ✅ Furniture makes way for a new door, and the reply says what moved.
+- ✅ Honest labels: until every room is joined the plan says so; afterwards it says the owner arranged it and to check on site. Rooms without a door and windows that look into another room are pointed out.
+- ✅ Rooms, doors and windows are changed by the fixed rules only, never by an AI model.
+- ✅ API: patch steps `moveRoom` and `turnRoom`.
+
+Not done: which way north is (so "north wall" is asked about, not guessed); drawing or resizing rooms that were not measured; wall thickness; reading an uploaded floor plan.

@@ -34,6 +34,7 @@
     "./design": "./src/design.ts",
     "./design-editor": "./src/design-editor.ts",
     "./design-report": "./src/design-report.ts",
+    "./design-rooms": "./src/design-rooms.ts",
     "./design-requests": "./src/design-requests.ts",
     "./vendors": "./src/vendors.ts",
     "./property-records": "./src/property-records.ts",

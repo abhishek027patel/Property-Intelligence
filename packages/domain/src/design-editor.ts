@@ -12,15 +12,23 @@ import {
   ITEM_TYPES,
   ROTATIONS,
   type DesignData,
+  openingLine,
+  sharedLength,
+  sharedWall,
+  WALLS,
+  wallLine,
   type DesignItem,
+  type DesignOpening,
   type DesignPatchOp,
   type DesignRoom,
   type DesignStyle,
   type ItemType,
+  type OpeningKind,
   type Rotation,
   type RoomType,
   type Wall,
 } from "./design.ts";
+import { besideOps, itemsInTheWay, moveRoomOps, openingSpot, wallParts } from "./design-rooms.ts";
 
 /** Where an item goes when the request names no room, best first. */
 const HOME_ROOMS: Partial<Record<ItemType, RoomType[]>> = {
@@ -114,7 +122,12 @@ const one = (name: string) => `${/^[aeiou]/i.test(name) ? "an" : "a"} ${lower(na
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const orList = (rooms: DesignRoom[]) => rooms.map((r) => r.name).join(" or ");
 const plural = (name: string) => (/shelf$/.test(name) ? name.replace(/shelf$/, "shelves") : /sh$/.test(name) ? `${name}es` : `${name}s`);
-const WALL_NAMES: Record<Wall, string> = { N: "top", E: "right", S: "bottom", W: "left" };
+export const WALL_NAMES: Record<Wall, string> = { N: "top", E: "right", S: "bottom", W: "left" };
+const SIDE_TEXT: Record<Wall, string> = { N: "above", E: "to the right of", S: "below", W: "to the left of" };
+/** The door to the home: on a wall no other room shares. */
+export const MAIN_DOOR = "main door";
+export type NewOpening = { kind: OpeningKind; name?: string; width?: number };
+const OPENING_SPEC: Record<OpeningKind, { name: string; width: number; min: number }> = { DOOR: { name: "door", width: 900, min: 700 }, WINDOW: { name: "window", width: 1200, min: 500 }, OPENING: { name: "opening", width: 1200, min: 700 } };
 
 /* ---------- The editor ---------- */
 
@@ -140,7 +153,7 @@ export function createDesignEditor(start: DesignData) {
     notes.push(why);
     return false;
   };
-  const newId = (type: ItemType) => {
+  const newId = (type: ItemType | OpeningKind) => {
     const base = type.toLowerCase().replace(/_/g, "-");
     let n = 1;
     while ([...now.items, ...now.rooms, ...now.openings].some((x) => x.id === `${base}-${n}`)) n++;
@@ -239,6 +252,84 @@ export function createDesignEditor(start: DesignData) {
     setStyle(style: DesignStyle): boolean {
       if (now.style?.name === style.name && now.style.notes === style.notes) return refuse(`The design already uses ${style.name}.`);
       return apply([{ op: "setStyle", style }], `Style set to ${style.name}: ${lower(style.notes)}`);
+    },
+    /** Puts a room against one side of another, or against the first side with space. */
+    placeRoom(r: DesignRoom, other: DesignRoom, side: Wall | null): boolean {
+      if (r.id === other.id) return refuse(`Tell me which room ${r.name} is next to.`);
+      const is = sharedWall(other, r)?.wall;
+      if (is && (!side || side === is)) return refuse(`${r.name} is already ${SIDE_TEXT[is]} ${other.name}.`);
+      let blocker: DesignRoom | null = null;
+      for (const s of side ? [side] : (["E", "S", "W", "N"] as const)) {
+        const to = besideOps(now, r, other, s);
+        if (!("ops" in to)) blocker ??= to.blockedBy;
+        else if (apply(to.ops, `Put ${r.name} ${SIDE_TEXT[s]} ${other.name}.`)) return true;
+      }
+      return refuse(`${r.name} does not fit ${side ? SIDE_TEXT[side] : "next to"} ${other.name}${blocker ? `: ${blocker.name} is there` : ""}. Move that room first, or turn ${r.name}.`);
+    },
+    /** To a place on the plan (dragging, or "300 mm left"). Rooms that are not joined up yet make way. */
+    moveRoomTo(r: DesignRoom, x: number, y: number): boolean {
+      const to = moveRoomOps(now, r.id, x, y);
+      if ("blockedBy" in to) return refuse(`${r.name} cannot go there: ${to.blockedBy.name} is in the way.`);
+      const joined = apply(to.ops, "") && now.rooms.find((o) => o.id !== r.id && sharedWall(room(r.id)!, o));
+      if (joined === false) return refuse(`${r.name} cannot go there.`);
+      done.pop();
+      done.push(joined ? `Moved ${r.name} next to ${joined.name}.` : `Moved ${r.name} on the plan.`);
+      return true;
+    },
+    turnRoom(r: DesignRoom): boolean {
+      const turned = applyDesignPatch(now, [{ op: "turnRoom", id: r.id }]).data;
+      const dx = r.width - r.depth, dy = r.depth - r.width;
+      for (const [x, y] of [[r.x, r.y], [r.x + dx, r.y], [r.x, r.y + dy], [r.x + dx, r.y + dy]] as const) {
+        const to = moveRoomOps(turned, r.id, x, y);
+        if ("ops" in to && apply([{ op: "turnRoom", id: r.id }, ...to.ops], `Turned ${r.name} a quarter turn, with everything in it.`)) return true;
+      }
+      return refuse(`${r.name} cannot turn where it is: the rooms around it are in the way.`);
+    },
+    /**
+     * A door, window or opening: between two rooms, or on a wall of one. Furniture in front of it moves, because where a
+     * real door is does not depend on the sofa. Asks when the wall is not clear.
+     */
+    addOpening(n: NewOpening, r: DesignRoom, on: { other?: DesignRoom; wall?: Wall | null }): boolean {
+      const spec = OPENING_SPEC[n.kind], name = n.name ?? spec.name;
+      let wall = on.wall ?? null, spans: { from: number; to: number }[], where: string;
+      if (on.other) {
+        const s = sharedWall(r, on.other);
+        if (!s) return refuse(`${r.name} and ${on.other.name} do not touch on the plan, so there is no wall for a ${name}. Tell me which side of ${on.other.name} ${r.name} is on first.`);
+        ({ wall } = s);
+        spans = [s];
+        where = `between ${r.name} and ${on.other.name}`;
+      } else {
+        const outside = WALLS.filter((w) => wallParts(now, r, w).outer.some((p) => p.to - p.from >= spec.min));
+        if (!wall && outside.length === 1) wall = outside[0]!;
+        if (!wall) return refuse(outside.length ? `Which wall of ${r.name} is the ${name} on: ${outside.map((w) => WALL_NAMES[w]).join(", ").replace(/, ([^,]*)$/, " or $1")}, as drawn on the plan?` : `${r.name} has no outside wall for a ${name}.`);
+        const parts = wallParts(now, r, wall);
+        if (n.kind === "WINDOW" && !parts.outer.length) return refuse(`The ${WALL_NAMES[wall]} wall of ${r.name} is shared with ${parts.shared[0]!.room.name}, so a window there would look into it.`);
+        // One neighbour and nothing else on this wall: the door leads there.
+        spans = parts.outer.length ? parts.outer : parts.shared;
+        where = `on the ${WALL_NAMES[wall]} wall of ${r.name}`;
+      }
+      const longest = Math.max(0, ...spans.map((s) => s.to - s.from));
+      const usual = n.kind === "DOOR" && [r, on.other].some((x) => x?.type === "BATHROOM") ? 750 : spec.width;
+      const width = n.width ?? Math.min(usual, Math.max(spec.min, Math.floor((longest - 100) / 50) * 50));
+      const spot = openingSpot(now, { id: newId(n.kind), room: r, wall, kind: n.kind, width }, spans);
+      if (!spot || !apply([{ op: "addOpening", opening: spot }], `Added ${one(name)} (${mmText(width)} wide) ${where}.`)) return refuse(`There is no space for ${one(name)} ${mmText(width)} wide ${where}.`);
+      for (const i of itemsInTheWay(now, spot)) {
+        const to = findSpot(now, room(i.roomId)!, i), what = `${lower(i.name)} in ${room(i.roomId)!.name}`;
+        if (!to || itemsInTheWay({ ...now, items: [to] }, spot).length || !apply([{ op: "updateItem", id: i.id, set: { x: to.x, y: to.y, rotation: to.rotation } }], `Moved ${what} so the ${name} stays clear.`)) notes.push(`The ${what} stands in front of the new ${name}, and there is no other place for it.`);
+      }
+      return true;
+    },
+    /** Removes one door or window; asks when more than one could be meant. */
+    removeOpening(kind: OpeningKind | null, among: DesignRoom[], wall: Wall | null, name: string): boolean {
+      const on = (o: DesignOpening, r: DesignRoom) => {
+        const l = openingLine(o, room(o.roomId)!);
+        return (wall ? [wall] : WALLS).some((w) => sharedLength(l, wallLine(r, w)) > 1);
+      };
+      const found = now.openings.filter((o) => (kind === null || o.kind === kind) && among.every((r) => on(o, r)) && (name !== MAIN_DOOR || !now.rooms.some((r) => r.id !== o.roomId && on(o, r))));
+      const where = among.map((r) => r.name).join(" and ") || "the design";
+      if (!found.length) return refuse(`There is no ${name} ${wall ? `on the ${WALL_NAMES[wall]} wall of` : "in"} ${where}.`);
+      if (found.length > 1) return refuse(`Which ${name}: ${found.map((o) => `the one on the ${WALL_NAMES[o.wall]} wall of ${room(o.roomId)!.name}`).join(", or ")}?`);
+      return apply([{ op: "removeOpening", id: found[0]!.id }], `Removed the ${name} on the ${WALL_NAMES[found[0]!.wall]} wall of ${room(found[0]!.roomId)!.name}.`);
     },
     /** All or nothing: when `f` fails, everything it did is undone; its reasons stay in `notes`. */
     together(f: () => boolean): boolean {

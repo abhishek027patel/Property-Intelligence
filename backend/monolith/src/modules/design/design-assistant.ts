@@ -71,7 +71,8 @@ export function createDesignAssistant(deps: {
     async answer({ designId, userId, data, message, selectedId = null }) {
       const rules = readDesignRequest(data, message, { selectedId });
       const byRules = (extra?: string): AssistantAnswer => ({ by: "rules", ops: rules.ops, done: rules.done, notes: [requestNotes(rules), extra].filter(Boolean).join("\n") });
-      if (!ai || (!rules.notUnderstood.length && (rules.ops.length || rules.notes.length))) return byRules();
+      // Rooms, doors and windows are facts about the home: only the rules change them, never a model.
+      if (!ai || rules.aboutRooms || (!rules.notUnderstood.length && (rules.ops.length || rules.notes.length))) return byRules();
       if (!(await deps.allowance(userId))) return byRules("You have used today's AI changes. Simple changes still work, and AI is back tomorrow.");
 
       const base = { feature: DESIGN_CHANGE_FEATURE, promptVersion: DESIGN_CHANGE_PROMPT_VERSION, propertyId: designId };
