@@ -82,6 +82,12 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .st-lede { color: var(--text); font-size: 17px; text-align: center; }
 .st-hero .st-chips { justify-content: center; }
 .st-hero .st-sample { text-align: center; }
+.st-hero .st-about { align-self: center; }
+.st-chip-report { border-color: var(--blue); color: var(--white); }
+.st-consent { padding: 18px 20px; border: 1px solid var(--blue); border-radius: 16px; background: rgba(10, 10, 10, 0.9); color: var(--text); font-size: 14px; }
+.st-consent h2 { color: var(--white); font-size: 16px; }
+.st-consent ul { display: grid; gap: 6px; margin: 10px 0 16px; padding-left: 18px; }
+.st-consent .st-chips { align-items: center; justify-content: flex-start; gap: 16px; }
 @keyframes st-in { from { opacity: 0; transform: translateY(8px); } }
 
 /* Workspace */
@@ -116,6 +122,13 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .st-empty { padding: 48px; text-align: center; }
 .st-labels { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .st-labels li { padding: 4px 12px; border: 1px solid var(--line2); border-radius: 999px; background: var(--s1); color: var(--text); font-size: 12px; }
+.st-report { padding: 16px 18px; border: 1px solid var(--line2); border-left: 3px solid var(--orange); border-radius: 14px; background: var(--s1); color: var(--text); font-size: 14px; }
+.st-report h2 { color: var(--white); font-size: 15px; }
+.st-report h3 { color: var(--white); font-size: 14px; font-weight: 500; }
+.st-report ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 24px; margin: 12px 0; padding: 0; list-style: none; }
+.st-report li { display: grid; gap: 4px; align-content: start; }
+.st-report .st-where { color: var(--muted); font-size: 12px; }
+.st-report .st-link { margin-right: 16px; }
 .st-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .st-facts section { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--s1); color: var(--text); font-size: 14px; }
 .st-facts h2 { margin-bottom: 8px; color: var(--white); font-size: 14px; }

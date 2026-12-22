@@ -33,6 +33,7 @@ export function designInputLines(data: DesignData, selectedId: string | null = n
       return `Room ${r.id} | ${r.name} | ${r.type} | ${r.width} x ${r.depth} mm${walls.length ? ` | ${walls.join(", ")}` : ""}`;
     }),
     ...data.items.map((i) => `Item ${i.id} | ${i.type} | ${i.name} | in ${i.roomId} (${roomName.get(i.roomId) ?? "?"}) | ${i.width} wide x ${i.depth} deep x ${i.height} high mm${against(i)}${i.finish ? ` | finish ${i.finish}` : ""}${i.status === "EXISTING" ? " | the customer's own" : ""}`),
+    ...(data.layout === "SIDE_BY_SIDE" ? ["The rooms are listed side by side: how they connect, and their doors and windows, are not known."] : []),
     `Style: ${data.style ? `${data.style.name}. ${data.style.notes}` : "not chosen"}`,
     ...(selectedId && data.items.some((i) => i.id === selectedId) ? [`Selected by the customer ("it", "this"): ${selectedId}`] : []),
   ];

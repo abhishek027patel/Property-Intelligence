@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DESIGN_LIMITS } from "@pi/domain/design";
-import { AI_NOTICE, designs, errorMessage, leaveNote, type DesignListItem } from "@/lib/designs";
+import { AI_NOTICE, designs, errorMessage, leaveNote, type DesignListItem, type ReportOffer } from "@/lib/designs";
 import { signIn, useWho } from "@/lib/session";
 import Composer from "./composer";
 import Top, { SampleNotice } from "./top";
@@ -32,6 +32,9 @@ export default function Start() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [offers, setOffers] = useState<ReportOffer[]>([]);
+  /** The report being offered, and whether the customer agreed to use it (SSOT 137.6: consent first). */
+  const [report, setReport] = useState<{ offer: ReportOffer; agreed: boolean } | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -48,6 +51,8 @@ export default function Start() {
     if (!who.signedIn) return;
     let live = true;
     designs.list().then((d) => { if (live) { setHistory(d.designs); setAi(d.ai); } }, (e: unknown) => live && setHistoryError(errorMessage(e)));
+    // Without it the Studio still works: a report is an extra.
+    designs.reports().then((r) => live && setOffers(r), () => undefined);
     return () => {
       live = false;
     };
@@ -68,7 +73,7 @@ export default function Start() {
     setBusy(true);
     setError(null);
     try {
-      const { view, notes } = await designs.start(text);
+      const { view, notes } = await designs.start(text, report?.agreed ? report.offer.propertyId : null);
       if (notes) leaveNote(view!.design.id, notes);
       router.push(`/d/${view!.design.id}`);
     } catch (e) {
@@ -110,8 +115,32 @@ export default function Start() {
           <p className="st-lede">Say it the way you would to a designer. You get a plan with real sizes that you can keep changing in a chat.</p>
           <Composer ref={box} value={draft} onChange={setDraft} onSubmit={start} busy={busy} big label="Describe the home you want" placeholder="A calm, modern 2BHK in light oak. Keep our dining table." button={busy ? "Designing…" : "Start designing"} maxLength={DESIGN_LIMITS.requestChars} />
           {ai && <p className="st-muted st-fine st-center">{AI_NOTICE}</p>}
+          {report?.agreed && (
+            <p className="st-about">Using the report of <strong>{report.offer.title}</strong>, {report.offer.location}
+              <button type="button" className="st-link" onClick={() => setReport(null)}>Remove</button>
+            </p>
+          )}
+          {report && !report.agreed && (
+            <section className="st-consent" aria-labelledby="consent-title">
+              <h2 id="consent-title">Use the report of {report.offer.title}, {report.offer.location}?</h2>
+              <ul>
+                <li>{report.offer.measuredRooms ? `The plan starts from the ${report.offer.measuredRooms} room sizes your inspector measured. How the rooms connect was not recorded.` : "The inspection did not record room sizes, so the plan starts from estimates."}</li>
+                <li>{report.offer.openFindings ? `${report.offer.openFindings} open finding${report.offer.openFindings === 1 ? "" : "s"} from the report will show next to the design, with what each means for it.` : "The report has no open findings."}</li>
+                <li>Only you see this. You can stop using the report at any time.</li>
+              </ul>
+              <div className="st-chips">
+                <button type="button" className="st-button" onClick={() => { setReport({ ...report, agreed: true }); box.current?.focus(); }}>I agree, use it</button>
+                <button type="button" className="st-link" onClick={() => setReport(null)}>Not now</button>
+              </div>
+            </section>
+          )}
           {error && <p className="st-error" role="alert">{error}</p>}
           <div className="st-chips" role="group" aria-label="Examples">
+            {!report && offers.slice(0, 3).map((o) => (
+              <button key={o.propertyId} type="button" className="st-chip st-chip-report" onClick={() => setReport({ offer: o, agreed: false })}>
+                Use the report of {o.title}, {o.location}
+              </button>
+            ))}
             {EXAMPLES.map((x) => (
               <button key={x.label} type="button" className="st-chip" onClick={() => { setDraft(x.text); box.current?.focus(); }}>
                 {x.label}

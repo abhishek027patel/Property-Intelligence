@@ -20,7 +20,7 @@ export const TARGETS = {
   },
   studio: {
     port: 3004,
-    pages: ["/", "/d/DES-SAMPLE"],
+    pages: ["/", "/d/DES-SAMPLE", "/d/DES-SAMPLE-REPORT"],
   },
 };
 

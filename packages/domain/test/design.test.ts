@@ -96,6 +96,10 @@ test("an inspector measurement cannot be invented or edited, only kept", () => {
   assert.ok(codes(checkDesign(fake, { base: twoBhk() }).errors).includes("measurement-source"));
   // kept unchanged from a version the platform measured
   assert.deepEqual(checkDesign(structuredClone(base), { base }).errors, []);
+  // moved on the plan: the inspector measures sizes, not where a room is
+  const shifted = structuredClone(base);
+  shifted.rooms[0]!.x -= 300;
+  assert.ok(!codes(checkDesign(shifted, { base }).errors).includes("measurement-source"));
   // resized
   const moved = structuredClone(base);
   moved.rooms[0]!.width = 5000;

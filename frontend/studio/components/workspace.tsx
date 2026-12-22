@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { DESIGN_LIMITS, designLabelText, designTitleProblem, measurementLabel } from "@pi/domain/design";
+import { issueLabel, verificationLabel } from "@pi/domain/trust";
 import { paletteFor, readDesignRequest } from "@pi/domain/design-requests";
 import { AI_NOTICE, designs, errorMessage, errorStatus, takeNote, type DesignView, type VersionItem } from "@/lib/designs";
 import { signIn, useWho } from "@/lib/session";
@@ -13,6 +14,7 @@ import Top, { SampleNotice } from "./top";
 
 /** Messages of this visit that made no version (questions, refusals), shown after the version they followed. */
 type Aside = { after: number; request: string | null; reply: string };
+const severityText = { CRITICAL: "Critical severity", HIGH: "High severity", MEDIUM: "Medium severity", LOW: "Low severity" } as const;
 const IDEAS = ["Make the sofa bigger", "Add a study desk", "Try darker wood", "Try light oak", "Add 2 plants in the living room"];
 
 /** Chat on the left, the design on the right; every change is a saved version (SSOT 137.1, 137.4). */
@@ -144,6 +146,8 @@ export default function Workspace({ designId }: { designId: string }) {
   const data = shown.version.data;
   const selected = data.items.find((i) => i.id === selectedId) ?? null;
   const palette = paletteFor(data.style);
+  const report = shown.report;
+  const flagged = new Set(report?.notes.flatMap((n) => n.itemIds));
   const note = (a: Aside, key: string) => (
     <li key={key} className="st-turn">
       {a.request && <p className="st-you"><span className="sr-only">You: </span>{a.request}</p>}
@@ -213,9 +217,29 @@ export default function Workspace({ designId }: { designId: string }) {
           )}
           {/* On a phone the plan is wider than the screen and scrolls, so its words stay readable. */}
           <div className="st-canvas" role="region" aria-label="Plan" tabIndex={0}>
-            <Plan data={data} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} />
+            <Plan data={data} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} flagged={flagged} />
           </div>
           <ul className="st-labels" aria-label="About this design">{shown.labels.map((l) => <li key={l}>{designLabelText[l]}</li>)}</ul>
+          {report && (
+            <section className="st-report" aria-labelledby="report-title">
+              <h2 id="report-title">From the report of {report.title}</h2>
+              {report.notes.length === 0 && <p>The report has no open findings.</p>}
+              <ul>
+                {report.notes.map((n) => (
+                  <li key={n.findingId}>
+                    <h3>{n.title}</h3>
+                    <p className="st-where">{n.location || "Location not recorded"}{n.roomName ? "" : " · not matched to a room on this plan"}</p>
+                    <p>{n.advice}</p>
+                    <p className="st-where">{severityText[n.severity]} · {verificationLabel[n.verification]} · {issueLabel[n.issue]}{n.professionalReview === "REQUIRED" ? " · Professional review required" : ""}</p>
+                  </li>
+                ))}
+              </ul>
+              <p>
+                {report.url && <a className="st-link" href={report.url}>Read the findings and their evidence</a>}
+                <button type="button" className="st-link" disabled={busy} onClick={() => void run(async () => { await designs.stopReport(designId); setShown((v) => v && { ...v, report: null }); setLatest((v) => v && { ...v, report: null }); })}>Stop using this report</button>
+              </p>
+            </section>
+          )}
           <div className="st-facts">
             <section>
               <h2>Style</h2>
