@@ -59,10 +59,15 @@ const createSchema = z.object({
   /** Use this property's report (measured rooms, findings). Needs useReportData: true, the owner's consent. */
   propertyId: z.string().max(80).nullable().default(null),
   useReportData: z.boolean().default(false),
+  /** The first message in the chat, and the changes it led to, saved together as version 1. */
+  request: z.string().trim().max(L.requestChars).nullable().default(null),
+  patch: z.array(opSchema).max(L.patchOps).default([]),
+  summary: z.string().trim().max(400).default(""),
 });
 const versionSchema = z.object({
   baseVersion: z.number().int().positive(),
-  summary: z.string().trim().max(200).default(""),
+  summary: z.string().trim().max(400).default(""),
+  request: z.string().trim().max(L.requestChars).nullable().default(null),
   patch: z.array(opSchema).max(L.patchOps).optional(),
   data: dataSchema.optional(),
 });
@@ -71,7 +76,7 @@ const renameSchema = z.object({ title: z.string().max(200) });
 /** Plan data is security-sensitive (SSOT 137.13, 59): never in events, logs or the audit trail; only ids and counts. */
 export type DesignView = {
   design: Pick<Design, "id" | "title" | "status" | "link" | "latestVersion" | "createdAt" | "updatedAt">;
-  version: Pick<DesignVersion, "version" | "source" | "summary" | "createdAt"> & { data: DesignData };
+  version: Pick<DesignVersion, "version" | "source" | "summary" | "request" | "createdAt"> & { data: DesignData };
   check: DesignCheck;
   labels: ReturnType<typeof designLabels>;
   summary: ReturnType<typeof designSummary>;
@@ -108,7 +113,7 @@ export function designRouter(deps: { enabled: boolean; designs: AggregateStore<D
   }
   const view = (d: Design, v: DesignVersion & { data: DesignData }, check: DesignCheck): DesignView => ({
     design: { id: d.id, title: d.title, status: d.status, link: d.link, latestVersion: d.latestVersion, createdAt: d.createdAt, updatedAt: d.updatedAt },
-    version: { version: v.version, source: v.source, summary: v.summary, createdAt: v.createdAt, data: v.data },
+    version: { version: v.version, source: v.source, summary: v.summary, request: v.request ?? null, createdAt: v.createdAt, data: v.data },
     check, labels: designLabels(v.data), summary: designSummary(v.data), rulesVersion: DESIGN_RULES_VERSION,
   });
   const invalid = (check: DesignCheck, extra: { code: string; message: string; ids: string[] }[] = []) => {
@@ -142,15 +147,18 @@ export function designRouter(deps: { enabled: boolean; designs: AggregateStore<D
       if (!p || p.data.createdBy !== actor.id) throw notFound(`Property ${body.propertyId}`);
       link = { propertyId: body.propertyId, consentAt: now() };
     }
+    const start = applyDesignPatch(structuredClone(template.data), body.patch as DesignPatchOp[]);
+    const check = checkDesign(start.data, { base: template.data });
+    if (start.problems.length || check.errors.length) throw invalid(check, start.problems);
     const at = now();
     const designId = `DES-${randomUUID()}`;
     const design: Design = { id: designId, ownerId: actor.id, title: body.title.trim(), status: "CONCEPT", link, latestVersion: 1, createdAt: at, updatedAt: at, state: "ACTIVE" };
-    const version: DesignVersion = { designId, ownerId: actor.id, version: 1, data: structuredClone(template.data), source: "TEMPLATE", summary: `Started from “${template.name}”.`, createdBy: actor.id, createdAt: at };
+    const version: DesignVersion = { designId, ownerId: actor.id, version: 1, data: start.data, source: body.request ? "PROMPT" : "TEMPLATE", summary: `Started from “${template.name}”. ${body.summary}`.trim(), request: body.request || null, createdBy: actor.id, createdAt: at };
     await deps.versions.save(versionKey(designId, 1), version, 0);
     await deps.designs.save(designId, design, 0, [newEvent("DesignCreated", "design", designId, { designId, template: template.id, linked: link !== null }, res.locals.correlationId)]);
     auditDetail(res, { action: "Design created", entityType: "design", entityId: designId });
     noStore(res);
-    res.status(201).json(view(design, version as DesignVersion & { data: DesignData }, checkDesign(version.data!)));
+    res.status(201).json(view(design, version as DesignVersion & { data: DesignData }, check));
   });
 
   router.get("/v1/designs/:designId", requireRole("customer"), async (req, res) => {
@@ -184,7 +192,7 @@ export function designRouter(deps: { enabled: boolean; designs: AggregateStore<D
     const d = (await own(res.locals.actor as Actor, param(req, "designId"))).data;
     const all = (await findEvery(deps.versions, { designId: d.id })).map((v) => v.data).filter((v) => v.data).sort((a, b) => b.version - a.version);
     noStore(res);
-    res.json({ versions: all.map((v) => ({ version: v.version, source: v.source, summary: v.summary, createdAt: v.createdAt, ...designSummary(v.data!) })) });
+    res.json({ versions: all.map((v) => ({ version: v.version, source: v.source, summary: v.summary, request: v.request ?? null, createdAt: v.createdAt, ...designSummary(v.data!) })) });
   });
 
   router.get("/v1/designs/:designId/versions/:version", requireRole("customer"), async (req, res) => {
@@ -213,16 +221,21 @@ export function designRouter(deps: { enabled: boolean; designs: AggregateStore<D
     const check = checkDesign(next.data, { base: base.data });
     if (next.problems.length || check.errors.length) throw invalid(check, next.problems);
     const at = now(), n = d.latestVersion + 1;
-    const version: DesignVersion = { designId: d.id, ownerId: actor.id, version: n, data: next.data, source: "MANUAL", summary: body.summary || "Edited by you.", createdBy: actor.id, createdAt: at };
-    await deps.versions.save(versionKey(d.id, n), version, 0);
+    // A version can exist without its design knowing it: a save that stopped half-way, or another tab saving right now.
+    // The first is replaced; the second (recent) is a conflict, so two saves can never mix.
+    const orphan = await deps.versions.get(versionKey(d.id, n));
+    if (orphan && Date.parse(at) - Date.parse(orphan.data.createdAt) < 60_000) throw new ProblemError(409, "version-conflict", "This design is being saved", "Another change is being saved. Reload in a minute and apply your change again.");
+    const source = body.request ? "PROMPT" : "MANUAL";
+    const version: DesignVersion = { designId: d.id, ownerId: actor.id, version: n, data: next.data, source, summary: body.summary || "Edited by you.", request: body.request || null, createdBy: actor.id, createdAt: at };
+    await deps.versions.save(versionKey(d.id, n), version, orphan?.version ?? 0);
     const design: Design = { ...d, latestVersion: n, updatedAt: at };
-    await deps.designs.save(d.id, design, stored.version, [newEvent("DesignVersionSaved", "design", d.id, { designId: d.id, version: n, source: "MANUAL", ...designSummary(next.data) }, res.locals.correlationId)]);
+    await deps.designs.save(d.id, design, stored.version, [newEvent("DesignVersionSaved", "design", d.id, { designId: d.id, version: n, source, ...designSummary(next.data) }, res.locals.correlationId)]);
     noStore(res);
     res.status(201).json(view(design, version as DesignVersion & { data: DesignData }, check));
   });
 
   async function clearVersions(designId: string) {
-    for (const v of await findEvery(deps.versions, { designId })) if (v.data.data) await deps.versions.save(v.id, { ...v.data, data: null, summary: "" }, v.version);
+    for (const v of await findEvery(deps.versions, { designId })) if (v.data.data) await deps.versions.save(v.id, { ...v.data, data: null, summary: "", request: null }, v.version);
   }
 
   return router;
@@ -230,10 +243,11 @@ export function designRouter(deps: { enabled: boolean; designs: AggregateStore<D
 
 /** For the data export: the owner's designs with the latest version of each. */
 export async function exportDesigns(deps: { designs: AggregateStore<Design>; versions: AggregateStore<DesignVersion> }, ownerId: string) {
-  const out: { id: string; title: string; linkedPropertyId: string | null; versions: number; latest: DesignData | null; updatedAt: string }[] = [];
+  const out: { id: string; title: string; linkedPropertyId: string | null; versions: number; latest: DesignData | null; messages: string[]; updatedAt: string }[] = [];
   for (const d of await findEvery(deps.designs, { ownerId, state: "ACTIVE" })) {
     const v = await deps.versions.get(versionKey(d.id, d.data.latestVersion));
-    out.push({ id: d.id, title: d.data.title, linkedPropertyId: d.data.link?.propertyId ?? null, versions: d.data.latestVersion, latest: v?.data.data ?? null, updatedAt: d.data.updatedAt });
+    const messages = (await findEvery(deps.versions, { designId: d.id })).map((x) => x.data).sort((a, b) => a.version - b.version).flatMap((x) => (x.request ? [x.request] : []));
+    out.push({ id: d.id, title: d.data.title, linkedPropertyId: d.data.link?.propertyId ?? null, versions: d.data.latestVersion, latest: v?.data.data ?? null, messages, updatedAt: d.data.updatedAt });
   }
   return out;
 }
@@ -242,7 +256,7 @@ export async function exportDesigns(deps: { designs: AggregateStore<Design>; ver
 export async function eraseDesigns(deps: { designs: AggregateStore<Design>; versions: AggregateStore<DesignVersion> }, ownerId: string, pseudonym: string) {
   let n = 0;
   for (const d of await findEvery(deps.designs, { ownerId })) {
-    for (const v of await findEvery(deps.versions, { designId: d.id })) await deps.versions.save(v.id, { ...v.data, ownerId: pseudonym, createdBy: pseudonym, data: null, summary: "" }, v.version);
+    for (const v of await findEvery(deps.versions, { designId: d.id })) await deps.versions.save(v.id, { ...v.data, ownerId: pseudonym, createdBy: pseudonym, data: null, summary: "", request: null }, v.version);
     if (d.data.state === "ACTIVE") n++;
     await deps.designs.save(d.id, { ...d.data, ownerId: pseudonym, title: "", link: null, state: "ERASED" }, d.version);
   }

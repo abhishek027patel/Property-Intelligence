@@ -80,7 +80,8 @@ jobs:
       # motion, at phone, tablet and desktop widths on sample pages (e2e/). Uses the runner's Chrome.
       - name: Browser checks
         run: |
-          pnpm --filter "./frontend/${{ matrix.app }}" start > /tmp/app.log 2>&1 &
+          # The Studio is switched off by default (every page 404); it is switched on here so its pages are checked.
+          STUDIO_ENABLED=true pnpm --filter "./frontend/${{ matrix.app }}" start > /tmp/app.log 2>&1 &
           cd e2e && npm install --no-audit --no-fund --no-package-lock --loglevel=error
           node check.mjs "${{ matrix.app }}"
 

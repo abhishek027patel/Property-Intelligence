@@ -1,0 +1,255 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { DESIGN_LIMITS, designLabelText, designTitleProblem, measurementLabel } from "@pi/domain/design";
+import { paletteFor, readDesignRequest } from "@pi/domain/design-requests";
+import { designs, errorMessage, errorStatus, takeNote, type DesignView, type VersionItem } from "@/lib/designs";
+import { replyNotes } from "@/lib/reply";
+import { signIn, useWho } from "@/lib/session";
+import Composer from "./composer";
+import Plan from "./plan";
+import Top, { SampleNotice } from "./top";
+
+/** Messages of this visit that made no version (questions, refusals), shown after the version they followed. */
+type Aside = { after: number; request: string | null; reply: string };
+const IDEAS = ["Make the sofa bigger", "Add a study desk", "Try darker wood", "Try light oak", "Add 2 plants in the living room"];
+
+/** Chat on the left, the design on the right; every change is a saved version (SSOT 137.1, 137.4). */
+export default function Workspace({ designId }: { designId: string }) {
+  const router = useRouter();
+  const who = useWho();
+  const [latest, setLatest] = useState<DesignView | null>(null);
+  const [shown, setShown] = useState<DesignView | null>(null);
+  const [versions, setVersions] = useState<VersionItem[]>([]);
+  const [asides, setAsides] = useState<Aside[]>([]);
+  const [failed, setFailed] = useState<{ status: number; message: string } | null>(null);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTab] = useState<"chat" | "design">("chat");
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const log = useRef<HTMLOListElement>(null);
+
+  const load = useCallback(async () => {
+    const [view, list] = await Promise.all([designs.get(designId), designs.versions(designId)]);
+    setLatest(view);
+    setShown(view);
+    setVersions([...list].sort((a, b) => a.version - b.version));
+    return view;
+  }, [designId]);
+
+  useEffect(() => {
+    if (!who.signedIn) return;
+    let live = true;
+    load().then(
+      (view) => {
+        const note = takeNote(designId);
+        if (live && note && view.design.latestVersion === 1) setAsides([{ after: 1, request: null, reply: note }]);
+      },
+      (e: unknown) => live && setFailed({ status: errorStatus(e), message: errorMessage(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [who.signedIn, load, designId]);
+
+  // Keep the newest message in view.
+  useEffect(() => {
+    log.current?.scrollTo({ top: log.current.scrollHeight });
+  }, [versions, asides, busy, tab]);
+
+  // Only ideas that would work on this design as it is now.
+  const ideas = useMemo(() => (latest ? IDEAS.filter((t) => { const r = readDesignRequest(latest.version.data, t); return r.ops.length > 0 && !r.notes.length; }).slice(0, 4) : []), [latest]);
+
+  /** Runs one action at a time and shows what went wrong. A newer version elsewhere (409) is loaded, never overwritten. */
+  async function run(f: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await f();
+    } catch (e) {
+      setProblem(errorMessage(e));
+      if (errorStatus(e) === 409) await load().catch(() => undefined);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function saved(view: DesignView) {
+    const { data: _data, ...item } = view.version;
+    setLatest(view);
+    setShown(view);
+    setVersions((v) => [...v, item]);
+  }
+
+  function send(text: string) {
+    const request = text.trim();
+    if (!request || !latest) return;
+    void run(async () => {
+      const r = readDesignRequest(latest.version.data, request, { selectedId });
+      const notes = replyNotes(r);
+      if (!r.ops.length) {
+        setAsides((a) => [...a, { after: latest.version.version, request, reply: notes || "There is nothing to change." }]);
+      } else {
+        const view = await designs.save(designId, { baseVersion: latest.version.version, request, patch: r.ops, summary: r.done.join(" ").slice(0, 400) });
+        saved(view);
+        if (notes) setAsides((a) => [...a, { after: view.version.version, request: null, reply: notes }]);
+        if (!view.version.data.items.some((i) => i.id === selectedId)) setSelectedId(null);
+      }
+      setDraft("");
+    });
+  }
+
+  const show = (n: number) => void run(async () => {
+    setSelectedId(null);
+    setShown(n === latest?.version.version ? latest : await designs.version(designId, n));
+    setTab("design");
+  });
+  const goBackTo = (v: DesignView) => void run(async () => saved(await designs.save(designId, { baseVersion: latest!.version.version, data: v.version.data, summary: `Went back to version ${v.version.version}.` })));
+
+  function rename(event: FormEvent) {
+    event.preventDefault();
+    const title = (renaming ?? "").trim();
+    const wrong = designTitleProblem(title);
+    if (wrong) return setProblem(wrong);
+    void run(async () => {
+      await designs.rename(designId, title);
+      setLatest((l) => l && { ...l, design: { ...l.design, title } });
+      setRenaming(null);
+    });
+  }
+
+  const here = `/d/${designId}`;
+  if (!latest || !shown) {
+    const notFound = failed?.status === 404;
+    return (
+      <>
+        <Top returnTo={here} />
+        <main className="st-message">
+          {!who.signedIn && !who.loading ? (
+            <><h1>Sign in to open this design</h1><p>Designs are private to the account that made them.</p><button type="button" className="st-button" onClick={() => void signIn(here)}>Sign in</button></>
+          ) : failed ? (
+            <><h1>{notFound ? "This design was not found" : "This design could not be opened"}</h1><p>{notFound ? "It may have been deleted, or it belongs to another account." : failed.message}</p><Link className="st-button" href="/">Go to your designs</Link></>
+          ) : (
+            <p role="status">Opening your design…</p>
+          )}
+        </main>
+      </>
+    );
+  }
+
+  const old = shown.version.version !== latest.version.version;
+  const data = shown.version.data;
+  const selected = data.items.find((i) => i.id === selectedId) ?? null;
+  const palette = paletteFor(data.style);
+  const note = (a: Aside, key: string) => (
+    <li key={key} className="st-turn">
+      {a.request && <p className="st-you"><span className="sr-only">You: </span>{a.request}</p>}
+      <div className="st-reply note"><span className="sr-only">Studio: </span>{a.reply}</div>
+    </li>
+  );
+
+  return (
+    <div className="st-work">
+      <Top returnTo={here}>
+        {renaming === null ? (
+          <div className="st-title">
+            <h1>{latest.design.title}</h1>
+            <button type="button" className="st-link" onClick={() => setRenaming(latest.design.title)}>Rename</button>
+          </div>
+        ) : (
+          <form className="st-title" onSubmit={rename}>
+            <input aria-label="Design name" value={renaming} maxLength={DESIGN_LIMITS.titleChars} onChange={(e) => setRenaming(e.target.value)} />
+            <button type="submit" className="st-link">Save</button>
+            <button type="button" className="st-link" onClick={() => setRenaming(null)}>Cancel</button>
+          </form>
+        )}
+      </Top>
+      <div className="st-tabs" role="group" aria-label="Show">
+        <button type="button" aria-pressed={tab === "chat"} onClick={() => setTab("chat")}>Chat</button>
+        <button type="button" aria-pressed={tab === "design"} onClick={() => setTab("design")}>Design</button>
+      </div>
+      <main className="st-split" data-tab={tab}>
+        <section className="st-chat" aria-label="Chat">
+          <ol className="st-log" ref={log} aria-live="polite" aria-relevant="additions">
+            {versions.flatMap((v) => [
+              <li key={v.version} className="st-turn">
+                {v.request && <p className="st-you"><span className="sr-only">You: </span>{v.request}</p>}
+                <div className="st-reply">
+                  <span className="sr-only">Studio: </span>
+                  {v.summary}
+                  <button type="button" className="st-version" aria-pressed={v.version === shown.version.version} onClick={() => show(v.version)}>
+                    <b>v{v.version}</b> {v.version === shown.version.version ? "Showing" : "Show this version"}
+                  </button>
+                </div>
+              </li>,
+              ...asides.filter((a) => a.after === v.version).map((a, i) => note(a, `${v.version}-${i}`)),
+            ])}
+            {busy && <li className="st-muted" role="status">Working…</li>}
+          </ol>
+          {problem && <p className="st-error" role="alert">{problem}</p>}
+          <div className="st-chips" role="group" aria-label="Ideas">
+            {ideas.map((t) => <button key={t} type="button" className="st-chip" disabled={busy} onClick={() => send(t)}>{t}</button>)}
+          </div>
+          {selected && (
+            <p className="st-about">About: <strong>{selected.name}</strong> · {data.rooms.find((r) => r.id === selected.roomId)?.name} · {selected.width} × {selected.depth} mm
+              <button type="button" className="st-link" onClick={() => setSelectedId(null)}>Clear</button>
+            </p>
+          )}
+          <Composer value={draft} onChange={setDraft} onSubmit={(e) => { e.preventDefault(); send(draft); }} busy={busy} label="Ask for a change" placeholder={selected ? `Make it bigger, move it left 300 mm, remove it…` : "Make the sofa bigger, add a desk to bedroom 2…"} button="Send" maxLength={DESIGN_LIMITS.requestChars} />
+          <p className="st-muted st-fine">{old ? `Changes are made to the latest version (v${latest.version.version}). ` : ""}Simple changes to furniture and style work today, by fixed rules. AI is not connected yet.</p>
+        </section>
+
+        <section className="st-design" aria-label="Design">
+          <SampleNotice />
+          {old && (
+            <p className="st-old" role="status">You are looking at version {shown.version.version} of {latest.version.version}.
+              <button type="button" className="st-link" disabled={busy} onClick={() => goBackTo(shown)}>Continue from this one</button>
+              <button type="button" className="st-link" onClick={() => show(latest.version.version)}>Back to the latest</button>
+            </p>
+          )}
+          {/* On a phone the plan is wider than the screen and scrolls, so its words stay readable. */}
+          <div className="st-canvas" role="region" aria-label="Plan" tabIndex={0}>
+            <Plan data={data} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} />
+          </div>
+          <ul className="st-labels" aria-label="About this design">{shown.labels.map((l) => <li key={l}>{designLabelText[l]}</li>)}</ul>
+          <div className="st-facts">
+            <section>
+              <h2>Style</h2>
+              {data.style ? (
+                <><p><strong>{data.style.name}</strong></p><p>{data.style.notes}</p><div className="st-swatches" aria-hidden="true">{[palette.floor, palette.wood, palette.fabric, palette.tile].map((c) => <span key={c} style={{ background: c }} />)}</div></>
+              ) : (
+                <p>Not chosen yet. Try “light oak”, “white and minimal” or “warm walnut”.</p>
+              )}
+            </section>
+            <section>
+              <h2>Checks</h2>
+              <ul>
+                <li className="ok">Everything fits: no overlaps, nothing past a wall.</li>
+                {shown.check.warnings.map((w) => <li key={w.code + w.ids.join()} className="warn">{w.message}</li>)}
+              </ul>
+            </section>
+            <section>
+              <h2>Rooms · {shown.summary.areaM2} m²</h2>
+              <ul>{data.rooms.map((r) => <li key={r.id}>{r.name}: {(r.width / 1000).toFixed(1)} × {(r.depth / 1000).toFixed(1)} m <small>{measurementLabel[r.measurement]}</small></li>)}</ul>
+            </section>
+          </div>
+          <p className="st-delete">
+            {confirmDelete ? (
+              <>Delete this design and all {latest.version.version} versions? This cannot be undone.
+                <button type="button" className="st-link danger" disabled={busy} onClick={() => void run(async () => { await designs.remove(designId); router.push("/"); })}>Delete</button>
+                <button type="button" className="st-link" onClick={() => setConfirmDelete(false)}>Keep it</button></>
+            ) : (
+              <button type="button" className="st-link" onClick={() => setConfirmDelete(true)}>Delete this design</button>
+            )}
+          </p>
+        </section>
+      </main>
+    </div>
+  );
+}

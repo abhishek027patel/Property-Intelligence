@@ -28,11 +28,11 @@ jobs:
           if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
           cd e2e && npm install --no-audit --no-fund --no-package-lock --loglevel=error
       - name: Build
-        run: pnpm build:figma && pnpm build:v0 && pnpm build:workforce && pnpm build:partners
+        run: pnpm build:figma && pnpm build:v0 && pnpm build:workforce && pnpm build:partners && pnpm build:studio
       - name: Screenshots
         run: |
-          for app in figma v0 workforce partners; do
-            pnpm --filter "./frontend/$app" start > "/tmp/$app.log" 2>&1 &
+          for app in figma v0 workforce partners studio; do
+            STUDIO_ENABLED=true pnpm --filter "./frontend/$app" start > "/tmp/$app.log" 2>&1 &
             pid=$!
             (cd e2e && node check.mjs "$app") || echo "::warning::Browser checks for $app reported failures (see the summary)."
             kill "$pid" || true

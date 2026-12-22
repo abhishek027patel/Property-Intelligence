@@ -12,6 +12,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
   - `frontend/workforce` — staff app (port 3002, SSOT 140, ADR-003): dashboard, jobs (`/ops`), schedule, report authoring and print, inspectors, audit log, inspector PWA (`/inspector`). Figma design direction. Per-action permissions in `lib/auth/roles.ts`; the role switcher is a sign-in placeholder.
   - `frontend/v0` — Next.js frontend in the v0 design direction (port 3001).
   - `frontend/partners` — vendor portal (port 3003, SSOT 37) behind its Partner BFF (`/bff`, SSOT 41): registration and the five vendor states, leads, quotes, projects (milestones, invoices, completion, warranty). Figma design direction. Vendors sign in with their own Keycloak (realm `pi-partners`).
+  - `frontend/studio` — the Design Studio (port 3004, SSOT 137): chat first, its own look, customers' own sign-in. Switched off (`STUDIO_ENABLED`, on this app and the API): every page answers 404 until the owner opens it. Chat requests go through `@pi/domain/design-requests` (fixed rules, no AI); say so on screen, and quote back what was not understood.
   - `mobile/inspector` — PI Inspector for Android and iOS (SSOT 141): Expo + React Native. Sign-in (staff realm), assigned jobs, recording the inspection offline with photos, background uploads, job notifications. Sample mode without an API address.
   - `mobile/customer` — Property Intelligence for customers on Android and iOS (SSOT 141.4): sign-in (customers realm), my properties, the report and findings, report PDF, Passport, notifications, account deletion. Uses `@pi/web-auth/customer` for the API.
   - `packages/mobile-kit` (`@pi/mobile-kit`) — what both mobile apps share: sign-in and session, API client, version check, devices, notifications, start-up gate, theme. Share mobile logic here, not by copying between apps. APKs from the "Mobile · Android APK" workflow; Expo versions pinned by the Lockfile workflow (`expo:pin`).
@@ -57,7 +58,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 
 ## Commands (run from the repository root)
 - Install: `pnpm install`
-- Development: `pnpm dev` (all frontends), `pnpm dev:inspector-app` / `pnpm dev:customer-app` (Metro for the mobile apps), `pnpm dev:figma` (http://localhost:3000), `pnpm dev:v0` (http://localhost:3001), `pnpm dev:workforce` (http://localhost:3002)
+- Development: `pnpm dev` (all frontends), `pnpm dev:inspector-app` / `pnpm dev:customer-app` (Metro for the mobile apps), `pnpm dev:figma` (http://localhost:3000), `pnpm dev:v0` (http://localhost:3001), `pnpm dev:workforce` (http://localhost:3002), `pnpm dev:studio` (http://localhost:3004)
 - Typecheck: `pnpm typecheck` (frontends and `@pi/domain`)
 - Build: `pnpm build`, `pnpm build:figma`, `pnpm build:v0`, `pnpm build:workforce`
 - Docker: `pnpm docker:build`, `pnpm docker:up`

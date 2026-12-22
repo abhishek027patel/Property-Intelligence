@@ -84,6 +84,7 @@ Decision (ADR-001): both directions continue as separate frontends, `frontend/fi
 
 No Figma or v0 export covers vendors (SSOT 37). The new screens follow each app's own direction without new colours:
 - Partner portal (`frontend/partners`): Figma direction, black canvas.
+- Design Studio (`frontend/studio`): designed in Claude (Design canvas, chat-first artboard, approved by the owner on 21 Dec 2026), black canvas with a blue and violet glow on the start screen. Not from Figma or v0.
 - Customer quotes: a panel in the Figma costs section; a "Vendor quotes" tab in the v0 cost view.
 - Staff: Vendors and Vendor work in the workforce app.
 

@@ -22,6 +22,25 @@ test("every platform template passes the checks", () => {
   for (const t of DESIGN_TEMPLATES) assert.deepEqual(checkDesign(t.data).errors, [], t.id);
 });
 
+test("in the home templates every room has a way in, and living rooms, bedrooms and kitchens have a window", () => {
+  for (const t of DESIGN_TEMPLATES.filter((x) => x.data.rooms.length > 1)) {
+    // A door belongs to one room but opens into the room on the other side of the wall too.
+    const reaches = (o: (typeof t.data.openings)[number]) => {
+      const r = t.data.rooms.find((x) => x.id === o.roomId)!;
+      const along = o.offset + o.width / 2;
+      const [x, y] = o.wall === "N" ? [r.x + along, r.y] : o.wall === "S" ? [r.x + along, r.y + r.depth] : o.wall === "W" ? [r.x, r.y + along] : [r.x + r.width, r.y + along];
+      return t.data.rooms.filter((q) => x >= q.x - 1 && x <= q.x + q.width + 1 && y >= q.y - 1 && y <= q.y + q.depth + 1).map((q) => q.id);
+    };
+    const doors = t.data.openings.filter((o) => o.kind !== "WINDOW").map(reaches);
+    // Walk from the front door: the opening that leads outside (only one room touches it).
+    const seen = new Set(doors.filter((d) => d.length === 1).flat());
+    assert.equal(seen.size, 1, `${t.id}: one front door`);
+    for (let grew = true; grew; ) { grew = false; for (const d of doors) if (d.some((x) => seen.has(x))) for (const x of d) if (!seen.has(x)) { seen.add(x); grew = true; } }
+    assert.deepEqual(t.data.rooms.filter((r) => !seen.has(r.id)).map((r) => r.name), [], t.id);
+    for (const r of t.data.rooms.filter((x) => ["LIVING", "BEDROOM", "KITCHEN"].includes(x.type))) assert.ok(t.data.openings.some((o) => o.kind === "WINDOW" && o.roomId === r.id), `${t.id}: ${r.name} window`);
+  }
+});
+
 test("the 2BHK template adds up to 80 m² and is approximate until measured", () => {
   const d = twoBhk();
   assert.equal(designSummary(d).areaM2, 80);

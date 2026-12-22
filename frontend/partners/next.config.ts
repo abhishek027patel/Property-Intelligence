@@ -3,9 +3,10 @@ import type { NextConfig } from "next";
 
 /**
  * Security headers (enterprise readiness, 16 Dec 2026). The browser talks only to this app: the API is reached through
- * its /bff route on the same origin, so connect-src is 'self'. Next.js needs inline scripts and styles for hydration;
- * nonces would make every page dynamic. Development also needs eval for fast refresh.
- * The same list is in each frontend's config (frontend/figma, frontend/v0, frontend/workforce, frontend/partners); keep them in step.
+ * its /bff route on the same origin. Vendors' files are uploaded straight to storage through signed URLs, so connect-src
+ * also allows HTTPS hosts; set CSP_UPLOAD_ORIGINS at build time to allow only yours. Next.js needs inline scripts and
+ * styles for hydration; nonces would make every page dynamic. Development also needs eval for fast refresh.
+ * The same list is in each frontend's config (frontend/figma, frontend/v0, frontend/workforce, frontend/partners, frontend/studio); keep them in step.
  */
 const dev = process.env.NODE_ENV !== "production";
 const contentSecurityPolicy = [
@@ -15,7 +16,7 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   "media-src 'self' blob:",
-  "connect-src 'self'",
+  `connect-src 'self' ${process.env.CSP_UPLOAD_ORIGINS?.trim() || "https:"}${dev ? " http://localhost:*" : ""}`,
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "frame-src 'none'",

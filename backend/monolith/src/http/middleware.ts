@@ -149,7 +149,7 @@ export function cors(origins: string[]) {
       res.setHeader("access-control-allow-origin", origin);
       res.setHeader("vary", "Origin");
       res.setHeader("access-control-allow-headers", "authorization, content-type, idempotency-key, x-correlation-id, x-actor-id, x-actor-role, x-actor-name, if-match");
-      res.setHeader("access-control-allow-methods", "GET, POST, PUT, DELETE, OPTIONS");
+      res.setHeader("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
       res.setHeader("access-control-expose-headers", "x-correlation-id, etag, content-disposition");
       res.setHeader("access-control-max-age", "600");
     }

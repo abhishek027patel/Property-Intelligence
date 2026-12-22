@@ -18,6 +18,7 @@ COPY frontend/figma/package.json frontend/figma/
 COPY frontend/v0/package.json frontend/v0/
 COPY frontend/workforce/package.json frontend/workforce/
 COPY frontend/partners/package.json frontend/partners/
+COPY frontend/studio/package.json frontend/studio/
 COPY packages/domain/package.json packages/domain/
 COPY packages/web-auth/package.json packages/web-auth/
 COPY packages/web-motion/package.json packages/web-motion/
