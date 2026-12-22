@@ -1,0 +1,14 @@
+{
+  "id": "hindi",
+  "description": "Hindi in Devanagari.",
+  "template": "2bhk",
+  "request": "बेडरूम 2 में एक किताबों की अलमारी लगा दो।",
+  "expect": {
+    "added": [
+      {
+        "match": "BOOKSHELF",
+        "room": "bed2"
+      }
+    ]
+  }
+}

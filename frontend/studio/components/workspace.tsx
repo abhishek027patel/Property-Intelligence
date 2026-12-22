@@ -5,8 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { DESIGN_LIMITS, designLabelText, designTitleProblem, measurementLabel } from "@pi/domain/design";
 import { paletteFor, readDesignRequest } from "@pi/domain/design-requests";
-import { designs, errorMessage, errorStatus, takeNote, type DesignView, type VersionItem } from "@/lib/designs";
-import { replyNotes } from "@/lib/reply";
+import { AI_NOTICE, designs, errorMessage, errorStatus, takeNote, type DesignView, type VersionItem } from "@/lib/designs";
 import { signIn, useWho } from "@/lib/session";
 import Composer from "./composer";
 import Plan from "./plan";
@@ -91,12 +90,10 @@ export default function Workspace({ designId }: { designId: string }) {
     const request = text.trim();
     if (!request || !latest) return;
     void run(async () => {
-      const r = readDesignRequest(latest.version.data, request, { selectedId });
-      const notes = replyNotes(r);
-      if (!r.ops.length) {
-        setAsides((a) => [...a, { after: latest.version.version, request, reply: notes || "There is nothing to change." }]);
+      const { view, notes } = await designs.send(designId, { baseVersion: latest.version.version, message: request, selectedId });
+      if (!view) {
+        setAsides((a) => [...a, { after: latest.version.version, request, reply: notes }]);
       } else {
-        const view = await designs.save(designId, { baseVersion: latest.version.version, request, patch: r.ops, summary: r.done.join(" ").slice(0, 400) });
         saved(view);
         if (notes) setAsides((a) => [...a, { after: view.version.version, request: null, reply: notes }]);
         if (!view.version.data.items.some((i) => i.id === selectedId)) setSelectedId(null);
@@ -182,6 +179,7 @@ export default function Workspace({ designId }: { designId: string }) {
                 {v.request && <p className="st-you"><span className="sr-only">You: </span>{v.request}</p>}
                 <div className="st-reply">
                   <span className="sr-only">Studio: </span>
+                  {v.source === "AI" && <span className="st-ai">AI suggestion</span>}
                   {v.summary}
                   <button type="button" className="st-version" aria-pressed={v.version === shown.version.version} onClick={() => show(v.version)}>
                     <b>v{v.version}</b> {v.version === shown.version.version ? "Showing" : "Show this version"}
@@ -202,7 +200,7 @@ export default function Workspace({ designId }: { designId: string }) {
             </p>
           )}
           <Composer value={draft} onChange={setDraft} onSubmit={(e) => { e.preventDefault(); send(draft); }} busy={busy} label="Ask for a change" placeholder={selected ? `Make it bigger, move it left 300 mm, remove it…` : "Make the sofa bigger, add a desk to bedroom 2…"} button="Send" maxLength={DESIGN_LIMITS.requestChars} />
-          <p className="st-muted st-fine">{old ? `Changes are made to the latest version (v${latest.version.version}). ` : ""}Simple changes to furniture and style work today, by fixed rules. AI is not connected yet.</p>
+          <p className="st-muted st-fine">{old ? `Changes are made to the latest version (v${latest.version.version}). ` : ""}{latest.ai ? `${AI_NOTICE} AI can make mistakes: confirm on site before you buy or build.` : "Simple changes to furniture and style work today, by fixed rules. AI is not connected yet."}</p>
         </section>
 
         <section className="st-design" aria-label="Design">

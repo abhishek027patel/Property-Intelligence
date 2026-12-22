@@ -3,11 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { DESIGN_LIMITS, templateById } from "@pi/domain/design";
-import { readDesignBrief } from "@pi/domain/design-requests";
-import { designs, errorMessage, leaveNote, type DesignListItem } from "@/lib/designs";
+import { DESIGN_LIMITS } from "@pi/domain/design";
+import { AI_NOTICE, designs, errorMessage, leaveNote, type DesignListItem } from "@/lib/designs";
 import { signIn, useWho } from "@/lib/session";
-import { replyNotes } from "@/lib/reply";
 import Composer from "./composer";
 import Top, { SampleNotice } from "./top";
 
@@ -29,6 +27,7 @@ export default function Start() {
   const router = useRouter();
   const who = useWho();
   const [history, setHistory] = useState<DesignListItem[] | null>(null);
+  const [ai, setAi] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,7 +47,7 @@ export default function Start() {
   useEffect(() => {
     if (!who.signedIn) return;
     let live = true;
-    designs.list().then((d) => live && setHistory(d), (e: unknown) => live && setHistoryError(errorMessage(e)));
+    designs.list().then((d) => { if (live) { setHistory(d.designs); setAi(d.ai); } }, (e: unknown) => live && setHistoryError(errorMessage(e)));
     return () => {
       live = false;
     };
@@ -69,11 +68,9 @@ export default function Start() {
     setBusy(true);
     setError(null);
     try {
-      const brief = readDesignBrief(text, (id) => templateById(id)!.data);
-      const made = await designs.create({ title: brief.title, template: brief.templateId, request: text, patch: brief.result.ops, summary: brief.result.done.join(" ").slice(0, 400) });
-      const note = [brief.templateNote, replyNotes(brief.result)].filter(Boolean).join("\n");
-      if (note) leaveNote(made.design.id, note);
-      router.push(`/d/${made.design.id}`);
+      const { view, notes } = await designs.start(text);
+      if (notes) leaveNote(view!.design.id, notes);
+      router.push(`/d/${view!.design.id}`);
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
@@ -111,7 +108,8 @@ export default function Start() {
         <main className="st-hero">
           <h1>What home shall we design?</h1>
           <p className="st-lede">Say it the way you would to a designer. You get a plan with real sizes that you can keep changing in a chat.</p>
-          <Composer ref={box} value={draft} onChange={setDraft} onSubmit={start} busy={busy} big label="Describe the home you want" placeholder="A calm, modern 2BHK in light oak. Keep our dining table." button={busy ? "Starting…" : "Start designing"} maxLength={DESIGN_LIMITS.requestChars} />
+          <Composer ref={box} value={draft} onChange={setDraft} onSubmit={start} busy={busy} big label="Describe the home you want" placeholder="A calm, modern 2BHK in light oak. Keep our dining table." button={busy ? "Designing…" : "Start designing"} maxLength={DESIGN_LIMITS.requestChars} />
+          {ai && <p className="st-muted st-fine st-center">{AI_NOTICE}</p>}
           {error && <p className="st-error" role="alert">{error}</p>}
           <div className="st-chips" role="group" aria-label="Examples">
             {EXAMPLES.map((x) => (

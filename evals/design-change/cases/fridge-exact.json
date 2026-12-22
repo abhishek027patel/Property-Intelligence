@@ -1,0 +1,18 @@
+{
+  "id": "fridge-exact",
+  "description": "An exact size.",
+  "template": "2bhk",
+  "mayTouch": [
+    "counter"
+  ],
+  "request": "Our new refrigerator is 700 mm wide. Please update it.",
+  "expect": {
+    "changed": [
+      {
+        "id": "fridge",
+        "what": "wider",
+        "value": 700
+      }
+    ]
+  }
+}

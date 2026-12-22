@@ -1,0 +1,17 @@
+{
+  "id": "work-from-home",
+  "description": "A first brief for a whole home.",
+  "template": "1bhk",
+  "request": "I work from home and have a lot of books. Light and calm, please.",
+  "expect": {
+    "added": [
+      {
+        "match": "DESK"
+      },
+      {
+        "match": "BOOKSHELF"
+      }
+    ],
+    "style": "light|calm|white|oak|pale|soft"
+  }
+}

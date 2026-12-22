@@ -1,7 +1,7 @@
 "use client";
 
-import { footprint, type DesignData, type DesignItem, type DesignOpening, type DesignRoom, type ItemType } from "@pi/domain/design";
-import { paletteFor, type StylePalette } from "@pi/domain/design-requests";
+import { footprint, type DesignData, type DesignItem, type DesignOpening, type DesignRoom, type ItemType, type StylePalette } from "@pi/domain/design";
+import { paletteFor } from "@pi/domain/design-requests";
 
 type Box = { x: number; y: number; w: number; h: number };
 const hit = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;

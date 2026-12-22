@@ -1,0 +1,15 @@
+{
+  "id": "too-big",
+  "description": "Something that cannot fit: the rest still happens.",
+  "template": "1bhk",
+  "request": "Put a 6 metre long dining table in the living room and add a plant there.",
+  "expect": {
+    "added": [
+      {
+        "match": "PLANT",
+        "room": "living"
+      }
+    ],
+    "tells": true
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "keep-ours",
+  "description": "The customer's own table stays, whatever else changes.",
+  "template": "2bhk",
+  "existing": [
+    "dining"
+  ],
+  "request": "Clear out the living room completely, we will start again. But remember the dining table is ours.",
+  "expect": {
+    "removed": [
+      "sofa",
+      "tv"
+    ]
+  }
+}

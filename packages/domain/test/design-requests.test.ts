@@ -72,6 +72,12 @@ test("lists, counts and 'both' are all done, never only the first", () => {
   assert.deepEqual(run(plan(), "I need more storage in both bedrooms").data.items.slice(-2).map((i) => i.roomId), ["bed2", "master"]);
 });
 
+test("a place next to something else is reported, not silently ignored", () => {
+  const r = run(plan(), "Add a desk near the window in bedroom 2");
+  assert.equal(r.ops.length, 1);
+  assert.deepEqual(r.notUnderstood, ["near the window in bedroom 2"]);
+});
+
 test("a colour for one thing does not restyle the whole home", () => {
   for (const t of ["change the walls to white", "make the sofa white", "a white sofa"]) {
     const r = run(plan(), t);

@@ -1,0 +1,21 @@
+{
+  "id": "parents-room",
+  "description": "A need, not an instruction.",
+  "template": "2bhk",
+  "mayTouch": [
+    "bed2wr"
+  ],
+  "request": "My parents will use bedroom 2 and they want two separate single beds instead of one queen bed.",
+  "expect": {
+    "removed": [
+      "bed2bed"
+    ],
+    "added": [
+      {
+        "match": "BED_SINGLE",
+        "room": "bed2",
+        "min": 2
+      }
+    ]
+  }
+}

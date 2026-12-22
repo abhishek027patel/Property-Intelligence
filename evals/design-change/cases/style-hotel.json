@@ -1,0 +1,9 @@
+{
+  "id": "style-hotel",
+  "description": "A style in the customer's own words.",
+  "template": "2bhk",
+  "request": "I want it to feel like a boutique hotel: dark green, brass touches and warm wood.",
+  "expect": {
+    "style": "green"
+  }
+}

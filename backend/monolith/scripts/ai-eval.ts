@@ -22,6 +22,12 @@ import {
   PHOTO_CHECK_FEATURE, PHOTO_CHECK_GATES, aggregatePhotoCheck, parsePhotoNote, scorePhotoCheck, type PhotoCheckCase,
 } from "../src/domain/ai-photo-check.ts";
 import { buildPhotoCheckRequest } from "../src/modules/intelligence/photo-check.ts";
+import {
+  DESIGN_CHANGE_FEATURE, DESIGN_CHANGE_GATES, aggregateDesignChange, readDesignChange, scoreDesignChange, type DesignChangeCase,
+} from "../src/domain/ai-design-change.ts";
+import { buildDesignChangeRequest } from "../src/modules/design/design-assistant.ts";
+import { applyDesignPatch } from "../src/domain/design.ts";
+import { designCaseData } from "./design-cases.ts";
 import { GATED_AI_FEATURES } from "../src/modules/intelligence/ai-features.ts";
 import { createLlmProvider, LLM_PROVIDERS, type LlmProviderName } from "../src/platform/llm-providers.ts";
 import type { LlmProvider } from "../src/platform/integrations.ts";
@@ -65,6 +71,25 @@ const runners: Record<string, Runner> = {
         }
       }
       return { scores, metrics: aggregateReportDraft(scores), cases: cases.length };
+    },
+  },
+  [DESIGN_CHANGE_FEATURE]: {
+    gates: DESIGN_CHANGE_GATES,
+    async run(llm, onToken) {
+      const cases = loadCases<DesignChangeCase>(DESIGN_CHANGE_FEATURE);
+      const scores = [];
+      for (const c of cases) {
+        const before = designCaseData(c);
+        const r = await llm.complete(buildDesignChangeRequest(before, c.request, c.selectedId ?? null));
+        onToken(r.inputTokens + r.outputTokens);
+        try {
+          const change = readDesignChange(r.text, before);
+          scores.push(scoreDesignChange(c, before, applyDesignPatch(before, change.ops).data, change, r.text));
+        } catch (error) {
+          scores.push({ ...scoreDesignChange(c, before, before, null, r.text), notes: [(error as Error).message] });
+        }
+      }
+      return { scores, metrics: aggregateDesignChange(scores), cases: cases.length };
     },
   },
   [PHOTO_CHECK_FEATURE]: {

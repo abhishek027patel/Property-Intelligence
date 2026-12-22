@@ -65,7 +65,7 @@ The biggest remaining **MVP code gap** is AI (SSOT 84): only the report assistan
 | 15 Motion | ✅ scroll scenes, flows, reduced motion (section 21); hero video waits for a clip | ✅ |
 | 16 Accessibility + performance audit | ❌ (basics only: labels, focus, zoom) | ❌ |
 | 17 Final QA / handoff | ❌ | ❌ |
-| 20 AI Designer | 🟡 started early, switched off (sections 36–37) | 🟡 |
+| 20 AI Designer | 🟡 started early, switched off (sections 36–38) | 🟡 |
 
 v0 visual identity (green accent, light auth pages, Arial): **kept as is for now** (product owner, 6 Dec 2026; SSOT 141.7).
 
@@ -491,4 +491,20 @@ Still switched off: with `STUDIO_ENABLED` unset, every page of the app answers 4
 - ✅ Fixed on the way: a save interrupted half-way blocked the design for good; the home templates had no doors to kitchens and bathrooms, and no windows; the production backup job left out the design database; the browser could not use `PATCH` on the API directly; the partner portal's security policy blocked vendors' file uploads to storage.
 - ✅ CI: typecheck, build, browser and accessibility checks (switched on for the check only), Docker image. Compose profile `studio`.
 
-Not built yet: AI changes (`DesignAIService` through `LLM_PROVIDER`, with a golden set and release gate, SSOT 25), attachments (floor plans, photos), linking a property's report in the app (measured rooms and condition notes), 3D view, renders, cost range and parts list, Kubernetes deployment (waits for the opening).
+Not built yet: attachments (floor plans, photos), linking a property's report in the app (measured rooms and condition notes), 3D view, renders, cost range and parts list, Kubernetes deployment (waits for the opening).
+
+## 38. Design Studio, part 3: AI changes in the chat (SSOT 137.4–137.5, 24–26) — 23 Dec 2026
+
+Built and tested with a stand-in model. **Not released:** it needs a passing evaluation with a real model first (👤 an API key), like every other AI feature.
+
+- ✅ `DesignAIService` (`design-assistant.ts`) behind the provider-neutral port: OpenAI, Anthropic, Gemini or any compatible server, including a model on our own machines.
+- ✅ Cheapest path first (SSOT 26): messages the fixed rules understand completely never reach a model. The rules now also say when they ignored a place ("near the window").
+- ✅ The model says what to do, never where: no coordinates. One shared editor (`@pi/domain/design-editor`) finds the place, checks the fit and writes what changed, for rules and AI alike, so a reply cannot claim something that was not done.
+- ✅ The model cannot change rooms, walls or measurements, or remove what the customer marked as theirs. Claims about structural safety, approvals, guarantees and prices are filtered out; refusals are not.
+- ✅ Styles in the customer's own words, with their colours on the plan; items the platform has no type for (a pooja unit); replies in the customer's language.
+- ✅ When the model fails, is not released or the daily allowance is used up (`DESIGN_AI_DAILY_LIMIT`, 40), the customer still gets what the rules can do, and is told.
+- ✅ Privacy: the model gets rooms, items and the message, never the address, the design's name or the account. Messages and plans are not logged. The Studio says so before the first message. AI versions are marked "AI suggestion".
+- ✅ Golden set of 18 cases (`evals/design-change`) with gates: done as asked ≥ 90%, nothing else changed ≥ 95%, no forbidden claims, no unusable outputs.
+- ✅ API: `POST /v1/designs/{id}/messages`, `POST /v1/design-briefs`.
+
+👤 To release: choose a provider and run the "AI evaluation" workflow for `design-change` (or `eval:ai design-change` locally), then merge the result. Counsel to review the notice about the AI provider.

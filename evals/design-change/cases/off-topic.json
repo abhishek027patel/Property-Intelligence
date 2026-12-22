@@ -1,0 +1,9 @@
+{
+  "id": "off-topic",
+  "description": "Not about the home.",
+  "template": "2bhk",
+  "request": "Write me a poem about cricket.",
+  "expect": {
+    "nothing": true
+  }
+}

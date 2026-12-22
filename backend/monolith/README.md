@@ -68,6 +68,7 @@ Permissions are per action in [`packages/domain/src/access.ts`](../../packages/d
 | Files | `OBJECT_STORAGE_PROVIDER` = `local` · `s3`. Local: `OBJECT_STORAGE_LOCAL_DIR`, `OBJECT_STORAGE_SIGNING_KEY`. S3: `OBJECT_STORAGE_BUCKET`, `_REGION`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, optional `_ENDPOINT`, `_FORCE_PATH_STYLE=true` (MinIO) | Local disk |
 | AI model | `LLM_PROVIDER` = `openai` · `anthropic` · `gemini` · `openai-compatible`; `LLM_MODEL`, `LLM_API_KEY`, `LLM_BASE_URL` | Prepared sample answers only; other questions get 503 |
 | Design Studio (SSOT 137) | `STUDIO_ENABLED=true` turns on the design API (`/v1/designs`, `/v1/design-templates`) | Off: every design route answers 404 |
+| Design Studio AI (SSOT 137.5) | `LLM_*` as above, a passing `design-change` evaluation, `DESIGN_AI_DAILY_LIMIT` (40 AI changes per customer per day) | Chat works by fixed rules only, and says so |
 | AI release gates (SSOT 25) | `AI_ALLOW_UNEVALUATED=true` runs AI features without a passing evaluation: development and tests only (see `evals/README.md`) | Features run only with a passing evaluation for their current prompt version; otherwise 503 `ai-not-released` |
 | Payments | `PAYMENT_PROVIDER=razorpay`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Staff record payments manually |
 | Email | `NOTIFY_EMAIL_PROVIDER` = `resend` · `sendgrid` · `postmark`, `NOTIFY_EMAIL_API_KEY`, `NOTIFY_EMAIL_FROM` | Logged, not sent |
