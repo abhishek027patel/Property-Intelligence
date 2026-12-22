@@ -82,6 +82,9 @@ export function formatInrRange(range: InrRange): string {
   return `${formatInr(range.min)}–${formatInr(range.max)}`;
 }
 
+/** In full rupees, for small amounts where "₹1k" would hide the difference. */
+export const formatInrRangeFull = (r: InrRange): string => [...new Set([r.min, r.max])].map((n) => `₹${n.toLocaleString("en-IN")}`).join("–");
+
 export function sumRanges(ranges: InrRange[]): InrRange {
   return ranges.reduce((acc, r) => ({ min: acc.min + r.min, max: acc.max + r.max }), { min: 0, max: 0 });
 }

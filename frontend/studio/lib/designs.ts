@@ -6,6 +6,7 @@ import {
 } from "@pi/domain/design";
 import { conditionNotes, designFromInspection, measuredRooms, notesForChange, openFindings, type ConditionNote } from "@pi/domain/design-report";
 import { readDesignBrief, readDesignRequest, requestNotes } from "@pi/domain/design-requests";
+import { pricedParts, type PartsList } from "@pi/domain/design-parts";
 import { samplePropertyWorkspace } from "@pi/domain/sample";
 import { ApiError, createApiClient } from "@pi/web-auth/api";
 import { CSRF_HEADERS } from "@pi/web-auth/session";
@@ -43,6 +44,8 @@ export interface Designs {
   get(id: string): Promise<DesignView>;
   versions(id: string): Promise<VersionItem[]>;
   version(id: string, n: number): Promise<DesignView>;
+  /** What a version needs and may cost; city: null uses the linked property's city, or rates for every city. */
+  parts(id: string, n: number, city: string | null): Promise<PartsList>;
   save(id: string, input: Change & { baseVersion: number }): Promise<DesignView>;
   rename(id: string, title: string): Promise<void>;
   remove(id: string): Promise<void>;
@@ -64,6 +67,7 @@ const remote: Designs = {
   get: async (id) => (await api<DesignView>(at(id))).data,
   versions: async (id) => (await api<{ versions: VersionItem[] }>(`${at(id)}/versions`)).data.versions,
   version: async (id, n) => (await api<DesignView>(`${at(id)}/versions/${n}`)).data,
+  parts: async (id, n, city) => (await api<PartsList>(`${at(id)}/versions/${n}/parts${city ? `?city=${encodeURIComponent(city)}` : ""}`)).data,
   save: async (id, body) => (await api<DesignView>(`${at(id)}/versions`, { method: "POST", body })).data,
   rename: async (id, title) => void (await api(at(id), { method: "PATCH", body: { title } })),
   remove: async (id) => void (await api(at(id), { method: "DELETE" })),
@@ -119,6 +123,8 @@ const sample: Designs = {
   get: async (id) => sampleView(id),
   versions: async (id) => sampleView(id) && kept.get(id)!.versions.map(({ data: _data, ...v }) => v).reverse(),
   version: async (id, n) => sampleView(id, n),
+  // No prices in sample mode: the cost library lives with the API, and we do not make figures up.
+  parts: async (id, n, city) => pricedParts(sampleView(id, n).version.data, [], city),
   save: async (id, input) => {
     keepVersion(id, sampleView(id).version.data, input);
     return sampleView(id);

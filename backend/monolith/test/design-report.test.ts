@@ -122,3 +122,30 @@ test("a report without room sizes starts from a template and says so", async () 
   assert.ok(r.body.view.report.notes.length > 0);
   assert.ok(r.body.view.version.data.rooms.every((x: { measurement: string }) => x.measurement === "ESTIMATED"));
 });
+
+test("parts and cost: quantities from the design, prices only from the cost library, the property's city first", async () => {
+  const id = (await call("POST", "/v1/design-briefs", brief)).body.view.design.id as string;
+  const path = `/v1/designs/${id}/versions/1/parts`;
+  const before = (await call("GET", path)).body;
+  assert.equal(before.city, "Indore");
+  assert.equal(before.furniture.range, null, "no rate, no price");
+  assert.ok(before.furniture.lines > 0);
+
+  // Test rates, added the way an admin adds them.
+  const add = (o: object) => fetch(`${base}/v1/admin/cost-library`, { method: "POST", headers: { "content-type": "application/json", "x-actor-role": "platform_admin", "x-actor-id": "admin", "idempotency-key": randomUUID() }, body: JSON.stringify({ title: "Test sofa", system: "Interior", unit: "piece", minPerUnit: 1000, maxPerUnit: 2000, cities: [], assumptions: "a test assumption", exclusions: "delivery", confidence: "LOW", source: "Test data", active: true, design: "SOFA", ...o }) });
+  assert.equal((await add({})).status, 201);
+  assert.equal((await add({ title: "Test sofa, Indore", cities: ["Indore"], minPerUnit: 3000, maxPerUnit: 4000 })).status, 201);
+  assert.equal((await add({ unit: "job" })).status, 422, "a unit the list cannot count");
+  assert.equal((await add({ design: "SPACESHIP" })).status, 400);
+
+  const sofa = (b: { lines: { part: string; estimate: { range: object; basis: string } | null }[] }) => b.lines.find((l) => l.part === "SOFA")!.estimate!;
+  const local = (await call("GET", path)).body;
+  assert.deepEqual(sofa(local).range, { min: 3000, max: 4000 });
+  assert.match(sofa(local).basis, /Not a quote/);
+  assert.equal(local.furniture.priced, 1);
+  assert.deepEqual(sofa((await call("GET", `${path}?city=Pune`)).body).range, { min: 1000, max: 2000 });
+  assert.doesNotMatch(JSON.stringify(local), /updatedBy/);
+
+  assert.equal((await call("GET", path, undefined, "someone-else")).status, 404);
+  assert.equal((await call("GET", `/v1/designs/${id}/versions/9/parts`)).status, 404);
+});

@@ -183,7 +183,8 @@
     {"op": "POST /v1/designs/{designId}/messages", "cluster": "ai", "group": "design"},
     {"op": "GET /v1/designs/{designId}/versions", "cluster": "ai", "group": "design"},
     {"op": "POST /v1/designs/{designId}/versions", "cluster": "ai", "group": "design"},
-    {"op": "GET /v1/designs/{designId}/versions/{version}", "cluster": "ai", "group": "design"}
+    {"op": "GET /v1/designs/{designId}/versions/{version}", "cluster": "ai", "group": "design"},
+    {"op": "GET /v1/designs/{designId}/versions/{version}/parts", "cluster": "ai", "group": "design"}
   ],
   "fallback": "monolith"
 }

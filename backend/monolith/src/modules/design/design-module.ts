@@ -23,6 +23,8 @@ import {
   type DesignPatchOp,
   type DesignVersion,
 } from "../../domain/design.ts";
+import { cityOf, type CostItem } from "../../domain/cost-library.ts";
+import { pricedParts } from "../../domain/design-parts.ts";
 import { readDesignBrief, requestNotes } from "../../domain/design-requests.ts";
 import { conditionNotes, designFromInspection, measuredRooms, notesForChange, openFindings, type ConditionNote } from "../../domain/design-report.ts";
 import { param, parse, requireRole, type Actor } from "../../http/middleware.ts";
@@ -81,6 +83,7 @@ const versionSchema = z.object({
 });
 const messageSchema = z.object({ baseVersion: z.number().int().positive(), message: z.string().trim().min(1).max(L.requestChars), selectedId: id.nullable().default(null) });
 const briefSchema = z.object({ brief: z.string().trim().min(1).max(L.requestChars), ...linkFields });
+const partsQuery = z.object({ city: z.string().trim().max(60).optional() });
 const renameSchema = z.object({ title: z.string().max(200) });
 
 /** Plan data is security-sensitive (SSOT 137.13, 59): never in events, logs or the audit trail; only ids and counts. */
@@ -107,7 +110,7 @@ export const versionKey = (designId: string, version: number) => `${designId}.${
  * is instant and nothing is generated twice. A version is saved only when the geometry checks pass; warnings come
  * back with it. Off unless STUDIO_ENABLED=true: while off every route answers 404, as if it did not exist.
  */
-export function designRouter(deps: { enabled: boolean; designs: AggregateStore<Design>; versions: AggregateStore<DesignVersion>; properties: AggregateStore<PropertyRecord>; assistant: DesignAssistant; report: ReportSource; customerAppUrl: string }) {
+export function designRouter(deps: { enabled: boolean; designs: AggregateStore<Design>; versions: AggregateStore<DesignVersion>; properties: AggregateStore<PropertyRecord>; assistant: DesignAssistant; report: ReportSource; customerAppUrl: string; rates: AggregateStore<CostItem> }) {
   const router = Router();
   const now = () => new Date().toISOString();
 
@@ -271,6 +274,23 @@ export function designRouter(deps: { enabled: boolean; designs: AggregateStore<D
     const v = await versionOf(d, n);
     noStore(res);
     res.json(await view(d, v, await checkAgainstFirst(d, v.data)));
+  });
+
+  /**
+   * What a version needs and what it may cost (SSOT 137.10): quantities from the design, prices only from the cost
+   * library. Worked out on every read, so it always uses today's rates. The city comes from the request, or from the
+   * linked property while the owner agrees; without one only rates for every city are used.
+   */
+  router.get("/v1/designs/:designId/versions/:version/parts", requireRole("customer"), async (req, res) => {
+    const d = (await own(res.locals.actor as Actor, param(req, "designId"))).data;
+    const n = Number(param(req, "version"));
+    if (!Number.isInteger(n) || n < 1 || n > d.latestVersion) throw notFound(`Version ${param(req, "version")}`);
+    const v = await versionOf(d, n);
+    const { city } = parse(partsQuery, req.query);
+    const property = !city && d.link ? (await deps.properties.get(d.link.propertyId))?.data : null;
+    const place = city || (property?.createdBy === d.ownerId ? cityOf(property.location) : "");
+    noStore(res);
+    res.json({ version: n, pricedAt: now(), ...pricedParts(v.data, (await findEvery(deps.rates, {})).map((r) => r.data), place || null) });
   });
 
   /**

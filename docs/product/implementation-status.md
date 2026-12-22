@@ -535,3 +535,18 @@ Behind the same switch (`STUDIO_ENABLED`). Needs no AI.
 - ✅ API: patch steps `moveRoom` and `turnRoom`.
 
 Not done: which way north is (so "north wall" is asked about, not guessed); drawing or resizing rooms that were not measured; wall thickness; reading an uploaded floor plan.
+
+## 41. Design Studio, part 6: parts list and indicative cost (SSOT 137.10, 14) — 23 Dec 2026
+
+Behind the same switch (`STUDIO_ENABLED`). Needs no AI.
+
+- ✅ "Parts and cost" under the plan, for the version on screen: furniture with sizes, finish, rooms and quantities; what the customer already owns (costs nothing); floors and walls if redone, with their own total.
+- ✅ Prices only from the admin cost library. A rate can now also price a Design Studio part, per piece, per running foot of width or per square foot of front; surfaces per square foot. The city's own rate comes first, then the most confident, then the newest.
+- ✅ Every price is a range with its source, date, assumptions, exclusions and confidence, and says it is not a quote. A part without a rate shows "No price yet" and is left out; the total says how many parts it covers.
+- ✅ Download as a spreadsheet file (CSV), safe against formulas in names. No seller is named or promoted.
+- ✅ "How much will this cost?" in the chat points to the list; the chat and the AI never give a figure.
+- ✅ API: `GET /v1/designs/{id}/versions/{n}/parts`, and `design` on cost library items.
+
+👤 Needed: real rates in Workforce → Admin → Cost library. No furniture or surface rates are included, on purpose.
+
+Not done: kitchen and wardrobe modules, shutters and hardware (needs the kitchen and wardrobe designer); ceilings, lighting and curtains; asking vendors to quote from the list; designing to a budget.

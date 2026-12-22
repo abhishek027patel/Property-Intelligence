@@ -33,6 +33,7 @@
     "./decision": "./src/decision.ts",
     "./design": "./src/design.ts",
     "./design-editor": "./src/design-editor.ts",
+    "./design-parts": "./src/design-parts.ts",
     "./design-report": "./src/design-report.ts",
     "./design-rooms": "./src/design-rooms.ts",
     "./design-requests": "./src/design-requests.ts",
