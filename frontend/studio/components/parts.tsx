@@ -23,7 +23,6 @@ type Props = { designId: string; version: number; title: string };
 
 /** Parts list and indicative cost of the version on screen (SSOT 137.10). Loaded when opened. */
 export default function Parts({ designId, version, title }: Props) {
-  const [open, setOpen] = useState(false);
   const [city, setCity] = useState<string | null>(null);
   const [typed, setTyped] = useState<string | null>(null);
   const [found, setFound] = useState<{ key: string; list: PartsList } | null>(null);
@@ -31,13 +30,12 @@ export default function Parts({ designId, version, title }: Props) {
   const key = `${designId}/${version}/${city ?? ""}`, list = found?.list ?? null;
 
   useEffect(() => {
-    if (!open) return;
     let live = true;
     designs.parts(designId, version, city).then((l) => { if (live) { setFound({ key, list: l }); setProblem(null); } }, (e: unknown) => live && setProblem(errorMessage(e)));
     return () => {
       live = false;
     };
-  }, [open, designId, version, city, key]);
+  }, [designId, version, city, key]);
 
   function changeCity(e: FormEvent) {
     e.preventDefault();
@@ -54,8 +52,7 @@ export default function Parts({ designId, version, title }: Props) {
   }
 
   return (
-    <details className="st-parts" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Parts and cost</summary>
+    <>
       {problem && <p className="st-error" role="alert">{problem}</p>}
       {!list && !problem && <p className="st-muted" role="status">Making the list…</p>}
       {list && (
@@ -98,6 +95,6 @@ export default function Parts({ designId, version, title }: Props) {
           </div>
         </div>
       )}
-    </details>
+    </>
   );
 }

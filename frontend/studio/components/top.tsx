@@ -7,7 +7,7 @@ import { signIn, signOut, useWho } from "@/lib/session";
 
 export function Brand() {
   return (
-    <Link className="st-brand" href="/">
+    <Link className="st-brand" prefetch={false} href="/">
       <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" strokeWidth="1.8" strokeLinejoin="round">
         <path d="M3 11 12 4l9 7v9H3zM9 20v-6h6v6" />
       </svg>

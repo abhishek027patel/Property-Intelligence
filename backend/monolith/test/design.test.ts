@@ -198,3 +198,22 @@ test("designs are in the data export and erased with the account", async () => {
   assert.notEqual(d.ownerId, owner);
   assert.equal((await stores.designVersions.get(versionKey(id, 1)))!.data.data, null);
 });
+
+test("a kitchen shape and a sliding wardrobe are saved, survive going back, and reach the parts list", async () => {
+  const made = await call(on, "POST", "/v1/designs", "cust-fit", { title: "Fit", template: "2bhk" });
+  assert.equal(made.status, 201);
+  const id = made.body.design.id as string;
+  const say = async (baseVersion: number, message: string) => (await call(on, "POST", `/v1/designs/${id}/messages`, "cust-fit", { baseVersion, message })).body;
+  const l = await say(1, "Make the kitchen L-shaped");
+  assert.equal(l.view.version.data.items.filter((i: { type: string }) => i.type === "KITCHEN_COUNTER").length, 2, l.notes);
+  const s = await say(2, "Make the wardrobe in bedroom 2 sliding");
+  const robe = s.view.version.data.items.find((i: { fit?: { front: string } }) => i.fit?.front === "SLIDING");
+  assert.ok(robe);
+  const back = await call(on, "POST", `/v1/designs/${id}/versions`, "cust-fit", { baseVersion: 3, data: s.view.version.data });
+  assert.equal(back.status, 201, JSON.stringify(back.body));
+  assert.deepEqual(back.body.version.data.items.find((i: { id: string }) => i.id === robe.id).fit, robe.fit);
+  const bad = await call(on, "POST", `/v1/designs/${id}/versions`, "cust-fit", { baseVersion: 4, patch: [{ op: "updateItem", id: robe.id, set: { fit: { ...robe.fit, modules: [{ type: "HANGING", width: 5 }] } } }] });
+  assert.equal(bad.status, 422);
+  const parts = await call(on, "GET", `/v1/designs/${id}/versions/4/parts`, "cust-fit");
+  assert.ok(parts.body.lines.some((x: { note: string | null }) => x.note?.includes("Sliding doors")));
+});

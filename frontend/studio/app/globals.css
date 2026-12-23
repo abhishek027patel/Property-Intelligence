@@ -186,6 +186,11 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .st-tick { display: flex; align-items: flex-start; gap: 10px; min-height: 32px; padding: 4px 0; cursor: pointer; }
 .st-tick input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--blue); }
 .st-askform .st-chip[aria-pressed="true"] { border-color: var(--blue); color: var(--white); }
+.st-front { display: grid; gap: 10px; margin: 0; padding: 16px 18px; border: 1px solid var(--blue); border-radius: 14px; background: var(--s1); color: var(--text); font-size: 14px; }
+.st-front strong { color: var(--white); }
+.st-front svg { display: block; width: 100%; max-height: 340px; }
+.st-front ol { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 0; padding-left: 20px; }
+.st-front small { color: var(--muted); font-size: 12px; }
 .st-delete { color: var(--text); font-size: 13px; }
 
 @media (max-width: 900px) {

@@ -117,7 +117,6 @@ function Ask({ designId, version, list, taken, act }: { designId: string; versio
 
 /** Quotes from approved makers for the parts of the design (SSOT 137.4, 137.10). Loaded when opened. */
 export default function Quotes({ designId, version }: { designId: string; version: number }) {
-  const [open, setOpen] = useState(false);
   const [data, setData] = useState<DesignQuotes | null>(null);
   const [list, setList] = useState<PartsList | null>(null);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
@@ -125,13 +124,13 @@ export default function Quotes({ designId, version }: { designId: string; versio
   const failed = useCallback((e: unknown) => setMessage({ text: errorMessage(e), ok: false }), []);
 
   useEffect(() => {
-    if (!open || !usingApi) return;
+    if (!usingApi) return;
     let live = true;
     Promise.all([quotes.list(designId), designs.parts(designId, version, null)]).then(([q, l]) => { if (live) { setData(q); setList(l); } }, (e: unknown) => live && failed(e));
     return () => {
       live = false;
     };
-  }, [open, designId, version, failed]);
+  }, [designId, version, failed]);
 
   const act: Act = async (f, done) => {
     if (busy) return;
@@ -149,8 +148,7 @@ export default function Quotes({ designId, version }: { designId: string; versio
   const taken = data?.requests.filter((r) => r.status === "OPEN").map((r) => r.category) ?? [];
 
   return (
-    <details className="st-parts" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Quotes from makers</summary>
+    <>
       {!usingApi && <p>Quotes need an account, so nothing can be sent in sample mode. Signed in, you choose the parts and up to five approved makers send you a price.</p>}
       {message && <p className={message.ok ? "st-good" : "st-error"} role="status">{message.text}</p>}
       {usingApi && !data && !message && <p className="st-muted" role="status">Loading…</p>}
@@ -170,6 +168,6 @@ export default function Quotes({ designId, version }: { designId: string; versio
           <p className="st-fine">{QUOTE_DISCLOSURE}</p>
         </div>
       )}
-    </details>
+    </>
   );
 }
