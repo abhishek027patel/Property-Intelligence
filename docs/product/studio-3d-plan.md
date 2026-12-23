@@ -13,7 +13,9 @@
 >
 > 8. **Phase 3.** Free or owned 3D sources only for now (owner, 23 Dec 2026): CC0, CC BY with credit, our own work, or a brand's written permission. Paid royalty-free licences are not accepted, because the Studio sends 3D files to the customer's browser. A brand's name needs that brand's written permission. Products live in one record (variants, prices and rights inside it) rather than four tables, like the rest of the API. Start with 20 products, not 50.
 >
-> Progress: phases 1 and 2 are built (`implementation-status.md`, sections 45 and 46), and step 1 of phase 3, the catalogue (section 47); checks on real phones are still open.
+> 9. **Phase 4 starts on the customer's device.** Steps 4a, 4b and 4d work first without uploads or AI: colours are read, and rooms are drawn over the plan, in the browser. Nothing leaves the device, so there is nothing to scan, consent to or delete. Uploads, AI reading and 4c (a restyled picture) come after, with point 5 first.
+>
+> Progress: phases 1 to 3 are built (`implementation-status.md`, sections 45 to 48; the first 20 products are still to be collected), and the on-device part of phase 4 (section 49); checks on real phones are still open.
 
 **Date:** 23 December 2026
 **Checked against:** `abhishek027patel/Property-Intelligence`, commit `11acb91`, and the Villa Aranya V5 prototype

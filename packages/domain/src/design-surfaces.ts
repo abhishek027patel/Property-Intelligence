@@ -75,7 +75,7 @@ export function colourName(hex: string, among: readonly Named[] = COLOURS): stri
   const off = (c: Named) => { const [x, y, z] = rgb(c.hex); return 2 * (x - r) ** 2 + 4 * (y - g) ** 2 + 3 * (z - b) ** 2; };
   return among.reduce((best, c) => (off(c) < off(best) ? c : best)).name;
 }
-const WOODS = COLOURS.filter((c) => /walnut|teak|oak|ash|wenge|cherry|maple|^white|^black|^grey/.test(c.name));
+export const WOODS = COLOURS.filter((c) => /walnut|teak|oak|ash|wenge|cherry|maple|^white|^black|^grey/.test(c.name));
 
 /* ---------- What a room has ---------- */
 

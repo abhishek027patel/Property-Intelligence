@@ -36,6 +36,8 @@
     "./catalog": "./src/catalog.ts",
     "./glb": "./src/glb.ts",
     "./design-products": "./src/design-products.ts",
+    "./design-photo": "./src/design-photo.ts",
+    "./design-trace": "./src/design-trace.ts",
     "./product-ask": "./src/product-ask.ts",
     "./design-lights": "./src/design-lights.ts",
     "./design-style": "./src/design-style.ts",

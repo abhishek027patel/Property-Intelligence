@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { DESIGN_LIMITS } from "@pi/domain/design";
 import { AI_NOTICE, designs, errorMessage, leaveNote, type DesignListItem, type ReportOffer } from "@/lib/designs";
 import { signIn, useWho } from "@/lib/session";
 import Composer from "./composer";
 import Top, { SampleNotice } from "./top";
 
+const Trace = lazy(() => import("./trace"));
 const EXAMPLES = [
   { label: "Calm 2BHK in light oak", text: "A calm, modern 2BHK in light oak. Keep our dining table." },
   { label: "Bright 1BHK with a study desk", text: "A bright, minimal 1BHK in white, with a study desk." },
@@ -35,6 +36,7 @@ export default function Start() {
   const [offers, setOffers] = useState<ReportOffer[]>([]);
   /** The report being offered, and whether the customer agreed to use it (SSOT 137.6: consent first). */
   const [report, setReport] = useState<{ offer: ReportOffer; agreed: boolean } | null>(null);
+  const [tracing, setTracing] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -82,6 +84,18 @@ export default function Start() {
     }
   }
 
+  if (tracing) return (
+    <div className="st-start">
+      <Top returnTo="/" />
+      <Suspense fallback={<p className="st-message" role="status">Loading…</p>}>
+        <Trace onCancel={() => setTracing(false)} onSave={async (patch, summary) => {
+          const view = await designs.create("Home from my floor plan", patch, summary);
+          leaveNote(view.design.id, "The rooms are empty. Ask for furniture, or add a photo of a style you like. Room sizes come from your drawing, so check them on site.");
+          router.push(`/d/${view.design.id}`);
+        }} />
+      </Suspense>
+    </div>
+  );
   let group = "";
   return (
     <div className="st-start">
@@ -141,6 +155,7 @@ export default function Start() {
                 Use the report of {o.title}, {o.location}
               </button>
             ))}
+            <button type="button" className="st-chip st-chip-report" disabled={who.loading} onClick={() => (who.signedIn ? setTracing(true) : void signIn("/"))}>Start from my floor plan</button>
             {EXAMPLES.map((x) => (
               <button key={x.label} type="button" className="st-chip" onClick={() => { setDraft(x.text); box.current?.focus(); }}>
                 {x.label}
