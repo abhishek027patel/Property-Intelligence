@@ -51,7 +51,7 @@ test("damp names the furniture at risk, and does not pretend to know which wall"
   const d = designFromInspection(HOME)!;
   const [n] = conditionNotes(d, [finding({})]);
   assert.equal(n!.roomName, "Primary bedroom");
-  assert.match(n!.advice, /Fix the cause and let the wall dry before you put the queen bed and wardrobe here\..*does not show which side/);
+  assert.match(n!.advice, /Fix the cause and let the wall dry before you put the queen bed and wardrobe here\..*names the north wall\. Join Primary bedroom to the other rooms/);
   assert.equal(n!.itemIds.length, 2);
   assert.deepEqual([n!.severity, n!.verification, n!.professionalReview], ["MEDIUM", "INSPECTOR_OBSERVED", "REQUIRED"], "kept as separate facts");
 });

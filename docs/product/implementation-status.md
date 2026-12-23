@@ -550,3 +550,14 @@ Behind the same switch (`STUDIO_ENABLED`). Needs no AI.
 👤 Needed: real rates in Workforce → Admin → Cost library. No furniture or surface rates are included, on purpose.
 
 Not done: kitchen and wardrobe modules, shutters and hardware (needs the kitchen and wardrobe designer); ceilings, lighting and curtains; asking vendors to quote from the list; designing to a budget.
+
+## 42. Design Studio, part 7: which way is north (SSOT 137.7) — 23 Dec 2026
+
+Behind the same switch (`STUDIO_ENABLED`). Needs no AI.
+
+- ✅ The owner says where north is: in the chat ("North is at the top", "The main door faces east") or with one arrow by the plan. Nothing is assumed until then.
+- ✅ A finding on a "north wall" is then marked on the right wall of the plan, and its note is only about the furniture standing there. Rooms that are not joined up yet are not marked, and "north-east wall" is not guessed.
+- ✅ Doors, windows, rooms and furniture can be named by direction: "Add a window to the west wall of the living room", "Move the wardrobe away from the north wall".
+- ✅ Furniture now goes to the wall that was named (left, right, top, bottom too), or the reply says there is no space there.
+
+Not done: homes that sit diagonally (the side closest to north is used); taking the direction from the inspection, which does not record it.

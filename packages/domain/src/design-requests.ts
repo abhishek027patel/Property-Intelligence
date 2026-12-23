@@ -10,7 +10,7 @@
  * - Pure function: the same request on the same design gives the same result.
  */
 import { createDesignEditor, homeRooms, lower, MAIN_DOOR } from "./design-editor.ts";
-import { DESIGN_LIMITS, ITEM_TYPES, type DesignData, type DesignItem, type DesignPatchOp, type DesignRoom, type DesignStyle, type ItemType, type OpeningKind, type RoomType, type StylePalette, type Wall } from "./design.ts";
+import { compassSide, DESIGN_LIMITS, ITEM_TYPES, openingsAt, WALLS, type DesignData, type DesignItem, type DesignOpening, type DesignPatchOp, type DesignRoom, type DesignStyle, type ItemType, type OpeningKind, type RoomType, type StylePalette, type Wall } from "./design.ts";
 
 /* ---------- Styles the rules know. Customer finishes: the platform palette does not apply to them. ---------- */
 
@@ -120,6 +120,16 @@ const SIDES: [Wall | null, RegExp][] = [
 ];
 const WALL_WORDS: [Wall, RegExp][] = [["W", /\bleft\b/i], ["E", /\bright\b/i], ["N", /\b(top|upper)\b/i], ["S", /\b(bottom|lower)\b/i]];
 const COMPASS = /\b(north|south|east|west)(ern|[- ]?facing)?\b/i;
+const COMPASS_WORDS: [Wall, RegExp][] = [["N", /\bnorth(ern)?\b/i], ["E", /\beast(ern)?\b/i], ["S", /\bsouth(ern)?\b/i], ["W", /\bwest(ern)?\b/i]];
+const COMPASS_OF = /\b(?:(?:on|at|to|is|towards) )*(?:the )?(?:north|south|east|west)(?: side)? of\b/i;
+/** The one compass direction a text names; null for none, or for more than one ("north-east"). */
+export function compassIn(text: string): Wall | null {
+  const found = COMPASS_WORDS.filter(([, re]) => re.test(text));
+  return found.length === 1 ? found[0]![0] : null;
+}
+
+/** Whether a door leads to another room rather than outside. */
+const openingsAtOthers = (data: DesignData, o: DesignOpening) => data.rooms.some((r) => r.id !== o.roomId && openingsAt(data, r).some((x) => x.id === o.id));
 
 /** Prices come from the cost library, never from a chat reply. */
 const PRICE = /\b(how much|costs?|prices?|budget|estimate)\b/i;
@@ -238,23 +248,31 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     return { item: found[0]! };
   };
 
+  /** The wall named for furniture: a side of the plan or a compass direction. Null when it cannot be placed (a note says why). */
+  const wallNamed = (t: string): Wall | null | undefined => (/\bwalls?\b/i.test(t) ? WALL_WORDS.find(([, re]) => re.test(t))?.[0] ?? compass(t) : undefined);
+  const AWAY = /\b(away from|off) the\b/i;
   const addItem = (types: ItemType[], t: string, prefer?: DesignRoom): boolean => {
     const type = types.length > 1 && types === BEDS ? "BED_QUEEN" : types[0]!;
     const named = roomsIn(t);
     const rooms = named.length ? named : prefer ? [prefer] : homeRooms(ed.data, type);
-    const item = { type, width: mmIn(t) ?? undefined };
+    const item = { type, width: mmIn(t) ?? undefined }, wall = AWAY.test(t) ? undefined : wallNamed(t);
+    if (wall === null) return false;
     if (named.length > 1 && EACH.test(t)) return ed.addToEach(item, named);
     // "two plants", "2 plants"; a plural without a number means a pair ("bedside tables").
     const m = mentions(t)[0];
     const before = m ? (/\b(\d|one|two|three|four|five|six|pair of|couple of)\s+(?:\w+\s+)?$/i.exec(t.slice(0, m.start))?.[1]?.toLowerCase() ?? null) : null;
     const plural = m ? /[^s]s$/i.test(t.slice(m.start, m.end)) : false;
-    return ed.add(item, rooms, before === null ? (plural ? 2 : 1) : Number(before) || COUNTS.indexOf(before) + 1 || 2);
+    return ed.add(item, rooms, before === null ? (plural ? 2 : 1) : Number(before) || COUNTS.indexOf(before) + 1 || 2, wall);
   };
 
   const move = (item: DesignItem, t: string) => {
     const target = roomsIn(t).filter((r) => r.id !== item.roomId);
+    const wall = wallNamed(t);
+    if (wall === null) return;
+    if (wall && AWAY.test(t)) return void ed.moveOff(item, wall);
     // "to bedroom 2" is a place to go; "in bedroom 2" only says which item.
-    if (target.length && /\b(to|into)\b/i.test(t)) return void ed.moveToRoom(item, target);
+    if (target.length && /\b(to|into)\b/i.test(t)) return void ed.moveToRoom(item, target, wall);
+    if (wall) return void ed.moveElsewhere(item, wall);
     const dir = /\bleft\b/i.test(t) ? "left" : /\bright\b/i.test(t) ? "right" : /\b(up|back)\b/i.test(t) ? "up" : /\b(down|forward)\b/i.test(t) ? "down" : null;
     if (dir) ed.nudge(item, dir, mmIn(t) ?? 300);
     else ed.moveElsewhere(item);
@@ -292,26 +310,54 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
   };
   const withoutRooms = (t: string) => ed.data.rooms.reduce((s, r) => s.replace(r.name.toLowerCase(), " "), ownNames(t).toLowerCase());
   const which = (g: DesignRoom[]) => (g.length === 1 ? g[0]! : (ed.notes.push(`Which room do you mean: ${g.map((r) => r.name).join(" or ")}?`), null));
-  const noCompass = (t: string) => COMPASS.test(t) && ed.notes.push("The plan does not know where north is. Say left, right, top or bottom, as drawn.") > 0;
+  /** The side of the plan a compass word means here. Undefined: no such word. Null: one that cannot be placed; a note says why. */
+  const compass = (t: string): Wall | null | undefined => {
+    if (!COMPASS.test(t)) return undefined;
+    const direction = compassIn(t), { north } = ed.data;
+    if (direction && north) return compassSide(direction, north);
+    ed.notes.push(direction ? "The plan does not know where north is yet. Tell me, for example “North is at the top”, or say left, right, top or bottom, as drawn." : "Say one direction: north, east, south or west.");
+    return null;
+  };
+  const sideIn = (t: string): Wall | null => WALL_WORDS.find(([, re]) => re.test(t))?.[0] ?? (/\bup\b/i.test(t) ? "N" : /\bdown\b/i.test(t) ? "S" : null);
   let rulesOnly = false, lastRoom: DesignRoom | null = null;
+
+  /** "North is at the top", "the left side faces east", "the main door faces west". True when it was about the compass. */
+  const readNorth = (t: string): boolean => {
+    const direction = compassIn(t);
+    if (!direction || !/\b(is|faces?|facing|points?)\b/i.test(t) || COMPASS_OF.test(t) || ADD.test(t) || typeIn(withoutRooms(t)).length) return false;
+    let side: Wall | null;
+    if (OPENING.test(t)) {
+      if (!/\b(main|front|entrance) door (is )?fac(es|ing)\b/i.test(t)) return false;
+      const doors = ed.data.openings.filter((o) => o.kind === "DOOR" && !openingsAtOthers(ed.data, o));
+      if (doors.length !== 1) return ed.notes.push(`${doors.length ? "The plan has more than one door to the outside" : "The plan has no main door yet"}, so tell me the side instead, for example “North is at the top”.`) > 0;
+      side = doors[0]!.wall;
+    } else {
+      side = sideIn(t);
+      // "The bedroom on the left faces north" says little about the plan; "its left wall faces north" does.
+      if (!side || (namedRooms(t).length && !/\bwall\b/i.test(t))) return false;
+    }
+    ed.setNorth(WALLS[(WALLS.indexOf(side) - WALLS.indexOf(direction) + 4) % 4]!);
+    return true;
+  };
 
   /** "The kitchen is to the right of the living room", "turn the kitchen". True when it was about a room, done or not. */
   const readRoom = (t: string): boolean => {
     if (typeIn(withoutRooms(t)).length || OPENING.test(t)) return false;
-    const side = SIDES.flatMap(([wall, re]) => { const m = re.exec(t); return m ? [{ wall, at: m.index, end: m.index + m[0].length }] : []; })[0];
+    const far = COMPASS_OF.exec(t);
+    const side = far ? { wall: null, at: far.index, end: far.index + far[0].length } : SIDES.flatMap(([wall, re]) => { const m = re.exec(t); return m ? [{ wall, at: m.index, end: m.index + m[0].length }] : []; })[0];
     if (side) {
       const a = namedRooms(t.slice(0, side.at)), after = t.slice(side.end), b = namedRooms(after);
       if (a.length !== 1) return false;
       const it = !b.length && /\b(it|that)\b/i.test(after) ? lastRoom : null;
       if (b.length !== 1 && !it) return false;
       const room = which(a[0]!), other = room && (it ?? which(b[0]!));
-      if (room && other) { ed.placeRoom(ed.room(room.id)!, ed.room(other.id)!, side.wall); lastRoom = room; }
+      const wall = far ? compass(far[0]) : side.wall;
+      if (room && other && !(far && !wall)) { ed.placeRoom(ed.room(room.id)!, ed.room(other.id)!, wall ?? null); lastRoom = room; }
       return true;
     }
     const named = namedRooms(t);
-    if (named.length === 2 && COMPASS.test(t)) return noCompass(t);
     if (named.length !== 1 || /\binto\b/i.test(t) || !(TURN.test(t) || MOVE.test(t))) return false;
-    const room = which(named[0]!), dir = WALL_WORDS.find(([, re]) => re.test(t))?.[0] ?? (/\bup\b/i.test(t) ? "N" : /\bdown\b/i.test(t) ? "S" : null);
+    const room = which(named[0]!), dir = sideIn(t);
     if (!TURN.test(t) && !dir) return false;
     if (!room) return true;
     const by = mmIn(t) ?? 500;
@@ -326,10 +372,11 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     if (!m || typeIn(withoutRooms(t)).length) return false;
     const remove = REMOVE.test(t);
     if (!remove && !ADD.test(t) && !/\b(is|are|has|have|there)\b/i.test(t) && !/^an? /i.test(t)) return false;
-    if (noCompass(t)) return true;
+    const drawn = WALL_WORDS.find(([, re]) => re.test(t))?.[0], facing = drawn ?? compass(t);
+    if (facing === null) return true;
     const word = m[2]!.toLowerCase(), kind: OpeningKind = word === "window" ? "WINDOW" : word === "door" ? "DOOR" : "OPENING";
     const name = m[1] ? MAIN_DOOR : kind.toLowerCase(), groups = namedRooms(t.replace(m[0], " "));
-    const wall = WALL_WORDS.find(([, re]) => re.test(t))?.[0] ?? null;
+    const wall = facing ?? null;
     const rooms = groups.map(which);
     if (rooms.some((r) => !r)) return true;
     const [a, b] = rooms as DesignRoom[];
@@ -345,7 +392,7 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
 
   const said = parts(tidy(text));
   for (const t of said) {
-    if (!NEGATIVE.test(t) && (readOpening(t) || readRoom(t))) {
+    if (!NEGATIVE.test(t) && (readNorth(t) || readOpening(t) || readRoom(t))) {
       rulesOnly = true;
       continue;
     }
@@ -379,7 +426,9 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
       rulesOnly = said.length === 1;
       continue;
     }
-    const where = ok ? PLACED.exec(t)?.[0] : undefined;
+    // "against the left wall" was followed above, when the wall was named.
+    const onWall = /\b(against|along|by the|away from)\b/i.test(t) && /\bwall\b/i.test(t) && (WALL_WORDS.some(([, re]) => re.test(t)) || compassIn(t) !== null) && !(ADD.test(t) && AWAY.test(t));
+    const where = ok && !onWall ? PLACED.exec(t)?.[0] : undefined;
     if (where && !notUnderstood.includes(where)) notUnderstood.push(where);
     const quoted = t.length > 120 ? `${t.slice(0, 117)}…` : t;
     if (!ok && !notUnderstood.includes(quoted)) notUnderstood.push(quoted);

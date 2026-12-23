@@ -78,7 +78,7 @@ test("windows: asks which wall, refuses inside walls, takes a size, never guesse
   const joined = say(HOME, "The kitchen is to the right of the living room").data;
   assert.match(say(joined, "Add a window to bedroom 2").notes, /Which wall of Bedroom 2 .*top, right, bottom or left/);
   assert.match(say(joined, "Add a window to the left wall of the kitchen").notes, /shared with Living room/);
-  assert.match(say(joined, "Add a window to the north wall of the kitchen").notes, /does not know where north is/);
+  assert.match(say(joined, "Add a window to the north wall of the kitchen").notes, /does not know where north is yet/);
   const r = say(joined, "Add a 1.5 m window on the right wall of the kitchen, and a main door on the left wall of the living room");
   assert.deepEqual(r.data.openings.map((o) => [o.kind, o.wall, o.width]), [["WINDOW", "E", 1500], ["DOOR", "W", 1000]]);
   const gone = say(r.data, "Remove the window in the kitchen");

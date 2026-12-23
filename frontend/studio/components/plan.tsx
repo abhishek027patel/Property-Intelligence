@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { footprint, openingLine as lineOf, type DesignData, type DesignItem, type DesignOpening, type DesignRoom, type ItemType, type StylePalette } from "@pi/domain/design";
+import { footprint, openingLine as lineOf, wallLine, type DesignData, type DesignItem, type DesignOpening, type DesignRoom, type ItemType, type StylePalette, type Wall } from "@pi/domain/design";
 import { paletteFor } from "@pi/domain/design-requests";
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -36,13 +36,15 @@ function labelSpot(r: DesignRoom, items: Box[], w: number, h: number): Box {
 type Props = { data: DesignData; selectedId: string | null; onSelect: (id: string | null) => void; readOnly?: boolean;
   /** Items a report finding is about: marked, never blocked. */
   flagged?: ReadonlySet<string>;
+  /** Walls a report finding is about. */
+  walls?: readonly { roomId: string; wall: Wall }[];
   /** Free space around the plan in mm, and what is drawn over it (arranging rooms). */
   margin?: number;
   children?: ReactNode;
 };
 
 /** The design drawn to scale from its data (SSOT 137.4): one unit is one millimetre. Items are buttons. */
-export default function Plan({ data, selectedId, onSelect, readOnly = false, flagged, margin = 160, children }: Props) {
+export default function Plan({ data, selectedId, onSelect, readOnly = false, flagged, walls = [], margin = 160, children }: Props) {
   if (!data.rooms.length) return <p className="st-muted st-empty">This plan has no rooms yet.</p>;
   const p = paletteFor(data.style);
   const x0 = Math.min(...data.rooms.map((r) => r.x)), y0 = Math.min(...data.rooms.map((r) => r.y));
@@ -81,6 +83,12 @@ export default function Plan({ data, selectedId, onSelect, readOnly = false, fla
     <svg className="st-plan" viewBox={`${x0 - m} ${y0 - m} ${w + 2 * m} ${h + 2 * m}`} role="group" aria-label={`${data.layout === "SIDE_BY_SIDE" ? "The rooms side by side" : "Floor plan"}, drawn to scale. ${children ? "Rooms can be moved." : "Items are buttons: choose one to talk about it."}`}>
       {data.rooms.map((r) => <rect key={r.id} x={r.x} y={r.y} width={r.width} height={r.depth} fill={["BATHROOM", "KITCHEN", "UTILITY", "BALCONY"].includes(r.type) ? p.tile : p.floor} stroke="#F4F4F5" strokeWidth={wall} />)}
       {data.openings.map((o) => { const r = rooms.get(o.roomId); return r ? <line key={o.id} {...openingLine(o, r)} stroke={o.kind === "WINDOW" ? "#22D3EE" : p.floor} strokeWidth={wall * 1.25} /> : null; })}
+      {walls.map(({ roomId, wall: side }) => {
+        const r = rooms.get(roomId), l = r && wallLine(r, side);
+        if (!l) return null;
+        const at = l.across === "x" ? { x1: l.from, x2: l.to, y1: l.at, y2: l.at } : { x1: l.at, x2: l.at, y1: l.from, y2: l.to };
+        return <line key={roomId + side} {...at} stroke="#F97316" strokeWidth={wall * 1.1} strokeDasharray={`${wall * 2.2} ${wall * 1.2}`} />;
+      })}
       {items.map(draw)}
       {data.rooms.map((r) => {
         const area = `${((r.width * r.depth) / 1e6).toFixed(1)} m²`;

@@ -18,7 +18,7 @@ function run(answer: unknown, data = plan()) {
 
 test("the model says what, the editor finds where and writes what happened", () => {
   const r = run({ changes: [{ do: "add", type: "OTHER", name: "Pooja unit", room: "living", width: 600, depth: 450, height: 1500, wall: "N" }, { do: "resize", item: "sofa", width: 2000 }], reply: "The unit faces the room.", notDone: [] });
-  assert.deepEqual(r.done, ["Added a pooja unit (600 mm wide) in Living and dining.", "Sofa in Living and dining is now 2,000 mm wide (was 2,200 mm)."]);
+  assert.deepEqual(r.done, ["Added a pooja unit (600 mm wide) on the top wall of Living and dining.", "Sofa in Living and dining is now 2,000 mm wide (was 2,200 mm)."]);
   const unit = r.data.items.at(-1)!;
   assert.deepEqual([unit.name, unit.roomId, unit.y, unit.rotation], ["Pooja unit", "living", 0, 0], "against the top wall");
   assert.equal(r.reply, "The unit faces the room.");

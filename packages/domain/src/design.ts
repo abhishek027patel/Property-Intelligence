@@ -91,6 +91,11 @@ export type DesignData = {
    * joined up yet, so this is not a floor plan. BY_OWNER: joined up by the owner. Worked out from the rooms, never sent.
    */
   layout?: "SIDE_BY_SIDE" | "BY_OWNER";
+  /**
+   * The side of the plan that faces north, once the owner says so; absent until then. The letters of a Wall are sides of
+   * the drawing (N is its top), not compass directions: compassSide() goes from one to the other.
+   */
+  north?: Wall;
 };
 
 /** SSOT 137.10. Only CONCEPT is used until professional review, quotes and execution are built. */
@@ -175,6 +180,8 @@ export function sharedWall(a: DesignRoom, b: DesignRoom): { wall: Wall; from: nu
   }
   return null;
 }
+/** The side of the plan that faces a compass direction, when north is known. */
+export const compassSide = (direction: Wall, north: Wall): Wall => WALLS[(WALLS.indexOf(direction) + WALLS.indexOf(north)) % 4]!;
 /** Rooms joined by shared walls, as groups. */
 export function roomGroups(rooms: readonly DesignRoom[]): DesignRoom[][] {
   const left = new Set(rooms), groups: DesignRoom[][] = [];
@@ -347,7 +354,8 @@ export type DesignPatchOp =
   | { op: "addItem"; item: DesignItem }
   | { op: "updateItem"; id: string; set: Partial<Omit<DesignItem, "id">> }
   | { op: "removeItem"; id: string }
-  | { op: "setStyle"; style: DesignStyle | null };
+  | { op: "setStyle"; style: DesignStyle | null }
+  | { op: "setNorth"; side: Wall | null };
 
 /**
  * Applies a patch to a copy of the data. Unknown ids are problems, not silent no-ops, so a stale AI answer or a
@@ -357,7 +365,7 @@ export type DesignPatchOp =
 export function applyDesignPatch(data: DesignData, ops: readonly DesignPatchOp[]): { data: DesignData; problems: DesignProblem[] } {
   const problems: DesignProblem[] = [];
   if (ops.length > DESIGN_LIMITS.patchOps) return { data, problems: [{ code: "patch-too-large", message: `One change can have up to ${DESIGN_LIMITS.patchOps} steps.`, ids: [] }] };
-  let rooms = [...data.rooms], openings = [...data.openings], items = [...data.items], style = data.style;
+  let rooms = [...data.rooms], openings = [...data.openings], items = [...data.items], style = data.style, north = data.north;
   const missing = (what: string, id: string) => problems.push({ code: "unknown-id", message: `There is no ${what} ${id} in this version.`, ids: [id] });
   for (const p of ops) {
     switch (p.op) {
@@ -386,9 +394,10 @@ export function applyDesignPatch(data: DesignData, ops: readonly DesignPatchOp[]
       case "updateItem": { const i = items.findIndex((x) => x.id === p.id); if (i < 0) missing("item", p.id); else items[i] = { ...items[i]!, ...p.set, id: p.id }; break; }
       case "removeItem": if (!items.some((x) => x.id === p.id)) missing("item", p.id); else items = items.filter((x) => x.id !== p.id); break;
       case "setStyle": style = p.style ? { ...p.style } : null; break;
+      case "setNorth": north = p.side ?? undefined; break;
     }
   }
-  return { data: { ...(data.layout ? { layout: layoutOf(rooms) } : {}), rooms, openings, items, style }, problems };
+  return { data: { ...(data.layout ? { layout: layoutOf(rooms) } : {}), ...(north ? { north } : {}), rooms, openings, items, style }, problems };
 }
 
 /* ---------- Starting points (platform templates, SSOT 137.8) ---------- */
