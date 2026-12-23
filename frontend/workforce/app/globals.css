@@ -143,3 +143,13 @@ a {
     scroll-behavior: auto !important;
   }
 }
+
+/* 3D model of a catalogue product (@pi/design-3d/view) */
+.pi3d { position: relative; display: grid; gap: 10px; margin-top: 12px; }
+.pi3d-stage { height: min(52vh, 460px); min-height: 280px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; }
+.pi3d-stage canvas { display: block; cursor: grab; }
+.pi3d-move { position: absolute; top: 10px; right: 10px; display: grid; gap: 6px; }
+.pi3d-move button { width: 44px; height: 44px; border: 1px solid var(--line2); border-radius: 10px; background: rgba(0, 0, 0, 0.72); color: #ffffff; font-size: 20px; line-height: 1; }
+.pi3d-rooms { display: flex; flex-wrap: wrap; gap: 8px; }
+.pi3d-rooms button { min-height: 36px; padding: 0 14px; border: 1px solid var(--line2); border-radius: 999px; background: transparent; color: inherit; font-size: 13px; }
+.pi3d-rooms button[aria-pressed="true"] { border-color: var(--blue); }

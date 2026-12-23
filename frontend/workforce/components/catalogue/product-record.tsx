@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { PRICE_DAYS, PRODUCT_TYPES, productProblems, productStatusLabel, publishProblems, RIGHTS, RIGHTS_KEYS, type ProductInput, type ProductMove, type ProductPrice, type ProductType, type RightsBasis } from "@pi/domain/catalog";
 import { ITEM_TYPES } from "@pi/domain/design";
 import { formatDate } from "@pi/domain/format";
@@ -12,6 +12,8 @@ import { useStaffRole } from "@/lib/auth/roles";
 import NeedsApi from "@/components/shell/needs-api";
 import { pillFor, today, type ProductRow } from "./catalogue-list";
 
+// Reads and shows 3D files: loaded only on this page, after the entry itself.
+const ProductModelPanel = lazy(() => import("./product-model"));
 const errorText = (e: unknown) => (e instanceof ApiError ? [e.message, ...e.problems].filter((v, i, a) => a.indexOf(v) === i).join(" ") : "Something went wrong.");
 const blank = (): ProductInput => ({
   name: "", type: "SOFA", brand: null, width: ITEM_TYPES.SOFA.width, depth: ITEM_TYPES.SOFA.depth, height: ITEM_TYPES.SOFA.height, sizeSource: "", description: "",
@@ -42,7 +44,7 @@ export default function ProductRecord({ productId }: { productId: string | null 
   const set = (part: Partial<ProductInput>) => setForm((f) => ({ ...f, ...part }));
   const right = (part: Partial<ProductInput["rights"]>) => setForm((f) => ({ ...f, rights: { ...f.rights, ...part } }));
   const priceAt = (n: number, part: Partial<ProductPrice>) => set({ prices: form.prices.map((p, i) => (i === n ? { ...p, ...part } : p)) });
-  const problems = productProblems(form, today()), missing = publishProblems(form, today()).filter((m) => !problems.includes(m));
+  const problems = productProblems(form, today()), missing = publishProblems({ ...form, model: row?.model }, today()).filter((m) => !problems.includes(m));
   const changed = !row || JSON.stringify(inputOf(row)) !== JSON.stringify(form), locked = row?.status === "RETIRED", basis = RIGHTS[form.rights.basis];
 
   async function run(f: () => Promise<string>) {
@@ -95,6 +97,8 @@ export default function ProductRecord({ productId }: { productId: string | null 
               </div>
             </section>
           )}
+
+          {row && !locked && <Suspense fallback={<p className="ops-muted">Loading…</p>}><ProductModelPanel key={`${row.id}-${row.version}`} row={row} unsaved={changed} canEdit={can("catalog.manage")} onSaved={(p, text) => { show(p); setMessage({ tone: "ok", text }); }} /></Suspense>}
 
           <form onSubmit={save}>
             <fieldset className="ops-panel" disabled={locked || busy} style={{ minWidth: 0 }}>

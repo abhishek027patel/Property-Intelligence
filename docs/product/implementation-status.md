@@ -628,5 +628,21 @@ Not done: one wall in its own finish; a kitchen backsplash; ceilings; table lamp
 - ✅ **Staff screens**: Workforce → Furniture. The form says what is still missing before publishing.
 - ✅ Its own database and login, `catalog` (ADR-005): migration, Docker, CI, backups and Kubernetes notes.
 
-Not done: 3D model files and their checks (step 2); products in the Studio's chat (step 3); televisions, which have no item kind yet (step 4); photos of products.
+Steps 2 to 4 are in section 48. Not done: photos of products.
 - 👤 Owner: create the `pi_catalog` database with `devops/postgres/create-databases.sh`; choose the first city; ask dealers for sizes, prices and written permission.
+
+## 48. Design Studio, part 13: real 3D models, products in the chat, televisions (`studio-3d-plan.md` phase 3, steps 2–4) — 23 Dec 2026
+
+Still switched off (`STUDIO_ENABLED`).
+
+- ✅ **3D model files** (`@pi/domain/glb`): staff choose one GLB in Workforce → Furniture. The browser places it (metres, on the floor, front forward, a quarter turn when needed), makes a phone file (pictures up to 512 px, at most 700 KB) and a computer file (1024 px, at most 2.5 MB), and shows it in the same 3D view customers get. The server reads both files again from their own bytes: plain GLB, at most 60,000 triangles, the product's size within 2%. Files that fail are deleted. A new model sends a published product back to be checked.
+- ✅ **Colours**: the first colour is the model as it was made; the others are laid over one named part, keeping its folds and weave.
+- ✅ **Shown safely**: files come through the Studio's own address only, only for published products; no change to the security policy. The plain shape shows until the model arrives, and stays if it fails, if the product is no longer offered, or if its size is not the item's.
+- ✅ **Real products by chat** (`@pi/domain/design-products`): “show me grey sofas under ₹50,000”, “real options for this”, “55 inch TVs”. Fixed rules only, no AI. Each product is tried in the design first, so only those that fit are offered; fit, then price, then name; nothing is promoted. Choosing one is an ordinary version, against the same wall. A change of size, kind or finish makes it a plain item again, and says so.
+- ✅ **Prices**: “seen”, with source, city and date, never a quote, in the cards, the product list and the parts list. Makers are not asked to quote on chosen products. The licence credit for CC BY models is shown.
+- ✅ **Televisions**: a kind of their own, sized by inches, hung above the TV unit, clear of doors, windows and tall furniture. “The TV” still means the unit in designs without one. AI prompt is now `design-change-v3` (new kind).
+
+Tested with seven furniture models from the owner's own Blender file; they are not in the repository, because their licences are not confirmed.
+
+Not done: the first 20 products (step 5); files left behind when an upload is abandoned are not cleaned up; loading only the current room's models; a test on real phones; photos of products.
+- 👤 Owner: collect the first models from free sources and confirm each licence page before publishing. Permission messages to dealers wait until deployment (owner, 23 Dec 2026).

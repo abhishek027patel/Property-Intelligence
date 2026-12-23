@@ -13,6 +13,7 @@ function fillFor(type: ItemType, p: StylePalette): string {
   if (/^(SOFA|ARMCHAIR|BED_|RUG)/.test(type)) return p.fabric;
   if (type === "KITCHEN_COUNTER") return p.stone;
   if (/^(FRIDGE|WASHING_MACHINE|TOILET|BASIN|SHOWER|BATHTUB)$/.test(type)) return "#DDE1E5";
+  if (type === "TV") return "#17181B";
   if (type === "PLANT") return "#3E6B4A";
   return p.wood;
 }
@@ -53,8 +54,8 @@ export default function Plan({ data, selectedId, onSelect, readOnly = false, fla
   const w = Math.max(...data.rooms.map((r) => r.x + r.width)) - x0, h = Math.max(...data.rooms.map((r) => r.y + r.depth)) - y0;
   const m = margin, fs = Math.max(w, h) * 0.0185, wall = Math.max(w, h) * 0.011;
   const boxes = new Map(data.items.map((i) => [i.id, footprint(i)]));
-  // Rugs lie under everything else.
-  const items = [...data.items].sort((a, b) => Number(b.type === "RUG") - Number(a.type === "RUG"));
+  // Rugs lie under everything else, and a TV hangs over it.
+  const layer = (i: DesignItem) => (i.type === "RUG" ? 0 : i.type === "TV" ? 2 : 1), items = [...data.items].sort((a, b) => layer(a) - layer(b));
   const rooms = new Map(data.rooms.map((r) => [r.id, r]));
 
   const floorOf = (r: DesignRoom) => fullFinish(surfaceOf(r, "floor", p).finish).colours[0];

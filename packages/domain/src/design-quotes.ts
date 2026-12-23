@@ -14,13 +14,13 @@ import { looksLikeContact, SERVICE_CATEGORIES, type ServiceCategory, type Shared
 export const MAX_QUOTE_PARTS = 20;
 
 /** Bought in a shop, not made or fitted by one of our trades. */
-const BOUGHT = new Set(["FRIDGE", "WASHING_MACHINE", "PLANT"]);
+const BOUGHT = new Set(["FRIDGE", "WASHING_MACHINE", "PLANT", "TV"]);
 const PLUMBING = new Set(["TOILET", "BASIN", "SHOWER", "BATHTUB"]);
 const SOFT = new Set(["SOFA", "ARMCHAIR", "RUG"]);
 
 /** Whether a trade can quote on a part. Interior works take on everything that is made or fitted. */
 function doneBy(trade: ServiceCategory, l: PricedLine): boolean {
-  if (l.kind === "OWNED" || (l.part && BOUGHT.has(l.part))) return false;
+  if (l.kind === "OWNED" || l.product || (l.part && BOUGHT.has(l.part))) return false;
   if (trade === "Interior works") return true;
   if (l.kind === "LIGHT") return trade === "Electrical";
   if (trade === "Painting") return l.part === "WALL_PAINT";

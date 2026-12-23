@@ -372,8 +372,8 @@ Do not copy photos, names or models from shopping sites without permission.
 |---|---|
 | Format | GLB, metres, front facing `+z`, base at floor level |
 | Size against the real product | Within 2% on width, depth and height |
-| File for phones | Aim for under 300 KB |
-| File for computers | Aim for under 1.5 MB |
+| File for phones | Aim for under 300 KB; refused over 700 KB |
+| File for computers | Aim for under 1.5 MB; refused over 2.5 MB |
 | Textures | 512 px for phones, 1024 px for computers |
 | Must record | Source, licence, date, who approved it |
 

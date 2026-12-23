@@ -80,6 +80,12 @@ export function furnitureOf(data: DesignData, item: DesignItem, palette: StylePa
       for (let i = 0; i < n; i++) for (let r = 0; r < rows; r++) front(body, L + 15 + i * w, L + 15 + (i + 1) * w, base + 10 + ((H - 30 - base) / rows) * r, base + 10 + ((H - 30 - base) / rows) * (r + 1), F - 14, tone(0.08), item.type === "STORAGE" ? "right" : "top");
       break;
     }
+    case "TV":
+      box(L, R, 0, H, B + D * 0.35, F - 4, "#0B0C0E", "gloss");
+      box(L, R, 0, H, F - 4, F - 2, DARK);
+      box(L + 12, R - 12, 18, H - 12, F - 2, F, "#050506", "gloss");
+      box(L + W * 0.25, R - W * 0.25, H * 0.2, H * 0.75, B, B + D * 0.35, DARK);
+      break;
     case "CHAIR": {
       const seat = Math.min(460, H * 0.55);
       legs(seat - 30, 36, 10, wood);

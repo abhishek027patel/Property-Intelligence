@@ -3,8 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DesignData } from "@pi/domain/design";
 import { TIMES, type TimeOfDay } from "@pi/domain/design-lights";
-import { HomeDrawing } from "./draw.ts";
-import { homeScene } from "./scene.ts";
+import { HomeDrawing, type LoadModel } from "./draw.ts";
+import { homeScene, type SceneProduct } from "./scene.ts";
+
+export type { LoadModel, SceneProduct };
+const NONE: readonly SceneProduct[] = [];
 
 type Props = {
   data: DesignData;
@@ -15,6 +18,9 @@ type Props = {
   onTime: (time: TimeOfDay) => void;
   /** An old version: look, but do not choose. */
   readOnly?: boolean;
+  /** Catalogue products the design uses, and how to get their 3D files. Read once, when 3D opens. */
+  products?: readonly SceneProduct[];
+  load?: LoadModel;
   /** Said when this device cannot show 3D. */
   fallback: string;
 };
@@ -25,18 +31,18 @@ const TIME_NAMES: Record<TimeOfDay, string> = { DAY: "Day", EVENING: "Evening", 
  * The design in 3D (SSOT 137.4). It draws the data it is given and keeps no copy, so a change in the chat shows here and
  * on the plan at once. The plan stays the accessible version: every item there is a button. Styles (pi3d-…) are the app's.
  */
-export default function View3D({ data, selectedId, onSelect, time, onTime, readOnly = false, fallback }: Props) {
-  const host = useRef<HTMLDivElement>(null), drawing = useRef<HomeDrawing | null>(null), select = useRef(onSelect);
+export default function View3D({ data, selectedId, onSelect, time, onTime, products = NONE, load, readOnly = false, fallback }: Props) {
+  const host = useRef<HTMLDivElement>(null), drawing = useRef<HomeDrawing | null>(null), select = useRef(onSelect), first = useRef(load);
   const [failed, setFailed] = useState(false), [room, setRoom] = useState<string | null>(null), [roof, setRoof] = useState(false);
   // Only a wardrobe looks different when it is chosen: its doors open.
   const open = data.items.find((i) => i.id === selectedId && i.type === "WARDROBE")?.id ?? null;
-  const scene = useMemo(() => homeScene(data, open), [data, open]);
+  const scene = useMemo(() => homeScene(data, open, products), [data, open, products]);
   const here = data.rooms.some((r) => r.id === room) ? room : null;
 
   useEffect(() => { select.current = (id) => !readOnly && onSelect(id); }, [onSelect, readOnly]);
   useEffect(() => {
     try {
-      drawing.current = new HomeDrawing(host.current!, { onSelect: (id) => select.current(id), onLost: () => setFailed(true), still: matchMedia("(prefers-reduced-motion: reduce)").matches });
+      drawing.current = new HomeDrawing(host.current!, { onSelect: (id) => select.current(id), onLost: () => setFailed(true), still: matchMedia("(prefers-reduced-motion: reduce)").matches, load: first.current });
     } catch {
       setFailed(true);
     }

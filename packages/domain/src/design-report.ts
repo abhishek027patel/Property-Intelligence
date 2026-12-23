@@ -82,7 +82,7 @@ const MOISTURE = /\b(damp\w*|moist\w*|seep\w*|leak\w*|water[- ]?(stain|mark|dama
 const CRACK = /\bcrack\w*\b/i;
 /** Things that trap damp against a wall, or are spoiled by it. */
 const DAMP_ITEMS: ItemType[] = ["WARDROBE", "BOOKSHELF", "STORAGE", "KITCHEN_COUNTER", "BED_KING", "BED_QUEEN", "BED_SINGLE", "TV_UNIT", "DESK", "SOFA"];
-const POWERED: ItemType[] = ["FRIDGE", "WASHING_MACHINE", "KITCHEN_COUNTER", "TV_UNIT"];
+const POWERED: ItemType[] = ["FRIDGE", "WASHING_MACHINE", "KITCHEN_COUNTER", "TV_UNIT", "TV"];
 
 /** Outside the rooms: "Living room balcony" is the balcony, not the living room. */
 const OUTSIDE = /\b(balcon\w*|terrace|roof\w*|facade|external|exterior|outside|common area|lobby|stair\w*)\b/i;

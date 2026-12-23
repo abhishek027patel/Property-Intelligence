@@ -102,6 +102,13 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .st-turn { display: flex; flex-direction: column; gap: 10px; animation: st-in 0.2s ease-out; }
 .st-you { align-self: flex-end; max-width: 88%; padding: 10px 14px; border: 1px solid #243049; border-radius: 16px 16px 4px 16px; background: #1a1f2b; font-size: 14px; overflow-wrap: anywhere; white-space: pre-line; }
 .st-reply { max-width: 94%; color: #e4e4e7; font-size: 14px; overflow-wrap: anywhere; white-space: pre-line; }
+.st-offers { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.st-offers li { display: grid; grid-template-columns: 28px 1fr auto; gap: 12px; align-items: start; padding: 12px; border: 1px solid var(--line2); border-radius: 12px; background: var(--s2); white-space: normal; }
+.st-offers li > div { display: grid; gap: 2px; min-width: 0; color: var(--text); font-size: 13px; }
+.st-offers strong, .st-offers b { color: var(--white); }
+.st-offer-colour { width: 28px; height: 28px; border: 1px solid var(--line2); border-radius: 8px; }
+.st-offers .st-offer-do { justify-items: end; gap: 8px; }
+.st-offers select { max-width: 130px; min-height: 36px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 8px; background: var(--s1); color: var(--white); font-size: 13px; }
 .st-reply.note { padding: 10px 12px; border: 1px solid var(--line2); border-radius: 12px; background: var(--s4); }
 .st-ai { display: block; width: fit-content; margin-bottom: 6px; padding: 1px 8px; border: 1px solid var(--violet); border-radius: 999px; color: #c4b5fd; font-size: 12px; }
 .st-version { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: 8px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--s2); font-size: 13px; }
@@ -221,6 +228,8 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   /* Low enough that a finger can always scroll the page beside it. */
   .pi3d-stage { height: 50vh; min-height: 280px; }
   .pi3d-move { display: flex; }
+  .st-offers li { grid-template-columns: 28px 1fr; }
+  .st-offers .st-offer-do { grid-column: 2; display: flex; align-items: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

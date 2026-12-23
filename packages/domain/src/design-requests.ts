@@ -26,7 +26,8 @@ const ITEM_WORDS: [ItemType, RegExp][] = [
   ["DINING_TABLE", /\bdining (table|set)s?\b/i],
   ["NIGHTSTAND", /\b(bed ?side (table|unit)s?|night ?stands?)\b/i],
   ["DESK", /\b(study (desk|table)|work (desk|table)|desk|workstation)s?\b/i],
-  ["TV_UNIT", /\b(tv|television)( (unit|cabinet|stand))?\b/i],
+  ["TV_UNIT", /\b(tv|television) (unit|cabinet|stand|console)s?\b/i],
+  ["TV", /\b(smart )?(tv|television)s?\b/i],
   ["KITCHEN_COUNTER", /\b(kitchen )?(counter|platform|worktop)s?\b/i],
   ["WASHING_MACHINE", /\bwash(ing machine|er)s?\b/i],
   ["BASIN", /\b(wash ?basin|basin|sink)s?\b/i],
@@ -48,6 +49,19 @@ const ITEM_WORDS: [ItemType, RegExp][] = [
 ];
 const BED = /\bbeds?\b/i;
 const BEDS: ItemType[] = ["BED_KING", "BED_QUEEN", "BED_SINGLE"];
+
+/** The kinds of item a text names first; several when the word is a general one ("bed", "table"). */
+export function itemTypesIn(t: string): ItemType[] {
+  for (const [type, re] of ITEM_WORDS) if (re.test(t)) return [type];
+  if (BED.test(t)) return BEDS;
+  if (/\btables?\b/i.test(t)) return ["DINING_TABLE", "COFFEE_TABLE", "DESK"];
+  return [];
+}
+/** Televisions are sold by their diagonal: "55 inch TV". The size of a usual 16:9 set, frame included. */
+export function tvSize(t: string): { width: number; height: number } | null {
+  const m = /\b(\d{2,3})(?: ?(?:-|–) ?| )?(?:inch(?:es)?\b|in\b|")/i.exec(t), n = m ? Number(m[1]) : 0;
+  return n >= 19 && n <= 120 ? { width: Math.round((n * 22.14 + 12) / 10) * 10, height: Math.round((n * 12.45 + 25) / 10) * 10 } : null;
+}
 
 /* ---------- Reading a request ---------- */
 
@@ -230,17 +244,14 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     for (const [type, re] of ROOM_WORDS) if (re.test(t)) return ed.data.rooms.filter((r) => r.type === type);
     return [];
   };
-  const typeIn = (t: string): ItemType[] => {
-    for (const [type, re] of ITEM_WORDS) if (re.test(t)) return [type];
-    if (BED.test(t)) return BEDS;
-    if (/\btables?\b/i.test(t)) return ["DINING_TABLE", "COFFEE_TABLE", "DESK"];
-    return [];
-  };
+  const typeIn = itemTypesIn;
 
   type Pick = { item: DesignItem } | { ask: string } | null;
   const itemIn = (t: string): Pick => {
     const named = ed.data.items.filter((i) => t.toLowerCase().includes(i.name.toLowerCase()));
-    const types = typeIn(t);
+    let types = typeIn(t);
+    // People say "the TV" for the unit it stands on, when the design has no TV of its own.
+    if (types[0] === "TV" && !ed.data.items.some((i) => i.type === "TV") && ed.data.items.some((i) => i.type === "TV_UNIT")) types = ["TV_UNIT"];
     let found = named.length ? named : ed.data.items.filter((i) => types.includes(i.type));
     if (!types.length && !named.length) {
       const sel = ed.data.items.find((i) => i.id === opts.selectedId);
@@ -266,7 +277,7 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     const type = types.length > 1 && types === BEDS ? "BED_QUEEN" : types[0]!;
     const named = roomsIn(t);
     const rooms = named.length ? named : prefer ? [prefer] : homeRooms(ed.data, type);
-    const item = { type, width: mmIn(t) ?? undefined }, wall = AWAY.test(t) ? undefined : wallNamed(t);
+    const item = { type, width: mmIn(t) ?? undefined, ...(type === "TV" ? tvSize(t) : null) }, wall = AWAY.test(t) ? undefined : wallNamed(t);
     if (wall === null) return false;
     if (named.length > 1 && EACH.test(t)) return ed.addToEach(item, named);
     // "two plants", "2 plants"; a plural without a number means a pair ("bedside tables").
@@ -592,10 +603,12 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
       ok = true;
     } else if ((BIGGER.test(t) || SMALLER.test(t) || SIZE.test(t)) && (typeIn(t).length || /\b(it|this|that)\b/i.test(t)))
       ok = withItem(t, (i) => {
+        const tv = i.type === "TV" ? tvSize(t) : null;
+        if (tv) return void ed.resize(i, tv);
         const mm = mmIn(t), sign = SMALLER.test(t) ? -1 : 1;
         const by = mm !== null && /\bby\b/i.test(t);
         const width = mm !== null && !by ? mm : i.width + sign * (by ? mm! : Math.max(100, Math.round((i.width * 0.1) / 50) * 50));
-        ed.resize(i, { width });
+        ed.resize(i, { width, ...(i.type === "TV" ? { height: Math.round((i.height * width) / i.width) } : {}) });
       });
     if (!ok && !NEGATIVE.test(t)) ok = setStyle(t);
     if (!ok && /\b(quotes?|quotations?)\b/i.test(t)) {

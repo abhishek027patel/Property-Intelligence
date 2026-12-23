@@ -18,7 +18,7 @@ import type { AiRequestLog } from "../intelligence/intelligence-module.ts";
  *
  * Change PROMPT_VERSION whenever the prompt or request changes, then run `eval:ai design-change` again.
  */
-export const DESIGN_CHANGE_PROMPT_VERSION = "design-change-v2";
+export const DESIGN_CHANGE_PROMPT_VERSION = "design-change-v3";
 
 export const DESIGN_CHANGE_SYSTEM_PROMPT = [
   "You are the interior design assistant of an Indian home design tool. You turn the customer's message into changes to their design. The tool finds the exact places, checks that everything fits, and tells the customer what changed.",

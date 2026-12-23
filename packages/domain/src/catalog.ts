@@ -11,6 +11,7 @@
  * - A price is what someone was told on a day in a city, never a quote. After 90 days it is not shown until checked again.
  * - Results follow what was asked: fit, price, then name. Nothing is promoted (SSOT 137.10, 137.14: neutral).
  */
+import { sizeSlack } from "./glb.ts";
 import { ITEM_TYPES, ITEM_TYPE_KEYS, type ItemType } from "./design.ts";
 
 export type ProductType = Exclude<ItemType, "OTHER">;
@@ -63,7 +64,19 @@ export type ProductInput = {
   seller: { name: string; url: string | null } | null;
   rights: ProductRights;
 };
-export type Product = ProductInput & { id: string; status: ProductStatus; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string; publishedAt: string | null; publishedBy: string | null; /** Why it was sent back or retired. */ note: string | null };
+/** One prepared 3D file, as the server stored and checked it. */
+export type ModelFile = { key: string; bytes: number; sha256: string };
+/** The 3D model of a product: the same shape for phones and computers, with smaller or larger pictures. */
+export type ProductModel = {
+  phone: ModelFile; full: ModelFile;
+  /** Millimetres, measured from the file itself. */
+  width: number; depth: number; height: number; triangles: number; materials: string[];
+  /** The material that takes the other colours. The first colour is the model as it is. Null: it comes in one colour. */
+  colourPart: string | null;
+  /** Staff only. */
+  sourceName: string; addedAt: string; addedBy: string;
+};
+export type Product = ProductInput & { model?: ProductModel | null; id: string; status: ProductStatus; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string; publishedAt: string | null; publishedBy: string | null; /** Why it was sent back or retired. */ note: string | null };
 
 export const PRICE_DAYS = 90;
 export const PRODUCT_LIMITS = { variants: 20, prices: 40 } as const;
@@ -95,8 +108,16 @@ export function productProblems(p: ProductInput, today: string): string[] {
   return [...new Set(out)];
 }
 
-/** What is still missing before customers may see it. */
-export function publishProblems(p: ProductInput, today: string): string[] {
+/** Why the 3D model does not go with the entry as it is now; the size may have changed since it was added. */
+export function modelFit(p: Pick<ProductInput, "width" | "depth" | "height" | "variants">, m: Pick<ProductModel, "width" | "depth" | "height" | "materials" | "colourPart">): string[] {
+  const out: string[] = [];
+  if ((["width", "depth", "height"] as const).some((k) => Math.abs(m[k] - p[k]) > sizeSlack(p[k]))) out.push(`The 3D model is ${m.width} × ${m.depth} × ${m.height} mm, not the size of the product. Add the model again.`);
+  if (m.colourPart !== null && !m.materials.includes(m.colourPart)) out.push("The part that takes the colours is not in the 3D model.");
+  if (m.colourPart === null && p.variants.length > 1) out.push("The product has more than one colour: say which part of the 3D model takes the colour.");
+  return out;
+}
+/** What is still missing before customers may see it. A 3D model is optional: without one the Studio draws a plain shape. */
+export function publishProblems(p: ProductInput & { model?: ProductModel | null }, today: string): string[] {
   const out = productProblems(p, today), r = p.rights, kind = RIGHTS[r.basis];
   if (p.sizeSource.trim().length < 5) out.push("Say where the sizes come from: a brand's size chart, or measured by whom.");
   if (!kind) out.push("Choose the right to show it: CC0, CC BY, our own work, or a brand's written permission. Paid licences are not accepted for now.");
@@ -106,6 +127,7 @@ export function publishProblems(p: ProductInput, today: string): string[] {
   if (!isDate(r.checkedOn)) out.push("Add the day the licence was checked.");
   if (r.endsOn !== null && r.endsOn < today) out.push("The permission has ended.");
   if (p.brand?.trim() && r.basis !== "BRAND_PERMISSION") out.push("A brand's name needs that brand's written permission. Leave the brand out, or add the permission.");
+  if (p.model) out.push(...modelFit(p, p.model));
   return [...new Set(out)];
 }
 
@@ -135,24 +157,35 @@ export function editProduct(p: Product, input: ProductInput, by: { name: string;
   return { ...p, ...input, status: again ? "REVIEW" : p.status, updatedAt: by.at, updatedBy: by.name };
 }
 
+/** Adds, replaces or takes away the 3D model. Something customers see changed, so it is checked again. */
+export function withModel(p: Product, model: ProductModel | null, by: { name: string; at: string }): Product {
+  return { ...p, model, status: p.status === "PUBLISHED" ? "REVIEW" : p.status, updatedAt: by.at, updatedBy: by.name };
+}
+
 /* ---------- What customers see ---------- */
 
 export type ShownPrice = { amountInr: number; city: string | null; source: string; checkedOn: string };
-/** The price to show in a city: that city's own first, then one for everywhere; the newest, and never older than 90 days. */
+/**
+ * The price to show in a city: that city's own first, then one for everywhere; the newest, and never older than 90 days.
+ * Without a city: one for everywhere, or else the newest from any city, which the price then names.
+ */
 export function currentPrice(p: Pick<Product, "prices">, city: string | null, today: string): ShownPrice | null {
   const fresh = p.prices.filter((x) => x.checkedOn <= today && Date.parse(today) - Date.parse(x.checkedOn) <= PRICE_DAYS * DAY).sort((a, b) => b.checkedOn.localeCompare(a.checkedOn));
   const here = city?.trim().toLowerCase();
   const own = here ? fresh.find((x) => x.city?.trim().toLowerCase() === here) : undefined;
-  return own ?? fresh.find((x) => x.city === null) ?? null;
+  return own ?? fresh.find((x) => x.city === null) ?? (here ? null : fresh[0] ?? null);
 }
 export const priceNote = (x: ShownPrice) => `Price seen, not a quote. ${x.source}, checked on ${x.checkedOn}${x.city ? `, ${x.city}` : ""}.`;
 
-export type ShownProduct = Pick<Product, "id" | "name" | "type" | "brand" | "width" | "depth" | "height" | "sizeSource" | "description" | "variants" | "seller"> & { price: ShownPrice | null; /** Shown next to it, where the licence asks for it. */ credit: string | null };
+export type ShownProduct = Pick<Product, "id" | "name" | "type" | "brand" | "width" | "depth" | "height" | "sizeSource" | "description" | "variants" | "seller"> & { model: ShownModel | null; price: ShownPrice | null; /** Shown next to it, where the licence asks for it. */ credit: string | null };
+/** What the Studio needs to show the model. `version` changes with the files, so a browser may keep them. */
+export type ShownModel = { version: string; phoneBytes: number; fullBytes: number; colourPart: string | null };
 /** Built field by field, so staff names, notes and where the proof is kept can never leak. */
 export function shownProduct(p: Product, city: string | null, today: string): ShownProduct {
   const { id, name, type, brand, width, depth, height, sizeSource, description, variants, seller } = p;
-  return { id, name, type, brand, width, depth, height, sizeSource, description, variants, seller, price: currentPrice(p, city, today), credit: RIGHTS[p.rights.basis].credit ? `3D model by ${p.rights.author} (CC BY), ${p.rights.sourceUrl}` : null };
+  return { id, name, type, brand, width, depth, height, sizeSource, description, variants, seller, model: shownModel(p.model), price: currentPrice(p, city, today), credit: RIGHTS[p.rights.basis].credit ? `3D model by ${p.rights.author} (CC BY), ${p.rights.sourceUrl}` : null };
 }
+export const shownModel = (m: ProductModel | null | undefined): ShownModel | null => (m ? { version: `${m.phone.sha256.slice(0, 8)}${m.full.sha256.slice(0, 8)}`, phoneBytes: m.phone.bytes, fullBytes: m.full.bytes, colourPart: m.colourPart } : null);
 /** Published, and its permission has not ended. */
 export const isShown = (p: Product, today: string) => p.status === "PUBLISHED" && (p.rights.endsOn === null || p.rights.endsOn >= today);
 

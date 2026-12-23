@@ -26,6 +26,7 @@ import {
   type DesignVersion,
 } from "../../domain/design.ts";
 import { cityOf, type CostItem } from "../../domain/cost-library.ts";
+import type { ShownProduct } from "../../domain/catalog.ts";
 import { pricedParts } from "../../domain/design-parts.ts";
 import { readDesignBrief, requestNotes } from "../../domain/design-requests.ts";
 import { conditionNotes, designFromInspection, measuredRooms, notesForChange, openFindings, type ConditionNote } from "../../domain/design-report.ts";
@@ -52,6 +53,7 @@ const rotation = z.union([z.literal(0), z.literal(90), z.literal(180), z.literal
 const itemSchema = z.object({
   id, roomId: id, type: z.enum(ITEM_TYPE_KEYS as [string, ...string[]]), name: z.string().max(60), x: mm, y: mm, width: mm, depth: mm, height: mm, rotation,
   status: z.enum(["EXISTING", "PROPOSED"]), finish: z.string().max(80).nullable(),
+  product: z.object({ id: z.string().regex(/^PRD-[0-9A-F]{8}$/), variantId: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/) }).optional(),
   fit: z.object({ modules: z.array(z.object({ type: z.enum(["HANGING", "LONG", "SHELVES", "INNER_DRAWERS", "CUPBOARD", "DRAWERS", "SINK", "HOB", "FILLER"]), width: mm })).min(1).max(20), front: z.enum(["HINGED", "SLIDING"]), above: z.boolean() }).optional(),
 });
 const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
@@ -120,7 +122,7 @@ export const versionKey = (designId: string, version: number) => `${designId}.${
  * is instant and nothing is generated twice. A version is saved only when the geometry checks pass; warnings come
  * back with it. Off unless STUDIO_ENABLED=true: while off every route answers 404, as if it did not exist.
  */
-export function designRouter(deps: { enabled: boolean; designs: AggregateStore<Design>; versions: AggregateStore<DesignVersion>; properties: AggregateStore<PropertyRecord>; assistant: DesignAssistant; report: ReportSource; customerAppUrl: string; rates: AggregateStore<CostItem>; openQuotes: (designId: string) => Promise<boolean> }) {
+export function designRouter(deps: { enabled: boolean; designs: AggregateStore<Design>; versions: AggregateStore<DesignVersion>; properties: AggregateStore<PropertyRecord>; assistant: DesignAssistant; report: ReportSource; customerAppUrl: string; rates: AggregateStore<CostItem>; /** Catalogue products a design uses, as customers may see them. */ products: (ids: readonly string[], city: string | null) => Promise<ShownProduct[]>; openQuotes: (designId: string) => Promise<boolean> }) {
   const router = Router();
   const now = () => new Date().toISOString();
 
@@ -300,8 +302,9 @@ export function designRouter(deps: { enabled: boolean; designs: AggregateStore<D
     const { city } = parse(partsQuery, req.query);
     const property = !city && d.link ? (await deps.properties.get(d.link.propertyId))?.data : null;
     const place = city || (property?.createdBy === d.ownerId ? cityOf(property.location) : "");
+    const chosen = v.data ? [...new Set(v.data.items.flatMap((i) => (i.product ? [i.product.id] : [])))].slice(0, 100) : [];
     noStore(res);
-    res.json({ version: n, pricedAt: now(), ...pricedParts(v.data, (await findEvery(deps.rates, {})).map((r) => r.data), place || null) });
+    res.json({ version: n, pricedAt: now(), ...pricedParts(v.data, (await findEvery(deps.rates, {})).map((r) => r.data), place || null, await deps.products(chosen, place || null)) });
   });
 
   /**

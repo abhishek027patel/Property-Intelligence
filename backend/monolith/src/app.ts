@@ -58,7 +58,7 @@ import type { PassportEntry } from "./domain/passport-entries.ts";
 import { passportRouter } from "./modules/passport/passport-module.ts";
 import { decisionRouter, type StoredDecisionInputs } from "./modules/decision/decision-module.ts";
 import { sharingRouter } from "./modules/passport/sharing-module.ts";
-import { catalogRouter } from "./modules/catalog/catalog-module.ts";
+import { catalogRouter, shownProducts } from "./modules/catalog/catalog-module.ts";
 import { designRouter } from "./modules/design/design-module.ts";
 import { requestStatus } from "./domain/vendors.ts";
 import { createDesignQuoteSource } from "./modules/design/design-quote-source.ts";
@@ -318,7 +318,7 @@ export function createApp(
     log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); },
     allowance: async (userId) => (await aiCounter.hit([{ key: `design-ai:user:${userId}`, limit: { limit: config.studio?.aiDailyLimit ?? 40, windowSeconds: 86_400 } }], Date.now()))[0] === 0,
   });
-  app.use(designRouter({ enabled: config.studio?.enabled ?? false, designs: stores.designs, versions: stores.designVersions, properties: stores.properties, assistant: designAssistant, report: createReportSource({ workspaces: stores.workspaces, jobs: stores.opsJobs, drafts: stores.drafts }), customerAppUrl: config.customerAppUrl, rates: stores.costLibrary, openQuotes: async (designId) => (await findEvery(stores.quoteRequests, { designId })).some((r) => requestStatus(r.data, new Date().toISOString()) === "OPEN") }));
+  app.use(designRouter({ enabled: config.studio?.enabled ?? false, designs: stores.designs, versions: stores.designVersions, properties: stores.properties, assistant: designAssistant, report: createReportSource({ workspaces: stores.workspaces, jobs: stores.opsJobs, drafts: stores.drafts }), customerAppUrl: config.customerAppUrl, rates: stores.costLibrary, products: shownProducts(stores.products), openQuotes: async (designId) => (await findEvery(stores.quoteRequests, { designId })).some((r) => requestStatus(r.data, new Date().toISOString()) === "OPEN") }));
   const checklistFor = async (jobId: string) => {
     const job = await stores.inspectionJobs.get(jobId);
     const version = job ? await stores.checklists.get(job.data.checklistId) : null;
@@ -357,7 +357,7 @@ export function createApp(
   app.use(documentReviewRouter({ documents: stores.documents, storage: integrations.storage, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(reportDraftRouter({ reports: stores.reports, jobs: stores.opsJobs, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(costLibraryRouter({ items: stores.costLibrary }));
-  app.use(catalogRouter({ products: stores.products, studio: config.studio?.enabled ?? false }));
+  app.use(catalogRouter({ products: stores.products, storage: integrations.storage, studio: config.studio?.enabled ?? false }));
   app.use(passportRouter({ entries: stores.passportEntries, properties: stores.properties, documents: stores.documents }));
   app.use(
     vendorsRouter({

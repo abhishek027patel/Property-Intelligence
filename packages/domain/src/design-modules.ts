@@ -17,7 +17,8 @@ export const MODULE_NAMES: Record<ModuleType, string> = {
 const WARDROBE_MODULES: readonly ModuleType[] = ["HANGING", "LONG", "SHELVES", "INNER_DRAWERS"];
 const KITCHEN_MODULES: readonly ModuleType[] = ["CUPBOARD", "DRAWERS", "SINK", "HOB", "FILLER"];
 export const modulesFor = (type: ItemType): readonly ModuleType[] => (type === "WARDROBE" ? WARDROBE_MODULES : type === "KITCHEN_COUNTER" ? KITCHEN_MODULES : []);
-export const hasFit = (i: Pick<DesignItem, "type" | "status">) => i.status === "PROPOSED" && modulesFor(i.type).length > 0;
+/** A product from the catalogue comes as it is made, so nothing is proposed for its inside. */
+export const hasFit = (i: Pick<DesignItem, "type" | "status" | "product">) => !i.product && i.status === "PROPOSED" && modulesFor(i.type).length > 0;
 
 const SERVICE = 600, CABINET = 600, SMALLEST = 300;
 const total = (ms: readonly FitModule[]) => ms.reduce((s, m) => s + m.width, 0);
