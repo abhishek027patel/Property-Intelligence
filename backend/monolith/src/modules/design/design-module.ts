@@ -28,7 +28,7 @@ import { pricedParts } from "../../domain/design-parts.ts";
 import { readDesignBrief, requestNotes } from "../../domain/design-requests.ts";
 import { conditionNotes, designFromInspection, measuredRooms, notesForChange, openFindings, type ConditionNote } from "../../domain/design-report.ts";
 import { param, parse, requireRole, type Actor } from "../../http/middleware.ts";
-import { notFound, ProblemError } from "../../http/problem.ts";
+import { conflict, notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
 import { findEvery, type AggregateStore, type Stored } from "../../platform/store.ts";
@@ -111,7 +111,7 @@ export const versionKey = (designId: string, version: number) => `${designId}.${
  * is instant and nothing is generated twice. A version is saved only when the geometry checks pass; warnings come
  * back with it. Off unless STUDIO_ENABLED=true: while off every route answers 404, as if it did not exist.
  */
-export function designRouter(deps: { enabled: boolean; designs: AggregateStore<Design>; versions: AggregateStore<DesignVersion>; properties: AggregateStore<PropertyRecord>; assistant: DesignAssistant; report: ReportSource; customerAppUrl: string; rates: AggregateStore<CostItem> }) {
+export function designRouter(deps: { enabled: boolean; designs: AggregateStore<Design>; versions: AggregateStore<DesignVersion>; properties: AggregateStore<PropertyRecord>; assistant: DesignAssistant; report: ReportSource; customerAppUrl: string; rates: AggregateStore<CostItem>; openQuotes: (designId: string) => Promise<boolean> }) {
   const router = Router();
   const now = () => new Date().toISOString();
 
@@ -242,6 +242,7 @@ export function designRouter(deps: { enabled: boolean; designs: AggregateStore<D
 
   router.delete("/v1/designs/:designId", requireRole("customer"), async (req, res) => {
     const stored = await own(res.locals.actor as Actor, param(req, "designId"));
+    if (await deps.openQuotes(stored.id)) throw conflict("Makers are quoting on this design. Close the quote request first, then delete it.");
     await clearVersions(stored.data.id);
     await deps.designs.save(stored.id, { ...stored.data, state: "DELETED", link: null, updatedAt: now() }, stored.version, [newEvent("DesignDeleted", "design", stored.id, { designId: stored.id }, res.locals.correlationId)]);
     auditDetail(res, { action: "Design deleted by the owner", entityType: "design", entityId: stored.id });

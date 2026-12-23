@@ -51,7 +51,7 @@ export interface Designs {
   remove(id: string): Promise<void>;
 }
 
-const api = createApiClient({
+export const api = createApiClient({
   baseUrl: API_URL === null ? null : SIGN_IN_ENABLED ? "/bff/api" : API_URL,
   authHeaders: async (): Promise<Record<string, string>> =>
     SIGN_IN_ENABLED ? CSRF_HEADERS : { "x-actor-role": "customer", "x-actor-id": DEV_CUSTOMER.id, "x-actor-name": DEV_CUSTOMER.name },

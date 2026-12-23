@@ -561,3 +561,19 @@ Behind the same switch (`STUDIO_ENABLED`). Needs no AI.
 - ✅ Furniture now goes to the wall that was named (left, right, top, bottom too), or the reply says there is no space there.
 
 Not done: homes that sit diagonally (the side closest to north is used); taking the direction from the inspection, which does not record it.
+
+## 43. Design Studio, part 8: quotes from makers (SSOT 137.4, 137.10, 37) — 23 Dec 2026
+
+Behind the same switch (`STUDIO_ENABLED`). Needs no AI.
+
+- ✅ From a design the customer chooses a trade (carpentry, interior works, painting, plumbing) and the parts, and asks up to five approved makers for a price. Same neutral matching, quotes, projects, warranty and disputes as repairs.
+- ✅ Consent first. Makers get the parts (names, counts, sizes, finishes, rooms), the city and the kind of home. Never the floor plan, the design's name, the customer or the platform estimate; phone numbers and e-mail addresses in names or notes are refused.
+- ✅ A request keeps its own copy of the parts, so later changes do not alter what is being priced; the customer is told when versions differ. One open request per trade; a design cannot be deleted while makers are quoting.
+- ✅ Quotes are compared with the platform estimate only when every chosen part has a rate.
+- ✅ Works for a design without a property: the customer adds a phone number when choosing a quote, follows the work in the Studio, and nothing joins a Passport.
+- ✅ Partner portal: the parts as a table, and a quote form that starts with one line per part.
+- ✅ API: `POST` and `GET /v1/designs/{id}/quote-requests`; event `DesignApprovedForQuote`.
+
+👤 Needed: approved carpentry, interior and painting vendors in each city, and a lawyer's look at the sharing text.
+
+Not done: drawings for makers; asking a chosen maker directly; e-mail or WhatsApp when a quote arrives (notifications are not configured).

@@ -201,13 +201,30 @@ export const MAX_SHARED_PHOTOS = 6;
 
 export type QuoteRequestStatus = "OPEN" | "ACCEPTED" | "CLOSED" | "EXPIRED";
 
+/** One part of a design as a maker needs it: what, how many, how big. Never the floor plan. */
+export type SharedPart = {
+  name: string;
+  quantity: number;
+  unit: "piece" | "sq ft";
+  size: { width: number; depth: number; height: number } | null;
+  finish: string | null;
+  rooms: string[];
+  note: string | null;
+};
+/** The parts a request asks for, copied from one version of a design, so later changes do not alter what was quoted. */
+export type DesignScope = { designId: string; version: number; /** Sizes are not all measured. */ approximate: boolean; parts: SharedPart[] };
+
 export type QuoteRequest = {
   id: string;
-  propertyId: string;
+  /** Null for a design that is not linked to a property. */
+  propertyId: string | null;
   /** Never shown to vendors until the customer accepts a quote. */
   customerId: string;
   startedBy: "customer" | "staff";
   findingId: string | null;
+  /** The design this request came from, and its parts (SSOT 137.10); both absent for a finding. */
+  designId?: string | null;
+  design?: DesignScope | null;
   category: ServiceCategory;
   city: string;
   propertyType: string;
@@ -229,11 +246,11 @@ export type QuoteRequest = {
 };
 
 /** What a vendor sees of a lead: no customer id, and the estimate is left out so quotes are the vendor's own price. */
-export type Lead = Omit<QuoteRequest, "customerId" | "estimate" | "estimateBasis" | "invitedVendorIds" | "consentAt">;
+export type Lead = Omit<QuoteRequest, "customerId" | "estimate" | "estimateBasis" | "invitedVendorIds" | "consentAt" | "design" | "designId"> & { design: Omit<DesignScope, "designId" | "version"> | null };
 
 export function leadView(request: QuoteRequest): Lead {
-  const { customerId: _c, estimate: _e, estimateBasis: _b, invitedVendorIds: _i, consentAt: _a, ...lead } = request;
-  return lead;
+  const { customerId: _c, estimate: _e, estimateBasis: _b, invitedVendorIds: _i, consentAt: _a, designId: _d, design, ...lead } = request;
+  return { ...lead, design: design ? { approximate: design.approximate, parts: design.parts } : null };
 }
 
 export type QuoteRequestInput = { findingId: string | null; category: ServiceCategory; title: string; scope: string; sharedEvidenceIds: string[]; consent: boolean };
@@ -402,7 +419,8 @@ export type Project = {
   vendorId: string;
   vendorName: string;
   customerId: string;
-  propertyId: string;
+  /** Null when the work came from a design without a property; it then has no Passport to join. */
+  propertyId: string | null;
   title: string;
   category: ServiceCategory;
   /** The accepted quote's total: the agreed price, not an actual cost. */

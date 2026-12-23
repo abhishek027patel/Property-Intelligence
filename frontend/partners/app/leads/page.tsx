@@ -51,7 +51,7 @@ export default function LeadsPage() {
           <>
             <p className="pp-kicker">Leads</p>
             <h1 className="pp-title">Quote requests</h1>
-            <p className="pp-lede">Requests from customers for work found in their property report. Customers see your quote beside up to four others.</p>
+            <p className="pp-lede">Requests from customers for work found in their property report, or parts of a home they are designing. Customers see your quote beside up to four others.</p>
             {!vendor.states.platformApproved.yes && (
               <p className="pp-note" style={{ marginTop: 20 }}>
                 {vendor.states.platformApproved.suspended ? "Your account is suspended, so you receive no new requests." : "You will receive requests once our team has verified and approved your business."}

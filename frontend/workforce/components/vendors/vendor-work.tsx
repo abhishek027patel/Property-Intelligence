@@ -71,7 +71,7 @@ function Projects() {
           {data?.length === 0 && <tr><td colSpan={7} className="ops-muted">No projects here.</td></tr>}
           {data?.map((p) => (
             <tr key={p.id}>
-              <td><span className="ops-card-id">{p.id}</span><br />{p.title} · {p.propertyId}</td>
+              <td><span className="ops-card-id">{p.id}</span><br />{p.title} · {p.propertyId ?? "from a design"}</td>
               <td>{p.vendorName}</td>
               <td>{PROJECT_STATUS_LABELS[p.status]}{p.disputeReason ? <><br /><small>{p.disputeReason}</small></> : null}</td>
               <td>{formatRupees(p.contractInr)}</td>
@@ -115,7 +115,7 @@ function Requests() {
           {data?.length === 0 && <tr><td colSpan={7} className="ops-muted">No quote requests yet.</td></tr>}
           {data?.map((r) => (
             <tr key={r.id}>
-              <td><span className="ops-card-id">{r.id}</span><br />{r.title} · {r.propertyId}{r.startedBy === "staff" ? " · started by staff" : ""}</td>
+              <td><span className="ops-card-id">{r.id}</span><br />{r.title} · {r.propertyId ?? "from a design"}{r.startedBy === "staff" ? " · started by staff" : ""}</td>
               <td>{r.category}</td>
               <td>{r.city}</td>
               <td>{r.estimate ? formatInrRange(r.estimate) : "—"}</td>
