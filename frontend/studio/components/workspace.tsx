@@ -2,29 +2,37 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { DESIGN_LIMITS, designLabelText, designTitleProblem, measurementLabel } from "@pi/domain/design";
 import { WALL_NAMES } from "@pi/domain/design-editor";
 import { issueLabel, verificationLabel } from "@pi/domain/trust";
 import { paletteFor, readDesignRequest } from "@pi/domain/design-requests";
 import { AI_NOTICE, designs, errorMessage, errorStatus, takeNote, type DesignView, type VersionItem } from "@/lib/designs";
 import { signIn, useWho } from "@/lib/session";
-import Arrange from "./arrange";
 import Compass from "./compass";
 import Composer from "./composer";
-import Parts from "./parts";
+import Fold from "./fold";
 import Plan from "./plan";
-import Quotes from "./quotes";
 import Top, { SampleNotice } from "./top";
 
 /** Messages of this visit that made no version (questions, refusals), shown after the version they followed. */
 type Aside = { after: number; request: string | null; reply: string };
+// Loaded when first used, so the design itself opens fast on a phone.
+const Arrange = lazy(() => import("./arrange"));
+const FrontView = lazy(() => import("./front-view"));
+const Parts = lazy(() => import("./parts"));
+const Quotes = lazy(() => import("./quotes"));
+
+const LOADING = <p className="st-muted" role="status">Loading…</p>;
+
 const severityText = { CRITICAL: "Critical severity", HIGH: "High severity", MEDIUM: "Medium severity", LOW: "Low severity" } as const;
 /** Shown first while an inspected home is not joined up, or has rooms without doors. */
 const ROOM_IDEAS = [
   "The kitchen is to the right of the living room", "The primary bedroom is below the living room", "The primary bathroom is next to the primary bedroom", "Bedroom 2 is next to the primary bedroom",
   "Add a door between the kitchen and the living room", "Add a door between the living room and the primary bedroom", "Add a main door on the left wall of the living room",
 ];
+/** Shown first while a wardrobe or kitchen counter is chosen on the plan. */
+const INSIDE_IDEAS = ["Make it sliding", "Add a loft", "Add drawers to the wardrobe", "Make the kitchen L-shaped", "Add wall cabinets to the kitchen", "Put the sink under the window", "Swap the sink and the hob"];
 const IDEAS = ["Make the sofa bigger", "Add a study desk", "Try darker wood", "Try light oak", "Add 2 plants in the living room"];
 
 /** Chat on the left, the design on the right; every change is a saved version (SSOT 137.1, 137.4). */
@@ -74,8 +82,9 @@ export default function Workspace({ designId }: { designId: string }) {
     log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [versions, asides, busy, tab]);
 
+  const pickedType = latest?.version.data.items.find((i) => i.id === selectedId)?.type, inner = pickedType === "WARDROBE" || pickedType === "KITCHEN_COUNTER" ? pickedType : null;
   // Only ideas that would work on this design as it is now.
-  const ideas = useMemo(() => (latest ? (latest.version.data.layout ? [...ROOM_IDEAS, ...IDEAS] : IDEAS).filter((t) => { const r = readDesignRequest(latest.version.data, t); return r.ops.length > 0 && !r.notes.length && !versions.some((v) => v.request === t); }).slice(0, 4) : []), [latest, versions]);
+  const ideas = useMemo(() => (latest ? [...(inner ? INSIDE_IDEAS.slice(inner === "WARDROBE" ? 0 : 3, inner === "WARDROBE" ? 3 : undefined) : []), ...(latest.version.data.layout ? ROOM_IDEAS : []), ...IDEAS].filter((t) => { const r = readDesignRequest(latest.version.data, t, { selectedId }); return r.ops.length > 0 && !r.notes.length && !versions.some((v) => v.request === t); }).slice(0, 4) : []), [latest, versions, inner, selectedId]);
 
   /** Runs one action at a time and shows what went wrong. A newer version elsewhere (409) is loaded, never overwritten. */
   async function run(f: () => Promise<void>) {
@@ -146,7 +155,7 @@ export default function Workspace({ designId }: { designId: string }) {
           {!who.signedIn && !who.loading ? (
             <><h1>Sign in to open this design</h1><p>Designs are private to the account that made them.</p><button type="button" className="st-button" onClick={() => void signIn(here)}>Sign in</button></>
           ) : failed ? (
-            <><h1>{notFound ? "This design was not found" : "This design could not be opened"}</h1><p>{notFound ? "It may have been deleted, or it belongs to another account." : failed.message}</p><Link className="st-button" href="/">Go to your designs</Link></>
+            <><h1>{notFound ? "This design was not found" : "This design could not be opened"}</h1><p>{notFound ? "It may have been deleted, or it belongs to another account." : failed.message}</p><Link className="st-button" prefetch={false} href="/">Go to your designs</Link></>
           ) : (
             <p role="status">Opening your design…</p>
           )}
@@ -216,7 +225,7 @@ export default function Workspace({ designId }: { designId: string }) {
               <button type="button" className="st-link" onClick={() => setSelectedId(null)}>Clear</button>
             </p>
           )}
-          <Composer value={draft} onChange={setDraft} onSubmit={(e) => { e.preventDefault(); send(draft); }} busy={busy} label="Ask for a change" placeholder={selected ? `Make it bigger, move it left 300 mm, remove it…` : "Make the sofa bigger, add a desk to bedroom 2…"} button="Send" maxLength={DESIGN_LIMITS.requestChars} />
+          <Composer value={draft} onChange={setDraft} onSubmit={(e) => { e.preventDefault(); send(draft); }} busy={busy} label="Ask for a change" placeholder={selected ? `Make it bigger, move it left 300 mm, remove it…` : "Make the kitchen L-shaped, add a desk to bedroom 2…"} button="Send" maxLength={DESIGN_LIMITS.requestChars} />
           <p className="st-muted st-fine">{old ? `Changes are made to the latest version (v${latest.version.version}). ` : ""}{latest.ai ? `${AI_NOTICE} AI can make mistakes: confirm on site before you buy or build.` : "Simple changes to furniture and style work today, by fixed rules. AI is not connected yet."}</p>
         </section>
 
@@ -230,15 +239,16 @@ export default function Workspace({ designId }: { designId: string }) {
           )}
           {/* On a phone the plan is wider than the screen and scrolls, so its words stay readable. */}
           {arranging && !old ? (
-            <Arrange
+            <Suspense fallback={LOADING}><Arrange
               data={data} busy={busy} onCancel={() => setArranging(false)}
               onSave={(patch, summary) => void run(async () => { saved(await designs.save(designId, { baseVersion: latest.version.version, patch, summary })); setArranging(false); })}
-            />
+            /></Suspense>
           ) : (
             <div className="st-canvas" role="region" aria-label="Plan" tabIndex={0}>
               <Plan data={data} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} flagged={flagged} walls={report?.notes.flatMap((n) => (n.roomId && n.wall ? [{ roomId: n.roomId, wall: n.wall }] : []))} />
             </div>
           )}
+          {selected && !arranging && <Suspense fallback={LOADING}><FrontView data={data} item={selected} /></Suspense>}
           {!old && !arranging && data.rooms.length > 1 && (
             <div className={data.layout === "SIDE_BY_SIDE" ? "st-arrange-offer open" : "st-arrange-offer"}>
               {data.layout === "SIDE_BY_SIDE" && <p>These rooms have their real sizes, but the plan does not know how they connect. Drag them into place, or say it in the chat: “The kitchen is to the right of the living room.”</p>}
@@ -293,8 +303,8 @@ export default function Workspace({ designId }: { designId: string }) {
               <ul>{data.rooms.map((r) => <li key={r.id}>{r.name}: {(r.width / 1000).toFixed(1)} × {(r.depth / 1000).toFixed(1)} m <small>{measurementLabel[r.measurement]}</small></li>)}</ul>
             </section>
           </div>
-          <Parts designId={designId} version={shown.version.version} title={latest.design.title} />
-          <Quotes designId={designId} version={shown.version.version} />
+          <Fold title="Parts and cost"><Parts designId={designId} version={shown.version.version} title={latest.design.title} /></Fold>
+          <Fold title="Quotes from makers"><Quotes designId={designId} version={shown.version.version} /></Fold>
           <p className="st-delete">
             {confirmDelete ? (
               <>Delete this design and all {latest.version.version} versions? This cannot be undone.

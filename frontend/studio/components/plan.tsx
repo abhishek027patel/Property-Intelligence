@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import { footprint, openingLine as lineOf, wallLine, type DesignData, type DesignItem, type DesignOpening, type DesignRoom, type ItemType, type StylePalette, type Wall } from "@pi/domain/design";
-import { paletteFor } from "@pi/domain/design-requests";
+import { moduleRects } from "@pi/domain/design-modules";
+import { finishColour, paletteFor } from "@pi/domain/design-requests";
 
 type Box = { x: number; y: number; w: number; h: number };
 const hit = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -56,7 +57,7 @@ export default function Plan({ data, selectedId, onSelect, readOnly = false, fla
   const rooms = new Map(data.rooms.map((r) => [r.id, r]));
 
   const draw = (i: DesignItem) => {
-    const b = boxes.get(i.id)!, fill = fillFor(i.type, p), on = i.id === selectedId;
+    const b = boxes.get(i.id)!, fill = (i.type === "KITCHEN_COUNTER" ? null : finishColour(i.finish)) ?? fillFor(i.type, p), on = i.id === selectedId;
     const upright = b.h > b.w * 1.2, along = upright ? b.h : b.w, across = upright ? b.w : b.h;
     const size = Math.min(fs * 0.9, across * 0.5), fits = i.name.length * size * 0.56 < along * 0.94 && size > fs * 0.55;
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
@@ -68,7 +69,13 @@ export default function Plan({ data, selectedId, onSelect, readOnly = false, fla
         onKeyDown={(e) => { if (!readOnly && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect(on ? null : i.id); } }}
       >
         <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={50} fill={fill} stroke={on ? "#3B82F6" : "#000000"} strokeOpacity={on ? 1 : 0.45} strokeWidth={on ? wall * 0.9 : wall * 0.3} strokeDasharray={i.status === "EXISTING" && !on ? `${wall} ${wall * 0.6}` : undefined} />
-        {fits && <text x={cx} y={cy} fill={inkOn(fill)} fontSize={size} textAnchor="middle" dominantBaseline="central" transform={upright ? `rotate(-90 ${cx} ${cy})` : undefined}>{i.name}</text>}
+        {i.type === "KITCHEN_COUNTER" && moduleRects(data, i).map((r, n) => {
+          const x = r.x + r.w / 2, y = r.y + r.h / 2;
+          if (r.type === "SINK") return <rect key={n} x={x - 210} y={y - 170} width={420} height={340} rx={60} fill="#DDE1E5" stroke="#000000" strokeOpacity={0.45} strokeWidth={wall * 0.25} pointerEvents="none" />;
+          if (r.type === "HOB") return <g key={n} fill="none" stroke="#DDE1E5" strokeWidth={wall * 0.35} pointerEvents="none">{[[-120, -110], [120, -110], [-120, 110], [120, 110]].map(([dx, dy]) => <circle key={`${dx}${dy}`} cx={x + dx!} cy={y + dy!} r={75} />)}</g>;
+          return null;
+        })}
+        {fits && i.type !== "KITCHEN_COUNTER" && <text x={cx} y={cy} fill={inkOn(fill)} fontSize={size} textAnchor="middle" dominantBaseline="central" transform={upright ? `rotate(-90 ${cx} ${cy})` : undefined}>{i.name}</text>}
         {flagged?.has(i.id) && (
           <g pointerEvents="none">
             <circle cx={b.x + b.w - fs * 0.4} cy={b.y + fs * 0.4} r={fs * 0.45} fill="#F97316" stroke="#000000" strokeWidth={wall * 0.2} />

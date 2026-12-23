@@ -6,8 +6,8 @@ import {
 } from "@pi/domain/design";
 import { conditionNotes, designFromInspection, measuredRooms, notesForChange, openFindings, type ConditionNote } from "@pi/domain/design-report";
 import { readDesignBrief, readDesignRequest, requestNotes } from "@pi/domain/design-requests";
-import { pricedParts, type PartsList } from "@pi/domain/design-parts";
-import { samplePropertyWorkspace } from "@pi/domain/sample";
+import type { PartsList } from "@pi/domain/design-parts";
+import { sampleProperty, sampleReport as sampleHealthReport } from "@pi/domain/sample-report";
 import { ApiError, createApiClient } from "@pi/web-auth/api";
 import { CSRF_HEADERS } from "@pi/web-auth/session";
 import { API_URL, SIGN_IN_ENABLED, usingApi } from "@/lib/config";
@@ -82,7 +82,7 @@ export const SAMPLE_REPORT_ID = "DES-SAMPLE-REPORT";
 /** SAMPLE room sizes for the sample property. */
 const sampleRooms = ([["Living and dining", "6.4", "4.2"], ["Kitchen", "3.2", "2.7"], ["Primary bedroom", "4.3", "3.7"], ["Bedroom 2", "3.7", "3.4"], ["Bedroom 3", "3.4", "3.2"], ["Primary bathroom", "2.5", "1.7"], ["Bathroom", "2.3", "1.6"], ["Utility", "2.0", "1.5"]] as const)
   .map(([room, lengthM, widthM], i) => ({ id: `R-${i}`, room, lengthM, widthM, heightM: "2.9" }));
-const sampleReport = (data: DesignData): DesignReport => ({ propertyId: samplePropertyWorkspace.property.id, title: samplePropertyWorkspace.property.title, url: null, notes: conditionNotes(data, samplePropertyWorkspace.report.findings) });
+const sampleReport = (data: DesignData): DesignReport => ({ propertyId: sampleProperty.id, title: sampleProperty.title, url: null, notes: conditionNotes(data, sampleHealthReport.findings) });
 
 function sampleView(id: string, n?: number): DesignView {
   const k = kept.get(id);
@@ -104,7 +104,7 @@ function keepVersion(id: string, base: DesignData, c: Change) {
 }
 const sample: Designs = {
   list: async () => ({ ai: false, designs: [...kept].map(([id, k]) => ({ id, title: k.title, latestVersion: k.versions.length, updatedAt: k.updatedAt })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) }),
-  reports: async () => [{ ...samplePropertyWorkspace.property, propertyId: samplePropertyWorkspace.property.id, measuredRooms: measuredRooms(sampleRooms).length, openFindings: openFindings(samplePropertyWorkspace.report.findings).length }],
+  reports: async () => [{ ...sampleProperty, propertyId: sampleProperty.id, measuredRooms: measuredRooms(sampleRooms).length, openFindings: openFindings(sampleHealthReport.findings).length }],
   stopReport: async (id) => void (kept.get(id)!.report = false),
   start: async (brief, propertyId) => {
     const measured = propertyId ? designFromInspection(sampleRooms) : null;
@@ -124,7 +124,7 @@ const sample: Designs = {
   versions: async (id) => sampleView(id) && kept.get(id)!.versions.map(({ data: _data, ...v }) => v).reverse(),
   version: async (id, n) => sampleView(id, n),
   // No prices in sample mode: the cost library lives with the API, and we do not make figures up.
-  parts: async (id, n, city) => pricedParts(sampleView(id, n).version.data, [], city),
+  parts: async (id, n, city) => (await import("@pi/domain/design-parts")).pricedParts(sampleView(id, n).version.data, [], city),
   save: async (id, input) => {
     keepVersion(id, sampleView(id).version.data, input);
     return sampleView(id);

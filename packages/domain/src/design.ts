@@ -15,6 +15,7 @@
  * Plan coordinates: x grows to the right, y grows downwards (as drawn on screen). An item's rotation is clockwise in
  * quarter turns; at 0 its front faces +y. Rotated 90 or 270 degrees, its width and depth swap on the plan.
  */
+import { fitProblem, refit } from "./design-modules.ts";
 
 export const DESIGN_RULES_VERSION = "design-rules-2026-12-21";
 
@@ -77,7 +78,12 @@ export type DesignOpening = { id: string; roomId: string; kind: OpeningKind; wal
 export const ROTATIONS = [0, 90, 180, 270] as const;
 export type Rotation = (typeof ROTATIONS)[number];
 /** EXISTING: the customer already owns it (keep it); PROPOSED: suggested in this design. */
-export type DesignItem = { id: string; roomId: string; type: ItemType; name: string; x: number; y: number; width: number; depth: number; height: number; rotation: Rotation; status: "EXISTING" | "PROPOSED"; finish: string | null };
+/** One part of a wardrobe or kitchen run (SSOT 137.11 Module). */
+export type ModuleType = "HANGING" | "LONG" | "SHELVES" | "INNER_DRAWERS" | "CUPBOARD" | "DRAWERS" | "SINK" | "HOB" | "FILLER";
+export type FitModule = { type: ModuleType; width: number };
+/** What is inside a wardrobe or kitchen counter; `above` is a wardrobe's loft or a kitchen's wall cabinets. See design-modules.ts. */
+export type Fit = { modules: FitModule[]; front: "HINGED" | "SLIDING"; above: boolean };
+export type DesignItem = { /** Only once the customer changed what is inside; otherwise fitOf() proposes it. */ fit?: Fit; id: string; roomId: string; type: ItemType; name: string; x: number; y: number; width: number; depth: number; height: number; rotation: Rotation; status: "EXISTING" | "PROPOSED"; finish: string | null };
 /** The customer's finishes, as #RRGGBB, to draw the design with. The platform's own palette does not apply to them. */
 export type StylePalette = { floor: string; tile: string; wood: string; fabric: string; stone: string };
 export type DesignStyle = { name: string; notes: string; palette?: StylePalette | null };
@@ -213,6 +219,9 @@ const coord = (n: number) => Number.isFinite(n) && Math.abs(n) <= DESIGN_LIMITS.
  * Geometry checks for one version. carpetAreaM2: when known (a linked property), the rooms may not add up to more.
  * Pass the version it was made from as `base`, so a room's inspector measurement cannot be edited or invented.
  */
+/** Two kitchen runs at a corner: standing room in front of one always reaches the other. */
+const roundCorner = (a: DesignItem, b: DesignItem) => a.type === "KITCHEN_COUNTER" && b.type === "KITCHEN_COUNTER" && (a.rotation + b.rotation) % 180 !== 0;
+
 export function checkDesign(data: DesignData, opts: { base?: DesignData | null; carpetAreaM2?: number | null } = {}): DesignCheck {
   const errors: DesignProblem[] = [];
   const warnings: DesignProblem[] = [];
@@ -268,6 +277,8 @@ export function checkDesign(data: DesignData, opts: { base?: DesignData | null; 
     if (!r) { err("unknown-room", `${label} belongs to a room that is not in the design.`, i.id); continue; }
     if (!posInt(i.width, L.itemMm) || !posInt(i.depth, L.itemMm) || !posInt(i.height, L.itemMm)) { err("item-size", `${label} needs a size between 1 mm and ${L.itemMm / 1000} m.`, i.id); continue; }
     if (!(ROTATIONS as readonly number[]).includes(i.rotation)) { err("item-rotation", `${label} can only turn in quarter turns.`, i.id); continue; }
+    const inner = fitProblem(i, r);
+    if (inner) err("fit", inner, i.id);
     const f = footprint(i);
     if (!inside(f, roomRect(r))) err("outside-room", `${label} goes past the walls of ${r.name}.`, i.id);
     if (r.ceilingHeight !== null && i.height > r.ceilingHeight + EPS) err("too-tall", `${label} (${i.height} mm) is taller than the ceiling of ${r.name} (${r.ceilingHeight} mm).`, i.id);
@@ -285,7 +296,7 @@ export function checkDesign(data: DesignData, opts: { base?: DesignData | null; 
     const r = rooms.get(item.roomId);
     if (!need || !r) continue;
     const z = frontZone(item, need);
-    const blocked = !inside(z, roomRect(r)) || solid.some((s) => s.item !== item && s.item.roomId === item.roomId && overlaps(z, s.rect));
+    const blocked = !inside(z, roomRect(r)) || solid.some((s) => s.item !== item && s.item.roomId === item.roomId && overlaps(z, s.rect) && !roundCorner(item, s.item));
     if (blocked) warn("front-clearance", `${item.name} needs ${need} mm clear in front to open or use.`, item.id);
   }
 
@@ -391,7 +402,11 @@ export function applyDesignPatch(data: DesignData, ops: readonly DesignPatchOp[]
       case "addOpening": openings.push({ ...p.opening }); break;
       case "removeOpening": if (!openings.some((o) => o.id === p.id)) missing("door or window", p.id); else openings = openings.filter((o) => o.id !== p.id); break;
       case "addItem": items.push({ ...p.item }); break;
-      case "updateItem": { const i = items.findIndex((x) => x.id === p.id); if (i < 0) missing("item", p.id); else items[i] = { ...items[i]!, ...p.set, id: p.id }; break; }
+      case "updateItem": { const i = items.findIndex((x) => x.id === p.id); if (i < 0) missing("item", p.id); else {
+          const { fit, ...next } = { ...items[i]!, ...p.set, id: p.id };
+          // A new width keeps the choices inside and works out the sizes again.
+          items[i] = fit && next.type === items[i]!.type ? { ...next, fit: p.set.fit ? fit : refit(fit, next.type, next.width) } : next;
+        } break; }
       case "removeItem": if (!items.some((x) => x.id === p.id)) missing("item", p.id); else items = items.filter((x) => x.id !== p.id); break;
       case "setStyle": style = p.style ? { ...p.style } : null; break;
       case "setNorth": north = p.side ?? undefined; break;

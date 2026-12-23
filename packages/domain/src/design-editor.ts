@@ -18,6 +18,8 @@ import {
   WALLS,
   wallLine,
   type DesignItem,
+  type Fit,
+  type ModuleType,
   type DesignOpening,
   type DesignPatchOp,
   type DesignRoom,
@@ -28,6 +30,7 @@ import {
   type RoomType,
   type Wall,
 } from "./design.ts";
+import { atWall, canSlide, changeModule, fitOf, fitProblem, hasFit, kitchenRuns, MODULE_NAMES, moveModule, windowsBehind, withFront, type KitchenShape } from "./design-modules.ts";
 import { besideOps, itemsInTheWay, moveRoomOps, openingSpot, wallParts } from "./design-rooms.ts";
 
 /** Where an item goes when the request names no room, best first. */
@@ -264,6 +267,110 @@ export function createDesignEditor(start: DesignData) {
     },
     setFinish(i: DesignItem, finish: string): boolean {
       return apply([{ op: "updateItem", id: i.id, set: { finish } }], `Finish of ${lower(i.name)} in ${room(i.roomId)!.name}: ${finish}.`);
+    },
+    /* Inside wardrobes and kitchens (design-modules.ts). */
+
+    setFit(i: DesignItem, fit: Fit, said: string): boolean {
+      const why = fitProblem({ ...i, fit }, room(i.roomId));
+      return why ? refuse(why) : apply([{ op: "updateItem", id: i.id, set: { fit } }], said) || refuse(`${i.name} could not be changed.`);
+    },
+    /** The inside to change, or null with the reason said. */
+    inside(i: DesignItem): Fit | null {
+      if (hasFit(i)) return fitOf(now, i);
+      refuse(i.status === "EXISTING" ? `The ${lower(i.name)} in ${room(i.roomId)!.name} is yours, so it stays as it is.` : `${i.name} has no inside to change.`);
+      return null;
+    },
+    setFront(i: DesignItem, front: Fit["front"]): boolean {
+      const fit = this.inside(i), name = `${lower(i.name)} in ${room(i.roomId)!.name}`;
+      if (!fit) return false;
+      if (fit.front === front) return refuse(`The ${name} already has ${front.toLowerCase()} doors.`);
+      if (front === "SLIDING" && !canSlide(i.width)) return refuse(`Sliding doors need a wardrobe at least 1,200 mm wide; the ${name} is ${mmText(i.width)}.`);
+      return this.setFit(i, withFront(fit, i.width, front), `${front === "SLIDING" ? "Sliding" : "Hinged"} doors for the ${name}.`);
+    },
+    /** A wardrobe's loft, or a kitchen's wall cabinets. */
+    setAbove(i: DesignItem, above: boolean): boolean {
+      const fit = this.inside(i), what = i.type === "WARDROBE" ? "a loft above" : "wall cabinets above", name = `the ${lower(i.name)} in ${room(i.roomId)!.name}`;
+      if (!fit) return false;
+      if (fit.above === above) return refuse(above ? `There is already ${what} ${name}.` : `There is nothing above ${name}.`);
+      return this.setFit(i, { ...fit, above }, above ? `Added ${what} ${name}.` : `Removed ${what} ${name}.`);
+    },
+    putInside(i: DesignItem, type: ModuleType): boolean {
+      const fit = this.inside(i), made = fit && changeModule(fit, i.type, type), name = `the ${lower(i.name)} in ${room(i.roomId)!.name}`;
+      if (!fit) return false;
+      if (!made) return refuse(`There is no part of ${name} left to change to ${MODULE_NAMES[type]}.`);
+      return this.setFit(i, made.fit, `Part ${made.at + 1} from the left of ${name} is now ${MODULE_NAMES[type]}, instead of ${MODULE_NAMES[fit.modules[made.at]!.type]}.`);
+    },
+    takeOut(i: DesignItem, type: ModuleType): boolean {
+      const fit = this.inside(i), name = `the ${lower(i.name)} in ${room(i.roomId)!.name}`, plain: ModuleType = i.type === "WARDROBE" ? "HANGING" : "CUPBOARD";
+      if (!fit) return false;
+      if (type === plain || !fit.modules.some((m) => m.type === type)) return refuse(`There are no ${MODULE_NAMES[type]} to take out of ${name}.`);
+      return this.setFit(i, { ...fit, modules: fit.modules.map((m) => (m.type === type ? { ...m, type: plain } : m)) }, `Changed the ${MODULE_NAMES[type]} in ${name} to ${MODULE_NAMES[plain]}.`);
+    },
+    /** Moves the sink or hob along its run. */
+    moveService(r: DesignRoom, type: "SINK" | "HOB", to: "left" | "right" | "window"): boolean {
+      const run = now.items.find((i) => i.roomId === r.id && i.type === "KITCHEN_COUNTER" && fitOf(now, i)?.modules.some((m) => m.type === type)), name = MODULE_NAMES[type];
+      if (!run) return refuse(`There is no ${name} on a kitchen counter in ${r.name} that I can move.`);
+      const w = to === "window" ? windowsBehind(now, run)[0] : null;
+      if (to === "window" && !w) return refuse(`There is no window behind the counter with the ${name}.`);
+      const fit = fitOf(now, run)!, next = moveModule(fit, type, w ? (w.from + w.to) / 2 : (to as "left" | "right"));
+      if (!next || JSON.stringify(next) === JSON.stringify(fit)) return refuse(`The ${name} is already ${to === "window" ? "as near the window as it can be" : `at the ${to}`}.`);
+      return this.setFit(run, next, `Moved the ${name} ${to === "window" ? "under the window" : `to the ${to}, seen from the front`}.`);
+    },
+    swapServices(r: DesignRoom): boolean {
+      const runs = now.items.filter((i) => i.roomId === r.id && i.type === "KITCHEN_COUNTER" && hasFit(i)).map((i) => ({ i, fit: fitOf(now, i)! })).filter(({ fit }) => fit.modules.some((m) => m.type === "SINK" || m.type === "HOB"));
+      const has = (t: ModuleType) => runs.some(({ fit }) => fit.modules.some((m) => m.type === t));
+      if (!has("SINK") || !has("HOB")) return refuse(`${r.name} does not have both a sink and a hob to swap.`);
+      const flip = (t: ModuleType): ModuleType => (t === "SINK" ? "HOB" : t === "HOB" ? "SINK" : t);
+      return apply(runs.map(({ i, fit }) => ({ op: "updateItem" as const, id: i.id, set: { fit: { ...fit, modules: fit.modules.map((m) => ({ ...m, type: flip(m.type) })) } } })), `Swapped the sink and the hob in ${r.name}.`);
+    },
+    /**
+     * Lays the kitchen out again in a shape. Counters are replaced; the fridge and washing machine find a new place;
+     * everything else and whatever the customer owns stays where it is.
+     */
+    layKitchen(r: DesignRoom, shape: KitchenShape, finish: string | null): boolean {
+      const old = now.items.filter((i) => i.roomId === r.id && i.type === "KITCHEN_COUNTER"), names: Record<KitchenShape, string> = { STRAIGHT: "a straight kitchen", L: "an L-shaped kitchen", U: "a U-shaped kitchen", PARALLEL: "a parallel kitchen", ISLAND: "a kitchen with an island" };
+      if (old.some((i) => i.status === "EXISTING")) return refuse(`The kitchen counter in ${r.name} is yours, so I left the kitchen as it is.`);
+      const movable = now.items.filter((i) => i.roomId === r.id && i.status === "PROPOSED" && (i.type === "FRIDGE" || i.type === "WASHING_MACHINE"));
+      const stays = now.items.filter((i) => i.roomId === r.id && !old.includes(i) && !movable.includes(i) && !("overlay" in ITEM_TYPES[i.type])).map(footprint);
+      const doors = openingZones(now, false), windows = now.openings.filter((o) => o.kind === "WINDOW").flatMap((o) => WALLS.filter((w) => sharedLength(openingLine(o, room(o.roomId)!), wallLine(r, w)) > 1));
+      // Also try with a corner kept free for the fridge, where a full-length counter would leave it no place.
+      const keep = 720, corners = movable.length ? [[r.x, r.y], [r.x + r.width - keep, r.y], [r.x, r.y + r.depth - keep], [r.x + r.width - keep, r.y + r.depth - keep]].map(([x, y]) => [{ x: x!, y: y!, w: keep, h: keep }]) : [];
+      /** Wall cabinets stay when the shape changes. */
+      const cabinets = old.some((i) => i.fit?.above), keepAbove = () => {
+        const runs = cabinets ? now.items.filter((i) => i.roomId === r.id && i.type === "KITCHEN_COUNTER" && atWall(now, i)) : [];
+        if (runs.length) apply(runs.map((i) => ({ op: "updateItem" as const, id: i.id, set: { fit: { ...fitOf(now, i)!, above: true } } })), "The wall cabinets stay.");
+        return true;
+      };
+      let second: { ops: DesignPatchOp[]; runs: number } | null = null, tried = 0;
+      for (const free of [[], ...corners]) {
+        for (const runs of kitchenRuns(r, shape, [...doors, ...stays, ...free], windows)) {
+          if (++tried > 40) break;
+          const ids = new Set([...now.items, ...now.rooms, ...now.openings].filter((x) => !old.some((o) => o.id === x.id)).map((x) => x.id));
+          const added = runs.map((run): DesignItem => {
+            let n = 1;
+            while (ids.has(`kitchen-counter-${n}`)) n++;
+            ids.add(`kitchen-counter-${n}`);
+            return { id: `kitchen-counter-${n}`, roomId: r.id, type: "KITCHEN_COUNTER", name: run.island ? "Kitchen island" : "Kitchen counter", x: run.x, y: run.y, width: run.width, depth: run.depth, height: ITEM_TYPES.KITCHEN_COUNTER.height, rotation: run.rotation, status: "PROPOSED", finish: finish ?? old[0]?.finish ?? null };
+          });
+          const ops: DesignPatchOp[] = [...old.map((o) => ({ op: "removeItem" as const, id: o.id })), ...added.map((item) => ({ op: "addItem" as const, item }))];
+          let next = applyDesignPatch({ ...now, items: now.items.filter((i) => !movable.includes(i)) }, ops).data, placed = true;
+          if (checkDesign(next, { base: now }).errors.length) continue;
+          const place = (i: { x: number; y: number; width: number; rotation: number }) => [i.x, i.y, i.width, i.rotation].join();
+          if (old.length === added.length && old.every((o) => added.some((a) => place(a) === place(o)))) return refuse(`${r.name} already has ${names[shape]}.`);
+          for (const m of movable) {
+            const spot = findSpot(next, r, m);
+            if (!spot) { placed = false; break; }
+            next = { ...next, items: [...next.items, spot] };
+            ops.push({ op: "updateItem", id: m.id, set: { x: spot.x, y: spot.y, rotation: spot.rotation } });
+          }
+          if (!placed) continue;
+          const tight = checkDesign(next, { base: now }).warnings.some((w) => w.code === "front-clearance" && w.ids.some((id) => next.items.find((i) => i.id === id)?.roomId === r.id));
+          if (!tight && apply(ops, `Laid out ${names[shape]} in ${r.name}: ${runs.map((x) => mmText(x.width)).join(" and ")} of counter.`)) return keepAbove();
+          second ??= { ops, runs: runs.reduce((s, x) => s + x.width, 0) };
+        }
+      }
+      if (second && apply(second.ops, `Laid out ${names[shape]} in ${r.name}, ${mmText(second.runs)} of counter.`)) return keepAbove();
+      return refuse(`There is no space for ${names[shape]} in ${r.name} (${mmText(r.width)} × ${mmText(r.depth)}) with its doors${stays.length ? " and what stands there" : ""}. ${shape === "STRAIGHT" ? "Try moving a door." : "Try a straight kitchen."}`);
     },
     setNorth(side: Wall): boolean {
       if (now.north === side) return refuse(`North is already at the ${WALL_NAMES[side]} of the plan.`);

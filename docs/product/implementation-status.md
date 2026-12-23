@@ -577,3 +577,17 @@ Behind the same switch (`STUDIO_ENABLED`). Needs no AI.
 👤 Needed: approved carpentry, interior and painting vendors in each city, and a lawyer's look at the sharing text.
 
 Not done: drawings for makers; asking a chosen maker directly; e-mail or WhatsApp when a quote arrives (notifications are not configured).
+
+## 44. Design Studio, part 9: kitchen and wardrobe designer (SSOT 137.4) — 23 Dec 2026
+
+Behind the same switch (`STUDIO_ENABLED`). Needs no AI.
+
+- ✅ Kitchens in five shapes from the chat: straight, L, U, parallel and island. Counters are laid out from the room's own walls: clear of doors, 900 mm to walk between them, the fridge keeps a place. What does not fit is refused with the reason.
+- ✅ Inside a kitchen run: cabinets, drawers, sink and hob. The sink goes under a window and the hob away from the window, the fridge and the end of the run. Move or swap them, add drawers or wall cabinets (not over a window or the hob).
+- ✅ Wardrobes: bays with hanging space, long hanging, shelves or drawers; hinged or sliding doors (from 1,200 mm); a loft when the ceiling leaves space; finish.
+- ✅ A front view of the chosen wardrobe or counter, open, to scale, with the width of each part; sink and hob on the plan.
+- ✅ The inside goes to the parts list, the CSV and quote requests in words. Older designs have a proposed inside without any change to their data.
+- ✅ Modules add up to the item's width to the millimetre, also after a change of size. What the customer already owns is never changed.
+- ✅ The front view, room arranging and quotes load when first used, to stay inside the 190 KB budget.
+
+Not done: water, drain and gas points (every kitchen says to confirm them on site); prices per module and hardware counts; tall units and corner units; typed widths for single modules; workshop drawings; lighting.

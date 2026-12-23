@@ -9,8 +9,9 @@
  * - Each part of a request is applied only if the design still passes checkDesign; the others still go through.
  * - Pure function: the same request on the same design gives the same result.
  */
+import { atWall, fitOf, type KitchenShape } from "./design-modules.ts";
 import { createDesignEditor, homeRooms, lower, MAIN_DOOR } from "./design-editor.ts";
-import { compassSide, DESIGN_LIMITS, ITEM_TYPES, openingsAt, WALLS, type DesignData, type DesignItem, type DesignOpening, type DesignPatchOp, type DesignRoom, type DesignStyle, type ItemType, type OpeningKind, type RoomType, type StylePalette, type Wall } from "./design.ts";
+import { compassSide, DESIGN_LIMITS, ITEM_TYPES, openingsAt, WALLS, type DesignData, type DesignItem, type DesignOpening, type DesignPatchOp, type DesignRoom, type DesignStyle, type ItemType, type ModuleType, type OpeningKind, type RoomType, type StylePalette, type Wall } from "./design.ts";
 
 /* ---------- Styles the rules know. Customer finishes: the platform palette does not apply to them. ---------- */
 
@@ -131,6 +132,20 @@ export function compassIn(text: string): Wall | null {
 /** Whether a door leads to another room rather than outside. */
 const openingsAtOthers = (data: DesignData, o: DesignOpening) => data.rooms.some((r) => r.id !== o.roomId && openingsAt(data, r).some((x) => x.id === o.id));
 
+/* Inside kitchens and wardrobes. */
+const SHAPES: [KitchenShape, RegExp][] = [
+  ["L", /\bl[- ]?shaped?\b/i], ["U", /\bu[- ]?shaped?\b/i], ["PARALLEL", /\b(parallel|galley)\b/i], ["ISLAND", /\bisland\b/i], ["STRAIGHT", /\b(straight|one[- ]wall|single[- ]wall)\b/i],
+];
+/** "Add a sliding wardrobe", not "add a loft to the wardrobe". */
+const NEW_WARDROBE = /\b(add|include|need|want|put in) (?:(?:an?|one|two|new|big|small|large|sliding|hinged|white|matte) ){0,4}(wardrobe|almirah|cupboard|closet)s?\b/i;
+const OVERHEAD = /\b(wall|overhead|upper|top) (cabinet|unit|cupboard)s?\b/i;
+const INSIDE: [ModuleType, RegExp][] = [["LONG", /\b(long|full[- ]length) hanging\b/i], ["HANGING", /\bhanging\b/i], ["SHELVES", /\bshelves\b/i], ["INNER_DRAWERS", /\bdrawers?\b/i]];
+const FINISH = /\b((?:off-white|white|black|gr[ae]y|blue|green|red|brown|beige|cream|oak|walnut|teak|ash) (?:matte?|glossy?|laminate|veneer|acrylic))\b/i;
+
+const FINISH_COLOURS: [RegExp, string][] = [[/off-white|cream/i, "#EFEAE0"], [/white/i, "#F4F4F2"], [/black/i, "#2B2B2D"], [/gr[ae]y/i, "#9A9DA1"], [/blue/i, "#54708F"], [/green/i, "#5E7A64"], [/red/i, "#9C4A44"], [/brown|walnut/i, "#7A5239"], [/beige/i, "#D9CBB4"], [/teak/i, "#A8713F"], [/oak/i, "#D9BB90"], [/ash/i, "#DCD3C4"]];
+/** The colour to draw a finish in, or null to use the design's own palette. Customer finishes: the platform palette does not apply. */
+export const finishColour = (finish: string | null): string | null => (finish ? FINISH_COLOURS.find(([re]) => re.test(finish))?.[1] ?? null : null);
+
 /** Prices come from the cost library, never from a chat reply. */
 const PRICE = /\b(how much|costs?|prices?|budget|estimate)\b/i;
 
@@ -244,6 +259,7 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
       if (rooms.length) found = found.filter((i) => rooms.some((r) => r.id === i.roomId));
       if (!found.length) return { ask: `There is no ${lower(ITEM_TYPES[types[0] ?? "OTHER"].name)} in ${rooms.map((r) => r.name).join(" or ")}.` };
     }
+    if (found.length > 1 && new Set(found.map((i) => i.roomId)).size === 1) return { ask: `There are ${found.length} of these in ${roomName(found[0]!.roomId)}. Click the ${lower(found[0]!.name)} you mean on the plan, then ask again.` };
     if (found.length > 1) return { ask: `Which ${lower(found[0]!.name)} do you mean: ${found.map((i) => roomName(i.roomId)).join(" or ")}? You can also click it on the plan.` };
     return { item: found[0]! };
   };
@@ -390,9 +406,86 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     return true;
   };
 
+  /** Kitchen shapes, sinks and hobs, wardrobe doors, lofts, drawers. True when it was about an inside, done or not. */
+  const readInside = (t: string): boolean => {
+    const types = typeIn(withoutRooms(t)), about = (x: ItemType) => types.includes(x), other = types.some((x) => !["KITCHEN_COUNTER", "WARDROBE", "STORAGE", "BASIN"].includes(x));
+    if (other || /\bchest of\b/i.test(t)) return false;
+    const chosen = opts.selectedId ? ed.data.items.find((i) => i.id === opts.selectedId) ?? null : null;
+    const kitchens = (() => { const named = roomsIn(t); return (named.length ? named : ed.data.rooms).filter((r) => r.type === "KITCHEN"); })();
+    const inKitchen = /\bkitchen\b/i.test(t) || about("KITCHEN_COUNTER") || (chosen?.type === "KITCHEN_COUNTER" && !about("WARDROBE"));
+    const kitchen = () => (kitchens.length === 1 ? kitchens[0]! : (ed.notes.push(kitchens.length ? `Which kitchen: ${kitchens.map((r) => r.name).join(" or ")}?` : "There is no kitchen in this design."), null));
+    const finish = FINISH.exec(t)?.[1]?.toLowerCase() ?? null;
+
+    const shape = SHAPES.find(([, re]) => re.test(t))?.[0];
+    if (shape && (inKitchen || shape === "ISLAND") && !about("WARDROBE")) {
+      const r = kitchen();
+      if (r) ed.layKitchen(r, shape, finish);
+      return true;
+    }
+    const service = /\b(hob|stove|cook ?top|gas)\b/i.test(t) ? "HOB" as const : /\bsink\b/i.test(t) ? "SINK" as const : null;
+    const swap = /\b(swap|switch|exchange)\b/i.test(t) && /\bsink\b/i.test(t) && /\b(hob|stove|cook ?top|gas)\b/i.test(t);
+    const to = /\bwindow\b/i.test(t) ? "window" as const : /\bleft\b/i.test(t) ? "left" as const : /\bright\b/i.test(t) ? "right" as const : null;
+    if (service && (swap || (to && (MOVE.test(t) || ADD.test(t)))) && !roomsIn(t).some((r) => r.type === "BATHROOM")) {
+      const r = kitchen();
+      if (r && swap) ed.swapServices(r);
+      else if (r) ed.moveService(r, service, to!);
+      return true;
+    }
+    const overhead = OVERHEAD.test(t);
+    if (overhead && (ADD.test(t) || REMOVE.test(t)) && (inKitchen || kitchens.length === 1)) {
+      const r = kitchen(), runs = r ? ed.data.items.filter((i) => i.roomId === r.id && i.type === "KITCHEN_COUNTER" && atWall(ed.data, i)) : [];
+      if (r && !runs.length) ed.notes.push(`There is no kitchen counter in ${r.name} yet.`);
+      for (const i of runs) ed.setAbove(i, !REMOVE.test(t));
+      return true;
+    }
+
+    // A wardrobe: named, chosen, or the only one meant by "sliding doors" or "a loft".
+    const front = /\bsliding\b/i.test(t) ? "SLIDING" as const : /\b(hinged|swing|openable)\b/i.test(t) ? "HINGED" as const : null, loft = /\blofts?\b/i.test(t), inside = INSIDE.find(([, re]) => re.test(t))?.[0];
+    if (about("WARDROBE") && NEW_WARDROBE.test(t) && (front || loft || finish)) {
+      const had = new Set(ed.data.items.map((i) => i.id));
+      addItem(["WARDROBE"], t);
+      for (const i of ed.data.items.filter((x) => !had.has(x.id))) {
+        if (front && ed.data.items.some((x) => x.id === i.id) && fitOf(ed.data, i)?.front !== front) ed.setFront(i, front);
+        if (loft) ed.setAbove(ed.data.items.find((x) => x.id === i.id)!, true);
+        if (finish) ed.setFinish(ed.data.items.find((x) => x.id === i.id)!, finish);
+      }
+      return true;
+    }
+    const wardrobeWords = about("WARDROBE") || chosen?.type === "WARDROBE" || loft;
+    const each = (f: (i: DesignItem) => void): boolean => {
+      const rooms = roomsIn(t);
+      if (EACH.test(t) || /\bwardrobes\b/i.test(t)) {
+        const all = ed.data.items.filter((i) => i.type === "WARDROBE" && (!rooms.length || rooms.some((r) => r.id === i.roomId)));
+        for (const i of all) f(i);
+        return all.length > 0;
+      }
+      if (!about("WARDROBE") && chosen?.type === "WARDROBE") return f(chosen), true;
+      return withItem(about("WARDROBE") ? t : `${t} wardrobe`, f);
+    };
+    if (loft && (ADD.test(t) || REMOVE.test(t))) return each((i) => void ed.setAbove(i, !REMOVE.test(t)));
+    if (front && wardrobeWords && (about("WARDROBE") || !ADD.test(t)) && !/\bwindows?\b/i.test(t)) return each((i) => void ed.setFront(i, front));
+    if (inside && (ADD.test(t) || REMOVE.test(t) || /\bmore\b/i.test(t)) && (wardrobeWords || inKitchen)) {
+      const take = REMOVE.test(t);
+      if (wardrobeWords && !(inKitchen && !about("WARDROBE"))) return each((i) => void (take ? ed.takeOut(i, inside) : ed.putInside(i, inside)));
+      if (inside !== "INNER_DRAWERS") return false;
+      const r = kitchen(), kind: ModuleType = take ? "DRAWERS" : "CUPBOARD";
+      const run = r && (ed.data.items.find((i) => i.roomId === r.id && fitOf(ed.data, i)?.modules.some((m) => m.type === kind)) ?? null);
+      if (r && !run) ed.notes.push(take ? `There are no drawers in ${r.name}.` : `There is no cupboard left in ${r.name} to turn into drawers.`);
+      if (run) void (take ? ed.takeOut(run, "DRAWERS") : ed.putInside(run, "DRAWERS"));
+      return true;
+    }
+    if (finish && (wardrobeWords || inKitchen)) {
+      if (wardrobeWords) return each((i) => void ed.setFinish(i, finish));
+      const r = kitchen();
+      for (const i of r ? ed.data.items.filter((x) => x.roomId === r.id && x.type === "KITCHEN_COUNTER") : []) ed.setFinish(i, finish);
+      return true;
+    }
+    return false;
+  };
+
   const said = parts(tidy(text));
   for (const t of said) {
-    if (!NEGATIVE.test(t) && (readNorth(t) || readOpening(t) || readRoom(t))) {
+    if (!NEGATIVE.test(t) && (readNorth(t) || readInside(t) || readOpening(t) || readRoom(t))) {
       rulesOnly = true;
       continue;
     }
@@ -438,7 +531,8 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     const quoted = t.length > 120 ? `${t.slice(0, 117)}…` : t;
     if (!ok && !notUnderstood.includes(quoted)) notUnderstood.push(quoted);
   }
-  return { ops: ed.ops, done: ed.done, notes: ed.notes, notUnderstood, rulesOnly };
+  // The same sentence about two counters is said once.
+  return { ops: ed.ops, done: [...new Set(ed.done)], notes: ed.notes, notUnderstood, rulesOnly };
 }
 
 /* ---------- The first message ---------- */

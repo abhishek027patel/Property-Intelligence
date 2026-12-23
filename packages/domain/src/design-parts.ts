@@ -9,6 +9,7 @@
  * - An estimate is a range, not a quote. The list names no seller (SSOT 137.10: neutral).
  */
 import { estimateFromItem, rateForPart, type CostItem, type CostUnit, type DesignPart, type LibraryEstimate } from "./cost-library.ts";
+import { fitText } from "./design-modules.ts";
 import { designLabels, openingsAt, roomAreaM2, type DesignData, type RoomType } from "./design.ts";
 import { sumRanges, type InrRange } from "./trust.ts";
 
@@ -51,8 +52,9 @@ export function designParts(data: DesignData): PartLine[] {
   const rooms = new Map(data.rooms.map((r) => [r.id, r]));
   const lines = new Map<string, PartLine>();
   for (const i of data.items) {
-    const key = [i.status, i.type, i.name.toLowerCase(), i.width, i.depth, i.height, i.finish?.toLowerCase() ?? ""].join("|"), room = rooms.get(i.roomId)?.name;
-    const line = lines.get(key) ?? { id: i.id, kind: i.status === "EXISTING" ? "OWNED" : "FURNITURE", part: i.type === "OTHER" ? null : i.type, name: i.name, quantity: 0, unit: "piece", size: { width: i.width, depth: i.depth, height: i.height }, finish: i.finish, rooms: [], note: null } satisfies PartLine;
+    const inside = fitText(data, i);
+    const key = [i.status, i.type, i.name.toLowerCase(), i.width, i.depth, i.height, i.finish?.toLowerCase() ?? "", inside ?? ""].join("|"), room = rooms.get(i.roomId)?.name;
+    const line = lines.get(key) ?? { id: i.id, kind: i.status === "EXISTING" ? "OWNED" : "FURNITURE", part: i.type === "OTHER" ? null : i.type, name: i.name, quantity: 0, unit: "piece", size: { width: i.width, depth: i.depth, height: i.height }, finish: i.finish, rooms: [], note: inside } satisfies PartLine;
     line.quantity++;
     if (room && !line.rooms.includes(room)) line.rooms.push(room);
     lines.set(key, line);
