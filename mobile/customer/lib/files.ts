@@ -31,6 +31,7 @@ export function useProtectedImage(contentPath: string | undefined, variant: "ful
     // Phones load the small version (made on the inspector's phone); the server sends the full file when there is none.
     const target = new File(cacheDir("evidence"), `${contentPath.split("/")[3]}.${variant}.img`);
     if (target.exists) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- whether the file is on the phone is known only by looking
       setState({ uri: target.uri, failed: false });
       return;
     }

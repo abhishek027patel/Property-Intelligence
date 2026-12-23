@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { comparisonRows, compareProblem, NOT_AVAILABLE } from '@pi/domain/customer-views'
 import { ArrowLeft, Plus, X } from 'lucide-react'
 import { CUSTOMER_ACCOUNTS } from '@/lib/config'
@@ -14,9 +14,10 @@ const tones = ['sage', 'blue', 'attention', 'violet']
 /** Compare 2–4 delivered reports (SSOT 131.15). Missing values are said, never scored as zero; no star ratings or verdicts. */
 export function PropertyCompare() {
   const { signedIn, workspaces, error, loading } = useMyReports()
-  const [selected, setSelected] = useState<string[]>([])
+  const [picked, setSelected] = useState<string[] | null>(null)
+  // Until the customer chooses: their first three.
+  const selected = useMemo(() => picked ?? (workspaces.length >= 2 ? workspaces.slice(0, 3).map((w) => w.property.id) : []), [picked, workspaces])
   const [showPicker, setShowPicker] = useState(false)
-  useEffect(() => { if (selected.length === 0 && workspaces.length >= 2) setSelected(workspaces.slice(0, Math.min(3, workspaces.length)).map((w) => w.property.id)) }, [workspaces, selected.length])
   const chosen = useMemo(() => selected.map((id) => workspaces.find((w) => w.property.id === id)).filter((w) => w !== undefined), [selected, workspaces])
   const rows = useMemo(() => comparisonRows(chosen), [chosen])
   const problem = compareProblem(chosen.length)

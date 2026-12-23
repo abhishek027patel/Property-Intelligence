@@ -44,6 +44,7 @@ export default function View3D({ data, selectedId, onSelect, time, onTime, produ
     try {
       drawing.current = new HomeDrawing(host.current!, { onSelect: (id) => select.current(id), onLost: () => setFailed(true), still: matchMedia("(prefers-reduced-motion: reduce)").matches, load: first.current });
     } catch {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- whether this device can draw 3D is known only by trying
       setFailed(true);
     }
     return () => { drawing.current?.dispose(); drawing.current = null; };

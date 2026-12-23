@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { DraftFinding, DraftSystem, ReportDraft } from "@pi/domain/report";
 import { remediationRange, reportProblems } from "@pi/domain/report";
 import type { ReviewStatus } from "@pi/domain/property";
@@ -41,9 +41,8 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const job = jobs.find((j) => j.id === jobId);
 
-  useEffect(() => {
-    if (report && saved) setDraft(report);
-  }, [report, saved]);
+  // Without unsaved edits, the screen follows the report as the server holds it.
+  if (report && saved && draft !== report) setDraft(report);
 
   if (!ready || !reportReady) return <main className="ops-page"><p className="ops-muted">Loading…</p></main>;
   if (reportError) return <main className="ops-page"><p className="ops-message ops-message--bad" role="alert">{reportError}</p></main>;

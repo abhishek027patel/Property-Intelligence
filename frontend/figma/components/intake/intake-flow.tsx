@@ -235,6 +235,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
   // Save typed details on this device so the user can leave and continue later (SSOT 130.6).
   // Files are not saved: they stay in this tab until intake is connected to the platform.
   const [restored, setRestored] = useState(false);
+  /* eslint-disable react-hooks/set-state-in-effect -- the saved draft is on this device: it can be read only after the server's HTML is taken over */
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(INTAKE_DRAFT_KEY);
@@ -254,6 +255,7 @@ export function IntakeApp({ initialSource = "" }: { initialSource?: string }) {
     }
     setRestored(true);
   }, [initialSource]);
+  /* eslint-enable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!restored) return;
     const draft: IntakeDraft = { step, sourceMode, propertySource, propertyType, intent, bedrooms, area, city };

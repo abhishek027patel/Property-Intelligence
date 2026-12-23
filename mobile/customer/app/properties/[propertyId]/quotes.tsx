@@ -286,6 +286,7 @@ export default function Quotes() {
     }
   }, [api, live, propertyId]);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load() waits for the server before it sets anything
     void load();
   }, [load]);
 

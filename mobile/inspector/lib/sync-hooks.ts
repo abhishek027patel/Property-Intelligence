@@ -56,9 +56,8 @@ export function useAutoSync(jobId: string, updatedAt: string | null) {
 export function useFieldWarnings(): string[] {
   const level = useBatteryLevel();
   const lowPower = useLowPowerMode();
-  const [free, setFree] = useState<number | null>(null);
+  const [free, setFree] = useState<number | null>(() => freeSpace());
   useEffect(() => {
-    setFree(freeSpace());
     const id = setInterval(() => setFree(freeSpace()), 60_000);
     return () => clearInterval(id);
   }, []);

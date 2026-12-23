@@ -43,6 +43,7 @@ export default function Start() {
     // A brief written before signing in comes back afterwards. Private windows may refuse storage.
     try {
       const saved = sessionStorage.getItem(DRAFT);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- on this device only: read after the server's HTML is taken over
       if (saved) setDraft(saved);
       sessionStorage.removeItem(DRAFT);
     } catch {

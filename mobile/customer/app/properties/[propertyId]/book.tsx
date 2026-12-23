@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { PRODUCTS } from "@pi/domain/operations";
 import type { ProductSetting } from "@pi/domain/settings";
@@ -40,7 +40,7 @@ export default function Book() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<CustomerJob | null>(null);
-  const dates = useMemo(() => nextDates(14, Date.now()), []);
+  const [dates] = useState(() => nextDates(14, Date.now()));
 
   useEffect(() => {
     if (sampleMode) return;

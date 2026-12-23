@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ChecklistVersion, ChecklistVersionItem, TaxonomyEntry } from "@pi/domain/checklists";
 import { itemsProblems } from "@pi/domain/checklists";
 import type { Severity } from "@pi/domain/trust";
@@ -21,9 +21,11 @@ export default function ChecklistEditor({ checklistId }: { checklistId: string }
   const router = useRouter();
   const { can } = useStaffRole();
   const { data, error, reload } = useApi<ChecklistVersion>(`/v1/admin/checklists/${encodeURIComponent(checklistId)}`);
-  const [draft, setDraft] = useState<ChecklistVersion | null>(null);
+  const [draft, setDraft] = useState(data);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
-  useEffect(() => setDraft(data), [data]);
+  // What the server holds replaces the draft whenever it is loaded again.
+  const [from, setFrom] = useState(data);
+  if (data !== from) { setFrom(data); setDraft(data); }
   if (!usingApi) return <NeedsApi title="Checklist" />;
   if (error) return <main className="ops-page"><p className="ops-message ops-message--bad" role="alert">{error}</p></main>;
   if (!draft || !data) return <main className="ops-page"><p className="ops-muted">Loading…</p></main>;

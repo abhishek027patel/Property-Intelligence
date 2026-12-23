@@ -16,6 +16,7 @@ export default function AccountCompare() {
 
   useEffect(() => {
     const ids = new URLSearchParams(window.location.search).get("ids")?.split(",").filter(Boolean) ?? [];
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is known only in the browser, after the server's HTML is taken over
     if (ids.length) setSelected(ids.slice(0, 4));
   }, []);
   useEffect(() => {
