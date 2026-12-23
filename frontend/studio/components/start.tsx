@@ -5,10 +5,13 @@ import { useRouter } from "next/navigation";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { DESIGN_LIMITS } from "@pi/domain/design";
 import { AI_NOTICE, designs, errorMessage, leaveNote, type DesignListItem, type ReportOffer } from "@/lib/designs";
+import { usingApi } from "@/lib/config";
 import { signIn, useWho } from "@/lib/session";
 import Composer from "./composer";
 import Top, { SampleNotice } from "./top";
 
+/** Loaded after the page itself: it starts below the first screen. */
+const Story = lazy(() => import("./story"));
 const Trace = lazy(() => import("./trace"));
 const EXAMPLES = [
   { label: "Calm 2BHK in light oak", text: "A calm, modern 2BHK in light oak. Keep our dining table." },
@@ -98,7 +101,10 @@ export default function Start() {
     </div>
   );
   let group = "";
+  // For people who have not designed anything yet. Everyone else came to work.
+  const story = !who.loading && (!usingApi || !who.signedIn || history?.length === 0);
   return (
+    <>
     <div className="st-start">
       <div className="st-glow" aria-hidden="true" />
       <Top returnTo="/" />
@@ -164,8 +170,15 @@ export default function Start() {
             ))}
           </div>
           <SampleNotice />
+          {story && (
+            <a className="st-cue" href="#story">See a home take shape
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+            </a>
+          )}
         </main>
       </div>
     </div>
+    {story && <Suspense fallback={null}><Story onStart={() => { window.scrollTo({ top: 0 }); box.current?.focus({ preventScroll: true }); }} /></Suspense>}
+    </>
   );
 }

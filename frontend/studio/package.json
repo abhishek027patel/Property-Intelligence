@@ -14,6 +14,7 @@
     "@pi/design-3d": "workspace:*",
     "@pi/domain": "workspace:*",
     "@pi/web-auth": "workspace:*",
+    "@pi/web-motion": "workspace:*",
     "next": "^16.4.1",
     "react": "^19",
     "react-dom": "^19"

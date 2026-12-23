@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node --experimental-strip-types src/worker.ts",
     "sample": "node --experimental-strip-types src/sample.ts",
+    "start-page": "node --experimental-strip-types src/start-page.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test \"test/**/*.test.ts\""
   },

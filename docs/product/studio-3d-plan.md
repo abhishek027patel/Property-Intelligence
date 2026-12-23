@@ -335,7 +335,7 @@ Build these in order. They get harder.
 
 ### Phase 6: finish and open (medium)
 
-- [ ] Animation and scroll effects on the start page, respecting "reduce motion"
+- [x] Animation and scroll effects on the start page, respecting "reduce motion"
 - [ ] Voice input, using speech to text into the same chat box
 - [ ] Test on a low-cost Android phone, an iPhone and a laptop
 - [ ] Pass the `design-change` AI evaluation with the chosen provider
