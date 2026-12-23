@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { ShownProduct } from "@pi/domain/catalog";
 import type { ProductAsk } from "@pi/domain/design-products";
-import { mayAskForProducts } from "@pi/domain/product-ask";
+import { mayAskForImage, mayAskForProducts } from "@pi/domain/product-ask";
 import { DESIGN_LIMITS, designLabelText, designTitleProblem, measurementLabel } from "@pi/domain/design";
 import { ideasFor } from "@pi/domain/design-ideas";
 import { lightsIn, lightsText, timeIn, type TimeOfDay } from "@pi/domain/design-lights";
@@ -15,6 +15,8 @@ import { paletteFor, WALL_NAMES } from "@pi/domain/design-style";
 import { AI_NOTICE, designs, errorMessage, errorStatus, takeNote, type DesignView, type VersionItem } from "@/lib/designs";
 import { modelFile, productsById } from "@/lib/products";
 import type { Photo } from "@/lib/photo";
+import { usingApi } from "@/lib/config";
+import type { RenderAsk } from "@/lib/renders";
 import { signIn, useWho } from "@/lib/session";
 import Compass from "./compass";
 import Composer from "./composer";
@@ -23,7 +25,7 @@ import Plan from "./plan";
 import Top, { SampleNotice } from "./top";
 
 /** Messages of this visit that made no version (questions, refusals), shown after the version they followed. */
-type Aside = { after: number; request: string | null; reply: string; /** Real products to choose from. */ ask?: ProductAsk; /** The photo this is about, and whether its colours are offered as a style. */ photo?: Photo; look?: boolean };
+type Aside = { after: number; request: string | null; reply: string; /** Real products to choose from. */ ask?: ProductAsk; /** The photo this is about, and whether its colours are offered as a style. */ photo?: Photo; look?: boolean; /** The photo-quality image being made. */ render?: string };
 // Loaded when first used, so the design itself opens fast on a phone.
 const Arrange = lazy(() => import("./arrange"));
 const FrontView = lazy(() => import("./front-view"));
@@ -33,6 +35,8 @@ const ProductList = lazy(() => import("./product-list"));
 const ProductOffers = lazy(() => import("./product-offers"));
 const Photos = lazy(() => import("./photos"));
 const Quotes = lazy(() => import("./quotes"));
+const Renders = lazy(() => import("./renders"));
+const RenderInChat = lazy(() => import("./renders").then((m) => ({ default: m.RenderInChat })));
 const View3D = lazy(() => import("@pi/design-3d/view"));
 
 const LOADING = <p className="st-muted" role="status">Loading…</p>;
@@ -128,6 +132,16 @@ export default function Workspace({ designId }: { designId: string }) {
     setVersions((v) => [...v, item]);
   }
 
+  /** A photo-quality image is not a change either: no version, no AI. */
+  async function askForImage(v: DesignView, request: string | null, view: RenderAsk) {
+    const say = (reply: string, render?: string) => setAsides((a) => [...a, { after: v.version.version, request, reply, ...(render ? { render } : {}) }]);
+    setTab("chat");
+    if (!usingApi) return say("Photo-quality images can be made once you are signed in. The 3D view shows the same design now.");
+    const { renders } = await import("@/lib/renders");
+    if (!(await renders.list(designId)).available) return say("Photo-quality images cannot be made at the moment. The 3D view shows the same design.");
+    say("Making a photo-quality image from this version, with the same furniture and finishes as in 3D.", (await renders.ask(designId, v.version.version, view)).id);
+  }
+
   function send(text: string) {
     const request = text.trim();
     if ((!request && !photo) || !latest) return;
@@ -138,6 +152,12 @@ export default function Workspace({ designId }: { designId: string }) {
       setAsides((a) => [...a, { after: latest.version.version, request, photo, reply: ask && "question" in ask ? ask.question : ask ? "I compared colour and kind, not shape." : "", ...(ask ? ("question" in ask ? {} : { ask }) : { look: true }) }]);
       // A question needs the photo again with the answer.
       if (!ask || !("question" in ask)) setPhoto(null);
+      setDraft("");
+    });
+    if (mayAskForImage(request)) return void run(async () => {
+      const data = latest.version.data, ask = (await import("@pi/domain/design-renders")).readRenderAsk(data, request)!;
+      const room = ask.roomId === undefined ? (data.items.find((i) => i.id === selectedId)?.roomId ?? data.rooms.find((r) => r.type === "LIVING")?.id ?? data.rooms[0]?.id ?? null) : ask.roomId;
+      await askForImage(latest, request, { roomId: room, time: ask.time ?? time });
       setDraft("");
     });
     // How to look at it is not a change: no version, no AI.
@@ -216,6 +236,7 @@ export default function Workspace({ designId }: { designId: string }) {
       <div className="st-reply note"><span className="sr-only">Studio: </span>{a.reply}
         {a.look && a.photo && <Suspense fallback={LOADING}><PhotoLookCard photo={a.photo} message={a.request ?? ""} data={latest.version.data} busy={busy || arranging} past={a.after !== latest.version.version}
           onUse={(patch, summary) => void run(async () => { saved(await designs.save(designId, { baseVersion: latest.version.version, patch, summary })); setTab("design"); })} /></Suspense>}
+        {a.render && <Suspense fallback={LOADING}><RenderInChat designId={designId} id={a.render} rooms={latest.version.data.rooms} /></Suspense>}
         {a.ask && <Suspense fallback={LOADING}><ProductOffers ask={a.ask} data={latest.version.data} busy={busy || arranging} past={a.after !== latest.version.version}
           onChoose={(patch, summary, more) => void run(async () => { saved(await designs.save(designId, { baseVersion: latest.version.version, patch, summary })); if (more) setAsides((x) => [...x, { after: latest.version.version + 1, request: null, reply: more }]); setTab("design"); })} /></Suspense>}
       </div>
@@ -301,7 +322,7 @@ export default function Workspace({ designId }: { designId: string }) {
             <p className="st-canvas st-muted st-empty">3D opens once the rooms are joined up. Until then it would show a home that is not yours.</p>
           ) : in3d ? (
             <Suspense fallback={<p className="st-canvas st-muted st-empty" role="status">Opening 3D…</p>}>
-              <View3D data={data} products={products ?? undefined} load={modelFile} time={time} onTime={setTime} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} fallback="This device cannot show 3D. The plan shows the same design." />
+              <View3D data={data} products={products ?? undefined} load={modelFile} time={time} onTime={setTime} onImage={(view) => void run(() => askForImage(shown, null, { ...view, time }))} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} fallback="This device cannot show 3D. The plan shows the same design." />
               <p className="st-muted st-fine">Drag to look around, pinch to zoom, tap an item to choose it. Wall thickness and the heights of doors and windows are usual sizes, not measured{time !== "DAY" && data.rooms.some((r) => !lightsIn(data, r).length) ? "; rooms without lights of their own have one plain lamp" : ""}{data.rooms.some((r) => r.ceilingHeight === null) ? "; so are ceilings without a height" : ""}.</p>
             </Suspense>
           ) : (
@@ -376,10 +397,11 @@ export default function Workspace({ designId }: { designId: string }) {
           </div>
           <Fold title="Parts and cost"><Parts designId={designId} version={shown.version.version} title={latest.design.title} /></Fold>
           <Fold title="Quotes from makers"><Quotes designId={designId} version={shown.version.version} /></Fold>
+          <Fold title="Photo-quality images"><Renders key={asides.filter((a) => a.render).length} designId={designId} rooms={data.rooms} /></Fold>
           <Fold title="Photos kept with this design"><Photos designId={designId} /></Fold>
           <p className="st-delete">
             {confirmDelete ? (
-              <>Delete this design and all {latest.version.version} versions, with any photos kept with it? This cannot be undone.
+              <>Delete this design and all {latest.version.version} versions, with any photos and images kept with it? This cannot be undone.
                 <button type="button" className="st-link danger" disabled={busy} onClick={() => void run(async () => { await designs.remove(designId); router.push("/"); })}>Delete</button>
                 <button type="button" className="st-link" onClick={() => setConfirmDelete(false)}>Keep it</button></>
             ) : (

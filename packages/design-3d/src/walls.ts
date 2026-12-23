@@ -84,12 +84,20 @@ export function standIn(data: DesignData, room: DesignRoom): { x: number; y: num
   const inset = Math.min(350, room.width / 4, room.depth / 4), mid = { x: room.x + room.width / 2, y: room.y + room.depth / 2 };
   const things = data.items.filter((i) => i.roomId === room.id && i.height > 100).map((i) => ({ f: footprint(i), tall: i.height > 1200 }));
   const doors = data.openings.flatMap((o) => { const r = data.rooms.find((x) => x.id === o.roomId); const l = r && openingLine(o, r); return l && o.kind !== "WINDOW" && WALLS.some((w) => sharedLength(l, wallLine(room, w)) > 1) ? [l.across === "x" ? { x: (l.from + l.to) / 2, y: l.at } : { x: l.at, y: (l.from + l.to) / 2 }] : []; });
+  const clear = (x: number, y: number) => Math.min(4000, ...things.map(({ f, tall }) => Math.hypot(Math.max(f.x - x, 0, x - f.x - f.w), Math.max(f.y - y, 0, y - f.y - f.h)) * (tall ? 0.7 : 1)));
   const spots = [room.x + inset, room.x + room.width - inset].flatMap((x) => [room.y + inset, room.y + room.depth - inset].map((y) => {
-    const away = Math.min(4000, ...things.map(({ f, tall }) => Math.hypot(Math.max(f.x - x, 0, x - f.x - f.w), Math.max(f.y - y, 0, y - f.y - f.h)) * (tall ? 0.7 : 1)));
+    const away = clear(x, y);
     // People come in through a door, so a corner near one feels right when it is as clear as the others.
     const door = Math.min(4000, ...doors.map((d) => Math.hypot(d.x - x, d.y - y)));
-    return { x, y, score: away - door * 0.1 };
+    return { x, y, away, score: away - door * 0.1 };
   }));
   const best = spots.sort((a, b) => b.score - a.score)[0]!;
+  // Furniture in every corner, as in a full kitchen: stand on open floor, as far as possible from what there is to see.
+  if (best.away < 200 && things.length) {
+    const n = 12, floor = Array.from({ length: (n + 1) ** 2 }, (_, k) => ({ x: room.x + inset + ((room.width - 2 * inset) * (k % (n + 1))) / n, y: room.y + inset + ((room.depth - 2 * inset) * Math.floor(k / (n + 1))) / n }));
+    const all = things.reduce((v, { f }) => v + f.w * f.h, 0), see = { x: things.reduce((v, { f }) => v + (f.x + f.w / 2) * f.w * f.h, 0) / all, y: things.reduce((v, { f }) => v + (f.y + f.h / 2) * f.w * f.h, 0) / all };
+    const open = floor.map((p) => ({ ...p, away: clear(p.x, p.y) })).filter((p) => p.away >= 200).map((p) => ({ ...p, score: Math.hypot(p.x - see.x, p.y - see.y) + Math.min(p.away, 400) })).sort((a, b) => b.score - a.score)[0];
+    if (open) return { x: open.x, y: open.y, z: Math.min(1550, ceilingOf(room) - 300), look: { x: see.x, y: see.y, z: 1100 } };
+  }
   return { x: best.x, y: best.y, z: Math.min(1550, ceilingOf(room) - 300), look: { x: mid.x + (mid.x - best.x) * 0.4, y: mid.y + (mid.y - best.y) * 0.4, z: 1200 } };
 }

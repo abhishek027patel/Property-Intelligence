@@ -104,7 +104,7 @@ export type Config = {
    * Design Studio (SSOT 137): off unless STUDIO_ENABLED=true. While off, its routes answer 404. Optional so hand-built
    * test configs stay short; loadConfig always sets it.
    */
-  studio?: { enabled: boolean; /** AI changes per customer per day (DESIGN_AI_DAILY_LIMIT, 40). */ aiDailyLimit?: number };
+  studio?: { enabled: boolean; /** AI changes per customer per day (DESIGN_AI_DAILY_LIMIT, 40). */ aiDailyLimit?: number; /** Photo-quality images: the worker's token, and images per customer per day. */ render?: { token: string | null; perDay: number } };
 };
 
 function env(name: string): string | null {
@@ -153,6 +153,12 @@ function paymentConfig(): Config["paymentGateway"] {
     if (missing.length) throw new Error(`PAYMENT_PROVIDER=razorpay needs ${missing.join(", ")}`);
   }
   return cfg;
+}
+
+function renderConfig() {
+  const token = env("RENDER_WORKER_TOKEN");
+  if (token && token.length < 32) throw new Error("RENDER_WORKER_TOKEN must be at least 32 characters (openssl rand -hex 32)");
+  return { token, perDay: positiveInt("DESIGN_RENDER_DAILY_LIMIT", 5) };
 }
 
 function malwareConfig(): NonNullable<Config["malware"]> {
@@ -265,7 +271,7 @@ export function loadConfig(): Config {
     // Connections per database: 20 with one shared database, 5 per database when areas have their own.
     database: { poolMax: positiveInt("DB_POOL_MAX", areaUrls.urls && new Set(Object.values(areaUrls.urls)).size > 1 ? 5 : 20), statementTimeoutMs: positiveInt("DB_STATEMENT_TIMEOUT_MS", 15_000) },
     ai: { allowUnevaluated: env("AI_ALLOW_UNEVALUATED") === "true" },
-    studio: { enabled: env("STUDIO_ENABLED") === "true", aiDailyLimit: Number(env("DESIGN_AI_DAILY_LIMIT") ?? 40) },
+    studio: { enabled: env("STUDIO_ENABLED") === "true", aiDailyLimit: Number(env("DESIGN_AI_DAILY_LIMIT") ?? 40), render: renderConfig() },
     mobile: mobileConfig(),
     push: { provider: env("PUSH_PROVIDER") === "expo" ? "expo" : null, accessToken: env("EXPO_ACCESS_TOKEN") },
   };

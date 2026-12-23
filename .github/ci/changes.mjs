@@ -40,6 +40,7 @@ export function outputs(run, cfg = config) {
     python: JSON.stringify(rows("python")),
     docker: JSON.stringify(rows("docker")),
     packages: String(run.has("packages")),
+    render: String(run.has("render")),
     monolith: String(run.has("monolith")),
     node: String(run.has("node:notification-service")),
     dotnet: String(run.has("dotnet:gateway")),

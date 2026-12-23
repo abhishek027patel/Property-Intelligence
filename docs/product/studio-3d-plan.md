@@ -15,7 +15,9 @@
 >
 > 9. **Phase 4 starts on the customer's device.** Steps 4a, 4b and 4d work first without uploads or AI: colours are read, and rooms are drawn over the plan, in the browser. Nothing leaves the device, so there is nothing to scan, consent to or delete. Uploads, AI reading and 4c (a restyled picture) come after, with point 5 first.
 >
-> Progress: phases 1 to 3 are built (`implementation-status.md`, sections 45 to 48; the first 20 products are still to be collected), and phase 4 up to safe uploads (sections 49 and 50); checks on real phones are still open.
+> 10. **Phase 5.** The worker asks the API for work instead of being called, so it can stand on any machine and needs no database or storage keys. It builds its scene with the 3D view's own code. Five images a day for each customer until free and paid limits are decided (section 11, decision 5). `scene.py` is GPL, because it uses Blender's Python interface.
+>
+> Progress: phase 5 is built (section 52), apart from 360° views and a test on a graphics card. Phases 1 to 3 are built (`implementation-status.md`, sections 45 to 48; the first 20 products are still to be collected), and phase 4 up to safe uploads (sections 49 and 50); checks on real phones are still open.
 
 **Date:** 23 December 2026
 **Checked against:** `abhishek027patel/Property-Intelligence`, commit `11acb91`, and the Villa Aranya V5 prototype
@@ -318,18 +320,18 @@ Build these in order. They get harder.
 ### Phase 5: photo-quality images (medium)
 
 **Build**
-- [ ] A job queue: request, waiting, rendering, ready, failed
-- [ ] A Blender worker that reads the design version and camera position
-- [ ] Save results by version, camera and time of day, so the same image is never made twice
-- [ ] A daily limit for each customer
+- [x] A job queue: request, waiting, rendering, ready, failed
+- [x] A Blender worker that reads the design version and camera position
+- [x] Save results by version, camera and time of day, so the same image is never made twice
+- [x] A daily limit for each customer
 - [ ] Later: 360° room views
 
 **What we measured:** Villa Aranya's living hall took 512 seconds at 1600 × 900 on 2 processor cores with no graphics card. Test the same scene on a rented RTX card before setting prices.
 
 **Done when**
-- [ ] The image shows the same furniture and finishes as the 3D view
-- [ ] Every image is marked "Conceptual"
-- [ ] A failed image never costs the customer their allowance
+- [x] The image shows the same furniture and finishes as the 3D view
+- [x] Every image is marked "Conceptual"
+- [x] A failed image never costs the customer their allowance
 
 ### Phase 6: finish and open (medium)
 

@@ -423,6 +423,9 @@ export class HomeDrawing {
     this.camera.lookAt(at);
   }
 
+  /** Where the camera is now, in metres, for an image of the same view. */
+  view(): { eye: [number, number, number]; at: [number, number, number]; fov: number } { return { eye: this.camera.position.toArray(), at: this.controls.target.toArray(), fov: this.camera.fov }; }
+
   /** For the buttons: a step round, in radians, and a step closer (above 0) or away. */
   turn(by: number) {
     this.flight = null;

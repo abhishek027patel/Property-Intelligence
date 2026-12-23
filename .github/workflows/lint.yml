@@ -31,4 +31,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: pipx run ruff==0.16.9 check backend/microservices
+      - run: pipx run ruff==0.16.9 check backend/microservices && pipx run ruff==0.16.9 check --config backend/microservices/ruff.toml workers

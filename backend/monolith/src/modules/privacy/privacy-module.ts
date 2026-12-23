@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import type { StoredDecisionInputs } from "../decision/decision-module.ts";
 import { deleteDesignImages } from "../design/design-images-module.ts";
+import { deleteDesignRenders } from "../design/design-renders-module.ts";
+import { shownRender, type DesignRender } from "../../domain/design-renders.ts";
 import { shownImage, type DesignImage } from "../../domain/design-images.ts";
 import { eraseDesigns, exportDesigns } from "../design/design-module.ts";
 import type { Design, DesignVersion } from "../../domain/design.ts";
@@ -66,6 +68,7 @@ export type PrivacyDeps = {
   designVersions?: AggregateStore<DesignVersion>;
   /** Photos kept with designs; their files are in storage. */
   designImages?: AggregateStore<DesignImage>;
+  designRenders?: AggregateStore<DesignRender>;
   /** Vendor quote requests and projects (SSOT 37); optional so older wiring keeps working. */
   quoteRequests?: AggregateStore<QuoteRequest>;
   vendorProjects?: AggregateStore<Project>;
@@ -120,8 +123,10 @@ export function privacyRouter(deps: PrivacyDeps) {
       : figuresPlan;
     const designCount = deps.designs ? (await findEvery(deps.designs, { ownerId: customerId, state: "ACTIVE" })).length : 0;
     const photos = deps.designImages ? await deps.designImages.count({ ownerId: customerId, state: "ACTIVE" }) : 0;
+    const renders = deps.designRenders ? await deps.designRenders.count({ ownerId: customerId, state: "READY" }) : 0;
+    const kept = ["every saved version", ...(photos ? [`${photos} photo${photos === 1 ? "" : "s"}`] : []), ...(renders ? [`${renders} conceptual image${renders === 1 ? "" : "s"}`] : [])];
     const withDesigns = designCount
-      ? { ...withFigures, erase: [...withFigures.erase, `${designCount} design${designCount === 1 ? "" : "s"} in the Design Studio, with every saved version${photos ? ` and ${photos} photo${photos === 1 ? "" : "s"}` : ""}.`], counts: { ...withFigures.counts, designsErased: designCount } }
+      ? { ...withFigures, erase: [...withFigures.erase, `${designCount} design${designCount === 1 ? "" : "s"} in the Design Studio, with ${kept.length > 1 ? `${kept.slice(0, -1).join(", ")} and ${kept.at(-1)}` : kept[0]}.`], counts: { ...withFigures.counts, designsErased: designCount } }
       : withFigures;
     if (!requests.length && !projects.length) return withDesigns;
     return {
@@ -194,6 +199,7 @@ export function privacyRouter(deps: PrivacyDeps) {
       passportCorrections: deps.passportCorrections ? (await findEvery(deps.passportCorrections, { ownerId: actor.id })).map((x) => x.data) : [],
       designs: deps.designs && deps.designVersions ? await exportDesigns({ designs: deps.designs, versions: deps.designVersions }, actor.id) : [],
       designPhotos: deps.designImages ? (await findEvery(deps.designImages, { ownerId: actor.id, state: "ACTIVE" })).map((i) => ({ designId: i.data.designId, ...shownImage(i.data), agreedAt: i.data.consent.at })) : [],
+      designImagesMade: deps.designRenders ? (await findEvery(deps.designRenders, { ownerId: actor.id, state: "READY" })).map((r) => ({ designId: r.data.designId, ...shownRender(r.data) })) : [],
       purchaseFigures: deps.decisionInputs ? (await findEvery(deps.decisionInputs, { ownerId: actor.id })).filter((f) => f.data.status === "ACTIVE").map(({ data: { propertyId, inputs, updatedAt } }) => ({ propertyId, inputs, updatedAt })) : [],
     });
   });
@@ -279,6 +285,7 @@ export function privacyRouter(deps: PrivacyDeps) {
     if (deps.decisionInputs) {
       for (const f of await findEvery(deps.decisionInputs, { ownerId: customerId })) await deps.decisionInputs.save(f.id, { ...f.data, ownerId: pseudonym(id), inputs: null, status: "ERASED" }, f.version);
     }
+    if (deps.designRenders) await deleteDesignRenders({ renders: deps.designRenders, storage: deps.storage }, { ownerId: customerId }, pseudonym(id));
     if (deps.designImages) await deleteDesignImages({ images: deps.designImages, storage: deps.storage }, { ownerId: customerId }, pseudonym(id));
     if (deps.designs && deps.designVersions) await eraseDesigns({ designs: deps.designs, versions: deps.designVersions }, customerId, pseudonym(id));
     if (deps.devices) {

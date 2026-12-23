@@ -78,3 +78,13 @@ test("a balcony is open to the outside, and still closed off from the room behin
   assert.equal(walls.find((w) => w.across === "x" && w.at === 4200)!.y1, 1050);
   assert.equal(walls.find((w) => w.side === 0)!.y1, 3000);
 });
+
+test("in a kitchen with something in every corner you stand on open floor, not in a cabinet", () => {
+  const d = structuredClone(templateById("2bhk")!.data), k = d.rooms.find((r) => r.type === "KITCHEN")!;
+  d.items = d.items.filter((i) => i.roomId !== k.id);
+  const put = (id: string, x: number, y: number, width: number, depth: number) => d.items.push({ id, roomId: k.id, type: "KITCHEN_COUNTER", name: id, x, y, width, depth, height: 860, rotation: 0, status: "PROPOSED", finish: null });
+  put("a", 0, 0, k.width, 600); put("b", 0, k.depth - 600, 600, 600); put("c", k.width - 600, k.depth - 600, 600, 600);
+  const s = standIn(d, k);
+  for (const i of d.items.filter((x) => x.roomId === k.id)) { const f = footprint(i); assert.ok(s.x < f.x - 150 || s.x > f.x + f.w + 150 || s.y < f.y - 150 || s.y > f.y + f.h + 150, `standing in ${i.id}`); }
+  assert.ok(s.x > k.x && s.x < k.x + k.width && s.y > k.y && s.y < k.y + k.depth);
+});

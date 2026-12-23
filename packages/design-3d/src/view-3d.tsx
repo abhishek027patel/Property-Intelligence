@@ -7,6 +7,7 @@ import { HomeDrawing, type LoadModel } from "./draw.ts";
 import { homeScene, type SceneProduct } from "./scene.ts";
 
 export type { LoadModel, SceneProduct };
+export type ImageView = { roomId: string | null; roof: boolean; camera: ReturnType<HomeDrawing["view"]> };
 const NONE: readonly SceneProduct[] = [];
 
 type Props = {
@@ -21,6 +22,8 @@ type Props = {
   /** Catalogue products the design uses, and how to get their 3D files. Read once, when 3D opens. */
   products?: readonly SceneProduct[];
   load?: LoadModel;
+  /** Asks for a photo-quality image of what is on screen. Without it there is no button. */
+  onImage?: (view: ImageView) => void;
   /** Said when this device cannot show 3D. */
   fallback: string;
 };
@@ -31,7 +34,7 @@ const TIME_NAMES: Record<TimeOfDay, string> = { DAY: "Day", EVENING: "Evening", 
  * The design in 3D (SSOT 137.4). It draws the data it is given and keeps no copy, so a change in the chat shows here and
  * on the plan at once. The plan stays the accessible version: every item there is a button. Styles (pi3d-…) are the app's.
  */
-export default function View3D({ data, selectedId, onSelect, time, onTime, products = NONE, load, readOnly = false, fallback }: Props) {
+export default function View3D({ data, selectedId, onSelect, time, onTime, products = NONE, load, onImage, readOnly = false, fallback }: Props) {
   const host = useRef<HTMLDivElement>(null), drawing = useRef<HomeDrawing | null>(null), select = useRef(onSelect), first = useRef(load);
   const [failed, setFailed] = useState(false), [room, setRoom] = useState<string | null>(null), [roof, setRoof] = useState(false);
   // Only a wardrobe looks different when it is chosen: its doors open.
@@ -69,6 +72,7 @@ export default function View3D({ data, selectedId, onSelect, time, onTime, produ
         {data.rooms.map((r) => <button key={r.id} type="button" aria-pressed={here === r.id} onClick={() => go(r.id)}>{r.name}</button>)}
         <button type="button" onClick={() => onTime(TIMES[(TIMES.indexOf(time) + 1) % TIMES.length]!)}>Time: {TIME_NAMES[time]}</button>
         {!here && <button type="button" aria-pressed={roof} onClick={() => { setRoof(!roof); drawing.current?.setRoof(!roof); }}>Roof</button>}
+        {onImage && <button type="button" onClick={() => { if (drawing.current) onImage({ roomId: here, roof, camera: drawing.current.view() }); }}>Photo-quality image</button>}
       </div>
     </section>
   );

@@ -24,6 +24,7 @@
     { "name": "passport-corrections", "description": "Passport correction requests", "methods": ["POST"], "path": "^/v1/properties/[^/]+/passport/corrections$", "per": "user", "limit": 20, "windowSeconds": 86400 },
     { "name": "designs", "description": "Starting Design Studio designs", "methods": ["POST"], "path": "^/v1/(designs|design-briefs)$", "per": "user", "limit": 30, "windowSeconds": 86400 },
     { "name": "design-photos", "description": "Keeping photos with Design Studio designs", "methods": ["POST"], "path": "^/v1/designs/[^/]+/images$", "per": "user", "limit": 60, "windowSeconds": 3600 },
+    { "name": "design-renders", "description": "Asking for photo-quality images of designs", "methods": ["POST"], "path": "^/v1/designs/[^/]+/renders$", "per": "user", "limit": 60, "windowSeconds": 3600 },
     { "name": "design-versions", "description": "Saving Design Studio versions", "methods": ["POST"], "path": "^/v1/designs/[^/]+/(versions|messages)$", "per": "user", "limit": 600, "windowSeconds": 3600 },
     { "name": "audit-exports", "description": "Audit log exports", "methods": ["POST"], "path": "^/v1/admin/audit/export$", "per": "user", "limit": 10, "windowSeconds": 3600 }
   ]

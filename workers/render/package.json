@@ -1,0 +1,22 @@
+{
+  "name": "@pi/render-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Makes photo-quality images of designs (studio-3d-plan phase 5): asks the API for one job at a time, builds the same scene the 3D view draws and has Blender render it. See README.md.",
+  "engines": { "node": ">=22.6" },
+  "scripts": {
+    "start": "node --experimental-strip-types src/worker.ts",
+    "sample": "node --experimental-strip-types src/sample.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@pi/design-3d": "workspace:*",
+    "@pi/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "7.0.2"
+  }
+}
