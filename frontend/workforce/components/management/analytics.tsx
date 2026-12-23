@@ -20,7 +20,8 @@ const PERIODS: { label: string; days: number | null }[] = [
 export default function AnalyticsView() {
   const { can } = useStaffRole();
   const [days, setDays] = useState<number | null>(30);
-  const from = days ? new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10) : null;
+  const [now] = useState(() => Date.now());
+  const from = days ? new Date(now - days * 86_400_000).toISOString().slice(0, 10) : null;
   const q = from ? `?from=${from}` : "";
   const { data, error } = useApi<Analytics>(`/v1/admin/analytics${q}`);
   const showAi = can("settings.manage") || can("integrations.view");

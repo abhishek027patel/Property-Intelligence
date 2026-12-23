@@ -64,7 +64,7 @@ export function PassportCorrections({ propertyId, events, documents, onChanged }
   const [text, setText] = useState('')
   const [docs, setDocs] = useState<string[]>([])
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
-  const load = useCallback(() => { customerApi.passportCorrections(propertyId).then(setList).catch((e: unknown) => setMessage({ ok: false, text: errorText(e) })) }, [propertyId])
+  const load = useCallback(() => { customerApi.passportCorrections(propertyId).then(setList).catch((e: unknown) => setMessage({ ok: false, text: errorText(e) })) }, [propertyId, setMessage])
   useEffect(load, [load])
   if (!correctable.length) return null
   const input = { eventId, text: text.trim(), documentIds: docs }

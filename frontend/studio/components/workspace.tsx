@@ -65,28 +65,29 @@ export default function Workspace({ designId }: { designId: string }) {
   const [photo, setPhoto] = useState<Photo | null>(null);
   const log = useRef<HTMLOListElement>(null);
 
-  const load = useCallback(async () => {
-    const [view, list] = await Promise.all([designs.get(designId), designs.versions(designId)]);
+  const fetchDesign = useCallback(() => Promise.all([designs.get(designId), designs.versions(designId)]), [designId]);
+  const put = useCallback(([view, list]: [DesignView, VersionItem[]]) => {
     setLatest(view);
     setShown(view);
     setVersions([...list].sort((a, b) => a.version - b.version));
-    return view;
-  }, [designId]);
+  }, []);
 
   useEffect(() => {
     if (!who.signedIn) return;
     let live = true;
-    load().then(
-      (view) => {
-        const note = takeNote(designId);
-        if (live && note && view.design.latestVersion === 1) setAsides([{ after: 1, request: null, reply: note }]);
+    fetchDesign().then(
+      (got) => {
+        if (!live) return;
+        put(got);
+        const view = got[0], note = takeNote(designId);
+        if (note && view.design.latestVersion === 1) setAsides([{ after: 1, request: null, reply: note }]);
       },
       (e: unknown) => live && setFailed({ status: errorStatus(e), message: errorMessage(e) }),
     );
     return () => {
       live = false;
     };
-  }, [who.signedIn, load, designId]);
+  }, [who.signedIn, fetchDesign, put, designId]);
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -114,7 +115,7 @@ export default function Workspace({ designId }: { designId: string }) {
       await f();
     } catch (e) {
       setProblem(errorMessage(e));
-      if (errorStatus(e) === 409) await load().catch(() => undefined);
+      if (errorStatus(e) === 409) await fetchDesign().then(put, () => undefined);
     } finally {
       setBusy(false);
     }

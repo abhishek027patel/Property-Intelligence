@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import View3D, { type SceneProduct } from "@pi/design-3d/view";
 import { shownModel } from "@pi/domain/catalog";
 import type { DesignData } from "@pi/domain/design";
@@ -18,7 +18,7 @@ const why = (e: unknown) => (e instanceof ApiError ? [e.message, ...e.problems].
 /** The product's 3D model: choose a file, see it the way customers will, then save it. The server checks it again. */
 export default function ProductModelPanel({ row, unsaved, canEdit, onSaved }: { row: ProductRow; unsaved: boolean; canEdit: boolean; onSaved: (p: ProductRow, text: string) => void }) {
   const [ready, setReady] = useState<Ready | null>(null), [part, setPart] = useState(row.model?.colourPart ?? ""), [colour, setColour] = useState(row.variants[0]?.id ?? "");
-  const [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null), [looking, setLooking] = useState(false), [time, setTime] = useState<TimeOfDay>("DAY");
+  const [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null), [time, setTime] = useState<TimeOfDay>("DAY");
   const path = `/v1/admin/design-products/${row.id}`, materials = ready?.materials ?? row.model?.materials ?? [], several = row.variants.length > 1;
 
   async function run(f: () => Promise<void>) {
@@ -32,7 +32,6 @@ export default function ProductModelPanel({ row, unsaved, canEdit, onSaved }: { 
     if (!f) throw new Error(full.problems.join(" "));
     setReady({ name, source, turn, files, triangles: f.triangles, materials: f.materials, size: `${f.width} × ${f.depth} × ${f.height} mm`, problems: [...new Set([...modelProblems(checkGlb(files.phone), row, "phone"), ...modelProblems(full, row, "full")])] });
     setPart((p) => (f.materials.includes(p) ? p : ""));
-    setLooking(true);
   });
   const choose = (file: File | undefined) => {
     if (!file) return;
@@ -62,7 +61,6 @@ export default function ProductModelPanel({ row, unsaved, canEdit, onSaved }: { 
     return [{ id: row.id, variants: row.variants, width: row.width, depth: row.depth, height: row.height, model: model && { ...model, colourPart: part || null } }];
   }, [ready, row, part]);
   const load = useCallback(async () => (ready ? ready.files.phone : new Uint8Array(await (await api<Blob>(`${path}/model/phone`, { as: "blob" })).data.arrayBuffer())), [ready, path]);
-  useEffect(() => { if (row.model) setLooking(true); }, [row.model]);
 
   return (
     <section className="ops-panel">
@@ -83,7 +81,7 @@ export default function ProductModelPanel({ row, unsaved, canEdit, onSaved }: { 
           <select className="ops-input" value={part} disabled={!ready} onChange={(e) => setPart(e.target.value)}><option value="">Choose a part</option>{materials.map((m, n) => <option key={`${m}${n}`} value={m}>{m}</option>)}</select>
         </label>
       )}
-      {looking && (ready || row.model) && (
+      {(ready || row.model) && (
         <>
           <p className="ops-muted">Its front must face the bottom of the picture, towards you.{ready ? " Turn it if it does not." : ""}</p>
           <div className="ops-actions">

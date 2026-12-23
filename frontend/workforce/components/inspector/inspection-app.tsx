@@ -70,9 +70,10 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
   const syncing = useRef(false);
   const again = useRef(false);
   const draftRef = useRef<InspectionDraft | null>(null);
-  draftRef.current = draft;
+  useEffect(() => { draftRef.current = draft; }, [draft]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the draft is on this device: read after the server's HTML is taken over
     setDraft(loadDraft(job.id));
   }, [job.id]);
 
@@ -92,24 +93,25 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
       again.current = true;
       return;
     }
-    const current = draftRef.current;
-    if (!current || current.submittedAt) return;
     syncing.current = true;
-    setSync({ kind: "syncing" });
-    const result = await syncDraft(current);
-    setDraft((d) => {
-      if (!d) return d;
-      const merged = withEvidenceIds(d, result.draft);
-      if (merged !== d) saveDraft(merged);
-      return merged;
-    });
-    if (result.ok) setSync({ kind: "synced", at: new Date().toISOString(), waiting: result.waiting });
-    else setSync(result.kind === "conflict" ? { kind: "conflict", message: result.message } : { kind: result.kind, message: result.message });
-    syncing.current = false;
-    if (again.current) {
+    do {
       again.current = false;
-      void runSync();
-    }
+      const current = draftRef.current;
+      if (!current || current.submittedAt) break;
+      setSync({ kind: "syncing" });
+      const result = await syncDraft(current);
+      // The next round must already know which photos are up.
+      if (draftRef.current) draftRef.current = withEvidenceIds(draftRef.current, result.draft);
+      setDraft((d) => {
+        if (!d) return d;
+        const merged = withEvidenceIds(d, result.draft);
+        if (merged !== d) saveDraft(merged);
+        return merged;
+      });
+      if (result.ok) setSync({ kind: "synced", at: new Date().toISOString(), waiting: result.waiting });
+      else setSync(result.kind === "conflict" ? { kind: "conflict", message: result.message } : { kind: result.kind, message: result.message });
+    } while (again.current);
+    syncing.current = false;
   }, []);
 
   // Sync 1.5 s after the last change, and when the connection comes back.

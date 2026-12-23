@@ -37,6 +37,7 @@ export function PropertyIntake() {
   const [error, setError] = useState<string | null>(null)
   const [uploadNote, setUploadNote] = useState<string | null>(null)
 
+  /* eslint-disable react-hooks/set-state-in-effect -- the address and the saved draft are known only in the browser, after the server's HTML is taken over */
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const book = params.get('book')
@@ -45,6 +46,7 @@ export function PropertyIntake() {
     if (from) { setDraft((d) => (/^https?:\/\//i.test(from) ? { ...d, url: from } : { ...d, address: from })); return }
     try { const saved = sessionStorage.getItem(DRAFT_KEY); if (saved) { setDraft({ ...empty, ...(JSON.parse(saved) as Partial<Draft>) }); setStep(3) } } catch { /* storage unavailable */ }
   }, [])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }))
   const source = draft.url.trim() || draft.address.trim() || draft.propertyId.trim()

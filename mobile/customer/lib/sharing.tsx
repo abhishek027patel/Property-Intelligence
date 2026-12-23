@@ -114,7 +114,7 @@ export function CorrectionSection({ propertyId, events, documents, onChanged }: 
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const load = useCallback(() => {
     api.passportCorrections(propertyId).then(setList).catch((e: ApiError) => setMessage({ ok: false, text: e.message }));
-  }, [api, propertyId]);
+  }, [api, propertyId, setMessage]);
   useEffect(load, [load]);
   if (!correctable.length) return null;
   const input = { eventId, text: text.trim(), documentIds: docs };

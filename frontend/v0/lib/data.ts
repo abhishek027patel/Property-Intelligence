@@ -11,28 +11,29 @@ export { SAMPLE_PROPERTY_ID }
 
 export type Load<T> = { state: 'loading' } | { state: 'signed-out' } | { state: 'error'; message: string } | { state: 'ready'; data: T }
 
+const SAMPLE: Load<PropertyWorkspace> = { state: 'ready', data: samplePropertyWorkspace }
+const LOADING: Load<PropertyWorkspace> = { state: 'loading' }
+
 /** One property's workspace: the public sample, or the signed-in customer's own delivered report. */
 export function useWorkspace(id: string): Load<PropertyWorkspace> {
   const { signedIn, loading } = useCustomer()
-  const [load, setLoad] = useState<Load<PropertyWorkspace>>(id === SAMPLE_PROPERTY_ID ? { state: 'ready', data: samplePropertyWorkspace } : { state: 'loading' })
+  const [got, setGot] = useState<{ id: string; load: Load<PropertyWorkspace> } | null>(null)
+  const open = id !== SAMPLE_PROPERTY_ID && !loading && CUSTOMER_ACCOUNTS && signedIn
   useEffect(() => {
-    if (id === SAMPLE_PROPERTY_ID) return
-    if (loading) return
-    if (!CUSTOMER_ACCOUNTS || !signedIn) {
-      setLoad({ state: 'signed-out' })
-      return
-    }
+    if (!open) return
     let live = true
-    setLoad({ state: 'loading' })
     customerApi
       .workspace(id)
-      .then((data) => live && setLoad({ state: 'ready', data }))
-      .catch((e: unknown) => live && setLoad({ state: 'error', message: errorText(e) }))
+      .then((data) => live && setGot({ id, load: { state: 'ready', data } }))
+      .catch((e: unknown) => live && setGot({ id, load: { state: 'error', message: errorText(e) } }))
     return () => {
       live = false
     }
-  }, [id, signedIn, loading])
-  return load
+  }, [id, open])
+  if (id === SAMPLE_PROPERTY_ID) return SAMPLE
+  if (loading) return LOADING
+  if (!open) return { state: 'signed-out' }
+  return got?.id === id ? got.load : LOADING
 }
 
 /** The signed-in customer's properties; `reload` after a change. */

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { MissingDocument } from "@pi/domain/property";
 import { attentionItems, dashboardGroups, nextAction } from "@pi/domain/customer-views";
 import type { JobStatus, PaymentStatus } from "@pi/domain/operations";
@@ -58,18 +58,15 @@ export function AccountHeader() {
   );
 }
 
+const neverChanges = () => () => undefined;
 /** My properties (SSOT 33): each property, its inspection status and the report once delivered. */
 export default function MyProperties() {
   const { enabled, signedIn, loading } = useCustomer();
   const [rows, setRows] = useState<MyProperty[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState<string | null>(null);
-  const [returnedFrom, setReturnedFrom] = useState<string | null>(null);
-
-  useEffect(() => {
-    // Back from the payment page: the payment is confirmed by the provider separately, so say so honestly.
-    setReturnedFrom(new URLSearchParams(window.location.search).get("payment"));
-  }, []);
+  // Back from the payment page: the payment is confirmed by the provider separately, so say so honestly.
+  const returnedFrom = useSyncExternalStore(neverChanges, () => new URLSearchParams(window.location.search).get("payment"), () => null);
 
   const pay = async (jobId: string) => {
     setPaying(jobId);
