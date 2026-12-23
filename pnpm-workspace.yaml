@@ -4,6 +4,7 @@ packages:
   - "frontend/*"
   - "mobile/*"
   - "packages/*"
+  - "workers/*"
   - "backend/monolith"
   - "backend/microservices/notification-service"
 

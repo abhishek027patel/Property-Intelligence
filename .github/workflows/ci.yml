@@ -26,6 +26,7 @@ jobs:
       python: ${{ steps.pick.outputs.python }}
       docker: ${{ steps.pick.outputs.docker }}
       packages: ${{ steps.pick.outputs.packages }}
+      render: ${{ steps.pick.outputs.render }}
       monolith: ${{ steps.pick.outputs.monolith }}
       node: ${{ steps.pick.outputs.node }}
       dotnet: ${{ steps.pick.outputs.dotnet }}
@@ -155,6 +156,46 @@ jobs:
         run: pnpm --filter @pi/design-3d typecheck
       - name: 3D geometry tests
         run: pnpm --filter @pi/design-3d test
+
+  render-worker:
+    name: Image worker · real Blender
+    needs: changes
+    if: needs.changes.outputs.render == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter @pi/render-worker...
+      - name: Typecheck
+        run: pnpm --filter @pi/render-worker typecheck
+      - name: Unit tests
+        run: pnpm --filter @pi/render-worker test
+      - name: Blender
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libxi6 libxkbcommon0 libsm6 libgl1 libegl1
+          pip install -q -r workers/render/requirements.txt
+      - name: A small picture of a room and of the whole home
+        env: { RENDER_PROGRAM: python3, SMALL: "1" }
+        run: |
+          mkdir -p /tmp/room /tmp/home
+          pnpm --filter @pi/render-worker sample /tmp/room KITCHEN DAY 8 "warm walnut style; make the kitchen L-shaped"
+          pnpm --filter @pi/render-worker sample /tmp/home home EVENING 8
+          python3 workers/render/test/picture.py /tmp/room/image.jpg /tmp/home/image.jpg
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: image-worker-pictures
+          path: |
+            /tmp/room/image.jpg
+            /tmp/home/image.jpg
+          retention-days: 7
 
   backend-monolith:
     name: Backend · monolith
@@ -339,7 +380,7 @@ jobs:
     name: Docker image · ${{ matrix.app }}
     runs-on: ubuntu-latest
     # After the tests that ran; skipped tests (not needed for this change) do not block the images.
-    needs: [changes, frontend, packages, backend-monolith, ms-java, ms-python, ms-node, ms-dotnet]
+    needs: [changes, frontend, packages, render-worker, backend-monolith, ms-java, ms-python, ms-node, ms-dotnet]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.docker != '[]' }}
     strategy:
       fail-fast: false
@@ -417,7 +458,7 @@ jobs:
   result:
     name: CI result
     runs-on: ubuntu-latest
-    needs: [changes, frontend, mobile, packages, backend-monolith, ms-java, ms-python, ms-node, ms-dotnet, gateway-kong, docker, identity, kubernetes]
+    needs: [changes, frontend, mobile, packages, render-worker, backend-monolith, ms-java, ms-python, ms-node, ms-dotnet, gateway-kong, docker, identity, kubernetes]
     if: always()
     steps:
       - name: Every needed job passed

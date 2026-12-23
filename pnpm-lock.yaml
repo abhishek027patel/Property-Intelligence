@@ -609,6 +609,22 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
 
+  workers/render:
+    dependencies:
+      '@pi/design-3d':
+        specifier: workspace:*
+        version: link:../../packages/design-3d
+      '@pi/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+
 packages:
 
   2g@1.0.1:

@@ -682,3 +682,21 @@ Not done: documents accepted before today were not checked; a photo has no autom
 - ✅ **Catalogue 3D files** are virus-checked before they are used.
 
 Not done: evidence stored before today was not checked. The parked evidence service in `backend/microservices` does not have this check; it must before it goes live.
+
+## 52. Design Studio, part 15: photo-quality images (`studio-3d-plan.md` phase 5; SSOT 137.4, 137.5, 137.10) — 24 Dec 2026
+
+Still switched off (`STUDIO_ENABLED`), and images need a worker (`RENDER_WORKER_TOKEN`).
+
+- ✅ **By chat or from 3D**: “a realistic photo of the living room in the evening”, or one button in the 3D view for exactly what is on screen. The picture arrives in the chat; the page may be closed meanwhile. All images of a design are listed with it, and can be saved or deleted.
+- ✅ **The same home as in 3D**: `workers/render` builds the scene with the 3D view's own code (furniture, floors, tiles, lights, sun, catalogue models and their colours); Blender only draws it. No AI model is involved, so nothing is invented.
+- ✅ **Queue** (`@pi/domain/design-renders`): waiting, being made, ready, failed. A worker that stops loses its job after 45 minutes; two tries, then failed; nothing waits longer than 12 hours.
+- ✅ **Never made twice**: the same view of the same design is answered with the image that is there, also after going back to an old version.
+- ✅ **Daily limit** of 5 for each customer (`DESIGN_RENDER_DAILY_LIMIT`), by the day in India. A failed image does not count.
+- ✅ **Honest**: “Conceptual image. Not a photo of the finished home.” is part of the picture, so it stays when the picture is shared.
+- ✅ **Private**: the worker gets sizes and looks, not the customer, the design's name or names anyone typed, and never writes the plan to its disk. Images go with the design and the account, and are in the data export.
+- ✅ Also better in 3D: in a kitchen with something in every corner you now stand on open floor instead of inside a cabinet.
+
+Measured on 2 processor cores without a graphics card: about 4½ minutes for 1600 × 900 at 48 samples. The daily limit and the number of workers decide what this costs.
+
+Not done: a test on a graphics card, with its cost for each image; 360° room views; a portrait picture for phones; curtains, plants and other things that make a room look lived in.
+- 👤 Owner: how many images are free and what more would cost (plan section 11, decision 5); where the worker runs (a rented graphics card is quicker); the token in the secret store on both sides.

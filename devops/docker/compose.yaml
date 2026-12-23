@@ -188,6 +188,9 @@ services:
       # Virus check for uploads: MALWARE_SCANNER=clamav with --profile scan, or off (development). Unset: documents are not checked.
       MALWARE_SCANNER: ${MALWARE_SCANNER:-}
       CLAMAV_HOST: ${CLAMAV_HOST:-clamav}
+      # Photo-quality images of designs: set a token (openssl rand -hex 32) and start --profile render. Unset: no images.
+      RENDER_WORKER_TOKEN: ${RENDER_WORKER_TOKEN:-}
+      DESIGN_RENDER_DAILY_LIMIT: ${DESIGN_RENDER_DAILY_LIMIT:-5}
       # Telemetry (OpenTelemetry over OTLP to any backend). Off when empty, e.g. http://otel-collector:4318
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_SERVICE_NAME: pi-api
@@ -226,6 +229,17 @@ services:
       CLAMD_CONF_AlertExceedsMax: "yes"
     volumes:
       - pi-clamav:/var/lib/clamav
+    restart: unless-stopped
+
+  # --- profile "render": Blender makes photo-quality images of designs (workers/render). Slow without a graphics card ---
+  render-worker:
+    profiles: [render]
+    build: { context: ../.., dockerfile: workers/render/Dockerfile }
+    environment:
+      RENDER_API_URL: http://backend-monolith:8080
+      RENDER_ALLOW_HTTP: "true"
+      RENDER_WORKER_TOKEN: ${RENDER_WORKER_TOKEN:-}
+      RENDER_SAMPLES: ${RENDER_SAMPLES:-96}
     restart: unless-stopped
 
   # --- profile "identity": one Keycloak per audience (ADR-005), development mode, each importing only its realm ---
