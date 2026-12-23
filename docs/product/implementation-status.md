@@ -646,3 +646,15 @@ Tested with seven furniture models from the owner's own Blender file; they are n
 
 Not done: the first 20 products (step 5); files left behind when an upload is abandoned are not cleaned up; loading only the current room's models; a test on real phones; photos of products.
 - 👤 Owner: collect the first models from free sources and confirm each licence page before publishing. Permission messages to dealers wait until deployment (owner, 23 Dec 2026).
+
+## 49. Design Studio, part 14: photos and floor plans, on the customer's device (`studio-3d-plan.md` phase 4, first part) — 23 Dec 2026
+
+Still switched off (`STUDIO_ENABLED`). No picture is uploaded, sent to an AI provider or saved: each is opened in the browser and forgotten when the page closes. So this part needs no malware scan, consent text or deletion of images.
+
+- ✅ **A style photo** (4a, `@pi/domain/design-photo`): the main colours, by where they are in the picture, offered as floor, walls, wood and fabric before anything changes. “Use these colours” makes one version, for the whole home or only the rooms the message names. Finishes the customer chose stay. It reads colours, not materials, and says so.
+- ✅ **A product photo** (4b): “find a sofa like this” searches the catalogue by kind and by the colour of the thing in the middle. It says that shape was not compared.
+- ✅ **A floor plan picture** (4d, `@pi/domain/design-trace`): the customer marks one known length (metres, mm, or feet and inches), draws each room, types printed sizes, and taps doors and windows. Edges either side of a wall join. Rooms are “Estimated”. Works with a keyboard. The result is an ordinary design: chat, 3D, parts and quotes all work on it.
+
+Tested with synthetic pictures only, in Chrome at computer and phone width.
+
+Not done: real photos and real floor plans (the plan asks for 30 Indian ones); PDF plans; angled walls; a photo in the first message; AI that recognises materials, shapes or rooms; a restyled photo (4c), which needs an image provider and safe uploads.

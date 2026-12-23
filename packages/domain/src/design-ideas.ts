@@ -45,6 +45,12 @@ const LOOKS: Idea[] = [
   ["Add ceiling strip lights in the living room", ({ data: d }) => { const r = only(d, "LIVING"); return Boolean(r && !lightsIn(d, r).some((l) => l.fixture === "STRIP")); }],
   ["Hexagon tiles in the bathroom", ({ data: d }) => { const b = d.rooms.filter((r) => r.type === "BATHROOM"); return b.length > 0 && b.every((r) => !r.surfaces?.floor); }],
 ];
+/** For a home drawn from its floor plan, which starts empty. */
+const roomy = (r: DesignRoom | undefined, most: number, least: number) => Boolean(r && Math.min(r.width, r.depth) >= most && Math.max(r.width, r.depth) >= least);
+const FURNISH: Idea[] = [
+  ["Add a sofa in the living room", ({ data: d }) => { const r = only(d, "LIVING"); return roomy(r, 3000, 3600) && !d.items.some((i) => i.roomId === r!.id); }],
+  ["Add a king bed in the master bedroom", ({ data: d }) => { const r = named(d, "Master bedroom"); return roomy(r, 3200, 3600) && !d.items.some((i) => i.roomId === r!.id); }],
+];
 const ANY: Idea[] = [
   ["Make the sofa bigger", ({ data: d }) => { const s = has(d, "SOFA"), r = s.length === 1 && d.rooms.find((x) => x.id === s[0]!.roomId); return Boolean(r && s[0]!.width <= 2400 && Math.min(r.width, r.depth) > 3200); }],
   ["Try darker wood", ({ data: d }) => d.style?.name !== "Warm walnut"],
@@ -54,6 +60,6 @@ const ANY: Idea[] = [
 
 /** Up to `most` ideas that would work on this design now, the most fitting first, without those already `used`. */
 export function ideasFor(look: Look, opts: { in3d?: boolean; used?: readonly (string | null)[]; most?: number } = {}): string[] {
-  const all = [...INSIDE, ...KITCHEN, ...(look.data.layout ? ROOMS : []), ...(opts.in3d ? LOOKS : []), ...ANY];
+  const all = [...INSIDE, ...KITCHEN, ...(look.data.layout ? ROOMS : []), ...FURNISH, ...(opts.in3d ? LOOKS : []), ...ANY];
   return all.filter(([text, works]) => !opts.used?.includes(text) && works(look)).slice(0, opts.most ?? 4).map(([text]) => text);
 }

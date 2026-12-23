@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { colourGap, priceNote, type ShownProduct } from "@pi/domain/catalog";
 import { chooseProduct, productOffers, type ProductAsk } from "@pi/domain/design-products";
 import type { DesignData, DesignPatchOp } from "@pi/domain/design";
@@ -16,7 +16,9 @@ const nearest = (colour: string | null | undefined) => (p: ShownProduct) => (col
 
 /** Real products as cards in the chat. Only those that fit the design as it is now, in the catalogue's order: fit, price, name. */
 export default function ProductOffers({ ask, data, busy, past, onChoose }: Props) {
-  const [found, setFound] = useState<ShownProduct[] | null>(null), [problem, setProblem] = useState<string | null>(null), [picked, setPicked] = useState<Record<string, string>>({}), [all, setAll] = useState(false);
+  const [found, setFound] = useState<ShownProduct[] | null>(null), [problem, setProblem] = useState<string | null>(null), [picked, setPicked] = useState<Record<string, string>>({}), [all, setAll] = useState(false), top = useRef<HTMLParagraphElement>(null);
+  // The answer arrives after the chat has scrolled.
+  useEffect(() => { if (found) top.current?.scrollIntoView({ block: "nearest" }); }, [found]);
   useEffect(() => {
     let live = true;
     Promise.all(ask.searches.map(findProducts)).then((r) => live && setFound(r.flat()), (e: unknown) => live && setProblem(errorMessage(e)));
@@ -29,7 +31,7 @@ export default function ProductOffers({ ask, data, busy, past, onChoose }: Props
     return <p>{tooBig ? `${tooBig === 1 ? "One real product matches, but it does" : `${tooBig} real products match, but they do`} not fit there. Try making space, or another room.` : `There is no real ${ask.name} in the catalogue for that yet. I can still design with a plain one of any size.`}</p>;
   return (
     <>
-      <p>{offers.length === 1 ? "One real product fits" : `${offers.length} real products fit`}{tooBig ? `; ${tooBig} more ${tooBig === 1 ? "is" : "are"} too big` : ""}. Best use of the space first, then price. Nobody pays to be shown.</p>
+      <p ref={top}>{offers.length === 1 ? "One real product fits" : `${offers.length} real products fit`}{tooBig ? `; ${tooBig} more ${tooBig === 1 ? "is" : "are"} too big` : ""}. Best use of the space first, then price. Nobody pays to be shown.</p>
       <ul className="st-offers">
         {shown.map(({ product: p, variantId }) => {
           const chosen = picked[p.id] ?? variantId;

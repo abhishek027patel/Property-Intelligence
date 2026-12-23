@@ -14,6 +14,7 @@ import { issueLabel, verificationLabel } from "@pi/domain/trust";
 import { paletteFor, WALL_NAMES } from "@pi/domain/design-style";
 import { AI_NOTICE, designs, errorMessage, errorStatus, takeNote, type DesignView, type VersionItem } from "@/lib/designs";
 import { modelFile, productsById } from "@/lib/products";
+import type { Photo } from "@/lib/photo";
 import { signIn, useWho } from "@/lib/session";
 import Compass from "./compass";
 import Composer from "./composer";
@@ -22,17 +23,22 @@ import Plan from "./plan";
 import Top, { SampleNotice } from "./top";
 
 /** Messages of this visit that made no version (questions, refusals), shown after the version they followed. */
-type Aside = { after: number; request: string | null; reply: string; /** Real products to choose from. */ ask?: ProductAsk };
+type Aside = { after: number; request: string | null; reply: string; /** Real products to choose from. */ ask?: ProductAsk; /** The photo this is about, and whether its colours are offered as a style. */ photo?: Photo; look?: boolean };
 // Loaded when first used, so the design itself opens fast on a phone.
 const Arrange = lazy(() => import("./arrange"));
 const FrontView = lazy(() => import("./front-view"));
 const Parts = lazy(() => import("./parts"));
+const PhotoLookCard = lazy(() => import("./photo-look"));
 const ProductList = lazy(() => import("./product-list"));
 const ProductOffers = lazy(() => import("./product-offers"));
 const Quotes = lazy(() => import("./quotes"));
 const View3D = lazy(() => import("@pi/design-3d/view"));
 
 const LOADING = <p className="st-muted" role="status">Loading…</p>;
+
+/** A small copy that is already on this device, so there is nothing for the image service to make smaller. */
+// eslint-disable-next-line @next/next/no-img-element
+const Preview = ({ photo }: { photo: Photo }) => <img src={photo.preview} alt={`Your photo, ${photo.name}`} />;
 
 const severityText = { CRITICAL: "Critical severity", HIGH: "High severity", MEDIUM: "Medium severity", LOW: "Low severity" } as const;
 /** Chat on the left, the design on the right; every change is a saved version (SSOT 137.1, 137.4). */
@@ -55,6 +61,7 @@ export default function Workspace({ designId }: { designId: string }) {
   const [time, setTime] = useState<TimeOfDay>("DAY");
   const [problem, setProblem] = useState<string | null>(null);
   const [products, setProducts] = useState<ShownProduct[] | null>(null);
+  const [photo, setPhoto] = useState<Photo | null>(null);
   const log = useRef<HTMLOListElement>(null);
 
   const load = useCallback(async () => {
@@ -121,8 +128,16 @@ export default function Workspace({ designId }: { designId: string }) {
 
   function send(text: string) {
     const request = text.trim();
-    if (!request || !latest) return;
+    if ((!request && !photo) || !latest) return;
     if (arranging) return setProblem("Save or cancel the arrangement on the plan first.");
+    if (photo) return void run(async () => {
+      // Read on this device: the photo itself goes nowhere.
+      const { photoProductAsk } = await import("@pi/domain/design-photo"), ask = photoProductAsk(latest.version.data, request, photo.colours, selectedId);
+      setAsides((a) => [...a, { after: latest.version.version, request, photo, reply: ask && "question" in ask ? ask.question : ask ? "I compared colour and kind, not shape." : "", ...(ask ? ("question" in ask ? {} : { ask }) : { look: true }) }]);
+      // A question needs the photo again with the answer.
+      if (!ask || !("question" in ask)) setPhoto(null);
+      setDraft("");
+    });
     // How to look at it is not a change: no version, no AI.
     const when = latest.version.data.layout === "SIDE_BY_SIDE" ? null : timeIn(request);
     if (when) {
@@ -195,8 +210,10 @@ export default function Workspace({ designId }: { designId: string }) {
   const flagged = new Set(report?.notes.flatMap((n) => n.itemIds));
   const note = (a: Aside, key: string) => (
     <li key={key} className="st-turn">
-      {a.request && <p className="st-you"><span className="sr-only">You: </span>{a.request}</p>}
+      {(a.request || a.photo) && <p className="st-you"><span className="sr-only">You: </span>{a.photo && <Preview photo={a.photo} />}{a.request}</p>}
       <div className="st-reply note"><span className="sr-only">Studio: </span>{a.reply}
+        {a.look && a.photo && <Suspense fallback={LOADING}><PhotoLookCard photo={a.photo} message={a.request ?? ""} data={latest.version.data} busy={busy || arranging} past={a.after !== latest.version.version}
+          onUse={(patch, summary) => void run(async () => { saved(await designs.save(designId, { baseVersion: latest.version.version, patch, summary })); setTab("design"); })} /></Suspense>}
         {a.ask && <Suspense fallback={LOADING}><ProductOffers ask={a.ask} data={latest.version.data} busy={busy || arranging} past={a.after !== latest.version.version}
           onChoose={(patch, summary, more) => void run(async () => { saved(await designs.save(designId, { baseVersion: latest.version.version, patch, summary })); if (more) setAsides((x) => [...x, { after: latest.version.version + 1, request: null, reply: more }]); setTab("design"); })} /></Suspense>}
       </div>
@@ -251,7 +268,10 @@ export default function Workspace({ designId }: { designId: string }) {
               <button type="button" className="st-link" onClick={() => setSelectedId(null)}>Clear</button>
             </p>
           )}
-          <Composer value={draft} onChange={setDraft} onSubmit={(e) => { e.preventDefault(); send(draft); }} busy={busy} label="Ask for a change" placeholder={selected ? "Make it bigger, show me real options, remove it…" : "Make the kitchen L-shaped, add a desk to bedroom 2…"} button="Send" maxLength={DESIGN_LIMITS.requestChars} />
+          <Composer value={draft} onChange={setDraft} onSubmit={(e) => { e.preventDefault(); send(draft); }} busy={busy} label="Ask for a change" placeholder={selected ? "Make it bigger, show me real options, remove it…" : "Make the kitchen L-shaped, add a desk to bedroom 2…"} button="Send"
+            onPhoto={(file) => void run(async () => { try { setPhoto(await (await import("@/lib/photo")).readPhoto(file)); } catch (e) { setProblem(e instanceof Error ? e.message : "This picture could not be opened."); } })}
+            photo={photo && <div className="st-photo"><Preview photo={photo} /><span>Your photo stays on this device. Send it for its colours, or write “find a sofa like this”.</span><button type="button" className="st-link" onClick={() => setPhoto(null)}>Remove</button></div>}
+            maxLength={DESIGN_LIMITS.requestChars} />
           <p className="st-muted st-fine">{old ? `Changes are made to the latest version (v${latest.version.version}). ` : ""}{latest.ai ? `${AI_NOTICE} AI can make mistakes: confirm on site before you buy or build.` : "Simple changes to furniture, finishes, lights and style work today, by fixed rules. AI is not connected yet."}</p>
         </section>
 

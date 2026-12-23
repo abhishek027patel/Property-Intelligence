@@ -38,6 +38,8 @@ export interface Designs {
   reports(): Promise<ReportOffer[]>;
   /** propertyId only after the customer agreed to use that property's report. */
   start(brief: string, propertyId: string | null): Promise<DesignAnswer>;
+  /** A design from rooms the customer drew themselves. */
+  create(title: string, patch: DesignPatchOp[], summary: string): Promise<DesignView>;
   stopReport(id: string): Promise<void>;
   send(id: string, input: { baseVersion: number; message: string; selectedId: string | null }): Promise<DesignAnswer>;
   get(id: string): Promise<DesignView>;
@@ -61,6 +63,7 @@ const remote: Designs = {
   list: async () => (await api<{ ai: boolean; designs: DesignListItem[] }>("/v1/designs")).data,
   reports: async () => (await api<{ properties: ReportOffer[] }>("/v1/design-properties")).data.properties,
   start: async (brief, propertyId) => (await api<DesignAnswer>("/v1/design-briefs", { method: "POST", body: { brief, propertyId, useReportData: propertyId !== null } })).data,
+  create: async (title, patch, summary) => (await api<DesignView>("/v1/designs", { method: "POST", body: { title, template: "blank", patch, summary } })).data,
   stopReport: async (id) => void (await api(`${at(id)}/report`, { method: "DELETE" })),
   send: async (id, body) => (await api<DesignAnswer>(`${at(id)}/messages`, { method: "POST", body })).data,
   get: async (id) => (await api<DesignView>(at(id))).data,
@@ -106,6 +109,12 @@ const rules = () => import("@pi/domain/design-requests");
 const sample: Designs = {
   list: async () => ({ ai: false, designs: [...kept].map(([id, k]) => ({ id, title: k.title, latestVersion: k.versions.length, updatedAt: k.updatedAt })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) }),
   reports: async () => [{ ...sampleProperty, propertyId: sampleProperty.id, measuredRooms: measuredRooms(sampleRooms).length, openFindings: openFindings(sampleHealthReport.findings).length }],
+  create: async (title, patch, summary) => {
+    const id = `DES-${crypto.randomUUID()}`;
+    kept.set(id, { title, updatedAt: "", versions: [] });
+    keepVersion(id, templateById("blank")!.data, { patch, summary });
+    return sampleView(id);
+  },
   stopReport: async (id) => void (kept.get(id)!.report = false),
   start: async (brief, propertyId) => {
     const { readDesignBrief, requestNotes } = await rules();
