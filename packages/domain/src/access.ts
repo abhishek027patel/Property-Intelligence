@@ -41,7 +41,10 @@ export type Permission =
   | "vendors.view"
   | "vendors.verify"
   | "quotes.manage"
-  | "vendor_projects.resolve";
+  | "vendor_projects.resolve"
+  // Product catalogue (studio-3d-plan phase 3): write entries; check, publish and retire them.
+  | "catalog.manage"
+  | "catalog.publish";
 
 export const roleLabel: Record<Role, string> = {
   operations: "Operations",
@@ -61,10 +64,10 @@ const grants: Record<Role, readonly Permission[]> = {
   // Checklist approval (SSOT 23 "engineer approval") is given to inspector leads and QA until a dedicated engineer role is decided.
   inspector_lead: ["jobs.view", "jobs.schedule", "inspectors.view", "inspectors.manage", "inspector_app.use", "checklists.approve"],
   inspector: ["inspector_app.use"],
-  platform_admin: ["jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view", "privacy.manage", "staff.manage", "vendors.view", "vendors.verify"],
+  platform_admin: ["jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view", "privacy.manage", "staff.manage", "vendors.view", "vendors.verify", "catalog.manage", "catalog.publish"],
   security_admin: ["audit.view", "audit.export", "integrations.view", "privacy.manage"],
   // A vendor manager checks and approves vendors and settles project disputes; they do not see inspection work.
-  vendor_manager: ["vendors.view", "vendors.verify", "quotes.manage", "vendor_projects.resolve", "audit.view", "customers.view"],
+  vendor_manager: ["vendors.view", "vendors.verify", "quotes.manage", "vendor_projects.resolve", "audit.view", "customers.view", "catalog.manage"],
   customer: [],
   vendor: [],
 };

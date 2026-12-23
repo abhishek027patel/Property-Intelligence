@@ -618,3 +618,15 @@ Still switched off (`STUDIO_ENABLED`).
 - ✅ **AI**: the answer format knows finishes and lights (prompt `design-change-v2`), 15 more golden cases (33), Hindi and Hinglish included. Still not released: no real model has been run.
 
 Not done: one wall in its own finish; a kitchen backsplash; ceilings; table lamps; doors and window frames in another colour; curtains; a test on real phones.
+
+## 47. Design Studio, part 12: product catalogue (`studio-3d-plan.md` phase 3, step 1) — 23 Dec 2026
+
+- ✅ **Rules** (`@pi/domain/catalog`): real size with its source, colours, the right to show it with proof, prices, seller. Free or owned sources only (owner decision). A brand's name needs that brand's written permission. Draft → to check → published → retired, never deleted.
+- ✅ **Checked twice**: vendor managers and platform admins write entries (`catalog.manage`); only platform admins publish (`catalog.publish`). Changing anything that was checked sends a published product back; new prices and sellers go live at once.
+- ✅ **Prices** show their source, city and date, are never called quotes, and disappear after 90 days until checked again.
+- ✅ **Finding products** (`GET /v1/design-products`, 404 while the Studio is off): by kind, space, colour, price, city and words; best fit, then price, then name. Nothing is promoted. Customers never see proof, notes or staff names; CC BY models show their credit.
+- ✅ **Staff screens**: Workforce → Furniture. The form says what is still missing before publishing.
+- ✅ Its own database and login, `catalog` (ADR-005): migration, Docker, CI, backups and Kubernetes notes.
+
+Not done: 3D model files and their checks (step 2); products in the Studio's chat (step 3); televisions, which have no item kind yet (step 4); photos of products.
+- 👤 Owner: create the `pi_catalog` database with `devops/postgres/create-databases.sh`; choose the first city; ask dealers for sizes, prices and written permission.

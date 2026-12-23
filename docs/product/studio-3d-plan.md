@@ -11,7 +11,9 @@
 >
 > 7. **Phase 2.** Tile and floor patterns are drawn in code from the design's colours and sizes, using the patterns in the owner's Villa Aranya file as the guide; no picture from that file is in the product. Lights change with one step, `setLights` (all the lights of a room), instead of `addLight`, `updateLight` and `removeLight`. `productId` waits for phase 3, and window heights stay usual sizes.
 >
-> Progress: phases 1 and 2 are built (`implementation-status.md`, sections 45 and 46); checks on real phones are still open.
+> 8. **Phase 3.** Free or owned 3D sources only for now (owner, 23 Dec 2026): CC0, CC BY with credit, our own work, or a brand's written permission. Paid royalty-free licences are not accepted, because the Studio sends 3D files to the customer's browser. A brand's name needs that brand's written permission. Products live in one record (variants, prices and rights inside it) rather than four tables, like the rest of the API. Start with 20 products, not 50.
+>
+> Progress: phases 1 and 2 are built (`implementation-status.md`, sections 45 and 46), and step 1 of phase 3, the catalogue (section 47); checks on real phones are still open.
 
 **Date:** 23 December 2026
 **Checked against:** `abhishek027patel/Property-Intelligence`, commit `11acb91`, and the Villa Aranya V5 prototype

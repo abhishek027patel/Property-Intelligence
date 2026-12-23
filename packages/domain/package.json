@@ -33,6 +33,7 @@
     "./decision": "./src/decision.ts",
     "./design": "./src/design.ts",
     "./design-editor": "./src/design-editor.ts",
+    "./catalog": "./src/catalog.ts",
     "./design-lights": "./src/design-lights.ts",
     "./design-style": "./src/design-style.ts",
     "./design-ideas": "./src/design-ideas.ts",

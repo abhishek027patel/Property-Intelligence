@@ -26,7 +26,7 @@ PITR always restores into a new database. Never restore over the live one.
 
 The `postgres-backup` CronJob runs at 03:00 India time:
 
-1. It takes a consistent `pg_dump` in custom format of every business area's database and each audience's Keycloak database (ADR-005: eleven databases, one file each). It fails if an area's URL is missing.
+1. It takes a consistent `pg_dump` in custom format of every business area's database and each audience's Keycloak database (ADR-005: twelve business areas and three Keycloak databases, one file each). It fails if an area's URL is missing.
 2. It checks that each file can be read back.
 3. It uploads the run's folder, with a `SHA256SUMS` list, to `BACKUP_BUCKET/daily/<time>/`.
 

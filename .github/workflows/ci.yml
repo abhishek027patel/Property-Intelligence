@@ -210,6 +210,7 @@ jobs:
           DATABASE_URL_PRIVACY: postgres://pi_privacy:area-ci@localhost:5432/pi_privacy
           DATABASE_URL_PARTNERS: postgres://pi_partners:area-ci@localhost:5432/pi_partners
           DATABASE_URL_DESIGN: postgres://pi_design:area-ci@localhost:5432/pi_design
+          DATABASE_URL_CATALOG: postgres://pi_catalog:area-ci@localhost:5432/pi_catalog
           PORT: 8080
         run: |
           node backend/monolith/dist/backend/monolith/src/server.js &
