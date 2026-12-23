@@ -4,9 +4,8 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type P
 import { dropRoom, editRoom, EMPTY_TRACE, freeCorner, lengthIn, traceOpening, traceOps, traceRoom, traceScale, TRACE_ROOM_NAMES, type Point, type Trace } from "@pi/domain/design-trace";
 import { openingLine, type DesignPatchOp, type DesignRoom } from "@pi/domain/design";
 import { errorMessage } from "@/lib/designs";
-import { PHOTO_BYTES } from "@/lib/photo";
+import { planPicture, type PlanPicture } from "@/lib/photo";
 
-type Picture = { url: string; width: number; height: number };
 type Tool = "ROOM" | "DOOR" | "WINDOW";
 const TOOLS: [Tool, string, string][] = [["ROOM", "Rooms", "Drag from one corner of a room to the opposite one."], ["DOOR", "Doors", "Tap on a wall where there is a door."], ["WINDOW", "Windows", "Tap on an outside wall where there is a window."]];
 const KEYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -25,7 +24,7 @@ function Length({ label, mm, onChange }: { label: string; mm: number; onChange: 
  * the rooms, doors and windows they drew are saved, once they press the button.
  */
 export default function TraceHome({ onSave, onCancel }: { onSave: (patch: DesignPatchOp[], summary: string) => Promise<void>; onCancel: () => void }) {
-  const [picture, setPicture] = useState<Picture | null>(null), [scale, setScale] = useState<number | null>(null);
+  const [picture, setPicture] = useState<PlanPicture | null>(null), [scale, setScale] = useState<number | null>(null);
   const [line, setLine] = useState<[Point, Point] | null>(null), [length, setLength] = useState("");
   const [steps, setSteps] = useState<Trace[]>([EMPTY_TRACE]), [tool, setTool] = useState<Tool>("ROOM"), [drag, setDrag] = useState<[Point, Point] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null), [problem, setProblem] = useState<string | null>(null), [busy, setBusy] = useState(false);
@@ -35,13 +34,10 @@ export default function TraceHome({ onSave, onCancel }: { onSave: (patch: Design
   useEffect(() => () => { if (picture) URL.revokeObjectURL(picture.url); }, [picture]);
   useEffect(() => { title.current?.focus(); }, [stage]);
 
-  function open(file: File | undefined) {
+  async function open(file: File | undefined) {
     if (!file) return;
-    if (file.size > PHOTO_BYTES) return setProblem("This picture is over 30 MB. Choose a smaller one.");
-    const url = URL.createObjectURL(file), img = new Image();
-    img.onload = () => { setProblem(null); setPicture({ url, width: img.naturalWidth, height: img.naturalHeight }); };
-    img.onerror = () => { URL.revokeObjectURL(url); setProblem(/pdf/i.test(file.type) ? "PDF files cannot be opened here yet. Take a screenshot of the plan and use that." : "This picture could not be opened here. Use a JPG, PNG or WebP file."); };
-    img.src = url;
+    setBusy(true); setProblem(null);
+    try { setPicture(await planPicture(file)); } catch (e) { setProblem(/pdf/i.test(file.type) ? "PDF files cannot be opened here yet. Take a screenshot of the plan and use that." : e instanceof Error ? e.message : "This picture could not be opened here."); } finally { setBusy(false); }
   }
   const step = (r: { trace: Trace } | { problem: string }, then?: () => void) => {
     if ("problem" in r) return setProblem(r.problem);
@@ -100,7 +96,7 @@ export default function TraceHome({ onSave, onCancel }: { onSave: (patch: Design
       {stage === 1 && (
         <>
           <p>Choose a photo or screenshot of the plan. You then draw the rooms over it, so nothing is guessed. The picture stays on this device; only the rooms you draw are saved.</p>
-          <label className="st-button st-file">Choose the picture<input type="file" accept="image/*" onChange={(e) => open(e.target.files?.[0])} /></label>
+          <label className="st-button st-file">Choose the picture<input type="file" accept="image/*" disabled={busy} onChange={(e) => void open(e.target.files?.[0])} /></label>
         </>
       )}
       {stage === 2 && (
