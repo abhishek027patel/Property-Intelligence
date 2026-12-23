@@ -31,6 +31,7 @@ const Parts = lazy(() => import("./parts"));
 const PhotoLookCard = lazy(() => import("./photo-look"));
 const ProductList = lazy(() => import("./product-list"));
 const ProductOffers = lazy(() => import("./product-offers"));
+const Photos = lazy(() => import("./photos"));
 const Quotes = lazy(() => import("./quotes"));
 const View3D = lazy(() => import("@pi/design-3d/view"));
 
@@ -374,9 +375,10 @@ export default function Workspace({ designId }: { designId: string }) {
           </div>
           <Fold title="Parts and cost"><Parts designId={designId} version={shown.version.version} title={latest.design.title} /></Fold>
           <Fold title="Quotes from makers"><Quotes designId={designId} version={shown.version.version} /></Fold>
+          <Fold title="Photos kept with this design"><Photos designId={designId} /></Fold>
           <p className="st-delete">
             {confirmDelete ? (
-              <>Delete this design and all {latest.version.version} versions? This cannot be undone.
+              <>Delete this design and all {latest.version.version} versions, with any photos kept with it? This cannot be undone.
                 <button type="button" className="st-link danger" disabled={busy} onClick={() => void run(async () => { await designs.remove(designId); router.push("/"); })}>Delete</button>
                 <button type="button" className="st-link" onClick={() => setConfirmDelete(false)}>Keep it</button></>
             ) : (

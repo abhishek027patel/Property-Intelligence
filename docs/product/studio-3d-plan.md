@@ -6,7 +6,7 @@
 > 2. **Walls.** `wallParts()` finds shared walls but does not cut doors and windows, so `packages/design-3d/src/walls.ts` does both. Bathroom windows have a higher sill (1,300 mm) and a balcony has a low wall (1,050 mm): usual sizes, not measured.
 > 3. **Files.** `scene.ts`, `walls.ts` and `furniture.ts` are plain functions; `draw.ts` draws; `view-3d.tsx` is the component (`@pi/design-3d/view`).
 > 4. **Brands (decision 1, open).** SSOT 137.14 asks for a neutral platform with no forced product; it does not forbid naming brands. The owner decides before phase 3. Report findings never lead to paid products, whatever is decided.
-> 5. **Phase 4 starts with upload safety.** Malware scanning and removing location data from photos are not built yet.
+> 5. **Upload safety** is built (section 50): malware scanning and removing location data from photos.
 > 6. **Step 4e** (a room from photos only) is not planned for the first release.
 >
 > 7. **Phase 2.** Tile and floor patterns are drawn in code from the design's colours and sizes, using the patterns in the owner's Villa Aranya file as the guide; no picture from that file is in the product. Lights change with one step, `setLights` (all the lights of a room), instead of `addLight`, `updateLight` and `removeLight`. `productId` waits for phase 3, and window heights stay usual sizes.
@@ -15,7 +15,7 @@
 >
 > 9. **Phase 4 starts on the customer's device.** Steps 4a, 4b and 4d work first without uploads or AI: colours are read, and rooms are drawn over the plan, in the browser. Nothing leaves the device, so there is nothing to scan, consent to or delete. Uploads, AI reading and 4c (a restyled picture) come after, with point 5 first.
 >
-> Progress: phases 1 to 3 are built (`implementation-status.md`, sections 45 to 48; the first 20 products are still to be collected), and the on-device part of phase 4 (section 49); checks on real phones are still open.
+> Progress: phases 1 to 3 are built (`implementation-status.md`, sections 45 to 48; the first 20 products are still to be collected), and phase 4 up to safe uploads (sections 49 and 50); checks on real phones are still open.
 
 **Date:** 23 December 2026
 **Checked against:** `abhishek027patel/Property-Intelligence`, commit `11acb91`, and the Villa Aranya V5 prototype

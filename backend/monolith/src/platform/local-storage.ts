@@ -92,6 +92,10 @@ export class LocalDiskStorage implements ObjectStorage {
     }
   }
 
+  async put(objectKey: string, _contentType: string, bytes: Uint8Array): Promise<void> {
+    await this.write(objectKey, Readable.from([Buffer.from(bytes)]), bytes.length);
+  }
+
   /** Writes the body to a temporary file, enforcing the size limit, then moves it into place. */
   async write(objectKey: string, body: Readable, maxBytes: number): Promise<number> {
     const file = this.pathFor(objectKey);

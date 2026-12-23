@@ -11,7 +11,7 @@ export class ApiError extends Error {
 }
 
 type Problem = { title?: string; detail?: string; errors?: { message: string }[] };
-type Init = { method?: string; body?: unknown; headers?: Record<string, string>; as?: "json" | "blob" };
+type Init = { method?: string; body?: unknown; /** Sent as it is, with its own type, instead of `body`. */ file?: Blob; headers?: Record<string, string>; as?: "json" | "blob" };
 export type ApiCall = <T>(path: string, init?: Init) => Promise<{ data: T; etag: string | null }>;
 
 export function createApiClient(config: { baseUrl: string | null; authHeaders: () => Promise<Record<string, string>> }): ApiCall {
@@ -20,11 +20,12 @@ export function createApiClient(config: { baseUrl: string | null; authHeaders: (
     const method = init.method ?? "GET";
     const headers: Record<string, string> = { accept: init.as === "blob" ? "*/*" : "application/json", ...init.headers };
     if (init.body !== undefined) headers["content-type"] = "application/json";
+    if (init.file) headers["content-type"] = init.file.type;
     if (method === "POST" || method === "PUT") headers["idempotency-key"] ??= crypto.randomUUID();
     Object.assign(headers, await config.authHeaders());
     let res: Response;
     try {
-      res = await fetch(`${config.baseUrl}${path}`, { method, headers, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
+      res = await fetch(`${config.baseUrl}${path}`, { method, headers, body: init.file ?? (init.body === undefined ? undefined : JSON.stringify(init.body)) });
     } catch {
       throw new ApiError(0, "Cannot reach the service. Check your connection.", []);
     }

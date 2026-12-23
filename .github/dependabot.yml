@@ -12,6 +12,8 @@ updates:
       # Types follow the Node.js runtime we run (22 LTS); move both together.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # The root (ESLint) and the workspaces are on different TypeScript versions on purpose; Dependabot moves them to one.
+      - dependency-name: typescript
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }

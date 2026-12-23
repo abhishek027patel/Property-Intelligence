@@ -260,10 +260,22 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .st-trace-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; }
 .st-trace-form p { flex: 1 0 100%; }
 .st-trace-form label { display: grid; gap: 6px; font-size: 13px; }
-.st-trace-form input, .st-trace-rooms input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--s1); color: var(--white); font-size: 16px; }
+.st-trace-form select, .st-trace-form input, .st-trace-rooms input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--s1); color: var(--white); font-size: 16px; }
 .st-trace-rooms { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .st-trace-rooms li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--line2); border-radius: 12px; }
 .st-trace-rooms li[data-chosen] { border-color: var(--blue); }
 .st-trace-rooms input[list] { flex: 1 1 180px; min-width: 0; }
 .st-trace-rooms input:not([list]) { width: 84px; }
 @media (max-width: 600px) { .st-trace-rooms input[list] { flex: 1 0 100%; } }
+.st-photos { display: grid; gap: 14px; color: var(--text); font-size: 14px; }
+.st-photos > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.st-photos > ul li { display: grid; gap: 4px; justify-items: start; font-size: 13px; }
+.st-photos img { width: 100%; height: 120px; border-radius: 10px; object-fit: cover; }
+.st-photos h3 { color: var(--white); font-size: 15px; }
+.st-photos .st-consent .st-chips { margin-top: 14px; }
+.st-photos .st-file { align-self: end; font-size: 14px; }
+.st-parts .st-photos .st-consent { padding: 18px 20px; border: 1px solid var(--blue); }
+.st-parts .st-photos .st-consent ul { display: grid; gap: 6px; margin: 10px 0 14px; padding-left: 18px; list-style: disc; }
+.st-parts .st-photos .st-consent li { display: list-item; padding: 0; border: 0; }
+.st-parts .st-photos > ul li { display: grid; justify-content: stretch; padding: 0; border: 0; }
+.st-photos .st-link { margin-left: 0; padding-left: 0; }

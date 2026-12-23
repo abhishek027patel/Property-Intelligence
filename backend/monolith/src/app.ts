@@ -59,6 +59,9 @@ import { passportRouter } from "./modules/passport/passport-module.ts";
 import { decisionRouter, type StoredDecisionInputs } from "./modules/decision/decision-module.ts";
 import { sharingRouter } from "./modules/passport/sharing-module.ts";
 import { catalogRouter, shownProducts } from "./modules/catalog/catalog-module.ts";
+import { deleteDesignImages, designImagesRouter } from "./modules/design/design-images-module.ts";
+import type { DesignImage } from "./domain/design-images.ts";
+import { NoScanner } from "./platform/malware.ts";
 import { designRouter } from "./modules/design/design-module.ts";
 import { requestStatus } from "./domain/vendors.ts";
 import { createDesignQuoteSource } from "./modules/design/design-quote-source.ts";
@@ -105,6 +108,7 @@ export type Stores = {
   passportCorrections: AggregateStore<PassportCorrection>;
   designs: AggregateStore<Design>;
   designVersions: AggregateStore<DesignVersion>;
+  designImages: AggregateStore<DesignImage>;
   products: AggregateStore<Product>;
   consents: AggregateStore<ConsentRecord>;
   deletionRequests: AggregateStore<DeletionRequest>;
@@ -134,6 +138,7 @@ export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryA
     passportCorrections: new MemoryStore(outbox),
     designs: new MemoryStore(outbox),
     designVersions: new MemoryStore(outbox),
+    designImages: new MemoryStore(outbox),
     products: new MemoryStore(outbox),
     consents: new MemoryStore(outbox),
     deletionRequests: new MemoryStore(outbox),
@@ -178,6 +183,7 @@ export function postgresStores(db: Databases): Stores {
     passportCorrections: new PgStore(at("passport"), "passport.corrections"),
     designs: new PgStore(at("design"), "design.designs"),
     designVersions: new PgStore(at("design"), "design.versions"),
+    designImages: new PgStore(at("design"), "design.images"),
     products: new PgStore(at("catalog"), "catalog.products"),
     consents: new PgStore(at("privacy"), "privacy.consents"),
     deletionRequests: new PgStore(at("privacy"), "privacy.deletion_requests"),
@@ -318,7 +324,9 @@ export function createApp(
     log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); },
     allowance: async (userId) => (await aiCounter.hit([{ key: `design-ai:user:${userId}`, limit: { limit: config.studio?.aiDailyLimit ?? 40, windowSeconds: 86_400 } }], Date.now()))[0] === 0,
   });
-  app.use(designRouter({ enabled: config.studio?.enabled ?? false, designs: stores.designs, versions: stores.designVersions, properties: stores.properties, assistant: designAssistant, report: createReportSource({ workspaces: stores.workspaces, jobs: stores.opsJobs, drafts: stores.drafts }), customerAppUrl: config.customerAppUrl, rates: stores.costLibrary, products: shownProducts(stores.products), openQuotes: async (designId) => (await findEvery(stores.quoteRequests, { designId })).some((r) => requestStatus(r.data, new Date().toISOString()) === "OPEN") }));
+  const scanner = integrations.scanner ?? new NoScanner("not-configured");
+  app.use(designImagesRouter({ enabled: config.studio?.enabled ?? false, designs: stores.designs, images: stores.designImages, storage: integrations.storage, scanner }));
+  app.use(designRouter({ deleteImages: (designId) => deleteDesignImages({ images: stores.designImages, storage: integrations.storage }, { designId }), enabled: config.studio?.enabled ?? false, designs: stores.designs, versions: stores.designVersions, properties: stores.properties, assistant: designAssistant, report: createReportSource({ workspaces: stores.workspaces, jobs: stores.opsJobs, drafts: stores.drafts }), customerAppUrl: config.customerAppUrl, rates: stores.costLibrary, products: shownProducts(stores.products), openQuotes: async (designId) => (await findEvery(stores.quoteRequests, { designId })).some((r) => requestStatus(r.data, new Date().toISOString()) === "OPEN") }));
   const checklistFor = async (jobId: string) => {
     const job = await stores.inspectionJobs.get(jobId);
     const version = job ? await stores.checklists.get(job.data.checklistId) : null;
@@ -351,9 +359,9 @@ export function createApp(
   app.use(inspectorsRouter({ inspectors: stores.inspectors, jobs: stores.opsJobs }));
   app.use(supportRouter({ cases: stores.cases, jobs: stores.opsJobs }));
   app.use(devicesRouter({ devices: stores.devices }));
-  app.use(privacyRouter({ consents: stores.consents, requests: stores.deletionRequests, policies, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportShares: stores.passportShares, passportCorrections: stores.passportCorrections, designs: stores.designs, designVersions: stores.designVersions, devices: stores.devices, quoteRequests: stores.quoteRequests, vendorProjects: stores.vendorProjects, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
+  app.use(privacyRouter({ consents: stores.consents, requests: stores.deletionRequests, policies, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportShares: stores.passportShares, passportCorrections: stores.passportCorrections, designs: stores.designs, designVersions: stores.designVersions, designImages: stores.designImages, devices: stores.devices, quoteRequests: stores.quoteRequests, vendorProjects: stores.vendorProjects, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
   app.use(staffRouter({ ...(integrations.staff ? { directory: integrations.staff } : {}) }));
-  app.use(documentsRouter({ documents: stores.documents, properties: stores.properties, storage: integrations.storage, features }));
+  app.use(documentsRouter({ documents: stores.documents, properties: stores.properties, storage: integrations.storage, scanner, features }));
   app.use(documentReviewRouter({ documents: stores.documents, storage: integrations.storage, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(reportDraftRouter({ reports: stores.reports, jobs: stores.opsJobs, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(costLibraryRouter({ items: stores.costLibrary }));
@@ -372,6 +380,7 @@ export function createApp(
       jobs: stores.opsJobs,
       passportEntries: stores.passportEntries,
       storage: integrations.storage,
+      scanner,
       designs: createDesignQuoteSource({ enabled: config.studio?.enabled ?? false, designs: stores.designs, versions: stores.designVersions, properties: stores.properties, rates: stores.costLibrary }),
     }),
   );

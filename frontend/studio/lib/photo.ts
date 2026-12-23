@@ -27,6 +27,15 @@ export async function readPhoto(file: File): Promise<Photo> {
   return { name: file.name.slice(0, 80), preview, colours: photoColours(small.pen.getImageData(0, 0, small.canvas.width, small.canvas.height).data, small.canvas.width, small.canvas.height) };
 }
 
+/** A photo to keep: turned the right way up and smaller, as a JPEG. The server cleans and checks what it gets again. */
+export async function photoCopy(file: File): Promise<Blob> {
+  const { draw, close } = await decode(file), { canvas } = draw(2400);
+  close();
+  const copy = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+  if (!copy) throw new Error(NOT_READ);
+  return copy;
+}
+
 export type PlanPicture = { url: string; width: number; height: number };
 /** A floor plan to draw over: sharp enough to read its sizes, small enough for a phone. Release the url when done. */
 export async function planPicture(file: File): Promise<PlanPicture> {

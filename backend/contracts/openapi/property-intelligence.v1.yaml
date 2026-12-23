@@ -123,6 +123,19 @@ paths:
     get: { tags: [Design], summary: "The design's quote requests with their quotes, and the projects that came from them", operationId: listDesignQuoteRequests, parameters: [{ name: designId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/designs/{designId}/report:
     delete: { tags: [Design], summary: "The owner stops using the property's report in this design. The findings leave at once; the rooms keep their sizes", operationId: unlinkDesignReport, parameters: [{ name: designId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "204": { description: No longer linked }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/designs/{designId}/images:
+    get: { tags: [Design], summary: "Photos kept with a design, the wording to agree to, and whether photos can be added here (a virus scanner is set up). 404 while the Design Studio is off", operationId: listDesignImages, parameters: [{ name: designId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+    post:
+      tags: [Design]
+      summary: "Keep a photo with a design (at most 20, 10 MB each). The body is the picture. Needs the version of the wording the customer agreed to. The virus check runs first; then place, time and device details are removed, and only the cleaned copy is kept. The same photo twice is kept once (200)"
+      operationId: addDesignImage
+      parameters: [{ name: designId, in: path, required: true, schema: { type: string } }, { name: purpose, in: query, required: true, schema: { type: string, enum: [ROOM, FLOOR_PLAN, STYLE] } }, { name: consent, in: query, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody: { required: true, content: { image/jpeg: { schema: { type: string, format: binary } }, image/png: { schema: { type: string, format: binary } }, image/webp: { schema: { type: string, format: binary } } } }
+      responses: { "201": { description: Kept }, "200": { description: This photo was already kept }, "422": { description: Refused by the virus check, not a picture, or no agreement }, "503": { description: Virus scanning is not set up or did not answer }, default: { $ref: "#/components/responses/Error" } }
+  /v1/designs/{designId}/images/{imageId}:
+    delete: { tags: [Design], summary: "Delete a photo: the file and what is known about it", operationId: deleteDesignImage, parameters: [{ name: designId, in: path, required: true, schema: { type: string } }, { name: imageId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "204": { description: Deleted }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/designs/{designId}/images/{imageId}/content:
+    get: { tags: [Design], summary: "The photo itself, for its owner only", operationId: getDesignImage, parameters: [{ name: designId, in: path, required: true, schema: { type: string } }, { name: imageId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: The picture }, default: { $ref: "#/components/responses/Error" } } }
   /v1/design-properties:
     get: { tags: [Design], summary: "The customer's own properties with a delivered report, to offer when a design starts: title, city, how many rooms were measured, how many findings are open. Counts only, before the owner agrees", operationId: listDesignProperties, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/design-briefs:

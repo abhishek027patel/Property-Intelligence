@@ -658,3 +658,17 @@ Still switched off (`STUDIO_ENABLED`). No picture is uploaded, sent to an AI pro
 Tested with synthetic pictures only, in Chrome at computer and phone width.
 
 Not done: real photos and real floor plans (the plan asks for 30 Indian ones); PDF plans; angled walls; a photo in the first message; AI that recognises materials, shapes or rooms; a restyled photo (4c), which needs an image provider and safe uploads.
+
+## 50. Safe uploads, for the Design Studio and for documents (`studio-3d-plan.md` phase 4, second part; SSOT 57, 59, 137.13) — 23 Dec 2026
+
+The first two points change uploads that already exist, not only the Studio.
+
+- ✅ **Virus check** (`MALWARE_SCANNER=clamav`, `platform/malware.ts`): ClamAV, open source, on our own servers, so files go to no outside service. Used for property documents, vendor files and Studio photos. A file with a finding is deleted; a check that did not answer keeps the upload waiting and is never read as clean. Compose profile `scan`; Kubernetes `base/clamav.yaml`, reachable only from the API.
+- ✅ **Documents and vendor files** (`platform/upload-check.ts`): their real kind is read from the file, not from its name. The checked file is stored under a new name, because the signed link still works for some minutes and could have replaced it after the check.
+- ✅ **Photos kept with a design**: only after the customer agreed (the version of the wording is stored), at most 20, for their owner only. The server takes out place, time, phone, notes, previews and anything hidden after the picture's end, without touching the picture (`@pi/domain/image-file`). They go with the photo, the design or the account, and are listed in the data export. They are sent to no AI service.
+- ✅ Requests over the size limit now answer 413; before, they answered 500.
+
+Tested against the real ClamAV with a harmless signature of our own, real camera data, and in Chrome at computer and phone width.
+
+Not done: inspectors' photos and videos (staff app, resumable uploads) and catalogue 3D files are not virus-checked; documents accepted before today were not checked; a photo has no automatic delete date.
+- 👤 Owner: a lawyer's check of the photo wording (`DESIGN_IMAGE_CONSENT`, marked draft); how long photos may be kept; about 2 GB of memory for ClamAV on the server. Without `MALWARE_SCANNER` documents are still accepted unchecked, with a warning at startup.

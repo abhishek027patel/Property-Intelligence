@@ -7,6 +7,7 @@ import { RazorpayGateway } from "./razorpay.ts";
 import { EmailNotifier, MultiNotifier, WhatsAppCloudNotifier } from "./notifiers.ts";
 import { KeycloakStaffDirectory, NotConfiguredStaffDirectory, type StaffDirectory } from "./staff-directory.ts";
 import { createLlmProvider } from "./llm-providers.ts";
+import { ClamAvScanner, NoScanner, type MalwareScanner } from "./malware.ts";
 import { ExpoPushSender, LogPushSender, type PushSender } from "./push.ts";
 
 /**
@@ -64,6 +65,8 @@ export interface ObjectStorage {
   /** Size and SHA-256 of a stored object, or null if it is not there. */
   stat(objectKey: string): Promise<StoredObject | null>;
   read(objectKey: string): Promise<Readable | null>;
+  /** Writes a file the API holds itself: one it checked, or a cleaned copy of one. */
+  put(objectKey: string, contentType: string, bytes: Uint8Array): Promise<void>;
   /** Removes an object; no error if it is already gone (erasure requests, SSOT 59). */
   delete(objectKey: string): Promise<void>;
   /**
@@ -86,6 +89,9 @@ export class NotConfiguredStorage implements ObjectStorage {
     throw notConfigured("Object storage");
   }
   async read(): Promise<Readable | null> {
+    throw notConfigured("Object storage");
+  }
+  async put(): Promise<void> {
     throw notConfigured("Object storage");
   }
   async delete(): Promise<void> {
@@ -166,6 +172,8 @@ export class LogNotifier implements Notifier {
 export type Integrations = {
   llm: LlmProvider;
   storage: ObjectStorage;
+  /** Virus check for uploads; optional so hand-built tests need not name one. */
+  scanner?: MalwareScanner;
   payments: PaymentGateway;
   notifier: Notifier;
   /** Staff accounts (Admin · Staff); optional so tests that do not use it need not build one. */
@@ -178,7 +186,10 @@ export function createIntegrations(config: Config): Integrations {
   if (config.objectStorage.provider === "local" && !config.objectStorage.signingKey && process.env.NODE_ENV !== "test") {
     console.warn(JSON.stringify({ level: "warn", msg: "OBJECT_STORAGE_SIGNING_KEY not set: upload links stop working after a restart" }));
   }
+  const m = config.malware ?? { provider: null, host: "", port: 0 };
+  if (!m.provider && config.objectStorage.provider !== "none" && process.env.NODE_ENV !== "test") console.warn(JSON.stringify({ level: "warn", msg: "MALWARE_SCANNER not set: uploaded documents are not checked for viruses, and photos in the Design Studio are refused" }));
   return {
+    scanner: m.provider === "clamav" ? new ClamAvScanner({ host: m.host, port: m.port }) : new NoScanner(m.provider ?? "not-configured"),
     llm:
       config.llm.provider && config.llm.model
         ? createLlmProvider(config.llm.provider, { model: config.llm.model, apiKey: config.llm.apiKey, baseUrl: config.llm.baseUrl })
