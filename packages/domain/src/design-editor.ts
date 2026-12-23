@@ -163,7 +163,7 @@ export function createDesignEditor(start: DesignData) {
     const spec = ITEM_TYPES[n.type], name = n.name ?? spec.name;
     const item: DesignItem = { id: newId(n.type), roomId: r.id, type: n.type, name, x: 0, y: 0, width: n.width ?? spec.width, depth: n.depth ?? spec.depth, height: n.height ?? spec.height, rotation: 0, status: "PROPOSED", finish: n.finish ?? null };
     const spot = findSpot(now, r, item, { wall });
-    return spot !== null && apply([{ op: "addItem", item: spot }], `Added ${one(name)} (${mmText(item.width)} wide) in ${r.name}.`);
+    return spot !== null && apply([{ op: "addItem", item: spot }], `Added ${one(name)} (${mmText(item.width)} wide) ${wall ? `on the ${WALL_NAMES[wall]} wall of` : "in"} ${r.name}.`);
   };
   const noFit = (n: NewItem, where: DesignRoom[], another = false) => {
     const spec = ITEM_TYPES[n.type], name = n.name ?? spec.name;
@@ -182,8 +182,9 @@ export function createDesignEditor(start: DesignData) {
       const name = n.name ?? ITEM_TYPES[n.type].name;
       if (!rooms.length) return refuse(`Tell me which room the ${lower(name)} should go in.`);
       const wanted = Math.min(6, Math.max(1, Math.round(count))), before = done.length;
-      let added = 0;
-      while (added < wanted && rooms.some((r) => (wall && place(n, r, wall)) || place(n, r))) added++;
+      let added = 0, elsewhere = false;
+      while (added < wanted && rooms.some((r) => (wall && place(n, r, wall)) || (place(n, r) && (elsewhere ||= Boolean(wall), true)))) added++;
+      if (elsewhere) notes.push(`There was no free place on the ${WALL_NAMES[wall!]} wall for ${wanted > 1 ? "all of them" : `the ${lower(name)}`}, so I used another.`);
       // Said once: "Added 2 plants (450 mm wide) in Living and dining."
       const said = done.slice(before);
       if (added > 1 && new Set(said).size === 1) done.splice(before, said.length, said[0]!.replace(`Added ${one(name)} (`, `Added ${added} ${lower(plural(name))} (`));
@@ -216,12 +217,27 @@ export function createDesignEditor(start: DesignData) {
     },
     moveToRoom(i: DesignItem, rooms: DesignRoom[], wall?: Wall | null): boolean {
       for (const r of rooms) {
-        const spot = (wall && findSpot(now, r, i, { wall })) || findSpot(now, r, i);
-        if (spot && apply([{ op: "updateItem", id: i.id, set: { roomId: r.id, x: spot.x, y: spot.y, rotation: spot.rotation } }], `Moved ${lower(i.name)} to ${r.name}.`)) return true;
+        const wished = wall && findSpot(now, r, i, { wall }), spot = wished || findSpot(now, r, i);
+        if (spot && apply([{ op: "updateItem", id: i.id, set: { roomId: r.id, x: spot.x, y: spot.y, rotation: spot.rotation } }], `Moved ${lower(i.name)} to ${wished ? `the ${WALL_NAMES[wall]} wall of ` : ""}${r.name}.`)) {
+          if (wall && !wished) notes.push(`There was no free place on the ${WALL_NAMES[wall]} wall of ${r.name}, so I used another.`);
+          return true;
+        }
       }
       return refuse(`${i.name} does not fit in ${orList(rooms)} with what is there now.`);
     },
     /** Another place in the same room; with a wall, that wall or nothing. */
+    /** To any other wall: "away from the north wall". */
+    moveOff(i: DesignItem, wall: Wall): boolean {
+      const r = room(i.roomId)!;
+      for (const w of WALLS) {
+        const spot = w === wall ? null : findSpot(now, r, i, { wall: w });
+        // A place in the corner still touches the wall to avoid.
+        const f = spot && footprint(spot), l = wallLine(r, wall);
+        if (!spot || !f || Math.min(...(l.across === "x" ? [f.y, f.y + f.h] : [f.x, f.x + f.w]).map((v) => Math.abs(v - l.at))) < 200) continue;
+        if (apply([{ op: "updateItem", id: i.id, set: { x: spot.x, y: spot.y, rotation: spot.rotation } }], `Moved ${lower(i.name)} away from the ${WALL_NAMES[wall]} wall of ${r.name}, to the ${WALL_NAMES[w]} wall.`)) return true;
+      }
+      return refuse(`There is no free place for ${lower(i.name)} in ${r.name} away from the ${WALL_NAMES[wall]} wall.`);
+    },
     moveElsewhere(i: DesignItem, wall?: Wall | null): boolean {
       const r = room(i.roomId)!;
       const spot = findSpot(now, r, i, wall ? { wall } : { avoid: { x: i.x, y: i.y } });
@@ -248,6 +264,10 @@ export function createDesignEditor(start: DesignData) {
     },
     setFinish(i: DesignItem, finish: string): boolean {
       return apply([{ op: "updateItem", id: i.id, set: { finish } }], `Finish of ${lower(i.name)} in ${room(i.roomId)!.name}: ${finish}.`);
+    },
+    setNorth(side: Wall): boolean {
+      if (now.north === side) return refuse(`North is already at the ${WALL_NAMES[side]} of the plan.`);
+      return apply([{ op: "setNorth", side }], `North is at the ${WALL_NAMES[side]} of the plan.`);
     },
     setStyle(style: DesignStyle): boolean {
       if (now.style?.name === style.name && now.style.notes === style.notes) return refuse(`The design already uses ${style.name}.`);

@@ -49,7 +49,7 @@ const itemSchema = z.object({
 });
 const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
 const styleSchema = z.object({ name: z.string().max(60), notes: z.string().max(400), palette: z.object({ floor: hex, tile: hex, wood: hex, fabric: hex, stone: hex }).nullable().optional() }).nullable();
-const dataSchema = z.object({ rooms: z.array(roomSchema).max(L.rooms), openings: z.array(openingSchema).max(L.openings), items: z.array(itemSchema).max(L.items), style: styleSchema });
+const dataSchema = z.object({ rooms: z.array(roomSchema).max(L.rooms), openings: z.array(openingSchema).max(L.openings), items: z.array(itemSchema).max(L.items), style: styleSchema, north: z.enum(["N", "E", "S", "W"]).optional() });
 const opSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("addRoom"), room: roomSchema }),
   z.object({ op: z.literal("updateRoom"), id, set: roomSchema.omit({ id: true }).partial() }),
@@ -62,6 +62,7 @@ const opSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("updateItem"), id, set: itemSchema.omit({ id: true }).partial() }),
   z.object({ op: z.literal("removeItem"), id }),
   z.object({ op: z.literal("setStyle"), style: styleSchema }),
+  z.object({ op: z.literal("setNorth"), side: z.enum(["N", "E", "S", "W"]).nullable() }),
 ]);
 const linkFields = { propertyId: z.string().max(80).nullable().default(null), useReportData: z.boolean().default(false) };
 const createSchema = z.object({

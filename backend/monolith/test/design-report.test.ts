@@ -149,3 +149,17 @@ test("parts and cost: quantities from the design, prices only from the cost libr
   assert.equal((await call("GET", path, undefined, "someone-else")).status, 404);
   assert.equal((await call("GET", `/v1/designs/${id}/versions/9/parts`)).status, 404);
 });
+
+test("north: said in the chat, kept through later versions, and the damp wall is then known", async () => {
+  const id = (await call("POST", "/v1/design-briefs", brief)).body.view.design.id as string;
+  const say = async (baseVersion: number, message: string) => (await call("POST", `/v1/designs/${id}/messages`, { baseVersion, message })).body;
+  const damp = (v: { report: { notes: { findingId: string; wall: string | null; advice: string }[] } }) => v.report.notes.find((n) => n.findingId === "F-014")!;
+  assert.equal(damp((await say(1, "North is to the right")).view).wall, null, "the bedroom is not joined up yet");
+  const joined = await say(2, "The primary bedroom is below the living room");
+  assert.equal(joined.view.version.data.north, "E");
+  assert.equal(damp(joined.view).wall, "E");
+  assert.match(damp(joined.view).advice, /the north wall is the right wall of Primary bedroom/);
+  const back = await call("POST", `/v1/designs/${id}/versions`, { baseVersion: 3, data: joined.view.version.data });
+  assert.equal(back.body.version.data.north, "E", "going back to a version keeps its north");
+  assert.equal((await call("POST", `/v1/designs/${id}/versions`, { baseVersion: 4, patch: [{ op: "setNorth", side: "UP" }] })).status, 400);
+});

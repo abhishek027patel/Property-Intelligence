@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { DESIGN_LIMITS, designLabelText, designTitleProblem, measurementLabel } from "@pi/domain/design";
+import { WALL_NAMES } from "@pi/domain/design-editor";
 import { issueLabel, verificationLabel } from "@pi/domain/trust";
 import { paletteFor, readDesignRequest } from "@pi/domain/design-requests";
 import { AI_NOTICE, designs, errorMessage, errorStatus, takeNote, type DesignView, type VersionItem } from "@/lib/designs";
 import { signIn, useWho } from "@/lib/session";
 import Arrange from "./arrange";
+import Compass from "./compass";
 import Composer from "./composer";
 import Parts from "./parts";
 import Plan from "./plan";
@@ -233,7 +235,7 @@ export default function Workspace({ designId }: { designId: string }) {
             />
           ) : (
             <div className="st-canvas" role="region" aria-label="Plan" tabIndex={0}>
-              <Plan data={data} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} flagged={flagged} />
+              <Plan data={data} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} flagged={flagged} walls={report?.notes.flatMap((n) => (n.roomId && n.wall ? [{ roomId: n.roomId, wall: n.wall }] : []))} />
             </div>
           )}
           {!old && !arranging && data.rooms.length > 1 && (
@@ -243,6 +245,12 @@ export default function Workspace({ designId }: { designId: string }) {
             </div>
           )}
           <ul className="st-labels" aria-label="About this design">{shown.labels.map((l) => <li key={l}>{designLabelText[l]}</li>)}</ul>
+          {!old && !arranging && data.rooms.length > 0 && (
+            <Compass
+              key={data.north ?? "none"} north={data.north} busy={busy}
+              onSave={(side) => void run(async () => saved(await designs.save(designId, { baseVersion: latest.version.version, patch: [{ op: "setNorth", side }], summary: `North is at the ${WALL_NAMES[side]} of the plan.` })))}
+            />
+          )}
           {report && (
             <section className="st-report" aria-labelledby="report-title">
               <h2 id="report-title">From the report of {report.title}</h2>

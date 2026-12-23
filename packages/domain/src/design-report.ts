@@ -10,10 +10,10 @@
  * Notes are worked out from the report each time and are never stored in the design, so they are always current and stop
  * the moment the owner withdraws their agreement.
  */
-import { createDesignEditor, lower } from "./design-editor.ts";
+import { createDesignEditor, lower, WALL_NAMES } from "./design-editor.ts";
 import { layInRows } from "./design-rooms.ts";
-import { MAIN_ROOM, roomTypeOf, roomTypesIn } from "./design-requests.ts";
-import { DESIGN_LIMITS, type DesignData, type DesignRoom, type ItemType, type RoomType } from "./design.ts";
+import { compassIn, MAIN_ROOM, roomTypeOf, roomTypesIn } from "./design-requests.ts";
+import { compassSide, DESIGN_LIMITS, footprint, roomGroups, wallLine, type DesignData, type DesignItem, type DesignRoom, type ItemType, type RoomType, type Wall } from "./design.ts";
 import type { RoomDimension } from "./inspection.ts";
 import type { Finding } from "./property.ts";
 
@@ -68,6 +68,8 @@ export type ConditionNote = {
   /** The room in this design, when the location names one; null for the rest of the home. */
   roomId: string | null;
   roomName: string | null;
+  /** The side of that room on the plan, when the report names a compass wall and the owner said where north is. */
+  wall: Wall | null;
   /** What it means for this design. */
   advice: string;
   /** Items the advice is about. */
@@ -111,6 +113,19 @@ const list = (names: string[]) => {
   return n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)}` : (n[0] ?? "");
 };
 
+/** "North wall", "eastern side wall"; not "north-east wall" or "north-facing bedroom". */
+const COMPASS_WALL = /(?<![-\w])(north|south|east|west)(ern)? (side )?wall\b/i;
+const NEAR = 150;
+/** Items standing against one wall of their room. */
+function against(data: DesignData, room: DesignRoom, wall: Wall): DesignItem[] {
+  const l = wallLine(room, wall);
+  return data.items.filter((i) => {
+    if (i.roomId !== room.id) return false;
+    const f = footprint(i), [a, b] = l.across === "x" ? [f.y, f.y + f.h] : [f.x, f.x + f.w];
+    return Math.min(Math.abs(a - l.at), Math.abs(b - l.at)) <= NEAR;
+  });
+}
+
 export const openFindings = (findings: readonly Finding[]) => findings.filter((f) => !SETTLED.includes(f.issue));
 
 export function conditionNotes(data: DesignData, findings: readonly Finding[]): ConditionNote[] {
@@ -119,26 +134,36 @@ export function conditionNotes(data: DesignData, findings: readonly Finding[]): 
       const room = roomForLocation(data.rooms, f.location);
       const here = room ? data.items.filter((i) => i.roomId === room.id) : [];
       const text = `${f.title} ${f.summary}`;
+      const said = room && COMPASS_WALL.exec(f.location), direction = said && compassIn(said[0]);
+      // A room that is not joined to the plan yet may still be the wrong way round.
+      const placed = room !== null && (!data.layout || data.rooms.length === 1 || roomGroups(data.rooms).some((g) => g.length > 1 && g.includes(room)));
+      const wall = direction && data.north && placed ? compassSide(direction, data.north) : null;
       let about = here.slice(0, 0), advice: string;
       if (MOISTURE.test(text)) {
-        about = here.filter((i) => DAMP_ITEMS.includes(i.type));
-        advice = about.length ? `Fix the cause and let the wall dry before you put the ${list(about.map((i) => i.name))} here.` : "Fix the cause before painting or fitting anything against the walls.";
-        if (/\bwall\b/i.test(f.location)) advice += " The report names a wall, but this plan does not show which side it is on, so check on site.";
+        about = (wall ? against(data, room!, wall) : here).filter((i) => DAMP_ITEMS.includes(i.type));
+        advice = about.length ? `Fix the cause and let the wall dry before you put the ${list(about.map((i) => i.name))} ${wall ? "against it" : "here"}.` : `Fix the cause before painting ${wall ? "it or fitting anything against it" : "or fitting anything against the walls"}.`;
       } else if (f.system === "Electrical") {
         about = here.filter((i) => POWERED.includes(i.type));
         advice = about.length ? `Have an electrician check this before you connect the ${list(about.map((i) => i.name))}.` : "Have an electrician check this before you add lights, sockets or appliances.";
       } else if (f.system === "Structure" || CRACK.test(text)) {
         advice = "Do not change this area or fix heavy units to it until a qualified engineer has checked it.";
       } else advice = f.recommendation.trim() ? `The report recommends: ${lower(f.recommendation.trim().replace(/\.$/, ""))}.` : "Look at this before you decide on finishes here.";
-      return { findingId: f.id, title: f.title, location: f.location, severity: f.severity, verification: f.verification, issue: f.issue, professionalReview: f.professionalReview, roomId: room?.id ?? null, roomName: room?.name ?? null, advice, itemIds: about.map((i) => i.id) };
+      if (wall) advice += ` On this plan the ${said![1]!.toLowerCase()} wall is the ${WALL_NAMES[wall]} wall of ${room!.name}.`;
+      else if (direction && placed) advice += ` The report names the ${said[1]!.toLowerCase()} wall. Mark where north is to see it on the plan.`;
+      else if (direction) advice += ` The report names the ${said[1]!.toLowerCase()} wall. Join ${room!.name} to the other rooms to see it on the plan.`;
+      else if (/\bwall\b/i.test(f.location)) advice += " The report names a wall, but this plan does not show which one it is, so check on site.";
+      return { findingId: f.id, title: f.title, location: f.location, severity: f.severity, verification: f.verification, issue: f.issue, professionalReview: f.professionalReview, roomId: room?.id ?? null, roomName: room?.name ?? null, wall, advice, itemIds: about.map((i) => i.id) };
     });
 }
 
 /** What to say in the chat when a change puts an item where the report has a warning about it. */
 export function notesForChange(notes: readonly ConditionNote[], before: DesignData): string {
-  const known = new Set(before.items.map((i) => `${i.id}@${i.roomId}`));
   return notes
-    .filter((n) => n.itemIds.some((id) => !known.has(`${id}@${n.roomId}`)))
+    .filter((n) => {
+      const room = before.rooms.find((r) => r.id === n.roomId);
+      const known = !room ? [] : n.wall ? against(before, room, n.wall) : before.items.filter((i) => i.roomId === room.id);
+      return n.itemIds.some((id) => !known.some((i) => i.id === id));
+    })
     .map((n) => `The report has a finding in ${n.roomName}: ${lower(n.title)}. ${n.advice}`)
     .join("\n");
 }
