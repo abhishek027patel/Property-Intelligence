@@ -1,0 +1,10 @@
+{
+  "id": "feature-wall",
+  "description": "One wall alone cannot be done, and the customer must be told.",
+  "template": "2bhk",
+  "request": "Only the wall behind the TV in dark green please, leave the other walls as they are.",
+  "expect": {
+    "nothing": true,
+    "tells": true
+  }
+}

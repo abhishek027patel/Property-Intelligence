@@ -1,5 +1,7 @@
 import { DESIGN_CHANGE_FEATURE, designInputLines, readDesignChange } from "../../domain/ai-design-change.ts";
 import { isReleased } from "../../domain/ai-evaluation.ts";
+import { FIXTURES } from "../../domain/design-lights.ts";
+import { FINISHES } from "../../domain/design-surfaces.ts";
 import { ITEM_TYPES, type DesignData, type DesignPatchOp } from "../../domain/design.ts";
 import { readDesignRequest, requestNotes } from "../../domain/design-requests.ts";
 import type { LlmProvider, LlmRequest } from "../../platform/integrations.ts";
@@ -16,7 +18,7 @@ import type { AiRequestLog } from "../intelligence/intelligence-module.ts";
  *
  * Change PROMPT_VERSION whenever the prompt or request changes, then run `eval:ai design-change` again.
  */
-export const DESIGN_CHANGE_PROMPT_VERSION = "design-change-v1";
+export const DESIGN_CHANGE_PROMPT_VERSION = "design-change-v2";
 
 export const DESIGN_CHANGE_SYSTEM_PROMPT = [
   "You are the interior design assistant of an Indian home design tool. You turn the customer's message into changes to their design. The tool finds the exact places, checks that everything fits, and tells the customer what changed.",
@@ -27,7 +29,11 @@ export const DESIGN_CHANGE_SYSTEM_PROMPT = [
   "{\"do\":\"remove\",\"item\":item id} {\"do\":\"turn\",\"item\":id} {\"do\":\"keep\",\"item\":id} (keep: the customer says it is theirs)",
   "{\"do\":\"resize\",\"item\":id,\"width\"?:mm,\"depth\"?:mm,\"height\"?:mm} {\"do\":\"finish\",\"item\":id,\"finish\":string}",
   "{\"do\":\"move\",\"item\":id,\"room\"?:room id,\"wall\"?:\"N\"|\"E\"|\"S\"|\"W\"} {\"do\":\"replace\",\"item\":id,\"with\":{\"type\":TYPE,...as in add}}",
-  "{\"do\":\"style\",\"name\":short name,\"notes\":one sentence on materials, colours and light,\"palette\":{\"floor\":\"#RRGGBB\",\"tile\":\"#RRGGBB\",\"wood\":\"#RRGGBB\",\"fabric\":\"#RRGGBB\",\"stone\":\"#RRGGBB\"}} (style: only when the customer asks about the look of the whole home)",
+  "{\"do\":\"style\",\"name\":short name,\"notes\":one sentence on materials, colours and light,\"palette\":{\"floor\":\"#RRGGBB\",\"tile\":\"#RRGGBB\",\"wood\":\"#RRGGBB\",\"fabric\":\"#RRGGBB\",\"stone\":\"#RRGGBB\"}} (style: only when the customer asks about the look of the whole home; for one room's floor or walls use surface)",
+  "{\"do\":\"surface\",\"rooms\":[room ids],\"part\":\"floor\"|\"walls\",\"finish\":FINISH or null,\"colours\"?:[\"#RRGGBB\" main, second, grout],\"size\"?:mm of one tile,\"shine\"?:0 to 1} (null: back to plain; all the walls of a room together, never one wall)",
+  "{\"do\":\"light\",\"rooms\":[room ids],\"fixture\"?:FIXTURE,\"count\"?:number,\"at\"?:item id it hangs over or stands by,\"kelvin\"?:2200 to 6500,\"brightness\"?:0.1 to 1} (without a fixture: changes the lights that are there) {\"do\":\"noLight\",\"rooms\":[room ids],\"fixture\"?:FIXTURE}",
+  `FINISH is one of ${Object.entries(FINISHES).map(([k, v]) => `${k} (${v.name})`).join(", ")}. Paint is for walls only. Give the colours the customer names; otherwise leave them out.`,
+  `FIXTURE is one of ${Object.entries(FIXTURES).map(([k, v]) => `${k} (${v.name})`).join(", ")}. Warm light is about 2700 K, neutral 4000, cool 5000 or more. Lights show the look only: never call them an electrical plan.`,
   `TYPE is one of ${Object.entries(ITEM_TYPES).map(([k, v]) => `${k} (${v.width}x${v.depth})`).join(", ")}. The sizes are the usual ones in mm, used when you give none. For anything else use OTHER with a name, width, depth and height.`,
   "Never give coordinates. A wall is a side of the plan: N top, E right, S bottom, W left. To put something by a window or door, use the wall it is on. Rooms, walls, doors and windows cannot be changed.",
   "Use only the room and item ids in the design. Do exactly what was asked and nothing else: do not restyle, tidy or add extras. When the customer asks for a whole home or describes how they live, add what that needs and no more.",

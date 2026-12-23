@@ -1,7 +1,7 @@
 "use client";
 
 import type { DesignData, DesignItem, ModuleType, StylePalette } from "@pi/domain/design";
-import { finishColour, paletteFor } from "@pi/domain/design-requests";
+import { finishColour, paletteFor } from "@pi/domain/design-style";
 import { fitOf, fitText, loftHeight, MODULE_NAMES, wallCabinets, WALL_CABINET } from "@pi/domain/design-modules";
 
 const LINE = "#3F3F46";

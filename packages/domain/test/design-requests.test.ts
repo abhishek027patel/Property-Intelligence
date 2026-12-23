@@ -79,11 +79,17 @@ test("a place next to something else is reported, not silently ignored", () => {
 });
 
 test("a colour for one thing does not restyle the whole home", () => {
-  for (const t of ["change the walls to white", "make the sofa white", "a white sofa"]) {
+  for (const t of ["make the sofa white", "a white sofa"]) {
     const r = run(plan(), t);
     assert.equal(r.data.style, null, t);
     assert.equal(r.notUnderstood.length, 1, t);
   }
+});
+
+test("white walls are about the walls, not the home's style", () => {
+  const r = run(plan(), "change the walls to white");
+  assert.equal(r.data.style, null);
+  assert.ok(r.data.rooms.every((x) => x.surfaces?.walls?.finishId === "paint" && !x.surfaces.floor));
 });
 
 test("a negative is never done", () => {

@@ -1,0 +1,15 @@
+{
+  "id": "floor-hindi",
+  "description": "Hindi: a wooden floor in the hall.",
+  "template": "2bhk",
+  "request": "हॉल में लकड़ी का फर्श लगा दो।",
+  "expect": {
+    "surfaces": [
+      {
+        "room": "living",
+        "part": "floor",
+        "match": "wood"
+      }
+    ]
+  }
+}

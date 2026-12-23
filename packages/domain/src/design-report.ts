@@ -12,7 +12,7 @@
  */
 import { createDesignEditor, lower, WALL_NAMES } from "./design-editor.ts";
 import { layInRows } from "./design-rooms.ts";
-import { compassIn, MAIN_ROOM, roomTypeOf, roomTypesIn } from "./design-requests.ts";
+import { compassIn, MAIN_ROOM, roomTypeOf, roomTypesIn } from "./design-words.ts";
 import { compassSide, DESIGN_LIMITS, footprint, roomGroups, wallLine, type DesignData, type DesignItem, type DesignRoom, type ItemType, type RoomType, type Wall } from "./design.ts";
 import type { RoomDimension } from "./inspection.ts";
 import type { Finding } from "./property.ts";

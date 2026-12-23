@@ -1,0 +1,15 @@
+{
+  "id": "pendants-table",
+  "description": "Two pendants over a table.",
+  "template": "2bhk",
+  "request": "Hang two pendants above our dining table.",
+  "expect": {
+    "lights": [
+      {
+        "room": "living",
+        "fixture": "PENDANT",
+        "min": 2
+      }
+    ]
+  }
+}

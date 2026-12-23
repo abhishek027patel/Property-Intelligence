@@ -1,0 +1,15 @@
+{
+  "id": "walls-hinglish",
+  "description": "Hinglish: wall colour.",
+  "template": "2bhk",
+  "request": "Master bedroom ki deewar halki neeli kar do.",
+  "expect": {
+    "surfaces": [
+      {
+        "room": "master",
+        "part": "walls",
+        "match": "blue"
+      }
+    ]
+  }
+}

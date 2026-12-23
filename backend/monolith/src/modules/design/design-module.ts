@@ -11,6 +11,8 @@ import {
   designSummary,
   designTitleProblem,
   ITEM_TYPE_KEYS,
+  LIGHT_FIXTURES,
+  SURFACE_PARTS,
   layoutOf,
   MEASUREMENT_SOURCES,
   OPENING_KINDS,
@@ -33,6 +35,8 @@ import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
 import { findEvery, type AggregateStore, type Stored } from "../../platform/store.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
+import { LIGHT_LIMITS } from "../../domain/design-lights.ts";
+import { FINISH_IDS } from "../../domain/design-surfaces.ts";
 import type { DesignAssistant } from "./design-assistant.ts";
 import type { PropertyReport, ReportSource } from "./design-report-source.ts";
 
@@ -40,7 +44,9 @@ import type { PropertyReport, ReportSource } from "./design-report-source.ts";
 const L = DESIGN_LIMITS;
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, "Ids are letters, digits, - and _ (up to 40).");
 const mm = z.number().int();
-const roomSchema = z.object({ id, name: z.string().max(60), type: z.enum(ROOM_TYPES), x: mm, y: mm, width: mm, depth: mm, ceilingHeight: mm.nullable(), measurement: z.enum(MEASUREMENT_SOURCES) });
+const finishSchema = z.object({ finishId: z.enum(FINISH_IDS as [string, ...string[]]), colours: z.array(z.string().regex(/^#[0-9A-Fa-f]{6}$/)).min(1).max(3).optional(), sizeMm: mm.optional(), shine: z.number().min(0).max(1).optional() });
+const lightSchema = z.object({ id, roomId: id, kind: z.enum(["AMBIENT", "TASK", "ACCENT"]), fixture: z.enum(LIGHT_FIXTURES), x: mm, y: mm, heightMm: mm, kelvin: mm, brightness: z.number().min(0).max(1) });
+const roomSchema = z.object({ surfaces: z.object({ floor: finishSchema.optional(), walls: finishSchema.optional() }).optional(), id, name: z.string().max(60), type: z.enum(ROOM_TYPES), x: mm, y: mm, width: mm, depth: mm, ceilingHeight: mm.nullable(), measurement: z.enum(MEASUREMENT_SOURCES) });
 const openingSchema = z.object({ id, roomId: id, kind: z.enum(OPENING_KINDS), wall: z.enum(WALLS), offset: mm, width: mm });
 const rotation = z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]);
 const itemSchema = z.object({
@@ -50,7 +56,7 @@ const itemSchema = z.object({
 });
 const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
 const styleSchema = z.object({ name: z.string().max(60), notes: z.string().max(400), palette: z.object({ floor: hex, tile: hex, wood: hex, fabric: hex, stone: hex }).nullable().optional() }).nullable();
-const dataSchema = z.object({ rooms: z.array(roomSchema).max(L.rooms), openings: z.array(openingSchema).max(L.openings), items: z.array(itemSchema).max(L.items), style: styleSchema, north: z.enum(["N", "E", "S", "W"]).optional() });
+const dataSchema = z.object({ rooms: z.array(roomSchema).max(L.rooms), openings: z.array(openingSchema).max(L.openings), items: z.array(itemSchema).max(L.items), style: styleSchema, north: z.enum(["N", "E", "S", "W"]).optional(), lights: z.array(lightSchema).max(LIGHT_LIMITS.all).optional() });
 const opSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("addRoom"), room: roomSchema }),
   z.object({ op: z.literal("updateRoom"), id, set: roomSchema.omit({ id: true }).partial() }),
@@ -64,6 +70,8 @@ const opSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("removeItem"), id }),
   z.object({ op: z.literal("setStyle"), style: styleSchema }),
   z.object({ op: z.literal("setNorth"), side: z.enum(["N", "E", "S", "W"]).nullable() }),
+  z.object({ op: z.literal("setSurface"), roomId: id, part: z.enum(SURFACE_PARTS), finish: finishSchema.nullable() }),
+  z.object({ op: z.literal("setLights"), roomId: id, lights: z.array(lightSchema).max(LIGHT_LIMITS.perRoom) }),
 ]);
 const linkFields = { propertyId: z.string().max(80).nullable().default(null), useReportData: z.boolean().default(false) };
 const createSchema = z.object({

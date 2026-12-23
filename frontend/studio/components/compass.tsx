@@ -2,7 +2,7 @@
 
 import { lazy, Suspense, useState } from "react";
 import { WALLS, type Wall } from "@pi/domain/design";
-import { WALL_NAMES } from "@pi/domain/design-editor";
+import { WALL_NAMES } from "@pi/domain/design-style";
 
 const CompassEditor = lazy(() => import("./compass-editor"));
 

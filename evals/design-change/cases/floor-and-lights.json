@@ -1,0 +1,21 @@
+{
+  "id": "floor-and-lights",
+  "description": "Two wishes in one message.",
+  "template": "2bhk",
+  "request": "Dark herringbone wood in the living room and hidden strip lighting around its ceiling.",
+  "expect": {
+    "surfaces": [
+      {
+        "room": "living",
+        "part": "floor",
+        "match": "herringbone"
+      }
+    ],
+    "lights": [
+      {
+        "room": "living",
+        "fixture": "STRIP"
+      }
+    ]
+  }
+}

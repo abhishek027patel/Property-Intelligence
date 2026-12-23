@@ -5,7 +5,6 @@ import {
   type DesignCheck, type DesignData, type DesignLabel, type DesignPatchOp, type DesignSummary, type VersionSource,
 } from "@pi/domain/design";
 import { conditionNotes, designFromInspection, measuredRooms, notesForChange, openFindings, type ConditionNote } from "@pi/domain/design-report";
-import { readDesignBrief, readDesignRequest, requestNotes } from "@pi/domain/design-requests";
 import type { PartsList } from "@pi/domain/design-parts";
 import { sampleProperty, sampleReport as sampleHealthReport } from "@pi/domain/sample-report";
 import { ApiError, createApiClient } from "@pi/web-auth/api";
@@ -102,11 +101,14 @@ function keepVersion(id: string, base: DesignData, c: Change) {
   k.updatedAt = new Date().toISOString();
   k.versions.push({ version: k.versions.length + 1, source: c.request ? "PROMPT" : "MANUAL", summary: c.summary, request: c.request ?? null, createdAt: k.updatedAt, data: structuredClone(next.data) });
 }
+/** With the API the rules run there; only sample mode needs them here, and only once someone writes. */
+const rules = () => import("@pi/domain/design-requests");
 const sample: Designs = {
   list: async () => ({ ai: false, designs: [...kept].map(([id, k]) => ({ id, title: k.title, latestVersion: k.versions.length, updatedAt: k.updatedAt })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) }),
   reports: async () => [{ ...sampleProperty, propertyId: sampleProperty.id, measuredRooms: measuredRooms(sampleRooms).length, openFindings: openFindings(sampleHealthReport.findings).length }],
   stopReport: async (id) => void (kept.get(id)!.report = false),
   start: async (brief, propertyId) => {
+    const { readDesignBrief, requestNotes } = await rules();
     const measured = propertyId ? designFromInspection(sampleRooms) : null;
     const id = `DES-${crypto.randomUUID()}`, read = readDesignBrief(brief, (t) => templateById(t)!.data, measured), t = templateById(read.templateId)!;
     kept.set(id, { title: read.title, updatedAt: "", versions: [], report: measured !== null });
@@ -114,6 +116,7 @@ const sample: Designs = {
     return { by: "rules", notes: [read.templateNote, requestNotes(read.result)].filter(Boolean).join("\n"), view: sampleView(id) };
   },
   send: async (id, { message, selectedId }) => {
+    const { readDesignRequest, requestNotes } = await rules();
     const data = sampleView(id).version.data, r = readDesignRequest(data, message, { selectedId }), notes = requestNotes(r);
     if (!r.ops.length) return { by: "rules", notes: notes || "There is nothing to change.", view: null };
     keepVersion(id, data, { request: message, patch: r.ops, summary: r.done.join(" ") });

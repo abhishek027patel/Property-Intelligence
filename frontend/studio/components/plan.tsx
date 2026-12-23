@@ -3,7 +3,8 @@
 import type { ReactNode } from "react";
 import { footprint, openingLine as lineOf, wallLine, type DesignData, type DesignItem, type DesignOpening, type DesignRoom, type ItemType, type StylePalette, type Wall } from "@pi/domain/design";
 import { moduleRects } from "@pi/domain/design-modules";
-import { finishColour, paletteFor } from "@pi/domain/design-requests";
+import { finishColour, paletteFor } from "@pi/domain/design-style";
+import { fullFinish, surfaceOf } from "@pi/domain/design-surfaces";
 
 type Box = { x: number; y: number; w: number; h: number };
 const hit = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -56,6 +57,8 @@ export default function Plan({ data, selectedId, onSelect, readOnly = false, fla
   const items = [...data.items].sort((a, b) => Number(b.type === "RUG") - Number(a.type === "RUG"));
   const rooms = new Map(data.rooms.map((r) => [r.id, r]));
 
+  const floorOf = (r: DesignRoom) => fullFinish(surfaceOf(r, "floor", p).finish).colours[0];
+
   const draw = (i: DesignItem) => {
     const b = boxes.get(i.id)!, fill = (i.type === "KITCHEN_COUNTER" ? null : finishColour(i.finish)) ?? fillFor(i.type, p), on = i.id === selectedId;
     const upright = b.h > b.w * 1.2, along = upright ? b.h : b.w, across = upright ? b.w : b.h;
@@ -88,7 +91,7 @@ export default function Plan({ data, selectedId, onSelect, readOnly = false, fla
 
   return (
     <svg className="st-plan" viewBox={`${x0 - m} ${y0 - m} ${w + 2 * m} ${h + 2 * m}`} role="group" aria-label={`${data.layout === "SIDE_BY_SIDE" ? "The rooms side by side" : "Floor plan"}, drawn to scale. ${children ? "Rooms can be moved." : "Items are buttons: choose one to talk about it."}`}>
-      {data.rooms.map((r) => <rect key={r.id} x={r.x} y={r.y} width={r.width} height={r.depth} fill={["BATHROOM", "KITCHEN", "UTILITY", "BALCONY"].includes(r.type) ? p.tile : p.floor} stroke="#F4F4F5" strokeWidth={wall} />)}
+      {data.rooms.map((r) => <rect key={r.id} x={r.x} y={r.y} width={r.width} height={r.depth} fill={floorOf(r)} stroke="#F4F4F5" strokeWidth={wall} />)}
       {data.openings.map((o) => { const r = rooms.get(o.roomId); return r ? <line key={o.id} {...openingLine(o, r)} stroke={o.kind === "WINDOW" ? "#22D3EE" : p.floor} strokeWidth={wall * 1.25} /> : null; })}
       {walls.map(({ roomId, wall: side }) => {
         const r = rooms.get(roomId), l = r && wallLine(r, side);
@@ -97,10 +100,18 @@ export default function Plan({ data, selectedId, onSelect, readOnly = false, fla
         return <line key={roomId + side} {...at} stroke="#F97316" strokeWidth={wall * 1.1} strokeDasharray={`${wall * 2.2} ${wall * 1.2}`} />;
       })}
       {items.map(draw)}
+      {/* Lights hang over everything else and are listed in words under the plan. */}
+      <g aria-hidden="true" pointerEvents="none" fill="#FFFFFF" stroke="#000000" strokeWidth={wall * 0.25}>
+        {(data.lights ?? []).map((l) => {
+          const r = rooms.get(l.roomId);
+          return l.fixture === "STRIP" && r ? <rect key={l.id} x={r.x + 130} y={r.y + 130} width={Math.max(0, r.width - 260)} height={Math.max(0, r.depth - 260)} fill="none" stroke="#FFFFFF" strokeWidth={wall * 0.35} strokeDasharray={`${wall} ${wall * 0.8}`} />
+            : <circle key={l.id} cx={l.x} cy={l.y} r={l.fixture === "DOWNLIGHT" ? 50 : 110} fill={l.fixture === "DOWNLIGHT" ? undefined : "none"} stroke={l.fixture === "DOWNLIGHT" ? undefined : "#FFFFFF"} strokeWidth={l.fixture === "DOWNLIGHT" ? undefined : wall * 0.4} />;
+        })}
+      </g>
       {data.rooms.map((r) => {
         const area = `${((r.width * r.depth) / 1e6).toFixed(1)} m²`;
         const bw = Math.max(r.name.length, area.length) * fs * 0.6, spot = labelSpot(r, [...data.items.filter((i) => i.roomId === r.id && i.type !== "RUG").map((i) => boxes.get(i.id)!)], bw, fs * 2.3);
-        const floor = ["BATHROOM", "KITCHEN", "UTILITY", "BALCONY"].includes(r.type) ? p.tile : p.floor;
+        const floor = floorOf(r);
         // The narrow bathroom has no room for its whole name in one line: squeeze it to the wall-to-wall width.
         const max = r.width - 200, squeeze = bw > max ? max : undefined;
         return (

@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { DESIGN_LIMITS, designLabelText, designTitleProblem, measurementLabel } from "@pi/domain/design";
-import { WALL_NAMES } from "@pi/domain/design-editor";
+import { ideasFor } from "@pi/domain/design-ideas";
+import { lightsIn, lightsText, timeIn, type TimeOfDay } from "@pi/domain/design-lights";
+import { finishText } from "@pi/domain/design-surfaces";
 import { issueLabel, verificationLabel } from "@pi/domain/trust";
-import { paletteFor, readDesignRequest } from "@pi/domain/design-requests";
+import { paletteFor, WALL_NAMES } from "@pi/domain/design-style";
 import { AI_NOTICE, designs, errorMessage, errorStatus, takeNote, type DesignView, type VersionItem } from "@/lib/designs";
 import { signIn, useWho } from "@/lib/session";
 import Compass from "./compass";
@@ -27,15 +29,6 @@ const View3D = lazy(() => import("@pi/design-3d/view"));
 const LOADING = <p className="st-muted" role="status">Loading…</p>;
 
 const severityText = { CRITICAL: "Critical severity", HIGH: "High severity", MEDIUM: "Medium severity", LOW: "Low severity" } as const;
-/** Shown first while an inspected home is not joined up, or has rooms without doors. */
-const ROOM_IDEAS = [
-  "The kitchen is to the right of the living room", "The primary bedroom is below the living room", "The primary bathroom is next to the primary bedroom", "Bedroom 2 is next to the primary bedroom",
-  "Add a door between the kitchen and the living room", "Add a door between the living room and the primary bedroom", "Add a main door on the left wall of the living room",
-];
-/** Shown first while a wardrobe or kitchen counter is chosen on the plan. */
-const INSIDE_IDEAS = ["Make it sliding", "Add a loft", "Add drawers to the wardrobe", "Make the kitchen L-shaped", "Add wall cabinets to the kitchen", "Put the sink under the window", "Swap the sink and the hob"];
-const IDEAS = ["Make the sofa bigger", "Add a study desk", "Try darker wood", "Try light oak", "Add 2 plants in the living room"];
-
 /** Chat on the left, the design on the right; every change is a saved version (SSOT 137.1, 137.4). */
 export default function Workspace({ designId }: { designId: string }) {
   const router = useRouter();
@@ -53,6 +46,7 @@ export default function Workspace({ designId }: { designId: string }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [arranging, setArranging] = useState(false);
   const [in3d, setIn3d] = useState(false);
+  const [time, setTime] = useState<TimeOfDay>("DAY");
   const [problem, setProblem] = useState<string | null>(null);
   const log = useRef<HTMLOListElement>(null);
 
@@ -84,9 +78,8 @@ export default function Workspace({ designId }: { designId: string }) {
     log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [versions, asides, busy, tab]);
 
-  const pickedType = latest?.version.data.items.find((i) => i.id === selectedId)?.type, inner = pickedType === "WARDROBE" || pickedType === "KITCHEN_COUNTER" ? pickedType : null;
   // Only ideas that would work on this design as it is now.
-  const ideas = useMemo(() => (latest ? [...(inner ? INSIDE_IDEAS.slice(inner === "WARDROBE" ? 0 : 3, inner === "WARDROBE" ? 3 : undefined) : []), ...(latest.version.data.layout ? ROOM_IDEAS : []), ...IDEAS].filter((t) => { const r = readDesignRequest(latest.version.data, t, { selectedId }); return r.ops.length > 0 && !r.notes.length && !versions.some((v) => v.request === t); }).slice(0, 4) : []), [latest, versions, inner, selectedId]);
+  const ideas = useMemo(() => (latest ? ideasFor({ data: latest.version.data, selectedId }, { in3d, used: versions.map((v) => v.request) }) : []), [latest, versions, selectedId, in3d]);
 
   /** Runs one action at a time and shows what went wrong. A newer version elsewhere (409) is loaded, never overwritten. */
   async function run(f: () => Promise<void>) {
@@ -114,6 +107,12 @@ export default function Workspace({ designId }: { designId: string }) {
     const request = text.trim();
     if (!request || !latest) return;
     if (arranging) return setProblem("Save or cancel the arrangement on the plan first.");
+    // How to look at it is not a change: no version, no AI.
+    const when = latest.version.data.layout === "SIDE_BY_SIDE" ? null : timeIn(request);
+    if (when) {
+      setTime(when); setIn3d(true); setTab("design"); setDraft("");
+      return setAsides((a) => [...a, { after: latest.version.version, request, reply: `Showing the home in 3D ${{ DAY: "by day", EVENING: "in the evening", NIGHT: "at night" }[when]}.${when !== "DAY" && !latest.version.data.lights?.length ? " The design has no lights yet, so each room has one plain lamp. Try “Warm lights in every room”." : ""}` }]);
+    }
     void run(async () => {
       const { view, notes } = await designs.send(designId, { baseVersion: latest.version.version, message: request, selectedId });
       if (!view) {
@@ -228,7 +227,7 @@ export default function Workspace({ designId }: { designId: string }) {
             </p>
           )}
           <Composer value={draft} onChange={setDraft} onSubmit={(e) => { e.preventDefault(); send(draft); }} busy={busy} label="Ask for a change" placeholder={selected ? `Make it bigger, move it left 300 mm, remove it…` : "Make the kitchen L-shaped, add a desk to bedroom 2…"} button="Send" maxLength={DESIGN_LIMITS.requestChars} />
-          <p className="st-muted st-fine">{old ? `Changes are made to the latest version (v${latest.version.version}). ` : ""}{latest.ai ? `${AI_NOTICE} AI can make mistakes: confirm on site before you buy or build.` : "Simple changes to furniture and style work today, by fixed rules. AI is not connected yet."}</p>
+          <p className="st-muted st-fine">{old ? `Changes are made to the latest version (v${latest.version.version}). ` : ""}{latest.ai ? `${AI_NOTICE} AI can make mistakes: confirm on site before you buy or build.` : "Simple changes to furniture, finishes, lights and style work today, by fixed rules. AI is not connected yet."}</p>
         </section>
 
         <section className="st-design" aria-label="Design">
@@ -255,8 +254,8 @@ export default function Workspace({ designId }: { designId: string }) {
             <p className="st-canvas st-muted st-empty">3D opens once the rooms are joined up. Until then it would show a home that is not yours.</p>
           ) : in3d ? (
             <Suspense fallback={<p className="st-canvas st-muted st-empty" role="status">Opening 3D…</p>}>
-              <View3D data={data} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} fallback="This device cannot show 3D. The plan shows the same design." />
-              <p className="st-muted st-fine">Drag to look around, pinch to zoom, tap an item to choose it. Wall thickness and the heights of doors and windows are usual sizes, not measured{data.rooms.some((r) => r.ceilingHeight === null) ? "; so are ceilings without a height" : ""}.</p>
+              <View3D data={data} time={time} onTime={setTime} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} fallback="This device cannot show 3D. The plan shows the same design." />
+              <p className="st-muted st-fine">Drag to look around, pinch to zoom, tap an item to choose it. Wall thickness and the heights of doors and windows are usual sizes, not measured{time !== "DAY" && data.rooms.some((r) => !lightsIn(data, r).length) ? "; rooms without lights of their own have one plain lamp" : ""}{data.rooms.some((r) => r.ceilingHeight === null) ? "; so are ceilings without a height" : ""}.</p>
             </Suspense>
           ) : (
             <div className="st-canvas" role="region" aria-label="Plan" tabIndex={0}>
@@ -306,6 +305,15 @@ export default function Workspace({ designId }: { designId: string }) {
                 <p>Not chosen yet. Try “light oak”, “white and minimal” or “warm walnut”.</p>
               )}
             </section>
+            {data.rooms.some((r) => r.surfaces || lightsIn(data, r).length) && (
+              <section>
+                <h2>Finishes and lights</h2>
+                <ul>{data.rooms.flatMap((r) => {
+                  const looks = [r.surfaces?.floor && `Floor: ${finishText(r.surfaces.floor)}`, r.surfaces?.walls && `Walls: ${finishText(r.surfaces.walls)}`, ...lightsText(lightsIn(data, r))].filter(Boolean);
+                  return looks.length ? [<li key={r.id}><strong>{r.name}</strong>{looks.map((l) => <small key={l as string}>{l}</small>)}</li>] : [];
+                })}</ul>
+              </section>
+            )}
             <section>
               <h2>Checks</h2>
               <ul>

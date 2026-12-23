@@ -1,0 +1,20 @@
+{
+  "id": "walls-two-rooms",
+  "description": "The same walls in two rooms.",
+  "template": "2bhk",
+  "request": "I would love sage green walls in both bedrooms.",
+  "expect": {
+    "surfaces": [
+      {
+        "room": "bed2",
+        "part": "walls",
+        "match": "sage green"
+      },
+      {
+        "room": "master",
+        "part": "walls",
+        "match": "sage green"
+      }
+    ]
+  }
+}

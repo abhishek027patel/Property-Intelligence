@@ -1,0 +1,14 @@
+{
+  "id": "lights-hinglish",
+  "description": "Hinglish: cool light for cooking.",
+  "template": "2bhk",
+  "request": "Kitchen mein thodi safed light laga do, khana banate waqt saaf dikhna chahiye.",
+  "expect": {
+    "lights": [
+      {
+        "room": "kitchen",
+        "warm": false
+      }
+    ]
+  }
+}

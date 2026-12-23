@@ -1,0 +1,15 @@
+{
+  "id": "floor-marble",
+  "description": "A floor in one room; nothing else.",
+  "template": "2bhk",
+  "request": "The kitchen floor should be white marble.",
+  "expect": {
+    "surfaces": [
+      {
+        "room": "kitchen",
+        "part": "floor",
+        "match": "white marble"
+      }
+    ]
+  }
+}

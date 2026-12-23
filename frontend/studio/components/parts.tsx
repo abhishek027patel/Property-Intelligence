@@ -8,6 +8,7 @@ import { usingApi } from "@/lib/config";
 
 const GROUPS: { kind: PricedLine["kind"]; title: string; about: string | null }[] = [
   { kind: "FURNITURE", title: "To buy or make", about: null },
+  { kind: "LIGHT", title: "Lights", about: "The look only, not an electrical plan. Lights have no price here yet." },
   { kind: "SURFACE", title: "Floors and walls, if you redo them", about: "Not part of the total above." },
   { kind: "OWNED", title: "Already yours", about: null },
 ];
@@ -63,14 +64,14 @@ export default function Parts({ designId, version, title }: Props) {
             return (
               <section key={g.kind}>
                 <h3>{g.title}</h3>
-                {g.kind !== "OWNED" && <Total total={g.kind === "SURFACE" ? list.surfaces : list.furniture} />}
+                {(g.kind === "FURNITURE" || g.kind === "SURFACE") && <Total total={g.kind === "SURFACE" ? list.surfaces : list.furniture} />}
                 {g.about && <p className="st-muted st-fine">{g.about}</p>}
                 <ul>
                   {lines.map((l) => (
                     <li key={l.id}>
                       <div>
                         <strong>{l.unit === "piece" ? `${l.quantity} × ${l.name}` : l.name}</strong>
-                        <span>{[l.size ? `${l.size.width} × ${l.size.depth} × ${l.size.height} mm` : `${l.quantity.toLocaleString("en-IN")} sq ft`, l.finish, l.rooms.length > 3 ? `${l.rooms.length} rooms` : l.rooms.join(", ")].filter(Boolean).join(" · ")}</span>
+                        <span>{[l.size ? `${l.size.width} × ${l.size.depth} × ${l.size.height} mm` : l.unit === "piece" ? null : `${l.quantity.toLocaleString("en-IN")} sq ft`, l.finish, l.rooms.length > 3 ? `${l.rooms.length} rooms` : l.rooms.join(", ")].filter(Boolean).join(" · ")}</span>
                         {l.note && <span>{l.note}</span>}
                       </div>
                       {l.kind !== "OWNED" && (l.estimate ? (
