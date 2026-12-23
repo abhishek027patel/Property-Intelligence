@@ -22,6 +22,7 @@ const Arrange = lazy(() => import("./arrange"));
 const FrontView = lazy(() => import("./front-view"));
 const Parts = lazy(() => import("./parts"));
 const Quotes = lazy(() => import("./quotes"));
+const View3D = lazy(() => import("@pi/design-3d/view"));
 
 const LOADING = <p className="st-muted" role="status">Loading…</p>;
 
@@ -51,6 +52,7 @@ export default function Workspace({ designId }: { designId: string }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [arranging, setArranging] = useState(false);
+  const [in3d, setIn3d] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const log = useRef<HTMLOListElement>(null);
 
@@ -237,12 +239,25 @@ export default function Workspace({ designId }: { designId: string }) {
               <button type="button" className="st-link" onClick={() => show(latest.version.version)}>Back to the latest</button>
             </p>
           )}
+          {!arranging && data.rooms.length > 0 && (
+            <div className="st-look" role="group" aria-label="Show the design as">
+              <button type="button" aria-pressed={!in3d} onClick={() => setIn3d(false)}>Plan</button>
+              <button type="button" aria-pressed={in3d} onClick={() => setIn3d(true)}>3D</button>
+            </div>
+          )}
           {/* On a phone the plan is wider than the screen and scrolls, so its words stay readable. */}
           {arranging && !old ? (
             <Suspense fallback={LOADING}><Arrange
               data={data} busy={busy} onCancel={() => setArranging(false)}
               onSave={(patch, summary) => void run(async () => { saved(await designs.save(designId, { baseVersion: latest.version.version, patch, summary })); setArranging(false); })}
             /></Suspense>
+          ) : in3d && data.layout === "SIDE_BY_SIDE" ? (
+            <p className="st-canvas st-muted st-empty">3D opens once the rooms are joined up. Until then it would show a home that is not yours.</p>
+          ) : in3d ? (
+            <Suspense fallback={<p className="st-canvas st-muted st-empty" role="status">Opening 3D…</p>}>
+              <View3D data={data} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} fallback="This device cannot show 3D. The plan shows the same design." />
+              <p className="st-muted st-fine">Drag to look around, pinch to zoom, tap an item to choose it. Wall thickness and the heights of doors and windows are usual sizes, not measured{data.rooms.some((r) => r.ceilingHeight === null) ? "; so are ceilings without a height" : ""}.</p>
+            </Suspense>
           ) : (
             <div className="st-canvas" role="region" aria-label="Plan" tabIndex={0}>
               <Plan data={data} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} flagged={flagged} walls={report?.notes.flatMap((n) => (n.roomId && n.wall ? [{ roomId: n.roomId, wall: n.wall }] : []))} />
