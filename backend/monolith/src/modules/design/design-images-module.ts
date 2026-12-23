@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import express, { Router, type NextFunction, type Request, type Response } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import type { Design } from "../../domain/design.ts";
 import { clearedImage, DESIGN_IMAGE_CONSENT, DESIGN_IMAGE_LIMIT, DESIGN_IMAGE_PURPOSES, shownImage, type DesignImage, type DesignImagePurpose } from "../../domain/design-images.ts";
@@ -10,7 +10,7 @@ import { auditDetail } from "../../platform/audit.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
 import type { MalwareScanner } from "../../platform/malware.ts";
 import { findEvery, type AggregateStore } from "../../platform/store.ts";
-import { refused, scanFile } from "../../platform/upload-check.ts";
+import { readFileBody, refused, scanFile } from "../../platform/upload-check.ts";
 
 const uploadQuery = z.object({ purpose: z.enum(Object.keys(DESIGN_IMAGE_PURPOSES) as [DesignImagePurpose, ...DesignImagePurpose[]]), consent: z.string().max(80) });
 
@@ -49,12 +49,12 @@ export function designImagesRouter(deps: { enabled: boolean; designs: AggregateS
     if ((await deps.images.count({ designId: d.id, state: "ACTIVE" })) >= DESIGN_IMAGE_LIMIT) throw conflict(`A design can keep ${DESIGN_IMAGE_LIMIT} photos. Delete one first.`);
     next();
   };
-  router.post(path, gate, requireRole("customer"), mayAdd, express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: IMAGE_LIMITS.bytes, inflate: false }), async (req, res) => {
+  router.post(path, gate, requireRole("customer"), mayAdd, async (req, res) => {
     const d = await own(res, param(req, "designId")), { purpose, consent } = parse(uploadQuery, req.query);
-    if (!Buffer.isBuffer(req.body) || !req.body.length) throw refused("Send a JPG, PNG or WebP picture.");
+    const sent = await readFileBody(req, { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: IMAGE_LIMITS.bytes, wanted: "Send a JPG, PNG or WebP picture." });
     // The scan sees the file as it came; what is kept is the cleaned copy.
-    await scanFile(deps.scanner, req.body);
-    const clean = cleanImage(req.body);
+    await scanFile(deps.scanner, sent);
+    const clean = cleanImage(sent);
     if ("problem" in clean) throw refused(clean.problem);
     const bytes = Buffer.from(clean.bytes), sha256 = createHash("sha256").update(bytes).digest("hex"), same = (await active(d.id)).find((i) => i.sha256 === sha256);
     if (same) return void res.json(shownImage(same));

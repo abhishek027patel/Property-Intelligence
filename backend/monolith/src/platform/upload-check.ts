@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { IncomingMessage } from "node:http";
 import { fileKind } from "../domain/image-file.ts";
 import { conflict, ProblemError } from "../http/problem.ts";
 import type { ObjectStorage } from "./integrations.ts";
@@ -6,6 +7,22 @@ import type { MalwareScanner } from "./malware.ts";
 
 export const refused = (detail: string) => new ProblemError(422, "file-refused", "This file cannot be accepted", detail);
 const log = (msg: string, more: object) => { if (process.env.NODE_ENV !== "test") console.warn(JSON.stringify({ level: "warn", msg, ...more })); };
+
+/**
+ * The bytes of a small file sent as the body of a request, read from the connection itself: its type and announced size
+ * are checked before anything is read, and reading stops at the limit whatever was announced.
+ */
+export async function readFileBody(req: IncomingMessage, o: { types: readonly string[]; maxBytes: number; wanted: string }): Promise<Uint8Array> {
+  const tooLarge = () => new ProblemError(413, "too-large", "This is too large to send");
+  if (!o.types.includes((req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase())) throw refused(o.wanted);
+  if (req.headers["content-encoding"]) throw new ProblemError(415, "invalid-body", "Send the file without compression");
+  if (Number(req.headers["content-length"] ?? 0) > o.maxBytes) throw tooLarge();
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const part of req) { size += (part as Buffer).length; if (size > o.maxBytes) throw tooLarge(); parts.push(part as Buffer); }
+  if (!size) throw refused(o.wanted);
+  return new Uint8Array(Buffer.concat(parts));
+}
 
 /** Refuses a file the virus check finds something in. Without a scanner nothing is checked: startup says so. */
 export async function scanFile(scanner: MalwareScanner, bytes: Uint8Array): Promise<void> {
