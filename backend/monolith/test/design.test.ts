@@ -217,3 +217,16 @@ test("a kitchen shape and a sliding wardrobe are saved, survive going back, and 
   const parts = await call(on, "GET", `/v1/designs/${id}/versions/4/parts`, "cust-fit");
   assert.ok(parts.body.lines.some((x: { note: string | null }) => x.note?.includes("Sliding doors")));
 });
+
+test("finishes and lights are saved, survive going back to a version, and bad ones are refused", async () => {
+  const c = await call(on, "POST", "/v1/designs", "looks", { title: "Looks", template: "2bhk" });
+  const id = c.body.design.id, light = { id: "light-1", roomId: "kitchen", kind: "TASK", fixture: "PENDANT", x: 7000, y: 1500, heightMm: 2000, kelvin: 2700, brightness: 0.7 };
+  const patch = [{ op: "setSurface", roomId: "kitchen", part: "floor", finish: { finishId: "marble", colours: ["#F2F1ED"], sizeMm: 800 } }, { op: "setLights", roomId: "kitchen", lights: [light] }];
+  const v2 = await call(on, "POST", `/v1/designs/${id}/versions`, "looks", { baseVersion: 1, summary: "x", patch });
+  assert.equal(v2.status, 201);
+  const back = await call(on, "POST", `/v1/designs/${id}/versions`, "looks", { baseVersion: 2, summary: "same", data: v2.body.version.data });
+  const data = back.body.version.data, kitchen = data.rooms.find((r: { id: string }) => r.id === "kitchen");
+  assert.deepEqual([kitchen.surfaces.floor.finishId, data.lights], ["marble", [light]]);
+  for (const bad of [{ op: "setSurface", roomId: "kitchen", part: "floor", finish: { finishId: "paint" } }, { op: "setSurface", roomId: "kitchen", part: "floor", finish: { finishId: "lava" } }, { op: "setLights", roomId: "kitchen", lights: [{ ...light, x: 0 }] }, { op: "setLights", roomId: "kitchen", lights: [{ ...light, kelvin: 90 }] }])
+    assert.ok([400, 422].includes((await call(on, "POST", `/v1/designs/${id}/versions`, "looks", { baseVersion: 3, summary: "x", patch: [bad] })).status), JSON.stringify(bad));
+});

@@ -1,0 +1,14 @@
+{
+  "id": "warm-lights",
+  "description": "Warm light in one room.",
+  "template": "2bhk",
+  "request": "Make the master bedroom feel warm and cosy in the evening with some lights.",
+  "expect": {
+    "lights": [
+      {
+        "room": "master",
+        "warm": true
+      }
+    ]
+  }
+}

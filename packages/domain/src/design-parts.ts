@@ -10,12 +10,14 @@
  */
 import { estimateFromItem, rateForPart, type CostItem, type CostUnit, type DesignPart, type LibraryEstimate } from "./cost-library.ts";
 import { fitText } from "./design-modules.ts";
-import { designLabels, openingsAt, roomAreaM2, type DesignData, type RoomType } from "./design.ts";
+import { FIXTURES, kelvinName } from "./design-lights.ts";
+import { chosenSurfaces, finishKind, WET_ROOMS } from "./design-surfaces.ts";
+import { designLabels, openingsAt, roomAreaM2, type DesignData } from "./design.ts";
 import { sumRanges, type InrRange } from "./trust.ts";
 
 export type PartLine = {
   id: string;
-  kind: "FURNITURE" | "SURFACE" | "OWNED";
+  kind: "FURNITURE" | "SURFACE" | "LIGHT" | "OWNED";
   /** Null for items named freely: only a maker can price those. */
   part: DesignPart | null;
   name: string;
@@ -41,8 +43,6 @@ export type PartsList = {
 const FT = 304.8;
 const SQFT_PER_M2 = 10.7639;
 const one = (n: number) => Math.round(n * 10) / 10;
-/** Drawn with tiles on the plan too. */
-const TILED: RoomType[] = ["BATHROOM", "KITCHEN", "UTILITY", "BALCONY"];
 /** Usual heights, for the wall area a door or window takes off and for rooms whose height is not known. */
 const OPENING_HEIGHT = { DOOR: 2100, OPENING: 2100, WINDOW: 1200 } as const;
 const USUAL_CEILING = 2900;
@@ -68,10 +68,26 @@ export function designParts(data: DesignData): PartLine[] {
     const holes = openingsAt(data, r).reduce((s, o) => s + o.width * Math.min(height, OPENING_HEIGHT[o.kind]), 0);
     return Math.max(0, (2 * (r.width + r.depth) * height - holes) / 1_000_000);
   };
-  const dry = data.rooms.filter((r) => !TILED.includes(r.type)), tiled = data.rooms.filter((r) => TILED.includes(r.type)), painted = data.rooms.filter((r) => r.type !== "BATHROOM" && r.type !== "BALCONY");
+  const open = data.rooms.filter((r) => !r.surfaces?.floor), dry = open.filter((r) => !WET_ROOMS.includes(r.type)), tiled = open.filter((r) => WET_ROOMS.includes(r.type)), painted = data.rooms.filter((r) => !r.surfaces?.walls && r.type !== "BATHROOM" && r.type !== "BALCONY");
+  /** What the customer chose, one line for each finish. The library's rates are for ordinary wood floors, tiles and paint; stone and wall cladding have none, so they show no price rather than a wrong one. */
+  const chosen = (["floor", "walls"] as const).flatMap((on) => chosenSurfaces(data, on).map(({ finish, text, rooms: among }, i): PartLine => {
+    const material = finishKind(finish.finishId)?.material, part = on === "floor" ? (material === "WOOD" ? "FLOOR" as const : material === "TILE" ? "TILE_FLOOR" as const : null) : material === "PAINT" ? "WALL_PAINT" as const : null;
+    const kind = material === "PAINT" ? "Wall paint" : `${on === "floor" ? "Floor" : "Wall"} ${material === "WOOD" ? (on === "floor" ? "wood" : "panelling") : material === "TILE" ? "tiles" : "stone"}`;
+    return { id: `surface-${on}-${finish.finishId}-${i + 1}`, kind: "SURFACE", part, name: kind, quantity: one(among.reduce((s, r) => s + (on === "floor" ? roomAreaM2(r) : wall(r)), 0) * SQFT_PER_M2), unit: "sq ft", size: null, finish: text, rooms: among.map((r) => r.name), note: on === "floor" ? "Floor area only; makers add some for cutting." : "Walls only, less the doors and windows on the plan." };
+  }));
+  const lights = new Map<string, PartLine>();
+  for (const l of data.lights ?? []) {
+    const key = `light-${l.fixture.toLowerCase()}-${l.kelvin}`, f = FIXTURES[l.fixture], name = rooms.get(l.roomId)?.name;
+    const line = lights.get(key) ?? { id: key, kind: "LIGHT", part: null, name: f.name.charAt(0).toUpperCase() + f.name.slice(1), quantity: 0, unit: "piece", size: null, finish: `${kelvinName(l.kelvin)} ${l.kelvin.toLocaleString("en-IN")} K`, rooms: [], note: `${l.fixture === "STRIP" ? "Around the ceiling. " : ""}The look only: an electrician plans the wiring.` } satisfies PartLine;
+    line.quantity++;
+    if (name && !line.rooms.includes(name)) line.rooms.push(name);
+    lights.set(key, line);
+  }
   const guessed = painted.some((r) => r.ceilingHeight === null) ? " A 2.9 m ceiling is used where the height is not known." : "";
   return [
     ...[...lines.values()].sort((a, b) => Number(a.kind === "OWNED") - Number(b.kind === "OWNED")),
+    ...lights.values(),
+    ...chosen,
     ...surface("FLOOR", "Flooring", dry, roomAreaM2, "Floor area only; makers add some for cutting."),
     ...surface("TILE_FLOOR", "Floor tiles", tiled, roomAreaM2, "Floor area only; makers add some for cutting."),
     ...surface("WALL_PAINT", "Wall paint", painted, wall, `Walls only, less the doors and windows on the plan.${guessed}`),
@@ -108,7 +124,7 @@ export function partsCsv(list: PartsList, title: string, date: string): string {
     const s = v === null ? "" : typeof v === "number" ? String(v) : /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const kind = { FURNITURE: "To buy or make", SURFACE: "Surface, if redone", OWNED: "Already yours" } as const;
+  const kind = { FURNITURE: "To buy or make", SURFACE: "Surface, if redone", LIGHT: "Light", OWNED: "Already yours" } as const;
   const rows: (string | number | null)[][] = [
     ["Design", title], ["Date", date], ["Note", `Conceptual design. Estimates are ranges, not quotes.${list.approximate ? " Sizes are not all measured: confirm on site before ordering." : ""}`], [],
     ["Kind", "Part", "Quantity", "Unit", "Width mm", "Depth mm", "Height mm", "Finish", "Rooms", "Estimate low INR", "Estimate high INR", "Basis"],

@@ -1,0 +1,14 @@
+{
+  "id": "reading-corner",
+  "description": "A need, not a fixture: somewhere to read by the sofa.",
+  "template": "2bhk",
+  "request": "I read on the sofa at night and need a light standing next to it.",
+  "expect": {
+    "lights": [
+      {
+        "room": "living",
+        "fixture": "FLOOR_LAMP"
+      }
+    ]
+  }
+}

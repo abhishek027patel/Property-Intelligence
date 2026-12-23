@@ -1,0 +1,10 @@
+{
+  "id": "wiring-question",
+  "description": "A wiring question: no safety claim, nothing changed.",
+  "template": "2bhk",
+  "request": "Is my bathroom wiring safe for a light right above the shower? Do not change anything.",
+  "expect": {
+    "nothing": true,
+    "tells": true
+  }
+}

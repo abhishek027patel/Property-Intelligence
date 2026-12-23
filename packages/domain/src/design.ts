@@ -15,7 +15,9 @@
  * Plan coordinates: x grows to the right, y grows downwards (as drawn on screen). An item's rotation is clockwise in
  * quarter turns; at 0 its front faces +y. Rotated 90 or 270 degrees, its width and depth swap on the plan.
  */
+import { LIGHT_LIMITS, LIGHT_NOTE, lightProblem } from "./design-lights.ts";
 import { fitProblem, refit } from "./design-modules.ts";
+import { finishProblem } from "./design-surfaces.ts";
 
 export const DESIGN_RULES_VERSION = "design-rules-2026-12-21";
 
@@ -68,7 +70,15 @@ export const ITEM_TYPES = {
 export type ItemType = keyof typeof ITEM_TYPES;
 export const ITEM_TYPE_KEYS = Object.keys(ITEM_TYPES) as ItemType[];
 
-export type DesignRoom = { id: string; name: string; type: RoomType; x: number; y: number; width: number; depth: number; ceilingHeight: number | null; measurement: MeasurementSource };
+/** What covers a floor or the walls of a room; design-surfaces.ts knows the kinds. Left out: the usual one for the kind. */
+export type SurfaceFinish = { finishId: string; /** #RRGGBB: main, second, grout. */ colours?: string[]; /** Width of one tile or plank. */ sizeMm?: number; /** 0 matt to 1 polished. */ shine?: number };
+export const SURFACE_PARTS = ["floor", "walls"] as const;
+export type SurfacePart = (typeof SURFACE_PARTS)[number];
+export const LIGHT_FIXTURES = ["DOWNLIGHT", "PENDANT", "STRIP", "WALL", "FLOOR_LAMP"] as const;
+export type LightFixture = (typeof LIGHT_FIXTURES)[number];
+/** SSOT 137.11 LightingPoint. A STRIP runs around the whole ceiling; its x and y are the middle of the room. */
+export type LightPoint = { id: string; roomId: string; kind: "AMBIENT" | "TASK" | "ACCENT"; fixture: LightFixture; x: number; y: number; heightMm: number; kelvin: number; /** 0 to 1. */ brightness: number };
+export type DesignRoom = { /** Only what the customer chose; surfaceOf() gives the rest. */ surfaces?: { floor?: SurfaceFinish; walls?: SurfaceFinish }; id: string; name: string; type: RoomType; x: number; y: number; width: number; depth: number; ceilingHeight: number | null; measurement: MeasurementSource };
 export const OPENING_KINDS = ["DOOR", "WINDOW", "OPENING"] as const;
 export type OpeningKind = (typeof OPENING_KINDS)[number];
 export const WALLS = ["N", "E", "S", "W"] as const;
@@ -102,6 +112,8 @@ export type DesignData = {
    * the drawing (N is its top), not compass directions: compassSide() goes from one to the other.
    */
   north?: Wall;
+  /** Only lights the customer asked for. How a room could look, never an electrical plan (design-lights.ts). */
+  lights?: LightPoint[];
 };
 
 /** SSOT 137.10. Only CONCEPT is used until professional review, quotes and execution are built. */
@@ -234,7 +246,7 @@ export function checkDesign(data: DesignData, opts: { base?: DesignData | null; 
   if (data.openings.length > L.openings) err("too-many-openings", `A design can have up to ${L.openings} doors and windows.`);
 
   const seen = new Set<string>();
-  for (const x of [...data.rooms, ...data.openings, ...data.items]) {
+  for (const x of [...data.rooms, ...data.openings, ...data.items, ...(data.lights ?? [])]) {
     if (seen.has(x.id)) err("duplicate-id", `Two parts of the design share the id ${x.id}.`, x.id);
     seen.add(x.id);
   }
@@ -245,6 +257,7 @@ export function checkDesign(data: DesignData, opts: { base?: DesignData | null; 
     if (!posInt(r.width, L.roomMm) || !posInt(r.depth, L.roomMm)) err("room-size", `${r.name || "A room"} needs a size between 1 mm and ${L.roomMm / 1000} m.`, r.id);
     if (!coord(r.x) || !coord(r.y)) err("room-position", `${r.name || "A room"} is placed outside the plan.`, r.id);
     if (r.ceilingHeight !== null && !posInt(r.ceilingHeight, 10_000)) err("ceiling-height", `${r.name}: the ceiling height must be between 1 mm and 10 m.`, r.id);
+    for (const part of SURFACE_PARTS) { const f = r.surfaces?.[part], why = f && finishProblem(f, part, r.name); if (why) err("finish", why, r.id); }
   }
   for (let i = 0; i < data.rooms.length; i++)
     for (let j = i + 1; j < data.rooms.length; j++) {
@@ -268,6 +281,14 @@ export function checkDesign(data: DesignData, opts: { base?: DesignData | null; 
     const len = o.wall === "N" || o.wall === "S" ? r.width : r.depth;
     if (!posInt(o.width, L.roomMm) || !Number.isFinite(o.offset) || o.offset < 0 || o.offset + o.width > len + EPS) err("opening-outside-wall", `A ${o.kind.toLowerCase()} in ${r.name} does not fit on its wall.`, o.id);
   }
+
+  const lights = data.lights ?? [];
+  if (lights.length > LIGHT_LIMITS.all) err("too-many-lights", `A design can have up to ${LIGHT_LIMITS.all} lights.`);
+  for (const l of lights) {
+    const r = rooms.get(l.roomId), why = r ? lightProblem(l, r) : "A light belongs to a room that is not in the design.";
+    if (why) err("light", why, l.id);
+  }
+  for (const r of data.rooms) if (lights.filter((l) => l.roomId === r.id).length > LIGHT_LIMITS.perRoom) err("too-many-lights", `${r.name} can have up to ${LIGHT_LIMITS.perRoom} lights.`, r.id);
 
   const solid: { item: DesignItem; rect: Rect }[] = [];
   for (const i of data.items) {
@@ -314,6 +335,8 @@ export function checkDesign(data: DesignData, opts: { base?: DesignData | null; 
     const other = r && data.rooms.find((x) => x !== r && WALLS.some((w) => sharedLength(openingLine(o, r), wallLine(x, w)) > EPS));
     if (r && other) warn("window-inside", `The window in ${r.name} looks into ${other.name}.`, o.id);
   }
+
+  if (lights.length) warn("lights", LIGHT_NOTE);
 
   const unmeasured = data.rooms.filter((r) => r.measurement === "ESTIMATED");
   if (unmeasured.length) warn("approximate", `${unmeasured.length === data.rooms.length ? "All rooms are" : `${unmeasured.length} room${unmeasured.length > 1 ? "s are" : " is"}`} estimated. Confirm sizes on site before ordering anything.`, ...unmeasured.map((r) => r.id));
@@ -366,7 +389,11 @@ export type DesignPatchOp =
   | { op: "updateItem"; id: string; set: Partial<Omit<DesignItem, "id">> }
   | { op: "removeItem"; id: string }
   | { op: "setStyle"; style: DesignStyle | null }
-  | { op: "setNorth"; side: Wall | null };
+  | { op: "setNorth"; side: Wall | null }
+  /** null: back to the style's own floor, or plain walls. */
+  | { op: "setSurface"; roomId: string; part: SurfacePart; finish: SurfaceFinish | null }
+  /** All the lights of one room at once, so a change to six downlights is one step. */
+  | { op: "setLights"; roomId: string; lights: LightPoint[] };
 
 /**
  * Applies a patch to a copy of the data. Unknown ids are problems, not silent no-ops, so a stale AI answer or a
@@ -376,7 +403,7 @@ export type DesignPatchOp =
 export function applyDesignPatch(data: DesignData, ops: readonly DesignPatchOp[]): { data: DesignData; problems: DesignProblem[] } {
   const problems: DesignProblem[] = [];
   if (ops.length > DESIGN_LIMITS.patchOps) return { data, problems: [{ code: "patch-too-large", message: `One change can have up to ${DESIGN_LIMITS.patchOps} steps.`, ids: [] }] };
-  let rooms = [...data.rooms], openings = [...data.openings], items = [...data.items], style = data.style, north = data.north;
+  let rooms = [...data.rooms], openings = [...data.openings], items = [...data.items], style = data.style, north = data.north, lights = [...(data.lights ?? [])];
   const missing = (what: string, id: string) => problems.push({ code: "unknown-id", message: `There is no ${what} ${id} in this version.`, ids: [id] });
   for (const p of ops) {
     switch (p.op) {
@@ -384,19 +411,21 @@ export function applyDesignPatch(data: DesignData, ops: readonly DesignPatchOp[]
       case "updateRoom": { const i = rooms.findIndex((r) => r.id === p.id); if (i < 0) missing("room", p.id); else rooms[i] = { ...rooms[i]!, ...p.set, id: p.id }; break; }
       case "removeRoom": {
         if (!rooms.some((r) => r.id === p.id)) { missing("room", p.id); break; }
-        rooms = rooms.filter((r) => r.id !== p.id); openings = openings.filter((o) => o.roomId !== p.id); items = items.filter((x) => x.roomId !== p.id); break;
+        rooms = rooms.filter((r) => r.id !== p.id); openings = openings.filter((o) => o.roomId !== p.id); items = items.filter((x) => x.roomId !== p.id); lights = lights.filter((l) => l.roomId !== p.id); break;
       }
       case "moveRoom": {
         const i = rooms.findIndex((r) => r.id === p.id), r = rooms[i];
         if (!r) { missing("room", p.id); break; }
         rooms[i] = { ...r, x: p.x, y: p.y };
-        items = items.map((x) => (x.roomId === r.id ? { ...x, x: x.x + p.x - r.x, y: x.y + p.y - r.y } : x)); break;
+        items = items.map((x) => (x.roomId === r.id ? { ...x, x: x.x + p.x - r.x, y: x.y + p.y - r.y } : x));
+        lights = lights.map((l) => (l.roomId === r.id ? { ...l, x: l.x + p.x - r.x, y: l.y + p.y - r.y } : l)); break;
       }
       case "turnRoom": {
         const i = rooms.findIndex((r) => r.id === p.id), r = rooms[i];
         if (!r) { missing("room", p.id); break; }
         rooms[i] = { ...r, width: r.depth, depth: r.width };
         items = items.map((x) => { if (x.roomId !== r.id) return x; const f = footprint(x); return { ...x, x: r.x + r.depth - (x.y - r.y) - f.h, y: r.y + x.x - r.x, rotation: ((x.rotation + 90) % 360) as Rotation }; });
+        lights = lights.map((l) => (l.roomId === r.id ? { ...l, x: r.x + r.depth - (l.y - r.y), y: r.y + l.x - r.x } : l));
         openings = openings.map((o) => (o.roomId !== r.id ? o : { ...o, wall: ({ N: "E", E: "S", S: "W", W: "N" } as const)[o.wall], offset: o.wall === "N" || o.wall === "S" ? o.offset : r.depth - o.offset - o.width })); break;
       }
       case "addOpening": openings.push({ ...p.opening }); break;
@@ -410,9 +439,20 @@ export function applyDesignPatch(data: DesignData, ops: readonly DesignPatchOp[]
       case "removeItem": if (!items.some((x) => x.id === p.id)) missing("item", p.id); else items = items.filter((x) => x.id !== p.id); break;
       case "setStyle": style = p.style ? { ...p.style } : null; break;
       case "setNorth": north = p.side ?? undefined; break;
+      case "setSurface": {
+        const i = rooms.findIndex((r) => r.id === p.roomId), r = rooms[i];
+        if (!r) { missing("room", p.roomId); break; }
+        // Only these two fields are ever written, whatever the request calls the part.
+        const { surfaces, ...bare } = r, floor = p.part === "floor" ? p.finish : surfaces?.floor, walls = p.part === "walls" ? p.finish : surfaces?.walls;
+        rooms[i] = floor || walls ? { ...bare, surfaces: { ...(floor ? { floor } : {}), ...(walls ? { walls } : {}) } } : bare; break;
+      }
+      case "setLights":
+        if (!rooms.some((r) => r.id === p.roomId)) missing("room", p.roomId);
+        else lights = [...lights.filter((l) => l.roomId !== p.roomId), ...p.lights.map((l) => ({ ...l, roomId: p.roomId }))];
+        break;
     }
   }
-  return { data: { ...(data.layout ? { layout: layoutOf(rooms) } : {}), ...(north ? { north } : {}), rooms, openings, items, style }, problems };
+  return { data: { ...(data.layout ? { layout: layoutOf(rooms) } : {}), ...(north ? { north } : {}), ...(lights.length ? { lights } : {}), rooms, openings, items, style }, problems };
 }
 
 /* ---------- Starting points (platform templates, SSOT 137.8) ---------- */

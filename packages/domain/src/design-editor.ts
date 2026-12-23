@@ -29,7 +29,15 @@ import {
   type Rotation,
   type RoomType,
   type Wall,
+  type LightFixture,
+  type LightPoint,
+  type SurfaceFinish,
+  type SurfacePart,
 } from "./design.ts";
+import { FIXTURES, kelvinName, LIGHT_LIMITS, lightsIn, lightSpots, type NewLights } from "./design-lights.ts";
+import { WALL_NAMES } from "./design-style.ts";
+import { finishProblem, finishText } from "./design-surfaces.ts";
+export { WALL_NAMES };
 import { atWall, canSlide, changeModule, fitOf, fitProblem, hasFit, kitchenRuns, MODULE_NAMES, moveModule, windowsBehind, withFront, type KitchenShape } from "./design-modules.ts";
 import { besideOps, itemsInTheWay, moveRoomOps, openingSpot, wallParts } from "./design-rooms.ts";
 
@@ -124,8 +132,8 @@ export const lower = (s: string) => (/^[A-Z]{2}/.test(s) ? s : s.charAt(0).toLow
 const one = (name: string) => `${/^[aeiou]/i.test(name) ? "an" : "a"} ${lower(name)}`;
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const orList = (rooms: DesignRoom[]) => rooms.map((r) => r.name).join(" or ");
+const andList = (rooms: DesignRoom[]) => (rooms.length > 4 ? `${rooms.length} rooms` : rooms.map((r) => r.name).join(", ").replace(/, ([^,]*)$/, " and $1"));
 const plural = (name: string) => (/shelf$/.test(name) ? name.replace(/shelf$/, "shelves") : /sh$/.test(name) ? `${name}es` : `${name}s`);
-export const WALL_NAMES: Record<Wall, string> = { N: "top", E: "right", S: "bottom", W: "left" };
 const SIDE_TEXT: Record<Wall, string> = { N: "above", E: "to the right of", S: "below", W: "to the left of" };
 /** The door to the home: on a wall no other room shares. */
 export const MAIN_DOOR = "main door";
@@ -159,7 +167,7 @@ export function createDesignEditor(start: DesignData) {
   const newId = (type: ItemType | OpeningKind) => {
     const base = type.toLowerCase().replace(/_/g, "-");
     let n = 1;
-    while ([...now.items, ...now.rooms, ...now.openings].some((x) => x.id === `${base}-${n}`)) n++;
+    while ([...now.items, ...now.rooms, ...now.openings, ...(now.lights ?? [])].some((x) => x.id === `${base}-${n}`)) n++;
     return `${base}-${n}`;
   };
   const place = (n: NewItem, r: DesignRoom, wall?: Wall | null): boolean => {
@@ -379,6 +387,65 @@ export function createDesignEditor(start: DesignData) {
     setStyle(style: DesignStyle): boolean {
       if (now.style?.name === style.name && now.style.notes === style.notes) return refuse(`The design already uses ${style.name}.`);
       return apply([{ op: "setStyle", style }], `Style set to ${style.name}: ${lower(style.notes)}`);
+    },
+    /** Floors or walls of one or more rooms; null goes back to the plain ones. */
+    setSurface(rooms: DesignRoom[], part: SurfacePart, finish: SurfaceFinish | null): boolean {
+      const same = (r: DesignRoom) => JSON.stringify(r.surfaces?.[part] ?? null) === JSON.stringify(finish), change = rooms.filter((r) => !same(r)), names = andList(rooms);
+      const why = finish && finishProblem(finish, part, names);
+      if (why) return refuse(why);
+      const what = part === "floor" ? "floor" : "walls";
+      if (!change.length) return refuse(finish ? `The ${what} of ${names} already ${part === "floor" ? "has" : "have"} that finish.` : `The ${what} of ${names} ${part === "floor" ? "has" : "have"} no finish of their own to remove.`);
+      return apply(change.map((r) => ({ op: "setSurface", roomId: r.id, part, finish })), `${upper(what)} of ${andList(change)}: ${finish ? lower(finishText(finish)) : part === "floor" ? "back to the style's own floor" : "back to plain walls"}.`) || refuse(`The ${what} of ${names} could not be changed.`);
+    },
+    /** Adds lights of one kind. The same kind in the same room is laid out again, not doubled; lamps and pendants add up. */
+    addLights(r: DesignRoom, n: NewLights): boolean {
+      const f = FIXTURES[n.fixture], had = lightsIn(now, r), adds = n.fixture === "PENDANT" || n.fixture === "FLOOR_LAMP" || (n.fixture === "WALL" && n.at !== undefined);
+      const spots = lightSpots(now, r, n), wanted = n.count ?? spots.length;
+      if (!spots.length) return refuse(`There is no free place for ${one(f.name)} in ${r.name}.`);
+      const like = had.find((l) => l.fixture === n.fixture), kelvin = n.kelvin ?? like?.kelvin ?? had[0]?.kelvin ?? f.kelvin, brightness = n.brightness ?? like?.brightness ?? f.brightness;
+      const near = (a: { x: number; y: number }) => (l: LightPoint) => l.fixture === n.fixture && Math.hypot(l.x - a.x, l.y - a.y) < 200;
+      const keep = adds ? had.filter((l) => !spots.some((s) => near(s)(l))) : had.filter((l) => l.fixture !== n.fixture);
+      const ids = new Set([...now.items, ...now.rooms, ...now.openings, ...(now.lights ?? [])].map((x) => x.id));
+      for (const l of had) if (!keep.includes(l)) ids.delete(l.id);
+      const lights = spots.map((s): LightPoint => { let k = 1; while (ids.has(`light-${k}`)) k++; ids.add(`light-${k}`); return { id: `light-${k}`, roomId: r.id, kind: f.kind, fixture: n.fixture, ...s, kelvin, brightness }; });
+      const plain = (ls: LightPoint[]) => JSON.stringify(ls.map(({ id: _id, ...l }) => l));
+      if (plain([...keep, ...lights]) === plain([...keep, ...had.filter((l) => !keep.includes(l))])) return refuse(`${r.name} already has ${spots.length === 1 ? one(f.name) : `these ${f.plural}`}.`);
+      if (keep.length + lights.length > LIGHT_LIMITS.perRoom) return refuse(`${r.name} can have up to ${LIGHT_LIMITS.perRoom} lights.`);
+      if (lights.length < wanted) notes.push(`Only ${lights.length} of ${wanted} ${f.plural} fit in ${r.name}.`);
+      return apply([{ op: "setLights", roomId: r.id, lights: [...keep, ...lights] }], `Added ${lights.length === 1 ? one(f.name) : `${lights.length} ${f.plural}`} (${kelvinName(kelvin)}, ${kelvin.toLocaleString("en-IN")} K) ${n.at ? `at the ${lower(n.at.name)} in` : "in"} ${r.name}.`) || refuse(`The lights in ${r.name} could not be added.`);
+    },
+    /** The same lights in several rooms, said once. */
+    addLightsTo(rooms: DesignRoom[], n: NewLights): boolean {
+      const from = done.length, had = now;
+      const any = rooms.map((r) => this.addLights(room(r.id)!, n)).some(Boolean), did = done.slice(from);
+      if (did.length < 3) return any;
+      const f = FIXTURES[n.fixture], lit = rooms.map((r) => lightsIn(now, r).filter((l) => l.fixture === n.fixture && !had.lights?.some((h) => h.id === l.id && h.roomId === l.roomId)).length).filter(Boolean), k = lightsIn(now, rooms[0]!).find((l) => l.fixture === n.fixture)?.kelvin ?? n.kelvin ?? f.kelvin;
+      done = [...done.slice(0, from), `Added ${f.plural} (${kelvinName(k)}, ${k.toLocaleString("en-IN")} K) in ${did.length} rooms, ${lit.reduce((s, x) => s + x, 0)} in all.`];
+      return any;
+    },
+    /** Warmer, cooler, brighter or dimmer. When none of the rooms has lights, they get the usual downlights in that colour. */
+    tuneLights(rooms: DesignRoom[], to: { kelvin?: number; brightness?: number; by?: number }, fixture: LightFixture | null = null): boolean {
+      const has = rooms.filter((r) => lightsIn(now, r).some((l) => !fixture || l.fixture === fixture));
+      if (!has.length && fixture) return refuse(`There are no ${FIXTURES[fixture].plural} in ${andList(rooms)} yet. You can ask me to add some.`);
+      // A colour asked for the whole home reaches every room; brighter or dimmer only means the lights there are.
+      const bare = to.by !== undefined && has.length ? [] : rooms.filter((r) => !lightsIn(now, r).length);
+      let any = bare.length && !fixture ? this.addLightsTo(bare, { fixture: "DOWNLIGHT", kelvin: to.kelvin, brightness: to.brightness ?? (to.by ? Math.min(1, Math.max(0.1, 0.7 + to.by)) : undefined) }) : false;
+      const added = done.length, same: DesignRoom[] = [];
+      for (const r of has) {
+        const had = lightsIn(now, r), some = had.filter((l) => !fixture || l.fixture === fixture);
+        const next = had.map((l) => (some.includes(l) ? { ...l, kelvin: to.kelvin ?? l.kelvin, brightness: Math.round(Math.min(1, Math.max(0.1, (to.brightness ?? l.brightness) + (to.by ?? 0))) * 100) / 100 } : l));
+        if (JSON.stringify(next) === JSON.stringify(had)) { same.push(r); continue; }
+        const l = next.find((x) => some.some((s) => s.id === x.id))!;
+        any = apply([{ op: "setLights", roomId: r.id, lights: next }], `Lights in ${r.name}: ${kelvinName(l.kelvin)}, ${l.kelvin.toLocaleString("en-IN")} K, ${Math.round(l.brightness * 100)}% bright.`) || any;
+      }
+      if (!any && same.length) return refuse(`The lights in ${andList(same)} are already ${to.by ? (to.by > 0 ? "at their brightest" : "at their dimmest") : "like that"}.`);
+      if (done.length - added > 2) done = [...done.slice(0, added), `Lights in ${done.length - added} rooms are now ${to.kelvin ? `${kelvinName(to.kelvin)}, ${to.kelvin.toLocaleString("en-IN")} K` : (to.by ?? 0) > 0 ? "brighter" : to.by ? "dimmer" : "set as you asked"}.`];
+      return any;
+    },
+    removeLights(rooms: DesignRoom[], fixture: LightFixture | null = null): boolean {
+      const gone = (l: LightPoint) => !fixture || l.fixture === fixture, change = rooms.filter((r) => lightsIn(now, r).some(gone)), what = fixture ? FIXTURES[fixture].plural : "lights";
+      if (!change.length) return refuse(`There are no ${what} in ${orList(rooms)} to remove.`);
+      return apply(change.map((r) => ({ op: "setLights", roomId: r.id, lights: lightsIn(now, r).filter((l) => !gone(l)) })), `Removed the ${what} in ${andList(change)}.`);
     },
     /** Puts a room against one side of another, or against the first side with space. */
     placeRoom(r: DesignRoom, other: DesignRoom, side: Wall | null): boolean {

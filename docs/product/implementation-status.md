@@ -604,3 +604,17 @@ Still switched off (`STUDIO_ENABLED`).
 - ✅ **Speed**: about 150 KB of code, loaded only when 3D is opened; it draws only when something changes. No files, textures or workers are fetched, so the security policy is unchanged.
 
 Not done: a test on real phones (plan target: 30 frames per second on a mid-range Android phone); automatic picture comparison in CI; doors that swing; materials, tiles and lights (phase 2); real products (phase 3).
+
+## 46. Design Studio, part 11: finishes, lights and time of day (SSOT 137.3, 137.11; `studio-3d-plan.md` phase 2) — 23 Dec 2026
+
+Still switched off (`STUDIO_ENABLED`).
+
+- ✅ **Floors and walls by chat** (`@pi/domain/design-surfaces`): 13 kinds (planks, herringbone, square, metro, hexagon, fish scale, mosaic and patterned tiles, terrazzo, marble, stone, stacked stone, paint), about 30 named colours, tile sizes the way shops say them (“2x2 feet”), grout, matt or polished; one room, several, or the whole home. Paint is for walls only.
+- ✅ **Lights by chat** (`@pi/domain/design-lights`): downlights, pendants, ceiling strips, wall lights and floor lamps; warmer, cooler, brighter, dimmer. The rules find the place: over the table, beside the bed, clear of doors, windows and furniture. Lights move and turn with their room.
+- ✅ **Day, evening and night** by chat (“show it at night”) or one button. A way to look: no new version. The evening sun is in the west when north is known.
+- ✅ **3D**: patterns drawn from the design (no downloads, no seams), wood grain and woven cloth on furniture, darker corners, and lamps worked out per room, so light never shines through a wall. Rooms appear in plain colours first and patterns follow.
+- ✅ **Honest**: every design with lights says it is not an electrical plan; rooms without lights of their own are shown with one plain lamp, and the screen says so.
+- ✅ **Parts list**: floor and wall areas by finish, and lights. Library rates price ordinary wood floors, floor tiles and paint only; stone, wall tiles and lights show “No price yet”. Electrical vendors can quote on lights.
+- ✅ **AI**: the answer format knows finishes and lights (prompt `design-change-v2`), 15 more golden cases (33), Hindi and Hinglish included. Still not released: no real model has been run.
+
+Not done: one wall in its own finish; a kitchen backsplash; ceilings; table lamps; doors and window frames in another colour; curtains; a test on real phones.

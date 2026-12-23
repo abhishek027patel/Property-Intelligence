@@ -11,19 +11,13 @@
  */
 import { atWall, fitOf, type KitchenShape } from "./design-modules.ts";
 import { createDesignEditor, homeRooms, lower, MAIN_DOOR } from "./design-editor.ts";
-import { compassSide, DESIGN_LIMITS, ITEM_TYPES, openingsAt, WALLS, type DesignData, type DesignItem, type DesignOpening, type DesignPatchOp, type DesignRoom, type DesignStyle, type ItemType, type ModuleType, type OpeningKind, type RoomType, type StylePalette, type Wall } from "./design.ts";
+import { STYLE_PRESETS } from "./design-style.ts";
+import { compassIn, MAIN_ROOM, ROOM_WORDS } from "./design-words.ts";
+import { coloursIn, finishKind, FINISHES, WET_ROOMS, type FinishId } from "./design-surfaces.ts";
+import { compassSide, DESIGN_LIMITS, ITEM_TYPES, openingsAt, WALLS, type DesignData, type DesignItem, type DesignOpening, type DesignPatchOp, type DesignRoom, type ItemType, type LightFixture, type ModuleType, type OpeningKind, type SurfaceFinish, type SurfacePart, type Wall } from "./design.ts";
 
-/* ---------- Styles the rules know. Customer finishes: the platform palette does not apply to them. ---------- */
-
-export type StylePreset = DesignStyle & { id: string; words: RegExp; palette: StylePalette };
-export const STYLE_PRESETS: StylePreset[] = [
-  { id: "walnut", name: "Warm walnut", notes: "Walnut floor and joinery, deep green fabric, warm lights.", words: /\b(walnut|dark(er)? (wood|finish|colou?rs?|tones?)|classic)\b/i, palette: { floor: "#6E4A33", tile: "#9EA3A3", wood: "#8A5E42", fabric: "#4F5B54", stone: "#2F3236" } },
-  { id: "white", name: "Bright minimal", notes: "Pale ash floor, white joinery, blue-grey fabric, neutral lights.", words: /\b(white|ash|minimal(ist)?|bright(er)?|scandinavian|scandi|light(er)? (wood|finish|colou?rs?|tones?))\b/i, palette: { floor: "#D8D4CC", tile: "#D4D8DA", wood: "#ECE8E1", fabric: "#A9B4BE", stone: "#5B6066" } },
-  { id: "oak", name: "Calm light oak", notes: "Light oak floor and joinery, soft grey fabric, warm lights.", words: /\b(oak|calm|modern|japandi|natural wood)\b/i, palette: { floor: "#C9A27A", tile: "#BFC3C6", wood: "#DDBF97", fabric: "#8E9AA6", stone: "#3D3F43" } },
-];
-/** Shown until a style is chosen. */
-export const NEUTRAL_PALETTE: StylePalette = { floor: "#3F434A", tile: "#4A4F57", wood: "#8B919B", fabric: "#6B7280", stone: "#2A2D33" };
-export const paletteFor = (style: DesignStyle | null): StylePalette => style?.palette ?? STYLE_PRESETS.find((p) => p.name === style?.name)?.palette ?? NEUTRAL_PALETTE;
+export { finishColour, NEUTRAL_PALETTE, paletteFor, STYLE_PRESETS, type StylePreset } from "./design-style.ts";
+export { compassIn, MAIN_ROOM, roomTypeOf, roomTypesIn } from "./design-words.ts";
 
 /* ---------- Words for items and rooms. Order matters: the most specific first. ---------- */
 
@@ -55,30 +49,6 @@ const ITEM_WORDS: [ItemType, RegExp][] = [
 const BED = /\bbeds?\b/i;
 const BEDS: ItemType[] = ["BED_KING", "BED_QUEEN", "BED_SINGLE"];
 
-const ROOM_WORDS: [RoomType, RegExp][] = [
-  ["BATHROOM", /\b(bath ?rooms?|bath|washroom)\b/i],
-  ["BEDROOM", /\bbed ?rooms?\b/i],
-  ["LIVING", /\b(living|hall|drawing)( room)?\b/i],
-  ["KITCHEN", /\bkitchen\b/i],
-  ["UTILITY", /\b(utility|wash(ing)? area)\b/i],
-  ["BALCONY", /\bbalcony\b/i],
-  ["PASSAGE", /\b(passage|corridor)\b/i],
-  ["STUDY", /\b(study room|home office)\b/i],
-  ["POOJA", /\b(pooja|puja|prayer)( room)?\b/i],
-  ["DINING", /\bdining (room|area)\b/i],
-];
-
-/** The kind of a room from its name, for rooms named by people ("Primary bedroom", "Utility"). */
-export function roomTypeOf(name: string): RoomType {
-  if (/\b(store|storage)\b/i.test(name)) return "STORE";
-  if (/\bstudy\b/i.test(name)) return "STUDY";
-  if (/\bdining\b/i.test(name) && !/\bliving\b/i.test(name)) return "DINING";
-  return ROOM_WORDS.find(([, re]) => re.test(name))?.[0] ?? "OTHER";
-}
-
-/** Every kind of room a text mentions. */
-export const roomTypesIn = (text: string): RoomType[] => ROOM_WORDS.filter(([, re]) => re.test(text)).map(([type]) => type);
-
 /* ---------- Reading a request ---------- */
 
 const ADD = /\b(add|put|place|include|need|want|get me|give me|fit|with (?:an?|more|extra|two|three|\d))\b/i;
@@ -105,8 +75,6 @@ function mmIn(text: string): number | null {
 const SURFACE = /\b(walls?|ceilings?|curtains?|doors?|windows?|paint)\b/i;
 /** Where to put something, relative to something else: the fixed rules cannot follow it, so they must say so. */
 const PLACED = /\b(near|beside|next to|close to|under|below|above|over|behind|against|facing|opposite|between|in front of|in the (?:corner|middle|cent(?:re|er))|by the|along|away from|so that|so there)\b.*$/i;
-/** Reports say "primary", plans say "master": the same room. */
-export const MAIN_ROOM = /\b(master|primary|main) (bed|bath|wash)/i;
 const EACH = /\b(both|each|every|all)\b/i;
 const COUNTS = ["one", "two", "three", "four", "five", "six"];
 
@@ -121,14 +89,7 @@ const SIDES: [Wall | null, RegExp][] = [
 ];
 const WALL_WORDS: [Wall, RegExp][] = [["W", /\bleft\b/i], ["E", /\bright\b/i], ["N", /\b(top|upper)\b/i], ["S", /\b(bottom|lower)\b/i]];
 const COMPASS = /\b(north|south|east|west)(ern|[- ]?facing)?\b/i;
-const COMPASS_WORDS: [Wall, RegExp][] = [["N", /\bnorth(ern)?\b/i], ["E", /\beast(ern)?\b/i], ["S", /\bsouth(ern)?\b/i], ["W", /\bwest(ern)?\b/i]];
 const COMPASS_OF = /\b(?:(?:on|at|to|is|towards) )*(?:the )?(?:north|south|east|west)(?: side)? of\b/i;
-/** The one compass direction a text names; null for none, or for more than one ("north-east"). */
-export function compassIn(text: string): Wall | null {
-  const found = COMPASS_WORDS.filter(([, re]) => re.test(text));
-  return found.length === 1 ? found[0]![0] : null;
-}
-
 /** Whether a door leads to another room rather than outside. */
 const openingsAtOthers = (data: DesignData, o: DesignOpening) => data.rooms.some((r) => r.id !== o.roomId && openingsAt(data, r).some((x) => x.id === o.id));
 
@@ -142,9 +103,41 @@ const OVERHEAD = /\b(wall|overhead|upper|top) (cabinet|unit|cupboard)s?\b/i;
 const INSIDE: [ModuleType, RegExp][] = [["LONG", /\b(long|full[- ]length) hanging\b/i], ["HANGING", /\bhanging\b/i], ["SHELVES", /\bshelves\b/i], ["INNER_DRAWERS", /\bdrawers?\b/i]];
 const FINISH = /\b((?:off-white|white|black|gr[ae]y|blue|green|red|brown|beige|cream|oak|walnut|teak|ash) (?:matte?|glossy?|laminate|veneer|acrylic))\b/i;
 
-const FINISH_COLOURS: [RegExp, string][] = [[/off-white|cream/i, "#EFEAE0"], [/white/i, "#F4F4F2"], [/black/i, "#2B2B2D"], [/gr[ae]y/i, "#9A9DA1"], [/blue/i, "#54708F"], [/green/i, "#5E7A64"], [/red/i, "#9C4A44"], [/brown|walnut/i, "#7A5239"], [/beige/i, "#D9CBB4"], [/teak/i, "#A8713F"], [/oak/i, "#D9BB90"], [/ash/i, "#DCD3C4"]];
-/** The colour to draw a finish in, or null to use the design's own palette. Customer finishes: the platform palette does not apply. */
-export const finishColour = (finish: string | null): string | null => (finish ? FINISH_COLOURS.find(([re]) => re.test(finish))?.[1] ?? null : null);
+/* Floors and walls (design-surfaces.ts). The most specific kind first. */
+const SURFACE_KINDS: [FinishId, RegExp][] = [
+  ["wood-herringbone", /\b(herring ?bone|chevron|parquet)\b/i], ["tile-metro", /\b(metro|subway|brick) tiles?\b/i], ["tile-hexagon", /\bhex(agon(al)?)?\b/i],
+  ["tile-scale", /\b(fish ?scale|scallop(ed)?|mermaid)\b/i], ["tile-mosaic", /\bmosaic\b/i], ["tile-pattern", /\b(encaustic|patterned|moroccan|athangudi|cement|printed) tiles?\b/i],
+  ["terrazzo", /\bterrazzo|mosaic chips\b/i], ["marble", /\b(marble|italian stone|makrana|statuario)\b/i], ["stone-ledge", /\b(stacked|ledge|cladding|rustic) ?(stone)?\b/i], ["stone", /\b(stone|granite|kota|slate|travertine|limestone)\b/i],
+  ["tile-square", /\b(tiles?|vitrified|ceramic|porcelain)\b/i], ["wood-plank", /\b(wood(en)?|timber|planks?|laminate|parquet|oak|walnut|teak|wenge|maple|cherry|ash)\b/i], ["paint", /\b(paint(ed)?|emulsion|distemper)\b/i],
+];
+const FLOOR_WORD = /\bfloor(s|ing)?\b(?! lamp| light)/i;
+const WALLS_WORD = /\bwalls?\b(?! ?(?:cabinet|unit|cupboard|light|lamp|shelf|shelves|sconce))/i;
+const WHOLE_HOME = /\b(everywhere|whole (home|house|flat|apartment)|entire (home|house|flat|apartment)|all (the )?rooms|every room|each room)\b/i;
+/** Tile sizes the way shops say them: "600 x 1200", "2x4 feet", "4 inch". Null when no size is named. */
+function tileMm(text: string): number | null {
+  const m = /\b(\d+(?:\.\d+)?) ?(?:x|×|by) ?(\d+(?:\.\d+)?) ?(mm|cm|ft|feet|foot|inch(?:es)?|in)?\b/i.exec(text);
+  if (!m) return mmIn(text);
+  const n = Math.min(Number(m[1]), Number(m[2])), unit = m[3]?.toLowerCase() ?? (n >= 50 ? "mm" : "ft");
+  return mmIn(`${n} ${unit}`);
+}
+
+/* Lights (design-lights.ts). "Light oak" and "light grey" are colours, so the one word "light" needs more around it. */
+const FIXTURE_WORDS: [LightFixture, RegExp][] = [
+  ["FLOOR_LAMP", /\b(floor|standing|reading) ?lamps?\b|\blamps?\b/i], ["PENDANT", /\b(pendants?|chandeliers?|hanging (?:lights?|lamps?))\b/i],
+  ["STRIP", /\b(cove|led|ceiling)? ?strips?( lights?| lighting)?\b|\bcove( lights?| lighting)?\b|\bprofile lights?\b/i], ["WALL", /\b(wall ?(?:lights?|lamps?)|sconces?)\b/i],
+  ["DOWNLIGHT", /\b(down ?lights?|spot ?lights?|recessed lights?|ceiling lights?|cob lights?)\b/i],
+];
+const LIGHT_WORD = /\b(lights|lighting|lamps?|pendants?|chandeliers?|sconces?|down ?lights?|spot ?lights?|cove|(?:led|ceiling|strip) (?:strips?|lights?)|(?:hanging|wall|recessed|profile|cob|ceiling) lights?)\b|\b(?:a|the|one|another|more|warm|cool|soft|bright) light(?= (?:in|over|above|for|on|near|by|to|at)\b|$)/i;
+/** "Warm" is a colour of light; "bright" how much. */
+function kelvinIn(t: string): number | undefined {
+  const k = /\b(\d{4}) ?k(elvin)?\b/i.exec(t);
+  if (k) return Math.min(6500, Math.max(2200, Number(k[1])));
+  if (/\b(very|extra|more) warm\b|\bwarmer\b|\bcandle/i.test(t)) return 2400;
+  if (/\b(warm|yellow|co[sz]y|golden)\b/i.test(t)) return 2700;
+  if (/\b(neutral|natural)\b/i.test(t)) return 4000;
+  if (/\bday ?light\b/i.test(t)) return 6000;
+  return /\b(cool(er)?|white|cold)\b/i.test(t) ? 5000 : undefined;
+}
 
 /** Prices come from the cost library, never from a chat reply. */
 const PRICE = /\b(how much|costs?|prices?|budget|estimate)\b/i;
@@ -185,6 +178,8 @@ function parts(text: string): string[] {
   return text
     .split(/[;\n!?]+|\.(?=\s|$)/)
     .flatMap((s) => s.split(joiner))
+    // "...in light oak with warm lights and white walls": what the home has is its own part.
+    .flatMap((s) => s.split(/,? with (?![\w-]+ (?:[\w-]+ )?grout)(?=(?:[\w-]+ ){0,5}(?:lights|lighting|walls|floors?|flooring)\b)/i))
     .flatMap((s) => (SWAP.test(s) ? [s] : s.split(/,?\s+(?=with (?:an?|more|extra|two|three|\d)\b)/i)))
     .flatMap(perItem)
     .map((s) => s.trim())
@@ -483,8 +478,97 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     return false;
   };
 
+  /** The rooms a finish or a light is for. None named: the whole home for finishes; a question for lights that need a place. */
+  const targets = (t: string): DesignRoom[] => {
+    if (WHOLE_HOME.test(t)) return ed.data.rooms;
+    // "The bathroom next to the kitchen" is about the bathroom.
+    const m = /\b(next to|beside|near|opposite|adjoining|attached to|between)\b/i.exec(t), first = m ? roomsIn(t.slice(0, m.index)) : [];
+    return (first.length ? first : roomsIn(t)).map((r) => ed.room(r.id)!);
+  };
+
+  /** "White marble floor in the kitchen", "sage green walls in both bedrooms". True when it was about a surface, done or not. */
+  const readSurface = (t: string, inherited: DesignRoom[] = []): boolean => {
+    const named = withoutRooms(t), floor = FLOOR_WORD.test(t), walls = WALLS_WORD.test(t) || /\bpaint\b/i.test(t), kind = SURFACE_KINDS.find(([, re]) => re.test(named))?.[0], tiled = kind?.startsWith("tile-") || kind === "marble" || kind === "terrazzo";
+    if (/\b(splash ?back|back ?splash)\b/i.test(t)) return ed.notes.push("I can finish all the walls of a room, but not a backsplash on its own yet.") > 0;
+    if ((!floor && !walls && !tiled) || typeIn(named).length || OPENING.test(t) || /\bceilings?\b/i.test(t)) return false;
+    // "White walls and an oak floor in the bedroom": one part each, in the rooms named once.
+    const pieces = t.split(/,| and | & /i).filter((x) => x.trim()), rooms = targets(t);
+    if (floor && walls && pieces.length > 1 && pieces.every((p) => FLOOR_WORD.test(p) !== WALLS_WORD.test(p) || roomsIn(p).length)) {
+      return pieces.filter((p) => FLOOR_WORD.test(p) || WALLS_WORD.test(p)).map((p) => readSurface(p, rooms)).some(Boolean);
+    }
+    const colours = coloursIn(named.replace(/(?:[\w-]+ )?grout\b/i, " ")), grout = /\bgrout\b/i.test(named) ? coloursIn(/((?:[\w-]+ ){1,2})grout\b/i.exec(named)?.[1] ?? "")[0] : undefined;
+    const undo = REMOVE.test(t) || /\b(plain|back to normal|as before|original)\b/i.test(t) && !colours.length && !kind;
+    if (!undo && !colours.length && (!kind || kind === "paint")) return false;
+    if (walls && !floor && /\bwall\b/i.test(t) && (/\b(one|an?|accent|feature|this|that|behind)\b/i.test(t) || WALL_WORDS.some(([, re]) => re.test(t)) || COMPASS.test(t))) return ed.notes.push("I can finish all the walls of a room together, not one wall on its own yet.") > 0;
+    const parts: SurfacePart[] = floor && walls ? ["floor", "walls"] : floor ? ["floor"] : walls ? ["walls"] : ["floor"];
+    for (const part of parts) {
+      const some = rooms.length ? rooms : inherited;
+      // A colour alone: paint on walls; on a floor, the same kind as now in that colour.
+      const id: FinishId = kind && !(part === "floor" && kind === "paint") ? kind : part === "walls" ? "paint" : "wood-plank";
+      const of = some.length ? some : ed.data.rooms.filter((r) => part === "walls" || FINISHES[id].material !== "WOOD" || !WET_ROOMS.includes(r.type));
+      if (undo) { ed.setSurface(of, part, null); continue; }
+      const now = part === "floor" && !kind ? of[0]?.surfaces?.floor : undefined, size = tileMm(t);
+      const shine = /\b(polished|glossy?|shiny|mirror)\b/i.test(t) ? 0.9 : /\b(matte?|unpolished|rough|anti[- ]?skid)\b/i.test(t) ? 0.1 : /\bsatin\b/i.test(t) ? 0.4 : undefined;
+      const finishId = (now?.finishId ?? (part === "floor" && !kind && of.every((r) => WET_ROOMS.includes(r.type)) ? "tile-square" : id)) as FinishId, usual = finishKind(finishId)!.colours;
+      const picked = colours.length || grout ? [colours[0] ?? now?.colours?.[0] ?? usual[0], ...(colours[1] || grout ? [colours[1] ?? (usual[0] !== usual[1] ? usual[1] : colours[0] ?? usual[1])] : []), ...(grout ? [grout] : [])] : undefined;
+      const finish: SurfaceFinish = { ...now, finishId, ...(picked ? { colours: picked } : {}), ...(size && finishId !== "paint" ? { sizeMm: size } : {}), ...(shine !== undefined ? { shine } : {}) };
+      ed.setSurface(of, part, finish);
+    }
+    return true;
+  };
+
+  /** "Warm lights in the bedroom", "two pendants over the dining table", "dimmer". True when it was about lights, done or not. */
+  const readLight = (t: string, inherited: DesignRoom[] = []): boolean => {
+    if (!LIGHT_WORD.test(t) || /\blight (oak|wood|colou?rs?|gr[ae]y|blue|green|brown|pink|finish|tones?)\b/i.test(t) && !/\b(lights|lighting|lamps?)\b/i.test(t)) return false;
+    const fixture = FIXTURE_WORDS.find(([, re]) => re.test(t))?.[0] ?? null, kelvin = kelvinIn(t), here = targets(t), named = here.length ? here : inherited;
+    if (/\b(table|desk|bedside|night) ?lamps?\b/i.test(t)) return ed.notes.push("I can add ceiling, wall and hanging lights and floor lamps, but not table lamps yet.") > 0;
+    const others = ed.data.rooms.filter((r) => r.type !== "BALCONY"), rooms = named.length ? named : others;
+    if (REMOVE.test(t) || /\bno lights?\b/i.test(t)) return void ed.removeLights(named.length ? named : ed.data.rooms, fixture), true;
+    const by = /\b(brighter|more light|increase)\b/i.test(t) ? 0.2 : /\b(dimmer|softer|less|reduce|lower)\b/i.test(t) ? -0.2 : undefined, brightness = by !== undefined ? undefined : /\b(dim|soft|low)\b/i.test(t) ? 0.35 : /\bbright\b/i.test(t) ? 1 : undefined;
+    const said = mentions(withoutRooms(t).replace(/\b(floor|table|reading|standing) lamps?\b/gi, " ")).length > 0;
+    if (fixture && !(by !== undefined || (/\b(make|change|turn|set)\b/i.test(t) && (kelvin || brightness) && !ADD.test(t)))) {
+      let at: DesignItem | undefined, where = named;
+      if (said) {
+        const p = itemIn(t);
+        if (p && "ask" in p) return ed.notes.push(p.ask) > 0;
+        if (p) { at = p.item; where = [ed.room(p.item.roomId)!]; }
+      }
+      // A pendant or a lamp needs a place; downlights, strips and wall lights suit any room.
+      if (!where.length && (fixture === "PENDANT" || fixture === "FLOOR_LAMP")) {
+        const home = ed.data.items.find((i) => i.type === (fixture === "PENDANT" ? "DINING_TABLE" : "SOFA"));
+        if (!home) return ed.notes.push(`Which room is the ${fixture === "PENDANT" ? "pendant light" : "floor lamp"} for?`) > 0;
+        where = [ed.room(home.roomId)!];
+        if (fixture === "PENDANT") at = home;
+      } else if (fixture === "PENDANT" && !at && where.length === 1) at = ed.data.items.find((i) => i.roomId === where[0]!.id && i.type === "DINING_TABLE");
+      const n = /\b(\d{1,2}|one|two|three|four|five|six|a pair of)\s+(?!k\b)(?:[\w-]+ ){0,3}?(?:down|spot|pendant|wall|lamp|light|recessed|ceiling|floor|chandelier|sconce|hanging|cob)/i.exec(t)?.[1]?.toLowerCase();
+      const count = n ? Number(n) || (n === "a pair of" ? 2 : COUNTS.indexOf(n) + 1) : undefined;
+      ed.addLightsTo(where.length ? where : others, { fixture, count, kelvin, brightness, at });
+      return true;
+    }
+    if (kelvin === undefined && brightness === undefined && by === undefined) {
+      if (!ADD.test(t)) return false;
+      ed.addLightsTo(rooms, { fixture: "DOWNLIGHT" });
+      return true;
+    }
+    ed.tuneLights(rooms, { kelvin, brightness, by }, fixture);
+    return true;
+  };
+
+  /** "Warm lights and white walls in the bedroom": each to its own reader, in the rooms named once. */
+  const readLooks = (t: string): boolean => {
+    const pieces = t.split(/,| and | & /i).filter((x) => x.trim()), lit = pieces.filter((p) => LIGHT_WORD.test(p)), rest = pieces.filter((p) => !LIGHT_WORD.test(p));
+    if (lit.length && rest.some((p) => FLOOR_WORD.test(p) || WALLS_WORD.test(p)) && rest.every((p) => FLOOR_WORD.test(p) || WALLS_WORD.test(p))) {
+      const rooms = targets(t);
+      return [...rest.map((p) => readSurface(p, rooms)), ...lit.map((p) => readLight(p, rooms))].some(Boolean);
+    }
+    return readLight(t);
+  };
+
+  const hadLights = Boolean(data.lights?.length);
   const said = parts(tidy(text));
   for (const t of said) {
+    if ((!NEGATIVE.test(t) || /\bno lights?\b/i.test(t)) && readLooks(t)) continue;
+    if (!NEGATIVE.test(t) && readSurface(t)) continue;
     if (!NEGATIVE.test(t) && (readNorth(t) || readInside(t) || readOpening(t) || readRoom(t))) {
       rulesOnly = true;
       continue;
@@ -532,6 +616,7 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     if (!ok && !notUnderstood.includes(quoted)) notUnderstood.push(quoted);
   }
   // The same sentence about two counters is said once.
+  if (!hadLights && ed.data.lights?.length) ed.done.push("Lights show the look only: an electrician plans the wiring.");
   return { ops: ed.ops, done: [...new Set(ed.done)], notes: ed.notes, notUnderstood, rulesOnly };
 }
 

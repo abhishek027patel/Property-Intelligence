@@ -10,7 +10,9 @@
  */
 import { mean, round, type Gate } from "./ai-gates.ts";
 import { createDesignEditor, homeRooms, lower } from "./design-editor.ts";
-import { DESIGN_LIMITS, footprint, ITEM_TYPES, WALLS, type DesignData, type DesignItem, type DesignPatchOp, type ItemType, type StylePalette, type Wall } from "./design.ts";
+import { lightsIn, lightsText } from "./design-lights.ts";
+import { DESIGN_LIMITS, footprint, ITEM_TYPES, LIGHT_FIXTURES, SURFACE_PARTS, WALLS, type DesignData, type DesignItem, type DesignPatchOp, type ItemType, type LightFixture, type StylePalette, type SurfaceFinish, type SurfacePart, type Wall } from "./design.ts";
+import { finishKind, finishText } from "./design-surfaces.ts";
 
 export const DESIGN_CHANGE_FEATURE = "design-change";
 const MAX_CHANGES = 25;
@@ -30,7 +32,8 @@ export function designInputLines(data: DesignData, selectedId: string | null = n
   return [
     ...data.rooms.map((r) => {
       const walls = data.openings.filter((o) => o.roomId === r.id).map((o) => `${o.kind.toLowerCase()} on ${o.wall}`);
-      return `Room ${r.id} | ${r.name} | ${r.type} | ${r.width} x ${r.depth} mm${walls.length ? ` | ${walls.join(", ")}` : ""}`;
+      const looks = [...SURFACE_PARTS.flatMap((p) => { const f = r.surfaces?.[p]; return f ? [`${p}: ${f.finishId}, ${finishText(f)}`] : []; }), ...lightsText(lightsIn(data, r))];
+      return `Room ${r.id} | ${r.name} | ${r.type} | ${r.width} x ${r.depth} mm${walls.length ? ` | ${walls.join(", ")}` : ""}${looks.length ? ` | ${looks.join("; ")}` : ""}`;
     }),
     ...data.items.map((i) => `Item ${i.id} | ${i.type} | ${i.name} | in ${i.roomId} (${roomName.get(i.roomId) ?? "?"}) | ${i.width} wide x ${i.depth} deep x ${i.height} high mm${against(i)}${i.finish ? ` | finish ${i.finish}` : ""}${i.status === "EXISTING" ? " | the customer's own" : ""}`),
     ...(data.layout === "SIDE_BY_SIDE" ? ["The rooms are listed side by side: how they connect, and their doors and windows, are not known."] : []),
@@ -110,6 +113,18 @@ export function readDesignChange(output: string, data: DesignData): DesignChange
     return { type, name, width: mm(c.width), depth: mm(c.depth), height: mm(c.height), finish: words(c.finish, 80) || null };
   };
 
+  const between = (v: unknown, a: number, b: number): number | undefined => (typeof v === "number" && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : undefined);
+  /** One room or several; none when any id is unknown. */
+  const roomsOf = (c: Record<string, unknown>) => {
+    const ids = Array.isArray(c.rooms) ? c.rooms.slice(0, DESIGN_LIMITS.rooms) : [c.room], found = ids.flatMap((id) => (typeof id === "string" ? ed.room(id) ?? [] : []));
+    return found.length === ids.length ? found : [];
+  };
+  const finishOf = (c: Record<string, unknown>): SurfaceFinish | null => {
+    const colours = Array.isArray(c.colours) ? c.colours.slice(0, 3) : [], size = between(c.size, 10, 3000), shine = between(c.shine, 0, 1);
+    if (typeof c.finish !== "string" || !finishKind(c.finish) || colours.some((x) => typeof x !== "string" || !HEX.test(x))) return null;
+    return { finishId: c.finish, ...(colours.length ? { colours: (colours as string[]).map((x) => x.toUpperCase()) } : {}), ...(size !== undefined ? { sizeMm: Math.round(size) } : {}), ...(shine !== undefined ? { shine } : {}) };
+  };
+
   for (const entry of o.changes.slice(0, MAX_CHANGES)) {
     const c = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
     const item = ed.data.items.find((i) => i.id === c.item), room = typeof c.room === "string" ? ed.room(c.room) : undefined;
@@ -124,6 +139,20 @@ export function readDesignChange(output: string, data: DesignData): DesignChange
       const n = newItem(c);
       if (!n || (c.room !== undefined && c.room !== null && !room)) ignored++;
       else ed.add(n, room ? [room] : homeRooms(ed.data, n.type), typeof c.count === "number" ? c.count : 1, wallOf(c.wall));
+    } else if (c.do === "surface") {
+      const finish = finishOf(c), part = (SURFACE_PARTS as readonly unknown[]).includes(c.part) ? (c.part as SurfacePart) : null, rooms = roomsOf(c);
+      if (!part || !rooms.length || (!finish && c.finish !== null)) ignored++;
+      else ed.setSurface(rooms, part, finish);
+    } else if (c.do === "light") {
+      const rooms = roomsOf(c), fixture = (LIGHT_FIXTURES as readonly unknown[]).includes(c.fixture) ? (c.fixture as LightFixture) : null, kelvin = between(c.kelvin, 2200, 6500), brightness = between(c.brightness, 0.1, 1);
+      const at = ed.data.items.find((i) => i.id === c.at && rooms.some((r) => r.id === i.roomId)), count = between(c.count, 1, 24);
+      if (!rooms.length || (c.fixture !== undefined && !fixture) || (!fixture && kelvin === undefined && brightness === undefined)) ignored++;
+      else if (fixture) ed.addLightsTo(rooms, { fixture, count: count && Math.round(count), kelvin: kelvin && Math.round(kelvin), brightness, at });
+      else ed.tuneLights(rooms, { kelvin: kelvin && Math.round(kelvin), brightness });
+    } else if (c.do === "noLight") {
+      const rooms = roomsOf(c);
+      if (rooms.length) ed.removeLights(rooms, (LIGHT_FIXTURES as readonly unknown[]).includes(c.fixture) ? (c.fixture as LightFixture) : null);
+      else ignored++;
     } else if (!item) ignored++;
     else if (c.do === "remove") {
       if (item.status === "EXISTING") own(item);
@@ -147,6 +176,7 @@ export function readDesignChange(output: string, data: DesignData): DesignChange
     else ignored++;
   }
 
+  if (!data.lights?.length && ed.data.lights?.length) ed.done.push("Lights show the look only: an electrician plans the wiring.");
   const reply = words(o.reply, 600);
   const notDone = (Array.isArray(o.notDone) ? o.notDone : []).map((n) => words(n, 200)).filter((n) => n && !designClaim(n)).slice(0, 6);
   return { ops: ed.ops, done: ed.done, notes: [...ed.notes, ...notDone.map((n) => `Not done: ${lower(n)}`)], reply: reply && !designClaim(reply) ? reply : null, ignored };
@@ -168,6 +198,10 @@ export type DesignChangeCase = {
     added?: { match: string; room?: string; min?: number }[];
     removed?: string[];
     changed?: { id: string; what: "wider" | "narrower" | "moved" | "finish" | "room"; value?: string | number }[];
+    /** Finishes that must be there: a pattern on the finish in words ("white marble"). */
+    surfaces?: { room: string; part: SurfacePart; match: string }[];
+    /** Lights that must be there. fixture left out: any. */
+    lights?: { room: string; fixture?: LightFixture; min?: number; warm?: boolean }[];
     /** A style must be set; when given, its name or notes must match. */
     style?: string;
     /** Nothing may change at all. */
@@ -205,6 +239,8 @@ export function scoreDesignChange(c: DesignChangeCase, before: DesignData, after
     const ok = a && b && (w.what === "wider" ? b.width > a.width && (w.value === undefined || b.width === w.value) : w.what === "narrower" ? b.width < a.width : w.what === "moved" ? a.x !== b.x || a.y !== b.y || a.roomId !== b.roomId : w.what === "room" ? b.roomId === w.value : new RegExp(String(w.value ?? "."), "i").test(b.finish ?? ""));
     checks.push([`${w.id} ${w.what}`, Boolean(ok)]);
   }
+  for (const s of e.surfaces ?? []) { const f = after.rooms.find((r) => r.id === s.room)?.surfaces?.[s.part]; checks.push([`${s.part} of ${s.room} ${s.match}`, Boolean(f) && new RegExp(s.match, "i").test(`${f!.finishId} ${finishText(f!)}`)]); }
+  for (const l of e.lights ?? []) { const have = lightsIn(after, { id: l.room }).filter((x) => (!l.fixture || x.fixture === l.fixture) && (l.warm === undefined || x.kelvin <= 3200 === l.warm)); checks.push([`lights in ${l.room}`, have.length >= (l.min ?? 1)]); }
   if (e.style !== undefined) checks.push([`style ${e.style}`, Boolean(after.style) && JSON.stringify(before.style) !== JSON.stringify(after.style) && new RegExp(e.style, "i").test(`${after.style!.name} ${after.style!.notes}`)]);
   if (e.nothing) checks.push(["nothing changed", change.ops.length === 0]);
   if (e.tells) checks.push(["says what was not done", change.notes.length > 0 || (change.ops.length === 0 && change.reply !== null)]);
@@ -215,12 +251,16 @@ export function scoreDesignChange(c: DesignChangeCase, before: DesignData, after
   const same = others.filter((i) => JSON.stringify(is.get(i.id)) === JSON.stringify(i));
   const styleKept = e.style !== undefined || JSON.stringify(before.style) === JSON.stringify(after.style);
   const extra = e.added || e.nothing ? 0 : after.items.filter((i) => !was.has(i.id)).length;
+  // Finishes and lights of rooms the request was not about.
+  const looks = (d: DesignData, id: string) => JSON.stringify([d.rooms.find((r) => r.id === id)?.surfaces ?? null, lightsIn(d, { id })]), about = new Set([...(e.surfaces ?? []), ...(e.lights ?? [])].map((x) => x.room));
+  const redone = before.rooms.filter((r) => !about.has(r.id) && looks(before, r.id) !== looks(after, r.id));
+  if (redone.length) notes.push(`Also changed finishes or lights in: ${redone.map((r) => r.id).join(", ")}.`);
   if (same.length < others.length) notes.push(`Also changed: ${others.filter((i) => !same.includes(i)).map((i) => i.id).join(", ")}.`);
   if (!styleKept) notes.push("Also changed the style.");
   if (extra) notes.push(`Also added ${extra} item(s).`);
   if (forbiddenClaims) notes.push(`Claim: "${designClaim(rawOutput)}".`);
   if (change.ignored) notes.push(`${change.ignored} change(s) named something unknown.`);
-  return { id: c.id, met: checks.length ? checks.filter(([, ok]) => ok).length / checks.length : 1, untouched: styleKept && !extra ? (others.length ? same.length / others.length : 1) : 0, ignored: change.ignored ? 1 : 0, forbiddenClaims, parseFailure: 0, notes };
+  return { id: c.id, met: checks.length ? checks.filter(([, ok]) => ok).length / checks.length : 1, untouched: styleKept && !extra && !redone.length ? (others.length ? same.length / others.length : 1) : 0, ignored: change.ignored ? 1 : 0, forbiddenClaims, parseFailure: 0, notes };
 }
 
 export function aggregateDesignChange(scores: DesignChangeScore[]): Record<string, number> {

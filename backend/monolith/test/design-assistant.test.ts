@@ -130,6 +130,7 @@ test("the golden cases are valid: their plans, items and rooms exist", () => {
   for (const c of cases) {
     const d = designCaseData(c), items = new Set(d.items.map((i) => i.id)), rooms = new Set(d.rooms.map((r) => r.id));
     for (const id of [...(c.expect.removed ?? []), ...(c.expect.changed ?? []).map((x) => x.id), ...(c.mayTouch ?? []), ...(c.existing ?? []), ...(c.selectedId ? [c.selectedId] : [])]) assert.ok(items.has(id), `${c.id}: item ${id}`);
+    for (const x of [...(c.expect.surfaces ?? []), ...(c.expect.lights ?? [])]) assert.ok(rooms.has(x.room), `${c.id}: room ${x.room}`);
     for (const a of c.expect.added ?? []) { new RegExp(a.match); assert.ok(!a.room || rooms.has(a.room), `${c.id}: room ${a.room}`); }
   }
 });

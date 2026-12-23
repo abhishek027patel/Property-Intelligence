@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { WALLS, type Wall } from "@pi/domain/design";
-import { WALL_NAMES } from "@pi/domain/design-editor";
+import { WALL_NAMES } from "@pi/domain/design-style";
 import { Arrow } from "./compass";
 
 /** One arrow to turn until it points north. Loaded when the customer wants to mark it. */

@@ -7,7 +7,8 @@
 import type { DesignData, DesignItem, FitModule, StylePalette } from "@pi/domain/design";
 import { fitOf, loftHeight, wallCabinets, WALL_CABINET } from "@pi/domain/design-modules";
 
-export type Surface = "matte" | "fabric" | "gloss" | "metal" | "glass";
+/** wood: grain over the colour; glow: a lamp, bright when the lights are on. */
+export type Surface = "matte" | "wood" | "fabric" | "gloss" | "metal" | "glass" | "glow";
 /** Middle and size. soft: a box with round edges; tube: standing cylinder; ball: stretched to its size. */
 export type Part = { shape: "box" | "soft" | "tube" | "ball"; x: number; y: number; z: number; w: number; h: number; d: number; colour: string; surface: Surface };
 export type Furniture = { body: Part[]; above: Part[] };
@@ -24,9 +25,10 @@ export function shade(hex: string, f: number): string {
 export function furnitureOf(data: DesignData, item: DesignItem, palette: StylePalette, finish: string | null, open = false): Furniture {
   const { width: W, depth: D, height: H } = item, body: Part[] = [], above: Part[] = [];
   const L = -W / 2, R = W / 2, B = -D / 2, F = D / 2;
-  const wood = finish ?? palette.wood, cloth = finish ?? palette.fabric, soft = shade(cloth, 0.12);
+  const woods = new Set<string>(), tone = (f: number) => { const c = shade(finish ?? palette.wood, f); woods.add(c); return c; };
+  const wood = tone(0), cloth = finish ?? palette.fabric, soft = shade(cloth, 0.12);
   // By edges: left, right, bottom, top, back, front.
-  const make = (list: Part[], shape: Part["shape"], x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, colour: string, surface: Surface = "matte") => {
+  const make = (list: Part[], shape: Part["shape"], x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, colour: string, surface: Surface = woods.has(colour) ? "wood" : "matte") => {
     if (x1 - x0 > 0.5 && y1 - y0 > 0.5 && z1 - z0 > 0.5) list.push({ shape, x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, w: x1 - x0, h: y1 - y0, d: z1 - z0, colour, surface });
   };
   type Edges = [x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, colour: string, surface?: Surface];
@@ -64,10 +66,10 @@ export function furnitureOf(data: DesignData, item: DesignItem, palette: StylePa
     case "COFFEE_TABLE": case "DINING_TABLE": case "DESK": {
       const t = Math.min(40, H / 5), leg = item.type === "DINING_TABLE" ? 70 : 45;
       pad(L, R, H - t, H, B, F, wood);
-      legs(H - t, leg, item.type === "DESK" ? 25 : 60, shade(wood, -0.25));
-      if (item.type === "COFFEE_TABLE") box(L + 80, R - 80, H * 0.28, H * 0.28 + 20, B + 80, F - 80, shade(wood, -0.1));
-      if (item.type === "DINING_TABLE") for (const z of [B + 85, F - 105]) box(L + 100, R - 100, H - t - 80, H - t, z, z + 20, shade(wood, -0.15));
-      if (item.type === "DESK" && W >= 900) { box(R - 430, R - 40, H - t - 330, H - t, B + 30, F - 40, shade(wood, -0.08)); for (const i of [0, 1]) front(body, R - 430, R - 40, H - t - 165 * (i + 1), H - t - 165 * i, F - 22, wood, "top"); }
+      legs(H - t, leg, item.type === "DESK" ? 25 : 60, tone(-0.25));
+      if (item.type === "COFFEE_TABLE") box(L + 80, R - 80, H * 0.28, H * 0.28 + 20, B + 80, F - 80, tone(-0.1));
+      if (item.type === "DINING_TABLE") for (const z of [B + 85, F - 105]) box(L + 100, R - 100, H - t - 80, H - t, z, z + 20, tone(-0.15));
+      if (item.type === "DESK" && W >= 900) { box(R - 430, R - 40, H - t - 330, H - t, B + 30, F - 40, tone(-0.08)); for (const i of [0, 1]) front(body, R - 430, R - 40, H - t - 165 * (i + 1), H - t - 165 * i, F - 22, wood, "top"); }
       break;
     }
     case "TV_UNIT": case "STORAGE": case "NIGHTSTAND": {
@@ -75,7 +77,7 @@ export function furnitureOf(data: DesignData, item: DesignItem, palette: StylePa
       box(L + 30, R - 30, 0, base, B + 30, F - 50, DARK);
       box(L, R, base, H, B, F - 34, wood);
       const n = Math.max(1, Math.round(W / 500)), rows = item.type === "NIGHTSTAND" ? 2 : 1, w = (W - 30) / n;
-      for (let i = 0; i < n; i++) for (let r = 0; r < rows; r++) front(body, L + 15 + i * w, L + 15 + (i + 1) * w, base + 10 + ((H - 30 - base) / rows) * r, base + 10 + ((H - 30 - base) / rows) * (r + 1), F - 14, shade(wood, 0.08), item.type === "STORAGE" ? "right" : "top");
+      for (let i = 0; i < n; i++) for (let r = 0; r < rows; r++) front(body, L + 15 + i * w, L + 15 + (i + 1) * w, base + 10 + ((H - 30 - base) / rows) * r, base + 10 + ((H - 30 - base) / rows) * (r + 1), F - 14, tone(0.08), item.type === "STORAGE" ? "right" : "top");
       break;
     }
     case "CHAIR": {
@@ -100,8 +102,8 @@ export function furnitureOf(data: DesignData, item: DesignItem, palette: StylePa
     case "WARDROBE": {
       const fit = fitOf(data, item), base = 70, t = 20, loft = fit?.above ? loftHeight(item, data.rooms.find((r) => r.id === item.roomId)) : 0;
       const bays: FitModule[] = fit?.modules ?? Array.from({ length: Math.max(1, Math.ceil(W / 900)) }, (_, __, n = Math.max(1, Math.ceil(W / 900))) => ({ type: "HANGING" as const, width: W / n }));
-      box(L + 10, R - 10, 0, base, B, F - 50, shade(wood, -0.3));
-      const doors = fit?.front === "SLIDING" ? "SLIDING" : "HINGED", inside = shade(wood, 0.35);
+      box(L + 10, R - 10, 0, base, B, F - 50, tone(-0.3));
+      const doors = fit?.front === "SLIDING" ? "SLIDING" : "HINGED", inside = tone(0.35);
       if (open && fit) {
         box(L, R, base, H, B, B + 12, inside);
         box(L, R, base, base + t, B, F, wood); box(L, R, H - t, H, B, F, wood); box(L, L + t, base, H, B, F, wood);
@@ -125,10 +127,10 @@ export function furnitureOf(data: DesignData, item: DesignItem, palette: StylePa
         } else if (doors === "SLIDING") {
           // Panels run in two tracks, one behind the other.
           const z = n % 2 ? F - 14 : F;
-          box(x + 2, x1 - 2, base + 5, H - 5, z - 14, z, n % 2 ? shade(wood, 0.1) : shade(wood, 0.04));
+          box(x + 2, x1 - 2, base + 5, H - 5, z - 14, z, n % 2 ? tone(0.1) : tone(0.04));
           box(x + 2, x + 22, base + 5, H - 5, z - 2, z, STEEL, "metal");
-        } else pair(body, x, x1, base, H, F - 14, shade(wood, 0.05));
-        if (loft) pair(above, x, x1, H, H + loft - 5, F - 14, shade(wood, 0.05));
+        } else pair(body, x, x1, base, H, F - 14, tone(0.05));
+        if (loft) pair(above, x, x1, H, H + loft - 5, F - 14, tone(0.05));
         x = x1;
       });
       if (loft) over(L, R, H, H + loft, B, F - 32, wood);
@@ -136,7 +138,7 @@ export function furnitureOf(data: DesignData, item: DesignItem, palette: StylePa
     }
     case "BOOKSHELF": {
       const n = Math.max(2, Math.round(H / 360)), t = 24, tones = ["#4B5A6B", "#8C97A3", "#2F3B4A", "#B9C0C8", "#5F7369", "#7A6F86"];
-      box(L, R, 0, H, B, B + 12, shade(wood, -0.12));
+      box(L, R, 0, H, B, B + 12, tone(-0.12));
       box(L, L + t, 0, H, B, F, wood); box(R - t, R, 0, H, B, F, wood);
       for (let i = 0; i <= n; i++) { const y = ((H - t) / n) * i; box(L, R, y, y + t, B, F, wood); }
       for (let i = 0; i < n; i++) {
@@ -154,7 +156,7 @@ export function furnitureOf(data: DesignData, item: DesignItem, palette: StylePa
       for (const m of fit?.modules ?? [{ type: "CUPBOARD" as const, width: W }]) {
         const x1 = x + m.width, c = (x + x1) / 2, y1 = H - top - 6;
         if (m.type === "DRAWERS") for (let i = 0; i < 3; i++) front(body, x, x1, base + ((y1 - base) / 3) * i, base + ((y1 - base) / 3) * (i + 1), F - 16, wood, "top");
-        else if (m.type === "FILLER") box(x, x1, base, y1, F - 34, F - 18, shade(wood, -0.08));
+        else if (m.type === "FILLER") box(x, x1, base, y1, F - 34, F - 18, tone(-0.08));
         else pair(body, x, x1, base, y1, F - 16, wood);
         if (m.type === "SINK") {
           over(c - 230, c + 230, H, H + 4, -D * 0.3, D * 0.27, STEEL, "metal");
@@ -171,7 +173,7 @@ export function furnitureOf(data: DesignData, item: DesignItem, palette: StylePa
       if (fit) for (const w of wallCabinets(data, item, fit)) {
         const y0 = WALL_CABINET.from, y1 = y0 + WALL_CABINET.height, z = B + WALL_CABINET.depth, n = Math.max(1, Math.round((w.to - w.from) / 600));
         over(L + w.from, L + w.to, y0, y1, B, z - 20, wood);
-        for (let i = 0; i < n; i++) front(above, L + w.from + ((w.to - w.from) / n) * i, L + w.from + ((w.to - w.from) / n) * (i + 1), y0, y1, z, shade(wood, 0.05), null);
+        for (let i = 0; i < n; i++) front(above, L + w.from + ((w.to - w.from) / n) * i, L + w.from + ((w.to - w.from) / n) * (i + 1), y0, y1, z, tone(0.05), null);
       }
       break;
     }
@@ -204,7 +206,7 @@ export function furnitureOf(data: DesignData, item: DesignItem, palette: StylePa
       const bowl = Math.min(170, H * 0.25);
       box(L + 60, R - 60, 0, 80, B, F - 80, DARK);
       box(L + 40, R - 40, 80, H - bowl, B, F - 40, wood);
-      pair(body, L + 40, R - 40, 80, H - bowl, F - 24, shade(wood, 0.06));
+      pair(body, L + 40, R - 40, 80, H - bowl, F - 24, tone(0.06));
       pad(L, R, H - bowl, H - 6, B, F, CHINA, "gloss");
       tube(-W * 0.33, W * 0.33, H - 8, H, -D * 0.22, D * 0.36, "#C4CAD0", "gloss");
       make(above, "tube", -13, 13, H, H + 170, -D * 0.38, -D * 0.38 + 26, STEEL, "metal");

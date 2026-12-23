@@ -1,0 +1,15 @@
+{
+  "id": "bath-tiles",
+  "description": "Wall tiles all round, with grout.",
+  "template": "2bhk",
+  "request": "Tile all the master bath walls with white brick tiles and dark grout.",
+  "expect": {
+    "surfaces": [
+      {
+        "room": "bath1",
+        "part": "walls",
+        "match": "tile-metro"
+      }
+    ]
+  }
+}

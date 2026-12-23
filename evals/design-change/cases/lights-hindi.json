@@ -1,0 +1,14 @@
+{
+  "id": "lights-hindi",
+  "description": "Hindi: warm lights in the hall.",
+  "template": "2bhk",
+  "request": "हॉल में वार्म लाइट लगाओ।",
+  "expect": {
+    "lights": [
+      {
+        "room": "living",
+        "warm": true
+      }
+    ]
+  }
+}

@@ -22,6 +22,7 @@ const SOFT = new Set(["SOFA", "ARMCHAIR", "RUG"]);
 function doneBy(trade: ServiceCategory, l: PricedLine): boolean {
   if (l.kind === "OWNED" || (l.part && BOUGHT.has(l.part))) return false;
   if (trade === "Interior works") return true;
+  if (l.kind === "LIGHT") return trade === "Electrical";
   if (trade === "Painting") return l.part === "WALL_PAINT";
   if (trade === "Plumbing") return l.part !== null && PLUMBING.has(l.part);
   if (trade === "Carpentry") return l.kind === "FURNITURE" && !(l.part && (PLUMBING.has(l.part) || SOFT.has(l.part)));

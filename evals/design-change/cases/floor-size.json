@@ -1,0 +1,15 @@
+{
+  "id": "floor-size",
+  "description": "A tile size the way shops say it.",
+  "template": "2bhk",
+  "request": "Put 2 by 2 feet grey tiles on the bathroom floor, not shiny. I mean the bathroom next to the kitchen, not the master bath.",
+  "expect": {
+    "surfaces": [
+      {
+        "room": "bath2",
+        "part": "floor",
+        "match": "grey .*tiles"
+      }
+    ]
+  }
+}

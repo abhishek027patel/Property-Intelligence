@@ -1,0 +1,15 @@
+{
+  "id": "floor-hinglish",
+  "description": "Hinglish: tiles with a pattern.",
+  "template": "2bhk",
+  "request": "Kitchen ke floor pe blue aur white pattern wali tiles chahiye.",
+  "expect": {
+    "surfaces": [
+      {
+        "room": "kitchen",
+        "part": "floor",
+        "match": "tile-pattern"
+      }
+    ]
+  }
+}

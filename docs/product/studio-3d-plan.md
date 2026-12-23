@@ -9,7 +9,9 @@
 > 5. **Phase 4 starts with upload safety.** Malware scanning and removing location data from photos are not built yet.
 > 6. **Step 4e** (a room from photos only) is not planned for the first release.
 >
-> Progress: phase 1 is built (`implementation-status.md`, section 45); its check on real phones is still open.
+> 7. **Phase 2.** Tile and floor patterns are drawn in code from the design's colours and sizes, using the patterns in the owner's Villa Aranya file as the guide; no picture from that file is in the product. Lights change with one step, `setLights` (all the lights of a room), instead of `addLight`, `updateLight` and `removeLight`. `productId` waits for phase 3, and window heights stay usual sizes.
+>
+> Progress: phases 1 and 2 are built (`implementation-status.md`, sections 45 and 46); checks on real phones are still open.
 
 **Date:** 23 December 2026
 **Checked against:** `abhishek027patel/Property-Intelligence`, commit `11acb91`, and the Villa Aranya V5 prototype
