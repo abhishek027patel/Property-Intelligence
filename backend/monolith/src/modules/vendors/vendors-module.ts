@@ -45,6 +45,8 @@ import { conflict, notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
+import type { MalwareScanner } from "../../platform/malware.ts";
+import { acceptUpload } from "../../platform/upload-check.ts";
 import { findEvery, type AggregateStore, type Stored } from "../../platform/store.ts";
 import type { DesignQuoteSource } from "../design/design-quote-source.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
@@ -78,6 +80,7 @@ type Deps = VendorStores & {
   jobs: AggregateStore<OpsJob>;
   passportEntries: AggregateStore<PassportEntry>;
   storage: ObjectStorage;
+  scanner: MalwareScanner;
   /** Designs a customer can ask quotes for (SSOT 137.10). */
   designs: DesignQuoteSource;
 };
@@ -421,10 +424,9 @@ export function vendorsRouter(deps: Deps) {
     const f = await deps.partnerFiles.get(param(req, "fileId"));
     if (!f || f.data.vendorId !== me.id) throw notFound("File");
     if (!f.data.stored) {
-      const object = await deps.storage.stat(f.data.objectKey);
-      if (!object) throw conflict("The file has not been uploaded yet.");
-      if (object.sizeBytes !== f.data.sizeBytes || object.sha256 !== f.data.sha256) throw new ProblemError(422, "integrity-check-failed", "Uploaded file does not match", "Upload it again.");
-      await deps.partnerFiles.save(f.id, { ...f.data, stored: true }, f.version);
+      const { objectKey, done } = await acceptUpload(deps, f.data);
+      await deps.partnerFiles.save(f.id, { ...f.data, objectKey, stored: true }, f.version);
+      await done();
     }
     res.json({ fileId: f.id, fileName: f.data.fileName, purpose: f.data.purpose });
   });

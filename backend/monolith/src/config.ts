@@ -54,6 +54,12 @@ export type Config = {
     secretAccessKey: string | null;
     forcePathStyle: boolean;
   };
+  /**
+   * Virus check for uploaded files: MALWARE_SCANNER=clamav with CLAMAV_HOST (and CLAMAV_PORT, 3310), or "off" for
+   * development. Unset: documents are accepted unchecked with a warning at startup, Studio photos are refused.
+   * Optional so hand-built test configs stay short.
+   */
+  malware?: { provider: "clamav" | "off" | null; host: string; port: number };
   eventBroker: { brokers: string | null };
   /** Online payment: "razorpay" or none (operations record payments manually). */
   paymentGateway: { provider: "razorpay" | null; keyId: string | null; keySecret: string | null; webhookSecret: string | null };
@@ -149,6 +155,14 @@ function paymentConfig(): Config["paymentGateway"] {
   return cfg;
 }
 
+function malwareConfig(): NonNullable<Config["malware"]> {
+  const provider = env("MALWARE_SCANNER"), host = env("CLAMAV_HOST");
+  if (provider && provider !== "clamav" && provider !== "off") throw new Error(`MALWARE_SCANNER must be "clamav", "off" or unset, got "${provider}"`);
+  if (provider === "clamav" && !host) throw new Error("MALWARE_SCANNER=clamav needs CLAMAV_HOST");
+  if (provider === "off" && process.env.NODE_ENV === "production") throw new Error("MALWARE_SCANNER=off is for development only");
+  return { provider: provider as "clamav" | "off" | null, host: host ?? "", port: positiveInt("CLAMAV_PORT", 3310) };
+}
+
 function storageProvider(value: string): "local" | "s3" | "none" {
   if (value !== "local" && value !== "s3" && value !== "none") throw new Error(`OBJECT_STORAGE_PROVIDER must be "local", "s3" or "none", got "${value}"`);
   if (value === "s3") {
@@ -241,6 +255,7 @@ export function loadConfig(): Config {
       secretAccessKey: env("OBJECT_STORAGE_SECRET_ACCESS_KEY"),
       forcePathStyle: env("OBJECT_STORAGE_FORCE_PATH_STYLE") === "true",
     },
+    malware: malwareConfig(),
     eventBroker: { brokers: env("KAFKA_BROKERS") },
     paymentGateway: paymentConfig(),
     notifications: notificationConfig(),

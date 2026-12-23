@@ -185,6 +185,9 @@ services:
       OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
       OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
       OBJECT_STORAGE_FORCE_PATH_STYLE: ${OBJECT_STORAGE_FORCE_PATH_STYLE:-false}
+      # Virus check for uploads: MALWARE_SCANNER=clamav with --profile scan, or off (development). Unset: documents are not checked.
+      MALWARE_SCANNER: ${MALWARE_SCANNER:-}
+      CLAMAV_HOST: ${CLAMAV_HOST:-clamav}
       # Telemetry (OpenTelemetry over OTLP to any backend). Off when empty, e.g. http://otel-collector:4318
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_SERVICE_NAME: pi-api
@@ -210,6 +213,14 @@ services:
       - pi-objects:/repo/backend/monolith/data
     ports:
       - "8080:8080"
+    restart: unless-stopped
+
+  # --- profile "scan": ClamAV, the virus check for uploads. Needs about 2 GB of memory; downloads its signatures first ---
+  clamav:
+    profiles: [scan]
+    image: clamav/clamav:stable
+    volumes:
+      - pi-clamav:/var/lib/clamav
     restart: unless-stopped
 
   # --- profile "identity": one Keycloak per audience (ADR-005), development mode, each importing only its realm ---
@@ -265,5 +276,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  pi-clamav:
   pi-postgres:
   pi-objects:

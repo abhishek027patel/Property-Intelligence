@@ -1,0 +1,54 @@
+# Virus check for uploaded files (MALWARE_SCANNER=clamav). Files go from the API to this pod and nowhere else. It downloads
+# its signatures at start (some minutes the first time) and keeps them on its volume; allow it out to database.clamav.net.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: clamav-signatures }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 2Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clamav
+  labels: { app.kubernetes.io/name: clamav, app.kubernetes.io/component: scan }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app.kubernetes.io/name: clamav } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: clamav, app.kubernetes.io/component: scan }
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: clamav
+          image: clamav/clamav:stable
+          ports: [{ name: clamd, containerPort: 3310 }]
+          startupProbe: { tcpSocket: { port: clamd }, periodSeconds: 10, failureThreshold: 90 }
+          readinessProbe: { tcpSocket: { port: clamd }, periodSeconds: 10 }
+          livenessProbe: { tcpSocket: { port: clamd }, periodSeconds: 30, failureThreshold: 5 }
+          resources:
+            requests: { cpu: 100m, memory: 1536Mi }
+            limits: { memory: 3Gi }
+          volumeMounts: [{ name: signatures, mountPath: /var/lib/clamav }]
+      volumes:
+        - { name: signatures, persistentVolumeClaim: { claimName: clamav-signatures } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: clamav }
+spec:
+  selector: { app.kubernetes.io/name: clamav }
+  ports: [{ name: clamd, port: 3310, targetPort: clamd }]
+---
+# clamd has no sign-in of its own: only the API may reach it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-api-to-clamav }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: clamav } }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: backend-api } } }]
+      ports: [{ port: 3310 }]

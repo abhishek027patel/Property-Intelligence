@@ -229,6 +229,13 @@ export function errorHandler(error: unknown, _req: Request, res: Response, _next
     res.status(400).type("application/problem+json").json(new ProblemError(400, "invalid-json", "Body is not valid JSON").toProblem(correlation));
     return;
   }
+  // Body parsers refuse a body that is too large, or was cut off or compressed, with a status of their own.
+  const status = error instanceof Error && "type" in error && "status" in error ? error.status : null;
+  if (status === 413 || status === 415 || status === 400) {
+    const p = status === 413 ? new ProblemError(413, "too-large", "This is too large to send") : new ProblemError(status, "invalid-body", "The request could not be read");
+    res.status(status).type("application/problem+json").json(p.toProblem(correlation));
+    return;
+  }
   recordServerError();
   console.error(JSON.stringify({ level: "error", msg: "unhandled", correlationId: correlation, traceId: currentTraceId() ?? undefined, error: error instanceof Error ? error.stack : String(error) }));
   res.status(500).type("application/problem+json").json({ type: "about:blank", title: "Internal error", status: 500, correlationId: correlation });

@@ -122,6 +122,16 @@ export class S3Storage implements ObjectStorage {
     if (!res.ok && res.status !== 404) throw new ProblemError(502, "storage-error", "File storage error", `The storage service returned ${res.status}.`);
   }
 
+  async put(objectKey: string, contentType: string, bytes: Uint8Array): Promise<void> {
+    let res: Response;
+    try {
+      res = await this.o.fetch(this.presign("PUT", objectKey, 60, { "content-type": contentType }), { method: "PUT", headers: { "content-type": contentType }, body: Buffer.from(bytes) });
+    } catch {
+      throw new ProblemError(503, "storage-unreachable", "File storage did not respond");
+    }
+    if (!res.ok) throw new ProblemError(502, "storage-error", "File storage error", `The storage service returned ${res.status}.`);
+  }
+
   async read(objectKey: string): Promise<Readable | null> {
     const res = await this.get(objectKey);
     return res?.body ? Readable.fromWeb(res.body as unknown as WebReadableStream<Uint8Array>) : null;

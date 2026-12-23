@@ -54,9 +54,14 @@ patches:
       - { op: replace, path: /data/CUSTOMER_APP_URL, value: "http://localhost:3000" }
       - { op: replace, path: /data/PUBLIC_API_URL, value: "http://localhost:8080" }
       - { op: replace, path: /data/OBJECT_STORAGE_PROVIDER, value: local }
+      # ClamAV needs about 2 GB of memory: off on a laptop, so documents are not checked and Studio photos are refused.
+      - { op: replace, path: /data/MALWARE_SCANNER, value: "" }
       - { op: replace, path: /data/SEED_SAMPLE_DATA, value: "true" }
       # Local only: every area in the one local database (production refuses this; ADR-005).
       - { op: add, path: /data/ALLOW_SHARED_DATABASE, value: "true" }
+  - target: { kind: Deployment, name: clamav }
+    patch: |-
+      - { op: replace, path: /spec/replicas, value: 0 }
   # Each audience's Keycloak in development mode with its own embedded database.
   - target: { kind: ConfigMap, name: pi-keycloak-customers-config }
     patch: |-

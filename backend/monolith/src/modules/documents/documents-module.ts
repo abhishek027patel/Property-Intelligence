@@ -7,10 +7,12 @@ import { DOCUMENT_TYPES, missingDocuments, statusChangeProblem, type StoredDocum
 import { customerSummary } from "../../domain/ai-document-review.ts";
 import type { PropertyDocument } from "../../domain/property.ts";
 import { actorCan, param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
-import { conflict, notFound, ProblemError } from "../../http/problem.ts";
+import { notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
+import type { MalwareScanner } from "../../platform/malware.ts";
+import { acceptUpload } from "../../platform/upload-check.ts";
 import type { AggregateStore } from "../../platform/store.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 
@@ -51,7 +53,7 @@ export function toPropertyDocument(d: StoredDocument): PropertyDocument {
   };
 }
 
-export function documentsRouter(deps: { documents: AggregateStore<StoredDocument>; properties: AggregateStore<PropertyRecord>; storage: ObjectStorage; features?: FeatureSource }) {
+export function documentsRouter(deps: { documents: AggregateStore<StoredDocument>; properties: AggregateStore<PropertyRecord>; storage: ObjectStorage; scanner: MalwareScanner; features?: FeatureSource }) {
   const router = Router();
   const reviewer = requirePermission("documents.review");
 
@@ -90,10 +92,9 @@ export function documentsRouter(deps: { documents: AggregateStore<StoredDocument
       res.json(toPropertyDocument(d.data));
       return;
     }
-    const object = await deps.storage.stat(d.data.objectKey);
-    if (!object) throw conflict("The file has not been uploaded yet.");
-    if (object.sizeBytes !== d.data.sizeBytes || object.sha256 !== d.data.sha256) throw new ProblemError(422, "integrity-check-failed", "Uploaded file does not match", "Upload it again.");
-    const saved = await deps.documents.save(d.id, { ...d.data, stored: true }, d.version, [newEvent("DocumentUploaded", "documents", d.id, { documentId: d.id, propertyId: d.data.propertyId, type: d.data.type }, res.locals.correlationId)]);
+    const { objectKey, done } = await acceptUpload(deps, d.data);
+    const saved = await deps.documents.save(d.id, { ...d.data, objectKey, stored: true }, d.version, [newEvent("DocumentUploaded", "documents", d.id, { documentId: d.id, propertyId: d.data.propertyId, type: d.data.type }, res.locals.correlationId)]);
+    await done();
     auditDetail(res, { action: `Document uploaded: ${d.data.type}`, entityType: "document", entityId: d.id, after: { propertyId: d.data.propertyId, type: d.data.type } });
     res.json(toPropertyDocument(saved.data));
   });

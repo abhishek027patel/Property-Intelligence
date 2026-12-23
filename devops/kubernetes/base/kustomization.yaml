@@ -9,4 +9,5 @@ resources:
   - frontend-partners.yaml
   - backend-api.yaml
   - keycloak.yaml
+  - clamav.yaml
   - policies.yaml

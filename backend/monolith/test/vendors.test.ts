@@ -50,7 +50,7 @@ async function call(method: string, path: string, role: string, actor: string, b
 
 /** Uploads bytes through the vendor's upload slot and confirms them. */
 async function upload(vendorUser: string, purpose: "credential" | "invoice" | "completion", fileName: string, contentType: string) {
-  const bytes = Buffer.from(`${purpose} ${randomUUID()}`);
+  const bytes = Buffer.concat([contentType === "application/pdf" ? Buffer.from("%PDF-1.4 ") : Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(`${purpose} ${randomUUID()}`)]);
   const slot = await call("POST", "/v1/partner/files", "vendor", vendorUser, { purpose, fileName, contentType, sizeBytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
   assert.equal(slot.status, 201);
   const u = new URL(slot.body.uploadUrl);
