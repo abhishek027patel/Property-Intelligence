@@ -442,8 +442,9 @@ export function applyDesignPatch(data: DesignData, ops: readonly DesignPatchOp[]
       case "setSurface": {
         const i = rooms.findIndex((r) => r.id === p.roomId), r = rooms[i];
         if (!r) { missing("room", p.roomId); break; }
-        const { surfaces, ...bare } = r, { [p.part]: _was, ...rest } = surfaces ?? {}, next = { ...rest, ...(p.finish ? { [p.part]: p.finish } : {}) };
-        rooms[i] = Object.keys(next).length ? { ...bare, surfaces: next } : bare; break;
+        // Only these two fields are ever written, whatever the request calls the part.
+        const { surfaces, ...bare } = r, floor = p.part === "floor" ? p.finish : surfaces?.floor, walls = p.part === "walls" ? p.finish : surfaces?.walls;
+        rooms[i] = floor || walls ? { ...bare, surfaces: { ...(floor ? { floor } : {}), ...(walls ? { walls } : {}) } } : bare; break;
       }
       case "setLights":
         if (!rooms.some((r) => r.id === p.roomId)) missing("room", p.roomId);

@@ -145,3 +145,8 @@ test("finishes: every kind has a name, complete colours and passes its own check
   assert.deepEqual([surfaceOf(kitchen!, "floor", palette).finish.colours, surfaceOf(living!, "floor", palette).finish.colours, surfaceOf(living!, "floor", palette).chosen], [["#222222"], ["#111111"], false]);
   assert.ok(Object.values(FIXTURES).every((f) => f.kelvin >= 2200));
 });
+
+test("a surface step writes only a floor or walls, whatever it calls the part", () => {
+  const { data } = applyDesignPatch(plan(), [{ op: "setSurface", roomId: "living", part: "__proto__" as "floor", finish: { finishId: "marble" } }]);
+  assert.deepEqual(data, plan());
+});
