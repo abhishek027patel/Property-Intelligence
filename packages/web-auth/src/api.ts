@@ -3,14 +3,17 @@
 export class ApiError extends Error {
   readonly status: number;
   readonly problems: string[];
-  constructor(status: number, message: string, problems: string[]) {
+  /** The kind of problem, such as "file-refused". */
+  readonly code: string | null;
+  constructor(status: number, message: string, problems: string[], code: string | null = null) {
     super(message);
     this.status = status;
     this.problems = problems;
+    this.code = code;
   }
 }
 
-type Problem = { title?: string; detail?: string; errors?: { message: string }[] };
+type Problem = { type?: string; title?: string; detail?: string; errors?: { message: string }[] };
 type Init = { method?: string; body?: unknown; /** Sent as it is, with its own type, instead of `body`. */ file?: Blob; headers?: Record<string, string>; as?: "json" | "blob" };
 export type ApiCall = <T>(path: string, init?: Init) => Promise<{ data: T; etag: string | null }>;
 
@@ -32,7 +35,7 @@ export function createApiClient(config: { baseUrl: string | null; authHeaders: (
     const type = res.headers.get("content-type") ?? "";
     if (!res.ok) {
       const problem: Problem = type.includes("json") ? ((await res.json()) as Problem) : {};
-      throw new ApiError(res.status, problem.detail ?? problem.title ?? `Request failed (${res.status})`, problem.errors?.map((e) => e.message) ?? []);
+      throw new ApiError(res.status, problem.detail ?? problem.title ?? `Request failed (${res.status})`, problem.errors?.map((e) => e.message) ?? [], problem.type?.split("/").pop() ?? null);
     }
     // "blob" for protected files (evidence photos) shown through object URLs.
     const data = (init.as === "blob" ? await res.blob() : type.includes("json") ? await res.json() : await res.text()) as T;

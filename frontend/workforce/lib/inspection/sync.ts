@@ -1,7 +1,7 @@
 "use client";
 
 import type { CapturedPhoto, InspectionDraft } from "@pi/domain/inspection";
-import { fromApiDraft, toApiDraft, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
+import { fromApiDraft, refusedMessage, toApiDraft, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
 import { api, ApiError } from "@/lib/api/client";
 import { deletePhoto, getPhoto } from "@/lib/inspection/photo-store";
 
@@ -38,6 +38,9 @@ async function uploadable(blob: Blob): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not convert photo"))), "image/jpeg", 0.9));
 }
 
+/** Files the server refused (a virus, or not a photo): not sent again while this page is open. */
+const refusals = new Map<string, string>();
+
 async function uploadPhoto(jobId: string, itemId: string, photo: CapturedPhoto): Promise<string | null> {
   const pending = await getPhoto(photo.id);
   if (!pending) return null; // preview only (taken before sync existed): cannot be uploaded
@@ -62,11 +65,20 @@ export async function syncDraft(draft: InspectionDraft): Promise<SyncOutcome> {
   if (!navigator.onLine) return { ok: false, kind: "offline", message: "Offline — your work is safe on this device and will sync when you reconnect.", draft };
   let next = draft;
   let uploaded = 0;
+  const refused: string[] = [];
   try {
     for (const [itemId, result] of Object.entries(draft.results)) {
       for (const photo of result.photos) {
         if (photo.evidenceId) continue;
-        const evidenceId = await uploadPhoto(draft.jobId, itemId, photo);
+        let evidenceId: string | null = null;
+        try {
+          if (!refusals.has(photo.id)) evidenceId = await uploadPhoto(draft.jobId, itemId, photo);
+        } catch (e) {
+          if (!(e instanceof ApiError) || e.code !== "file-refused") throw e;
+          refusals.set(photo.id, e.message);
+        }
+        const why = refusals.get(photo.id);
+        if (why) refused.push(`${photo.name}: ${why}`); // the others still go up
         if (!evidenceId) continue;
         uploaded += 1;
         const r = next.results[itemId];
@@ -75,6 +87,7 @@ export async function syncDraft(draft: InspectionDraft): Promise<SyncOutcome> {
       }
     }
     await api(`/v1/inspector/jobs/${encodeURIComponent(draft.jobId)}/draft`, { method: "PUT", body: toApiDraft(next) });
+    if (refused.length > 0) return { ok: false, kind: "error", message: refusedMessage(refused), draft: next };
     return { ok: true, draft: next, uploaded, waiting: waitingPhotos(next) };
   } catch (e) {
     if (e instanceof ApiError && e.status === 409) return { ok: false, kind: "conflict", message: e.message, draft: next };

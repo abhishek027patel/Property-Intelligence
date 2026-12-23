@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AiPhotoNote } from "@pi/domain/ai-photo-check";
 import { api, usingApi } from "@/lib/api/client";
 
-export type JobEvidence = { id: string; checklistItemId: string; fileName: string; contentType: string; status: "UPLOAD_PENDING" | "STORED"; createdAt: string; createdBy: string; aiNote?: AiPhotoNote };
+export type JobEvidence = { id: string; checklistItemId: string; fileName: string; contentType: string; status: "UPLOAD_PENDING" | "STORED" | "REFUSED"; createdAt: string; createdBy: string; aiNote?: AiPhotoNote };
 
 /** Stored evidence for one job (API mode). Sample mode has no files. `replace` swaps in an updated record. */
 export function useJobEvidence(jobId: string) {

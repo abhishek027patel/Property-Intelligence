@@ -8,6 +8,8 @@ import { param, parse, requirePermission, requireRole, type Actor } from "../../
 import { notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
+import type { MalwareScanner } from "../../platform/malware.ts";
+import { scanFile } from "../../platform/upload-check.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
 import { findEvery, type AggregateStore, type Stored } from "../../platform/store.ts";
 
@@ -43,7 +45,7 @@ export const shownProducts = (store: AggregateStore<Product>, now: () => Date = 
  * audit log and nothing is deleted. Customers of the Design Studio find published products by size, colour and price;
  * while the Studio is off, that route answers 404.
  */
-export function catalogRouter(deps: { products: AggregateStore<Product>; storage: ObjectStorage; studio: boolean; now?: () => Date }) {
+export function catalogRouter(deps: { products: AggregateStore<Product>; storage: ObjectStorage; scanner: MalwareScanner; studio: boolean; now?: () => Date }) {
   const router = Router(), now = deps.now ?? (() => new Date());
   const today = () => now().toISOString().slice(0, 10);
   const view = (s: Stored<Product>) => ({ ...s.data, version: s.version, missing: publishProblems(s.data, today()) });
@@ -70,7 +72,9 @@ export function catalogRouter(deps: { products: AggregateStore<Product>; storage
     const parts: Buffer[] = [];
     let size = 0;
     for await (const part of stream) { parts.push(part as Buffer); size += (part as Buffer).length; if (size > MOST[quality]) { stream.destroy(); refuse([`The ${quality} file is too large.`]); } }
-    const bytes = Buffer.concat(parts), check = checkGlb(bytes), problems = modelProblems(check, p, quality);
+    const bytes = Buffer.concat(parts);
+    try { await scanFile(deps.scanner, bytes); } catch (e) { if (e instanceof ProblemError && e.status === 422) await deps.storage.delete(key); throw e; }
+    const check = checkGlb(bytes), problems = modelProblems(check, p, quality);
     return { facts: check.facts, problems, file: { key, bytes: size, sha256: createHash("sha256").update(bytes).digest("hex") } satisfies ModelFile };
   };
   const sendModel = async (res: Response, p: Product, quality: ModelQuality, keep: boolean) => {

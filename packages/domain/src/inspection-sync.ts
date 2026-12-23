@@ -50,3 +50,7 @@ export function newDraft(jobId: string, now: string): InspectionDraft {
 }
 
 export const severityLabel: Record<Severity, string> = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
+
+/** What an inspector reads when the server refused files: which ones, why, and what to do. */
+export const refusedMessage = (files: string[]) =>
+  `${files.length === 1 ? "One file was" : `${files.length} files were`} not accepted. Everything else is saved. ${files.slice(0, 3).join(" ")}${files.length > 3 ? ` And ${files.length - 3} more.` : ""} Remove ${files.length === 1 ? "it" : "them"} and take ${files.length === 1 ? "it" : "them"} again.`;

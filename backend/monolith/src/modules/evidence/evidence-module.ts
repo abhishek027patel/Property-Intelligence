@@ -5,13 +5,16 @@ import { actorCan, param, parse, requirePermission, type Actor } from "../../htt
 import type { InspectorProfile } from "../../domain/inspectors.ts";
 import type { OpsJob } from "../../domain/operations.ts";
 import { jobAccess } from "../inspection/ownership.ts";
+import type { MalwareScanner } from "../../platform/malware.ts";
+import { acceptUpload, checkStored } from "../../platform/upload-check.ts";
 import { conflict, notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
 import type { AggregateStore } from "../../platform/store.ts";
+import type { MediaKind } from "../../domain/image-file.ts";
 import type { AiPhotoNote } from "../../domain/ai-photo-check.ts";
-import { isJpeg, missingParts, partCount, partSize, RESUMABLE_MAX_BYTES, THUMBNAIL_MAX_BYTES, UPLOAD_PART_BYTES } from "../../domain/mobile.ts";
+import { missingParts, partCount, partSize, RESUMABLE_MAX_BYTES, THUMBNAIL_MAX_BYTES, UPLOAD_PART_BYTES } from "../../domain/mobile.ts";
 
 /** Evidence context (SSOT A.10, 72): metadata here, binaries go straight to object storage. */
 
@@ -24,7 +27,9 @@ export type EvidenceRecord = {
   sizeBytes: number;
   sha256: string;
   objectKey: string;
-  status: "UPLOAD_PENDING" | "STORED";
+  /** REFUSED: a virus, or not a photo, video or PDF. The file is deleted; the record says why, so nobody sends it again. */
+  status: "UPLOAD_PENDING" | "STORED" | "REFUSED";
+  refusal?: string;
   storedAt?: string;
   verification: "EVIDENCE_RECORDED";
   createdBy: string;
@@ -33,6 +38,8 @@ export type EvidenceRecord = {
   aiNote?: AiPhotoNote;
   /** Set when the file goes up in parts (resumable upload, SSOT 141.5). */
   uploadId?: string;
+  /** The parts are joined; what is left is the check, which can be tried again without sending the file again. */
+  joined?: boolean;
   /** A small JPEG made on the capturing phone, checked and stored next to the file (SSOT 141.5). */
   thumbnail?: { objectKey: string; sizeBytes: number; sha256: string; status: "UPLOAD_PENDING" | "STORED" };
 };
@@ -51,23 +58,12 @@ export const uploadSchema = z.object({
 const SINGLE_MAX_BYTES = 25 * 1024 * 1024;
 const thumbnailSchema = z.object({ sizeBytes: z.number().int().min(100).max(THUMBNAIL_MAX_BYTES), sha256: z.string().regex(/^[a-f0-9]{64}$/) });
 
-/** The first bytes of a stored object (to check what it really is). */
-async function head(stream: NodeJS.ReadableStream, n: number): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  let got = 0;
-  for await (const chunk of stream as AsyncIterable<Buffer | string>) {
-    const b = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
-    chunks.push(b);
-    got += b.length;
-    if (got >= n) break;
-  }
-  (stream as NodeJS.ReadableStream & { destroy?: () => void }).destroy?.();
-  return Buffer.concat(chunks).subarray(0, n);
-}
+const refused = (e: EvidenceRecord) => new ProblemError(422, "file-refused", "This file cannot be accepted", e.refusal ?? "It was refused by our checks.");
 
 export function evidenceRouter(deps: {
   evidence: AggregateStore<EvidenceRecord>;
   storage: ObjectStorage;
+  scanner: MalwareScanner;
   inspectors: AggregateStore<InspectorProfile>;
   opsJobs: AggregateStore<OpsJob>;
 }) {
@@ -113,30 +109,53 @@ export function evidenceRouter(deps: {
     });
   });
 
-  /** After the client uploaded to the signed URL: check the file is there with the declared size and SHA-256. */
+  /**
+   * After the client uploaded: the file must be there with the declared size and SHA-256, really be a photo, video or
+   * PDF, and pass the virus check. Evidence is kept exactly as it was taken: the place and time in a photo are part of it.
+   */
   router.post("/v1/evidence/:evidenceId/complete", requirePermission("inspector_app.use", "jobs.view"), async (req, res) => {
     const id = param(req, "evidenceId");
-    const stored = await ownEvidence(res.locals.actor as Actor, id);
+    let stored = await ownEvidence(res.locals.actor as Actor, id);
+    if (stored.data.status === "REFUSED") throw refused(stored.data);
     if (stored.data.status === "STORED") {
       res.json(stored.data);
       return;
     }
-    if (stored.data.uploadId) {
+    if (stored.data.uploadId && !stored.data.joined) {
       // Join the parts first; refuse while any is missing so the app knows exactly what to send again.
-      const parts = await deps.storage.listParts(stored.data.objectKey, stored.data.uploadId);
-      const missing = missingParts(stored.data.sizeBytes, parts);
-      if (missing.length > 0) throw new ProblemError(409, "parts-missing", "Some parts have not been uploaded", `Upload part(s) ${missing.join(", ")} and complete again.`);
-      await deps.storage.completeMultipart(stored.data.objectKey, stored.data.uploadId, parts);
+      const { objectKey, uploadId, sizeBytes } = stored.data;
+      const parts = await deps.storage.listParts(objectKey, uploadId).catch(async (e: unknown) => {
+        // The parts are gone because an earlier try joined them and then stopped before it was recorded.
+        if (e instanceof ProblemError && e.code === "upload-gone" && (await deps.storage.stat(objectKey))) return null;
+        throw e;
+      });
+      if (parts) {
+        const missing = missingParts(sizeBytes, parts);
+        if (missing.length > 0) throw new ProblemError(409, "parts-missing", "Some parts have not been uploaded", `Upload part(s) ${missing.join(", ")} and complete again.`);
+        await deps.storage.completeMultipart(objectKey, uploadId, parts);
+      }
+      stored = await deps.evidence.save(id, { ...stored.data, joined: true }, stored.version);
     }
-    const object = await deps.storage.stat(stored.data.objectKey);
-    if (!object) throw conflict("The file has not been uploaded yet.");
-    if (object.sizeBytes !== stored.data.sizeBytes || object.sha256 !== stored.data.sha256) {
-      throw new ProblemError(422, "integrity-check-failed", "Uploaded file does not match", "Size or SHA-256 differs from what was declared. Upload it again.");
+    let file: { objectKey: string; kind: MediaKind; done?: () => Promise<void> };
+    try {
+      file = stored.data.joined ? { objectKey: stored.data.objectKey, kind: await checkStored(deps, { ...stored.data, phoneMedia: true }) } : await acceptUpload(deps, { ...stored.data, phoneMedia: true });
+    } catch (e) {
+      if (e instanceof ProblemError && e.code === "file-refused") {
+        const no: EvidenceRecord = { ...stored.data, status: "REFUSED", refusal: e.message };
+        await deps.evidence.save(id, no, stored.version);
+      }
+      throw e;
     }
-    const next: EvidenceRecord = { ...stored.data, status: "STORED", storedAt: new Date().toISOString() };
+    const next: EvidenceRecord = { ...stored.data, objectKey: file.objectKey, contentType: file.kind, status: "STORED", storedAt: new Date().toISOString() };
     const saved = await deps.evidence.save(id, next, stored.version, [
       newEvent("EvidenceStored", "evidence", id, { jobId: next.jobId, sha256: next.sha256 }, res.locals.correlationId),
-    ]);
+    ]).catch(async (e: unknown) => {
+      // A phone that stopped waiting asks again while the first check still runs: whichever finishes first counts.
+      const now = await deps.evidence.get(id);
+      if (now?.data.status === "STORED") return now;
+      throw e;
+    });
+    await file.done?.();
     auditDetail(res, { action: "Evidence stored", entityType: "evidence", entityId: id, before: { status: stored.data.status }, after: { status: "STORED", sha256: next.sha256, jobId: next.jobId } });
     res.json(saved.data);
   });
@@ -144,24 +163,27 @@ export function evidenceRouter(deps: {
   /** Resumable upload: which parts are in storage and which are still missing (to resume after a break). */
   router.get("/v1/evidence/:evidenceId/parts", requirePermission("inspector_app.use", "jobs.view"), async (req, res) => {
     const stored = await ownEvidence(res.locals.actor as Actor, param(req, "evidenceId"));
-    const { uploadId, sizeBytes, objectKey, status } = stored.data;
+    const { uploadId, sizeBytes, objectKey, status, joined, refusal } = stored.data;
     if (!uploadId) throw conflict("This upload is not resumable.");
-    const uploaded = status === "STORED" ? [] : await deps.storage.listParts(objectKey, uploadId);
+    const there = status !== "UPLOAD_PENDING" || joined === true;
+    const uploaded = there ? [] : await deps.storage.listParts(objectKey, uploadId);
     res.json({
       partSize: UPLOAD_PART_BYTES,
       partCount: partCount(sizeBytes),
       uploaded: uploaded.map((p) => ({ partNumber: p.partNumber, sizeBytes: p.sizeBytes })),
-      missing: status === "STORED" ? [] : missingParts(sizeBytes, uploaded),
+      missing: there ? [] : missingParts(sizeBytes, uploaded),
       status,
+      ...(refusal ? { refusal } : {}),
     });
   });
 
   /** A fresh signed link for one part; ask again whenever a link expires. */
   router.post("/v1/evidence/:evidenceId/parts/:partNumber", requirePermission("inspector_app.use", "jobs.view"), async (req, res) => {
     const stored = await ownEvidence(res.locals.actor as Actor, param(req, "evidenceId"));
-    const { uploadId, sizeBytes, objectKey, status } = stored.data;
+    const { uploadId, sizeBytes, objectKey, status, joined } = stored.data;
     if (!uploadId) throw conflict("This upload is not resumable.");
-    if (status === "STORED") throw conflict("This file is already stored.");
+    if (status === "REFUSED") throw refused(stored.data);
+    if (status === "STORED" || joined) throw conflict("This file is already stored.");
     const partNumber = Number(param(req, "partNumber"));
     const size = partSize(sizeBytes, partNumber);
     if (size === null) throw new ProblemError(422, "invalid-part", "No such part", `Parts are numbered 1 to ${partCount(sizeBytes)}.`);
@@ -195,18 +217,22 @@ export function evidenceRouter(deps: {
       res.json(stored.data);
       return;
     }
-    const object = await deps.storage.stat(t.objectKey);
-    if (!object) throw conflict("The thumbnail has not been uploaded yet.");
-    const stream = await deps.storage.read(t.objectKey);
-    const first = stream ? await head(stream, 3) : Buffer.alloc(0);
-    if (object.sizeBytes !== t.sizeBytes || object.sha256 !== t.sha256 || !isJpeg(first)) {
+    let file: Awaited<ReturnType<typeof acceptUpload>> | null = null;
+    try {
+      file = await acceptUpload(deps, { ...t, contentType: "image/jpeg" });
+    } catch (e) {
+      if (!(e instanceof ProblemError) || e.status !== 422) throw e;
+    }
+    if (file?.kind !== "image/jpeg") {
+      if (file) await deps.storage.delete(file.objectKey);
       await deps.storage.delete(t.objectKey);
       const rest: EvidenceRecord = { ...stored.data };
       delete rest.thumbnail;
       await deps.evidence.save(id, rest, stored.version);
       throw new ProblemError(422, "invalid-thumbnail", "The thumbnail was not accepted", "It must be the JPEG declared (size and SHA-256). The photo itself is not affected.");
     }
-    const saved = await deps.evidence.save(id, { ...stored.data, thumbnail: { ...t, status: "STORED" } }, stored.version);
+    const saved = await deps.evidence.save(id, { ...stored.data, thumbnail: { ...t, objectKey: file.objectKey, status: "STORED" } }, stored.version);
+    await file.done();
     res.json(saved.data);
   });
 

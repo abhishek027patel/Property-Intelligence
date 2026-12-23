@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
-import { cleanImage, crc32, fileKind, type CleanImage } from "../src/image-file.ts";
+import { cleanImage, crc32, fileKind, mediaKind, sameFamily, type CleanImage } from "../src/image-file.ts";
 
 const bytes = (...p: (string | number[] | Uint8Array)[]) => Uint8Array.from(p.flatMap((x) => (typeof x === "string" ? [...x].map((c) => c.charCodeAt(0)) : [...x])));
 const seg = (mark: number, body: Uint8Array) => bytes([0xff, mark, (body.length + 2) >> 8, (body.length + 2) & 255], body);
@@ -47,4 +47,10 @@ test("what is not a picture, is damaged or would fill the memory is refused, nev
 
 test("kinds are read from the file, not its name", () => {
   assert.deepEqual([fileKind(jpg()), fileKind(png(1, 1)), fileKind(riff(["VP8 ", new Uint8Array(4)])), fileKind(bytes("\n%PDF-1.7")), fileKind(bytes("MZ"))], ["image/jpeg", "image/png", "image/webp", "application/pdf", null]);
+});
+
+test("photos and videos from phones are recognised by their first bytes", () => {
+  const box = (brand: string, name = "ftyp") => bytes(`\0\0\0\x18${name}${brand}\0\0\0\0`);
+  assert.deepEqual([box("heic"), box("qt  "), box("isom"), box("mp42"), box("3gp4"), box("xxxx", "moov"), box("avif"), jpg(), bytes("MZ")].map(mediaKind), ["image/heic", "video/quicktime", "video/mp4", "video/mp4", "video/mp4", "video/quicktime", null, "image/jpeg", null]);
+  assert.deepEqual([sameFamily("image/heic", "image/jpeg"), sameFamily("video/quicktime", "video/mp4"), sameFamily("application/pdf", "image/jpeg"), sameFamily("video/mp4", "image/heic"), sameFamily(null, "image/jpeg")], [true, true, false, false, false]);
 });

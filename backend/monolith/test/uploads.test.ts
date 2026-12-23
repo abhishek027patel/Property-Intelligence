@@ -10,6 +10,7 @@ import { createApp, memoryStores } from "../src/app.ts";
 import type { Config } from "../src/config.ts";
 import { DESIGN_IMAGE_CONSENT } from "../src/domain/design-images.ts";
 import { createIntegrations } from "../src/platform/integrations.ts";
+import type { OpsJob } from "../src/domain/operations.ts";
 import { ClamAvScanner, NoScanner, type MalwareScanner } from "../src/platform/malware.ts";
 
 process.env.NODE_ENV = "test";
@@ -69,6 +70,14 @@ test("the scanner: clean, found, and no answer is never clean", async () => {
   assert.deepEqual(await scanner.scan(Buffer.alloc(200_000, 1)), { clean: true });
   assert.deepEqual(await scanner.scan(Buffer.from("EVIL")), { clean: false, found: "Test.Evil-1" });
   await assert.rejects(scanner.scan(Buffer.from("SLOW")), /did not answer/);
+  // Piece by piece, as a video is sent; an answer before the end does not leave the sender waiting.
+  async function* video(last: string) { for (let i = 0; i < 40; i++) yield Buffer.alloc(300_000, 1); yield Buffer.from(last); }
+  assert.deepEqual(await scanner.scan(video("end")), { clean: true });
+  assert.deepEqual(await scanner.scan(video("EVIL")), { clean: false, found: "Test.Evil-1" });
+  const full = createServer((s) => { s.on("error", () => undefined); s.once("data", () => s.end("INSTREAM size limit exceeded. ERROR\0")); }).listen(0, "127.0.0.1");
+  await new Promise((r) => full.once("listening", r));
+  await assert.rejects(new ClamAvScanner({ host: "127.0.0.1", port: (full.address() as AddressInfo).port, timeoutMs: 2000 }).scan(video("end")), /did not answer/, "over ClamAV's size limit is not clean");
+  full.close();
   await assert.rejects(new ClamAvScanner({ host: "127.0.0.1", port: 1 }).scan(Buffer.from("x")), /did not answer/);
 });
 
@@ -156,4 +165,58 @@ test("documents: the real kind and the virus check decide, and a file cannot be 
 
 test("a body over the limit says so, for ordinary requests too", async () => {
   assert.equal((await call("POST", "/v1/designs", "big", { title: "x".repeat(600_000) })).status, 413);
+});
+
+const JOB = "JOB-9001";
+const evidence = async (file: Buffer, o: { type?: string; parts?: boolean; at?: string } = {}) => {
+  if (!(await stores.opsJobs.get(JOB))) await stores.opsJobs.save(JOB, { id: JOB, inspectorId: "INS-03", status: "IN_PROGRESS" } as unknown as OpsJob, 0);
+  const as = { role: "operations", ...(o.at ? { at: o.at } : {}) }, type = o.type ?? "image/jpeg";
+  const slot = await call("POST", "/v1/evidence/uploads", "ops", { jobId: JOB, checklistItemId: "STR-01", fileName: "x", contentType: type, sizeBytes: file.length, sha256: createHash("sha256").update(file).digest("hex"), ...(o.parts ? { resumable: true } : {}) }, as);
+  assert.equal(slot.status, 201, JSON.stringify(slot.body));
+  const at = `/v1/evidence/${slot.body.evidenceId}`;
+  const link = o.parts ? await call("POST", `${at}/parts/1`, "ops", undefined, as) : slot;
+  const put = async (b: Buffer) => { const u = new URL(link.body.uploadUrl); return (await fetch(base + u.pathname + u.search, { method: "PUT", headers: { "content-type": o.parts ? link.body.contentType : type }, body: new Uint8Array(b) })).status; };
+  assert.equal(await put(file), 201);
+  return { at, put, done: () => call("POST", `${at}/complete`, "ops", undefined, as), get: (p = "") => call("GET", at + p, "ops", undefined, as) };
+};
+const video = (mark: string) => Buffer.concat([Buffer.from("\0\0\0\x18ftypisom\0\0\0\0", "latin1"), Buffer.alloc(1000, 2), Buffer.from(mark)]);
+
+test("inspectors' files: a virus or a wrong kind is refused for good, and the file is deleted", async () => {
+  const was = files("jobs");
+  for (const parts of [false, true]) {
+    const bad = await evidence(video("EVIL"), { type: "video/mp4", parts }), first = await bad.done();
+    assert.equal(first.status, 422);
+    assert.match(first.body.type, /file-refused/);
+    assert.equal((await bad.done()).status, 422, "asking again gives the same answer");
+    assert.equal((await bad.get()).body.status, "REFUSED");
+    assert.equal((await bad.get("/content")).status, 404);
+    if (parts) { const p = await bad.get("/parts"); assert.deepEqual([p.body.status, p.body.missing], ["REFUSED", []]); assert.match(p.body.refusal, /virus/); }
+  }
+  assert.equal((await (await evidence(Buffer.from("MZ a program"))).done()).status, 422);
+  assert.equal((await (await evidence(video("ok"))).done()).status, 422, "a video is not a photo");
+  assert.equal(files("jobs"), was, "nothing is left");
+});
+
+test("inspectors' files: accepted ones stay byte for byte, by their real kind, and cannot be replaced afterwards", async () => {
+  const file = photo("dots"), ok = await evidence(file, { type: "image/heic" }), done = await ok.done();
+  assert.deepEqual([done.status, done.body.contentType], [200, "image/jpeg"]);
+  await ok.put(Buffer.alloc(file.length, 9)); // the link still works for some minutes
+  assert.deepEqual((await ok.get("/content")).bytes, file, "the place and time are evidence, so they stay");
+});
+
+test("inspectors' files: when the check does not answer, the video waits and is not sent again", async () => {
+  const file = video("SLOW"), v = await evidence(file, { type: "video/mp4", parts: true });
+  const first = await v.done();
+  assert.equal(first.status, 503);
+  assert.equal((await v.get()).body.status, "UPLOAD_PENDING");
+  assert.equal((await v.get("/content")).status, 404, "nobody opens an unchecked file");
+  assert.deepEqual((await v.get("/parts")).body.missing, [], "nothing to send again");
+  assert.equal((await v.done()).status, 503);
+  const id = v.at.split("/").pop()!, row = (await stores.evidence.get(id))!;
+  // As if the server had stopped between joining the parts and recording it.
+  const rest = { ...row.data }; delete rest.joined;
+  await stores.evidence.save(id, rest, row.version);
+  const again = await call("POST", `${v.at}/complete`, "ops", undefined, { role: "operations", at: unset });
+  assert.deepEqual([again.status, again.body.status], [200, "STORED"]);
+  assert.deepEqual((await v.get("/content")).bytes, file);
 });

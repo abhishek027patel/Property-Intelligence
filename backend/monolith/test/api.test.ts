@@ -348,7 +348,7 @@ test("inspector submit is rejected until the inspection is complete", async () =
 });
 
 test("evidence: signed upload to local storage, integrity check, then download", async () => {
-  const bytes = Buffer.from("not really a jpeg, but the bytes are what matter");
+  const bytes = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("a photo as far as its first bytes say")]);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const slot = await call("POST", "/v1/evidence/uploads", "operations", {
     jobId: "JOB-2042", checklistItemId: "STR-01", fileName: "wall.jpg", contentType: "image/jpeg", sizeBytes: bytes.length, sha256,
@@ -402,7 +402,7 @@ test("evidence: the phone's thumbnail is checked and served for lists; videos ar
     const u = new URL(uploadUrl);
     return fetch(`${base}${u.pathname}${u.search}`, { method: "PUT", headers: { "content-type": type }, body });
   };
-  const photo = Buffer.from("full-size photo bytes");
+  const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("full-size photo bytes")]);
   const slot = await call("POST", "/v1/evidence/uploads", "inspector", { jobId: "JOB-2042", checklistItemId: "STR-04", fileName: "crack.jpg", contentType: "image/jpeg", sizeBytes: photo.length, sha256: createHash("sha256").update(photo).digest("hex") }, randomUUID(), ins);
   assert.equal((await put(slot.body.uploadUrl, "image/jpeg", photo)).status, 201);
   assert.equal((await call("POST", `/v1/evidence/${slot.body.evidenceId}/complete`, "inspector", undefined, randomUUID(), ins)).status, 200);
@@ -476,7 +476,7 @@ test("customer journey: intake → booking → payment → schedule → inspecti
   const first = checklist[0]?.id ?? "";
   const results: Record<string, Record<string, unknown>> = Object.fromEntries(checklist.map((item) => [item.id, { coverage: "ASSESSED", coverageReason: "", severity: null, observation: "", photoEvidenceIds: [], measurement: "", noEvidenceReason: "" }]));
   // The inspector photographs the crack: signed upload, then the server checks the hash.
-  const photo = Buffer.from("crack photo bytes");
+  const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("crack photo bytes")]);
   const photoSlot = await ins("POST", "/v1/evidence/uploads", { jobId, checklistItemId: first, fileName: "crack.jpg", contentType: "image/jpeg", sizeBytes: photo.length, sha256: createHash("sha256").update(photo).digest("hex") });
   assert.equal(photoSlot.status, 201);
   const slotUrl = new URL(photoSlot.body.uploadUrl);
