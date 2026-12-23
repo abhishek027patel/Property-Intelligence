@@ -93,7 +93,7 @@ export type ModuleType = "HANGING" | "LONG" | "SHELVES" | "INNER_DRAWERS" | "CUP
 export type FitModule = { type: ModuleType; width: number };
 /** What is inside a wardrobe or kitchen counter; `above` is a wardrobe's loft or a kitchen's wall cabinets. See design-modules.ts. */
 export type Fit = { modules: FitModule[]; front: "HINGED" | "SLIDING"; above: boolean };
-export type DesignItem = { /** Only once the customer changed what is inside; otherwise fitOf() proposes it. */ fit?: Fit; id: string; roomId: string; type: ItemType; name: string; x: number; y: number; width: number; depth: number; height: number; rotation: Rotation; status: "EXISTING" | "PROPOSED"; finish: string | null };
+export type DesignItem = { /** Only once the customer changed what is inside; otherwise fitOf() proposes it. */ fit?: Fit; id: string; roomId: string; type: ItemType; name: string; x: number; y: number; width: number; depth: number; height: number; rotation: Rotation; status: "EXISTING" | "PROPOSED"; finish: string | null; /** A real product the customer chose (catalog.ts). Its size is the item's; a change of size, kind or finish lets it go. */ product?: { id: string; variantId: string } };
 /** The customer's finishes, as #RRGGBB, to draw the design with. The platform's own palette does not apply to them. */
 export type StylePalette = { floor: string; tile: string; wood: string; fabric: string; stone: string };
 export type DesignStyle = { name: string; notes: string; palette?: StylePalette | null };
@@ -432,7 +432,8 @@ export function applyDesignPatch(data: DesignData, ops: readonly DesignPatchOp[]
       case "removeOpening": if (!openings.some((o) => o.id === p.id)) missing("door or window", p.id); else openings = openings.filter((o) => o.id !== p.id); break;
       case "addItem": items.push({ ...p.item }); break;
       case "updateItem": { const i = items.findIndex((x) => x.id === p.id); if (i < 0) missing("item", p.id); else {
-          const { fit, ...next } = { ...items[i]!, ...p.set, id: p.id };
+          const { fit, ...next } = { ...items[i]!, ...p.set, id: p.id }, was = items[i]!;
+          if (next.product && !p.set.product && (["type", "width", "depth", "height", "finish"] as const).some((k) => next[k] !== was[k])) delete next.product;
           // A new width keeps the choices inside and works out the sizes again.
           items[i] = fit && next.type === items[i]!.type ? { ...next, fit: p.set.fit ? fit : refit(fit, next.type, next.width) } : next;
         } break; }

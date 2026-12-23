@@ -357,7 +357,7 @@ export function createApp(
   app.use(documentReviewRouter({ documents: stores.documents, storage: integrations.storage, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(reportDraftRouter({ reports: stores.reports, jobs: stores.opsJobs, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(costLibraryRouter({ items: stores.costLibrary }));
-  app.use(catalogRouter({ products: stores.products, studio: config.studio?.enabled ?? false }));
+  app.use(catalogRouter({ products: stores.products, storage: integrations.storage, studio: config.studio?.enabled ?? false }));
   app.use(passportRouter({ entries: stores.passportEntries, properties: stores.properties, documents: stores.documents }));
   app.use(
     vendorsRouter({

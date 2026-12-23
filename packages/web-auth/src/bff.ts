@@ -296,6 +296,9 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
         const v = upstream.headers.get(h);
         if (v) out.set(h, v);
       }
+      // Answers are never kept, except files the API itself marks as unchanging (a published product's 3D model).
+      const keep = upstream.headers.get("cache-control");
+      if (upstream.ok && keep?.startsWith("private,") && keep.includes("immutable")) out.set("cache-control", keep);
       return withCookies(new Response(upstream.body, { status: upstream.status, headers: out }), setCookies);
     }
 

@@ -8,6 +8,7 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { createApp, memoryStores, seedSampleData } from "../src/app.ts";
 import type { Config } from "../src/config.ts";
+import { boxGlb } from "../../../packages/domain/test/helpers/box-glb.ts";
 import { createIntegrations } from "../src/platform/integrations.ts";
 
 process.env.NODE_ENV = "test";
@@ -84,4 +85,47 @@ test("only the right people: staff routes for staff, products for customers, not
   for (const role of ["customer", "operations", "inspector"]) assert.equal((await call("GET", "/v1/admin/design-products", { role })).status, 403, role);
   assert.equal((await call("GET", "/v1/design-products", { role: "customer", at: off })).status, 404);
   assert.equal((await call("GET", "/v1/admin/design-products", { at: off })).status, 200, "staff can prepare it before opening");
+});
+
+test("a 3D model: uploaded, checked from its own bytes, seen by customers only once published", async () => {
+  const id = (await call("POST", "/v1/admin/design-products", { body: sofa })).body.id as string, path = `/v1/admin/design-products/${id}`;
+  const upload = async (quality: string, bytes: Uint8Array) => {
+    const slot = await call("POST", `${path}/model-files`, { body: { quality, sizeBytes: bytes.byteLength } });
+    assert.equal(slot.status, 201);
+    const url = new URL(slot.body.uploadUrl), put = await fetch(base + url.pathname + url.search, { method: "PUT", headers: { "content-type": "model/gltf-binary" }, body: Buffer.from(bytes) });
+    assert.equal(put.status, 201);
+    return slot.body.file as string;
+  };
+  const attach = async (a: Uint8Array, b: Uint8Array, version: number, role?: string) => call("PUT", `${path}/model`, { body: { phone: await upload("phone", a), full: await upload("full", b), colourPart: "cloth", sourceName: "test-sofa.glb" }, version, role });
+  const good = boxGlb(2, 0.8, 0.9);
+  assert.equal((await call("POST", `${path}/model-files`, { body: { quality: "phone", sizeBytes: 5_000_000 } })).status, 422, "too large");
+  assert.equal((await call("POST", `${path}/model-files`, { body: { quality: "phone", sizeBytes: 500 }, role: "customer" })).status, 403);
+  assert.equal((await call("PUT", `${path}/model`, { body: { phone: randomUUID(), full: randomUUID(), colourPart: null, sourceName: "x" }, version: 1 })).status, 409, "nothing uploaded");
+  const small = await attach(good, boxGlb(1, 0.8, 0.9), 1);
+  assert.equal(small.status, 422);
+  assert.match(small.body.detail, /1,000 mm in width/);
+  assert.equal((await attach(Buffer.from("not a model at all, just words in a file"), good, 1)).status, 422);
+  const saved = await attach(good, good, 1);
+  assert.deepEqual([saved.status, saved.body.model.width, saved.body.model.materials, saved.body.missing], [200, 2000, ["cloth"], []]);
+
+  const file = (role: string, of = `/v1/design-products/${id}`, at = base) => fetch(`${at}${of}/model/phone`, { headers: { "x-actor-role": role, "x-actor-id": "u-1", "x-actor-name": "Test" } });
+  assert.equal((await file("customer")).status, 404, "a draft is not shown");
+  assert.equal((await file("customer", path)).status, 403);
+  assert.equal((await file("vendor_manager", path)).status, 200);
+  await call("POST", `${path}/status`, { body: { move: "SUBMIT" }, version: 2 });
+  await call("POST", `${path}/status`, { body: { move: "PUBLISH" }, version: 3 });
+  const got = await file("customer");
+  assert.deepEqual([got.status, got.headers.get("content-type"), Buffer.from(await got.arrayBuffer()).equals(Buffer.from(good))], [200, "model/gltf-binary", true]);
+  assert.match(got.headers.get("cache-control") ?? "", /^private,.*immutable/);
+  assert.equal((await file("customer", undefined, off)).status, 404, "the Studio is off");
+  const chosen = await call("GET", `/v1/design-products/chosen?ids=${id},PRD-00000000`, { role: "customer" });
+  assert.deepEqual([chosen.body.products.length, chosen.body.products[0].model.colourPart], [1, "cloth"]);
+  assert.ok(!JSON.stringify(chosen.body).includes("catalog/") && !JSON.stringify(chosen.body).includes("test-sofa"), "no storage names");
+
+  // A new size no longer goes with the model, and taking the model away needs a new check.
+  assert.match((await call("PUT", path, { body: { ...sofa, width: 2300 }, version: 4 })).body.missing.join(" "), /not the size of the product/);
+  assert.equal((await call("PUT", path, { body: sofa, version: 5 })).body.status, "REVIEW");
+  assert.equal((await call("POST", `${path}/status`, { body: { move: "PUBLISH" }, version: 6 })).status, 200);
+  const none = await call("DELETE", `${path}/model`, { version: 7 });
+  assert.deepEqual([none.status, none.body.status, none.body.model], [200, "REVIEW", null]);
 });

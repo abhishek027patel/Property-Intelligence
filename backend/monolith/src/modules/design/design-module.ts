@@ -52,6 +52,7 @@ const rotation = z.union([z.literal(0), z.literal(90), z.literal(180), z.literal
 const itemSchema = z.object({
   id, roomId: id, type: z.enum(ITEM_TYPE_KEYS as [string, ...string[]]), name: z.string().max(60), x: mm, y: mm, width: mm, depth: mm, height: mm, rotation,
   status: z.enum(["EXISTING", "PROPOSED"]), finish: z.string().max(80).nullable(),
+  product: z.object({ id: z.string().regex(/^PRD-[0-9A-F]{8}$/), variantId: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/) }).optional(),
   fit: z.object({ modules: z.array(z.object({ type: z.enum(["HANGING", "LONG", "SHELVES", "INNER_DRAWERS", "CUPBOARD", "DRAWERS", "SINK", "HOB", "FILLER"]), width: mm })).min(1).max(20), front: z.enum(["HINGED", "SLIDING"]), above: z.boolean() }).optional(),
 });
 const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/);

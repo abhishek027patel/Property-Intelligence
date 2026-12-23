@@ -14,14 +14,15 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { TimeOfDay } from "@pi/domain/design-lights";
 import type { Surface } from "./furniture.ts";
+import { readModel, type Model } from "./model.ts";
 import { corner, lightAt, type RoomLight } from "./glow.ts";
 import { drawFinish, drawTexture, hasPattern, pictureSize, type FullFinish, type Picture } from "./patterns.ts";
-import { TIME_LOOK, type Block, type Face, type Scene, type Sheet } from "./scene.ts";
+import { TIME_LOOK, type Block, type Face, type ItemModel, type Scene, type Sheet } from "./scene.ts";
 
 const BLUE = "#3B82F6", NIGHT = "#0A0A0A";
 const OUT: Record<Exclude<Face, null>, [number, number]> = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
 type Moved = { x: number; z: number; turn: number };
-type Thing = { group: Group; key: string; lit: string; to: Moved; from: Moved | null; since: number; fresh: boolean };
+type Thing = { group: Group; key: string; lit: string; to: Moved; from: Moved | null; since: number; fresh: boolean; model: string | null };
 type Flight = { from: [Vector3, Vector3, number]; to: [Vector3, Vector3, number]; since: number };
 const ease = (t: number) => 1 - (1 - t) ** 3;
 
@@ -77,7 +78,8 @@ function softSquare(): DataTexture {
   return t;
 }
 
-export type DrawOptions = { onSelect: (id: string | null) => void; /** The device took 3D away while it was in use. */ onLost: () => void; still: boolean };
+export type DrawOptions = { onSelect: (id: string | null) => void; /** The device took 3D away while it was in use. */ onLost: () => void; still: boolean; /** The bytes of a product's 3D file. Without it every item is a plain shape. */ load?: LoadModel };
+export type LoadModel = (productId: string, version: string) => Promise<Uint8Array>;
 
 export class HomeDrawing {
   private readonly renderer: WebGLRenderer;
@@ -257,6 +259,33 @@ export class HomeDrawing {
       return mesh;
     });
   }
+  /** Read files by what was asked for; null when one could not be read. Kept while the view is open. */
+  private readonly models = new Map<string, Model | null>();
+  private readonly asked = new Set<string>();
+  private gone = false;
+  /** A model's shapes for one item: its own copy, because the light on it depends on where it stands. */
+  private modelMeshes(model: Model): Mesh[] {
+    return model.parts.map((p) => { const mesh = new Mesh(p.geometry.clone(), this.lit(p.material)); mesh.castShadow = !p.glass; mesh.receiveShadow = !p.glass; return mesh; });
+  }
+  /** Fetches a file once and puts it in place of the plain shapes. Until then, and if it fails, they stay. */
+  private fetchModel(m: ItemModel) {
+    const key = JSON.stringify(m), { load } = this.options;
+    if (!load || this.asked.has(key)) return;
+    this.asked.add(key);
+    load(m.productId, m.version).then((bytes) => readModel(bytes, m.tint)).then((model) => {
+      if (this.gone) return model.dispose();
+      this.models.set(key, model);
+      for (const [id, t] of this.things) {
+        const item = t.model === key ? this.scene?.items.find((i) => i.id === id) : undefined;
+        if (!item || !this.scene) continue;
+        this.clear(t.group);
+        t.group.add(...this.modelMeshes(model), this.shadowUnder(item.blocks));
+        for (const c of t.group.children) if (c instanceof Mesh && !c.userData.under) this.bake(c.geometry as BufferGeometry, this.scene.glow[item.roomId], t.to);
+      }
+      this.renderer.shadowMap.needsUpdate = true;
+      this.mark(); this.draw();
+    }).catch(() => { if (!this.gone) this.models.set(key, null); });
+  }
   private shadowUnder(blocks: Block[]): Mesh {
     const low = blocks.filter((b) => b.y - b.h / 2 < 0.2), w = Math.max(...low.map((b) => Math.abs(b.x) + b.w / 2)) * 2, d = Math.max(...low.map((b) => Math.abs(b.z) + b.d / 2)) * 2;
     const mesh = new Mesh(new PlaneGeometry(w + 0.35, d + 0.35).rotateX(-Math.PI / 2), this.contact);
@@ -298,10 +327,16 @@ export class HomeDrawing {
     for (const [id, t] of this.things) if (!scene.items.some((i) => i.id === id)) { this.clear(t.group); this.world.remove(t.group); this.things.delete(id); }
     for (const i of scene.items) {
       const to = { x: i.x, z: i.z, turn: i.turn }, was = this.things.get(i.id);
-      const t = was ?? { group: new Group(), key: "", lit: "", to, from: null, since: 0, fresh: true };
+      const t = was ?? { group: new Group(), key: "", lit: "", to, from: null, since: 0, fresh: true, model: null };
       if (!was) { t.group.userData.item = i.id; this.world.add(t.group); this.things.set(i.id, t); }
       const changed = t.key !== i.key, moved = t.to.x !== to.x || t.to.z !== to.z || t.to.turn !== to.turn;
-      if (changed) { this.clear(t.group); t.group.add(...this.meshes(i.blocks), this.shadowUnder(i.blocks)); }
+      if (changed) {
+        this.clear(t.group);
+        const ready = i.model ? this.models.get(JSON.stringify(i.model)) : undefined;
+        t.group.add(...(ready ? this.modelMeshes(ready) : this.meshes(i.blocks)), this.shadowUnder(i.blocks));
+        t.model = i.model ? JSON.stringify(i.model) : null;
+        if (i.model && ready === undefined) this.fetchModel(i.model);
+      }
       if (moving && (!was || moved)) { t.from = { x: t.group.position.x, z: t.group.position.z, turn: t.group.rotation.y }; t.fresh = !was; t.since = now; }
       const lit = JSON.stringify([scene.glow[i.roomId], to]);
       if (changed || lit !== t.lit) for (const m of t.group.children) if (m instanceof Mesh && !m.userData.under) this.bake(m.geometry as BufferGeometry, scene.glow[i.roomId], to);
@@ -447,6 +482,8 @@ export class HomeDrawing {
   }
 
   dispose() {
+    this.gone = true;
+    for (const m of this.models.values()) m?.dispose();
     cancelAnimationFrame(this.frame);
     window.clearTimeout(this.timer);
     this.resize.disconnect();
