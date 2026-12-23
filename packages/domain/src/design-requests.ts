@@ -421,6 +421,11 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
         ed.resize(i, { width });
       });
     if (!ok && !NEGATIVE.test(t)) ok = setStyle(t);
+    if (!ok && /\b(quotes?|quotations?)\b/i.test(t)) {
+      ed.notes.push("Open “Quotes from makers” under the plan: choose the parts, and up to five approved makers can send you a price.");
+      rulesOnly = said.length === 1;
+      continue;
+    }
     if (!ok && PRICE.test(t)) {
       ed.notes.push("Open “Parts and cost” under the plan to see what this design needs and what it may cost. I cannot design to a budget yet.");
       rulesOnly = said.length === 1;

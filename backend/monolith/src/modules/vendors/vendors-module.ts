@@ -4,6 +4,8 @@ import { z } from "zod";
 import type { EvidenceRecord } from "../evidence/evidence-module.ts";
 import type { OpsJob } from "../../domain/operations.ts";
 import type { PassportEntry } from "../../domain/passport-entries.ts";
+import { cityOf } from "../../domain/cost-library.ts";
+import { designQuoteProblems, estimateForParts, linesForTrade, MAX_QUOTE_PARTS, requestTitle, sharedPart } from "../../domain/design-quotes.ts";
 import type { PropertyWorkspace } from "../../domain/property.ts";
 import {
   acceptProblem,
@@ -44,6 +46,7 @@ import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
 import { findEvery, type AggregateStore, type Stored } from "../../platform/store.ts";
+import type { DesignQuoteSource } from "../design/design-quote-source.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 
 /** A file a vendor uploaded: a credential for checks, an invoice, or completion evidence. */
@@ -75,6 +78,8 @@ type Deps = VendorStores & {
   jobs: AggregateStore<OpsJob>;
   passportEntries: AggregateStore<PassportEntry>;
   storage: ObjectStorage;
+  /** Designs a customer can ask quotes for (SSOT 137.10). */
+  designs: DesignQuoteSource;
 };
 
 const todayInIndia = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
@@ -117,6 +122,15 @@ const requestSchema = z.object({
   sharedEvidenceIds: z.array(z.string().max(80)).max(MAX_SHARED_PHOTOS + 4),
   consent: z.boolean(),
 });
+const designRequestSchema = z.object({
+  version: z.number().int().positive(),
+  category: z.enum(SERVICE_CATEGORIES),
+  partIds: z.array(z.string().max(80)).max(MAX_QUOTE_PARTS + 20),
+  city: z.string().trim().max(60).default(""),
+  note: z.string().trim().max(1200).default(""),
+  consent: z.boolean(),
+});
+const acceptSchema = z.object({ quoteId: z.string().max(60), phone: z.string().trim().regex(/^\+91[6-9]\d{9}$/, "Use an Indian mobile number, like +919876543210.").nullable().default(null) });
 const quoteSchema = z.object({
   lines: z.array(z.object({ description: z.string().max(200), amountInr: z.number() })).max(25),
   gstIncluded: z.boolean(),
@@ -233,6 +247,55 @@ export function vendorsRouter(deps: Deps) {
     return saved.data;
   }
 
+  /** Asks the makers of one trade to quote on parts of a design. The request keeps its own copy of the parts. */
+  async function createDesignRequest(res: Response, actor: Actor, designId: string, body: z.infer<typeof designRequestSchema>) {
+    const d = await deps.designs(actor.id, designId);
+    if (!d) throw notFound("Design");
+    const city = body.city || (d.property ? cityOf(d.property.location) : "");
+    const list = await d.parts(body.version, city);
+    if (!list) throw notFound(`Version ${body.version}`);
+    const input = { ...body, city, partIds: [...new Set(body.partIds)] };
+    const problems = designQuoteProblems(input, list.lines);
+    if (problems.length) throw invalid("invalid-quote-request", "The request is not complete", problems);
+    const now = new Date().toISOString();
+    const open = (await findEvery(deps.quoteRequests, { designId, customerId: actor.id })).some((r) => r.data.category === body.category && requestStatus(r.data, now) === "OPEN");
+    if (open) throw conflict(`You already have an open ${body.category.toLowerCase()} request for this design. Close it to ask again.`);
+    const id = shortId("QR");
+    const invited = matchVendors((await findEvery(deps.vendors, {})).map((v) => v.data), { id, category: body.category, city }, todayInIndia());
+    if (!invited.length) throw new ProblemError(422, "no-vendors", "No approved makers yet", `No approved ${body.category.toLowerCase()} makers work in ${city} yet. You can download the parts list and share it yourself.`);
+    const lines = linesForTrade(list.lines, body.category).filter((l) => input.partIds.includes(l.id)), parts = lines.map(sharedPart), estimate = estimateForParts(lines);
+    const request: QuoteRequest = {
+      id,
+      propertyId: d.property?.id ?? null,
+      customerId: actor.id,
+      startedBy: "customer",
+      findingId: null,
+      designId,
+      design: { designId, version: body.version, approximate: list.approximate, parts },
+      category: body.category,
+      city,
+      propertyType: d.property?.type ?? "Home",
+      title: requestTitle(body.category, parts),
+      scope: body.note || "Please quote for the parts below, with delivery and fitting.",
+      sharedEvidence: [],
+      estimate: estimate?.range ?? null,
+      estimateBasis: estimate?.basis ?? null,
+      consentAt: now,
+      invitedVendorIds: invited.map((v) => v.id),
+      status: "OPEN",
+      createdAt: now,
+      expiresAt: addDays(now, LEAD_DAYS),
+      acceptedQuoteId: null,
+      closedReason: null,
+    };
+    const saved = await deps.quoteRequests.save(id, request, 0, [
+      newEvent("QuoteRequested", "partners", id, { requestId: id, category: request.category, invited: invited.length, startedBy: "customer" }, res.locals.correlationId),
+      newEvent("DesignApprovedForQuote", "design", designId, { designId, version: body.version, requestId: id }, res.locals.correlationId),
+    ]);
+    auditDetail(res, { action: "Quote request started from a design; the owner agreed to share the parts", entityType: "quote-request", entityId: id, after: { designId, version: body.version, category: request.category, parts: parts.length, invited: invited.length } });
+    return saved.data;
+  }
+
   /** A request with its quotes as the customer sees them: the vendor's five states beside each price. */
   async function customerRequestView(request: QuoteRequest) {
     const now = new Date().toISOString();
@@ -274,7 +337,7 @@ export function vendorsRouter(deps: Deps) {
     const now = new Date().toISOString();
     let next = applyProjectAction(stored.data, action, as === "staff" ? actor.name : as, now, () => shortId("PI"));
     const confirmed = next.status === "COMPLETION_CONFIRMED" && stored.data.status !== "COMPLETION_CONFIRMED";
-    if (confirmed) {
+    if (confirmed && next.propertyId) {
       // The confirmed work joins the property's Passport as an owner-reported repair with the vendor named.
       const event = projectToPassportEvent(next);
       const entryId = `PE-${next.id}`;
@@ -483,18 +546,35 @@ export function vendorsRouter(deps: Deps) {
     res.json(await Promise.all(requests.map(customerRequestView)));
   });
 
+  router.post("/v1/designs/:designId/quote-requests", customer, async (req, res) => {
+    const request = await createDesignRequest(res, res.locals.actor as Actor, param(req, "designId"), parse(designRequestSchema, req.body));
+    res.status(201).json(await customerRequestView(request));
+  });
+
+  router.get("/v1/designs/:designId/quote-requests", customer, async (req, res) => {
+    const actor = res.locals.actor as Actor, designId = param(req, "designId");
+    if (!(await deps.designs(actor.id, designId))) throw notFound("Design");
+    const requests = (await findEvery(deps.quoteRequests, { designId, customerId: actor.id })).map((r) => r.data).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const projects = (await findEvery(deps.vendorProjects, { customerId: actor.id })).map((p) => p.data).filter((p) => requests.some((r) => r.id === p.requestId));
+    res.setHeader("cache-control", "private, no-store");
+    res.json({ requests: await Promise.all(requests.map(customerRequestView)), projects });
+  });
+
   router.post("/v1/quote-requests/:requestId/accept", customer, async (req, res) => {
     const actor = res.locals.actor as Actor;
     const r = await deps.quoteRequests.get(param(req, "requestId"));
     if (!r || r.data.customerId !== actor.id) throw notFound("Quote request");
-    const { quoteId } = parse(z.object({ quoteId: z.string().max(60) }), req.body);
+    const { quoteId, phone } = parse(acceptSchema, req.body);
     const q = await deps.quotes.get(quoteId);
     if (!q) throw notFound("Quote");
     const now = new Date().toISOString();
     const problem = acceptProblem(r.data, q.data, now, todayInIndia());
     if (problem) throw conflict(problem);
     // Contact is shared now, and only with this vendor: name, and the phone and e-mail given when booking.
-    const [booking] = (await deps.jobs.find({ customerId: actor.id, propertyId: r.data.propertyId }, { limit: 1 })).map((j) => j.data);
+    const [booking] = r.data.propertyId ? (await deps.jobs.find({ customerId: actor.id, propertyId: r.data.propertyId }, { limit: 1 })).map((j) => j.data) : [];
+    const contact = { name: actor.name, phone: phone ?? booking?.customerPhone ?? null, email: actor.email ?? booking?.customerEmail ?? null, sharedAt: now };
+    // A design may have no booking behind it, so there may be nothing for the maker to call or write to.
+    if (r.data.designId && !contact.phone && !contact.email) throw new ProblemError(422, "contact-needed", "Add a phone number", "The maker needs a way to reach you. Add your mobile number.", [{ field: "phone", code: "required", message: "Add your mobile number." }]);
     const project: Project = {
       id: shortId("PRJ"),
       requestId: r.id,
@@ -513,7 +593,7 @@ export function vendorsRouter(deps: Deps) {
       invoices: [],
       completion: [],
       completionNote: "",
-      customerContact: { name: actor.name, phone: booking?.customerPhone ?? null, email: actor.email ?? booking?.customerEmail ?? null, sharedAt: now },
+      customerContact: contact,
       warranty: null,
       disputeReason: null,
       passportEntryId: null,

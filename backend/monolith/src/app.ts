@@ -47,7 +47,7 @@ import type { ConsentRecord, DeletionRequest } from "./domain/privacy.ts";
 import { consentGate, privacyRouter } from "./modules/privacy/privacy-module.ts";
 import type { Integrations } from "./platform/integrations.ts";
 import { OutboxRelay } from "./platform/outbox-relay.ts";
-import { MemoryOutbox, MemoryStore, PgStore, type AggregateStore, type Outbox } from "./platform/store.ts";
+import { findEvery, MemoryOutbox, MemoryStore, PgStore, type AggregateStore, type Outbox } from "./platform/store.ts";
 import type { DatabaseArea, Databases } from "./platform/databases.ts";
 import inspectionFixture from "./fixtures/sample-inspection.json" with { type: "json" };
 import operationsFixture from "./fixtures/sample-operations.json" with { type: "json" };
@@ -59,6 +59,8 @@ import { passportRouter } from "./modules/passport/passport-module.ts";
 import { decisionRouter, type StoredDecisionInputs } from "./modules/decision/decision-module.ts";
 import { sharingRouter } from "./modules/passport/sharing-module.ts";
 import { designRouter } from "./modules/design/design-module.ts";
+import { requestStatus } from "./domain/vendors.ts";
+import { createDesignQuoteSource } from "./modules/design/design-quote-source.ts";
 import { createReportSource } from "./modules/design/design-report-source.ts";
 import { createDesignAssistant } from "./modules/design/design-assistant.ts";
 import { MemoryRateLimitStore } from "./http/rate-limit-store.ts";
@@ -311,7 +313,7 @@ export function createApp(
     log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); },
     allowance: async (userId) => (await aiCounter.hit([{ key: `design-ai:user:${userId}`, limit: { limit: config.studio?.aiDailyLimit ?? 40, windowSeconds: 86_400 } }], Date.now()))[0] === 0,
   });
-  app.use(designRouter({ enabled: config.studio?.enabled ?? false, designs: stores.designs, versions: stores.designVersions, properties: stores.properties, assistant: designAssistant, report: createReportSource({ workspaces: stores.workspaces, jobs: stores.opsJobs, drafts: stores.drafts }), customerAppUrl: config.customerAppUrl, rates: stores.costLibrary }));
+  app.use(designRouter({ enabled: config.studio?.enabled ?? false, designs: stores.designs, versions: stores.designVersions, properties: stores.properties, assistant: designAssistant, report: createReportSource({ workspaces: stores.workspaces, jobs: stores.opsJobs, drafts: stores.drafts }), customerAppUrl: config.customerAppUrl, rates: stores.costLibrary, openQuotes: async (designId) => (await findEvery(stores.quoteRequests, { designId })).some((r) => requestStatus(r.data, new Date().toISOString()) === "OPEN") }));
   const checklistFor = async (jobId: string) => {
     const job = await stores.inspectionJobs.get(jobId);
     const version = job ? await stores.checklists.get(job.data.checklistId) : null;
@@ -364,6 +366,7 @@ export function createApp(
       jobs: stores.opsJobs,
       passportEntries: stores.passportEntries,
       storage: integrations.storage,
+      designs: createDesignQuoteSource({ enabled: config.studio?.enabled ?? false, designs: stores.designs, versions: stores.designVersions, properties: stores.properties, rates: stores.costLibrary }),
     }),
   );
   app.use(propertiesAdminRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, documents: stores.documents, cases: stores.cases }));

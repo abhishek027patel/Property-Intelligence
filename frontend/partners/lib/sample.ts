@@ -33,6 +33,7 @@ const lead = {
   propertyId: "PI-IND-2026-000184",
   startedBy: "customer" as const,
   findingId: "F-014",
+  design: null,
   category: "Waterproofing" as const,
   city: "Indore",
   propertyType: "Apartment",

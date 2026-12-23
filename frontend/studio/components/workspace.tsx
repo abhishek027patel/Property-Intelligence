@@ -14,6 +14,7 @@ import Compass from "./compass";
 import Composer from "./composer";
 import Parts from "./parts";
 import Plan from "./plan";
+import Quotes from "./quotes";
 import Top, { SampleNotice } from "./top";
 
 /** Messages of this visit that made no version (questions, refusals), shown after the version they followed. */
@@ -293,6 +294,7 @@ export default function Workspace({ designId }: { designId: string }) {
             </section>
           </div>
           <Parts designId={designId} version={shown.version.version} title={latest.design.title} />
+          <Quotes designId={designId} version={shown.version.version} />
           <p className="st-delete">
             {confirmDelete ? (
               <>Delete this design and all {latest.version.version} versions? This cannot be undone.

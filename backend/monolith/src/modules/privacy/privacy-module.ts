@@ -280,7 +280,7 @@ export function privacyRouter(deps: PrivacyDeps) {
       }
     }
     if (deps.quoteRequests) {
-      for (const r of await findEvery(deps.quoteRequests, { customerId })) await deps.quoteRequests.save(r.id, { ...r.data, customerId: pseudonym(id) }, r.version);
+      for (const r of await findEvery(deps.quoteRequests, { customerId })) await deps.quoteRequests.save(r.id, { ...r.data, customerId: pseudonym(id), ...(r.data.design ? { design: { ...r.data.design, parts: r.data.design.parts.map((p) => ({ ...p, rooms: [] })) } } : {}) }, r.version);
     }
     if (deps.vendorProjects) {
       for (const p of await findEvery(deps.vendorProjects, { customerId })) {

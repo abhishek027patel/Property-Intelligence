@@ -178,6 +178,8 @@
     {"op": "PATCH /v1/designs/{designId}", "cluster": "ai", "group": "design"},
     {"op": "DELETE /v1/designs/{designId}", "cluster": "ai", "group": "design"},
     {"op": "DELETE /v1/designs/{designId}/report", "cluster": "ai", "group": "design"},
+    {"op": "GET /v1/designs/{designId}/quote-requests", "cluster": "ai", "group": "design"},
+    {"op": "POST /v1/designs/{designId}/quote-requests", "cluster": "ai", "group": "design"},
     {"op": "GET /v1/design-properties", "cluster": "ai", "group": "design"},
     {"op": "POST /v1/design-briefs", "cluster": "ai", "group": "design"},
     {"op": "POST /v1/designs/{designId}/messages", "cluster": "ai", "group": "design"},

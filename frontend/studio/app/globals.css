@@ -172,6 +172,20 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .st-partsbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
 .st-partsbar form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .st-partsbar input { width: 160px; min-height: 36px; margin-left: 6px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 8px; background: var(--s2); font-size: 16px; }
+.st-parts .st-good { color: var(--green); }
+.st-parts .st-quotes > li { display: grid; gap: 8px; padding: 14px 0; }
+.st-states { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; font-size: 12px; }
+.st-states div { display: flex; gap: 6px; }
+.st-states dt { color: var(--muted); }
+.st-states dd { margin: 0; }
+.st-askform { display: grid; gap: 12px; justify-items: start; }
+.st-askform fieldset { width: 100%; margin: 0; padding: 0; border: 0; }
+.st-askform legend { margin-bottom: 6px; color: var(--white); }
+.st-askform label:not(.st-tick) { display: grid; gap: 4px; width: 100%; max-width: 520px; }
+.st-askform input:not([type="checkbox"]), .st-askform textarea { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--s2); color: var(--white); font: inherit; font-size: 16px; }
+.st-tick { display: flex; align-items: flex-start; gap: 10px; min-height: 32px; padding: 4px 0; cursor: pointer; }
+.st-tick input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--blue); }
+.st-askform .st-chip[aria-pressed="true"] { border-color: var(--blue); color: var(--white); }
 .st-delete { color: var(--text); font-size: 13px; }
 
 @media (max-width: 900px) {

@@ -8,6 +8,7 @@ import Shell from "@/components/shell";
 import { act, openProtected, useApi } from "@/lib/api";
 import { formatDate, formatDateTime, inr, quoteStatusLabel, requestStatusLabel } from "@/lib/format";
 import { SAMPLE_LEAD } from "@/lib/sample";
+import { partText } from "@pi/domain/design-quotes";
 import type { LeadDetail } from "@/lib/types";
 
 function Lead({ requestId }: { requestId: string }) {
@@ -37,9 +38,36 @@ function Lead({ requestId }: { requestId: string }) {
         <div className="pp-panel">
           <p>{l.scope}</p>
           <p className="pp-muted" style={{ marginTop: 10 }}>
-            From an independent inspection report. The customer's name and contact are shared only if they choose your quote.
+            {l.design ? "From a customer's home design. It is conceptual: measure on site before you make anything. " : "From an independent inspection report. "}
+            {l.design?.approximate ? "Some sizes are not measured yet. " : ""}The customer's name and contact are shared only if they choose your quote.
           </p>
         </div>
+        {l.design && (
+          <div className="pp-table-wrap" role="region" aria-label="Parts to quote" tabIndex={0} style={{ marginTop: 12 }}>
+            <table className="pp-table">
+              <thead>
+                <tr>
+                  <th>Part</th>
+                  <th className="pp-num">Quantity</th>
+                  <th>Width × depth × height (mm)</th>
+                  <th>Finish</th>
+                  <th>Rooms</th>
+                </tr>
+              </thead>
+              <tbody>
+                {l.design.parts.map((p, i) => (
+                  <tr key={i}>
+                    <td>{p.name}{p.note ? <><br /><span className="pp-muted">{p.note}</span></> : null}</td>
+                    <td className="pp-num">{p.quantity.toLocaleString("en-IN")} {p.unit === "sq ft" ? "sq ft" : ""}</td>
+                    <td>{p.size ? `${p.size.width} × ${p.size.depth} × ${p.size.height}` : "Not applicable"}</td>
+                    <td>{p.finish ?? "Not chosen"}</td>
+                    <td>{p.rooms.join(", ")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         {l.sharedEvidence.length > 0 && (
           <div className="pp-actions" style={{ marginTop: 12 }}>
             {l.sharedEvidence.map((e) => (
@@ -112,6 +140,7 @@ function Lead({ requestId }: { requestId: string }) {
           <QuoteForm
             requestId={l.id}
             previous={current}
+            suggested={l.design?.parts.map(partText)}
             onSent={() => {
               setRevising(false);
               lead.reload();

@@ -10,8 +10,8 @@ type Line = { description: string; amount: string };
 const inDays = (days: number) => new Date(Date.parse(`${todayInIndia()}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 /** A quote: the vendor's own priced lines, validity, timing and warranty. Same checks as the API. */
-export default function QuoteForm({ requestId, previous, onSent }: { requestId: string; previous: Quote | null; onSent: () => void }) {
-  const [lines, setLines] = useState<Line[]>(previous ? previous.lines.map((l) => ({ description: l.description, amount: String(l.amountInr) })) : [{ description: "", amount: "" }]);
+export default function QuoteForm({ requestId, previous, suggested, onSent }: { requestId: string; previous: Quote | null; /** One line per part of a design, for the vendor to price. */ suggested?: string[]; onSent: () => void }) {
+  const [lines, setLines] = useState<Line[]>(previous ? previous.lines.map((l) => ({ description: l.description, amount: String(l.amountInr) })) : (suggested?.length ? suggested : [""]).map((description) => ({ description, amount: "" })));
   const [gstIncluded, setGst] = useState(previous?.gstIncluded ?? true);
   const [validUntil, setValid] = useState(previous?.validUntil ?? inDays(30));
   const [startWithinDays, setStart] = useState(String(previous?.startWithinDays ?? 7));
