@@ -591,3 +591,16 @@ Behind the same switch (`STUDIO_ENABLED`). Needs no AI.
 - ✅ The front view, room arranging and quotes load when first used, to stay inside the 190 KB budget.
 
 Not done: water, drain and gas points (every kitchen says to confirm them on site); prices per module and hardware counts; tall units and corner units; typed widths for single modules; workshop drawings; lighting.
+
+## 45. Design Studio, part 10: the 3D view (SSOT 137.4; `studio-3d-plan.md` phase 1) — 23 Dec 2026
+
+Still switched off (`STUDIO_ENABLED`).
+
+- ✅ **Plan / 3D switch** on every design, old versions too. Both draw the same saved data, so a chat message changes both at once; only what changed moves or grows into place.
+- ✅ **`packages/design-3d`**: every wall once, cut around doors and windows; all 24 kinds of item, built from shapes that fill exactly the width, depth and height on the plan, in all four turns (tested). Kitchens show their real modules, sink, hob and wall cabinets. A chosen wardrobe opens to show what is inside.
+- ✅ **Looking around**: the whole home without its roof (walls in the way are not drawn), with its roof from outside, or standing in any room. Drag, pinch, or buttons that work from the keyboard. Scrolling the page past the picture does not zoom it until it is used. No walking by keyboard (owner decision).
+- ✅ Choosing an item in 3D, on the plan or in the chat is the same choice. The plan stays the accessible version.
+- ✅ **Honest**: wall thickness, door and window heights and missing ceilings are usual sizes, and the screen says so. Rooms that are not joined up do not open in 3D. A device without 3D keeps the plan and says why.
+- ✅ **Speed**: about 150 KB of code, loaded only when 3D is opened; it draws only when something changes. No files, textures or workers are fetched, so the security policy is unchanged.
+
+Not done: a test on real phones (plan target: 30 frames per second on a mid-range Android phone); automatic picture comparison in CI; doors that swing; materials, tiles and lights (phase 2); real products (phase 3).

@@ -20,11 +20,11 @@
     "build:workforce": "pnpm --filter @pi/frontend-workforce build",
     "build:partners": "pnpm --filter @pi/frontend-partners build",
     "build:studio": "pnpm --filter @pi/frontend-studio build",
-    "typecheck": "pnpm --filter \"./frontend/*\" --filter \"./mobile/*\" --filter @pi/mobile-kit --filter @pi/domain --filter @pi/web-auth --filter @pi/web-motion typecheck",
+    "typecheck": "pnpm --filter \"./frontend/*\" --filter \"./mobile/*\" --filter @pi/mobile-kit --filter @pi/domain --filter @pi/web-auth --filter @pi/web-motion --filter @pi/design-3d typecheck",
     "typecheck:v0": "pnpm --filter @pi/frontend-v0 typecheck",
     "docker:build": "docker compose -f devops/docker/compose.yaml build",
     "docker:up": "docker compose -f devops/docker/compose.yaml up",
-    "test": "pnpm --filter @pi/domain --filter @pi/web-auth --filter @pi/web-motion --filter @pi/backend-monolith test",
+    "test": "pnpm --filter @pi/domain --filter @pi/web-auth --filter @pi/web-motion --filter @pi/design-3d --filter @pi/backend-monolith test",
     "lint": "eslint .",
     "lint:py": "ruff check backend/microservices"
   },

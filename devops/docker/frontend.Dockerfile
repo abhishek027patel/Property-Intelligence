@@ -20,6 +20,7 @@ COPY frontend/workforce/package.json frontend/workforce/
 COPY frontend/partners/package.json frontend/partners/
 COPY frontend/studio/package.json frontend/studio/
 COPY packages/domain/package.json packages/domain/
+COPY packages/design-3d/package.json packages/design-3d/
 COPY packages/web-auth/package.json packages/web-auth/
 COPY packages/web-motion/package.json packages/web-motion/
 # Uses the lockfile when it exists. Commit pnpm-lock.yaml and this becomes reproducible.

@@ -151,6 +151,10 @@ jobs:
         run: pnpm --filter @pi/web-motion typecheck
       - name: Motion tests
         run: pnpm --filter @pi/web-motion test
+      - name: Typecheck design-3d
+        run: pnpm --filter @pi/design-3d typecheck
+      - name: 3D geometry tests
+        run: pnpm --filter @pi/design-3d test
 
   backend-monolith:
     name: Backend · monolith
