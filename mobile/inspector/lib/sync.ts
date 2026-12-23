@@ -1,7 +1,7 @@
 import { digest, CryptoDigestAlgorithm } from "expo-crypto";
 import { fetch as expoFetch } from "expo/fetch";
 import type { CapturedPhoto, InspectionDraft } from "@pi/domain/inspection";
-import { fromApiDraft, toApiDraft, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
+import { fromApiDraft, refusedMessage, toApiDraft, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
 import type { Call } from "@pi/mobile-kit/api";
 import { ApiError } from "@pi/mobile-kit/api-core";
 import { pendingPhotos, setEvidence } from "./draft-core";
@@ -18,7 +18,10 @@ import { hex, partRange } from "./upload-core";
  */
 
 type Slot = { evidenceId: string; parts: { partSize: number; partCount: number } | null };
-type Parts = { missing: number[]; status: "UPLOAD_PENDING" | "STORED" };
+type Parts = { missing: number[]; status: "UPLOAD_PENDING" | "STORED" | "REFUSED"; refusal?: string };
+
+/** The server refused the file itself (a virus, or not a photo or video). Sending it again would not help. */
+class Refused extends Error {}
 type PartLink = { uploadUrl: string; contentType: string };
 
 /**
@@ -49,6 +52,7 @@ async function uploadPhoto(call: Call, jobId: string, itemId: string, photo: Cap
   if (evidenceId) {
     try {
       const parts = await call<Parts>(`/v1/evidence/${encodeURIComponent(evidenceId)}/parts`);
+      if (parts.status === "REFUSED") throw new Refused(parts.refusal);
       missing = parts.status === "STORED" ? [] : parts.missing;
     } catch (e) {
       // The upload expired or was abandoned on the server: start again.
@@ -81,6 +85,8 @@ async function uploadPhoto(call: Call, jobId: string, itemId: string, photo: Cap
   try {
     await call(`/v1/evidence/${encodeURIComponent(evidenceId)}/complete`, { method: "POST" });
   } catch (e) {
+    // Its id is kept, so the next sync asks the server instead of sending the whole file again.
+    if (e instanceof ApiError && e.code === "file-refused") throw new Refused(e.message);
     // A part went missing or the checksum did not match: not a draft conflict. Start this photo again next time.
     if (e instanceof ApiError && (e.status === 409 || e.status === 422)) {
       await pendingUpload.clear(photoId);
@@ -107,11 +113,19 @@ export function syncDraft(call: Call, jobId: string): Promise<SyncOutcome> {
   if (active) return active;
   const job = (async (): Promise<SyncOutcome> => {
     let uploaded = 0;
+    const refused: string[] = [];
     try {
       const start = await changeDraft(jobId, (d) => d);
       if (start.submittedAt) return { ok: true, uploaded: 0, waiting: 0 };
       for (const { itemId, photo } of pendingPhotos(start)) {
-        const evidenceId = await uploadPhoto(call, jobId, itemId, photo);
+        let evidenceId: string | null;
+        try {
+          evidenceId = await uploadPhoto(call, jobId, itemId, photo);
+        } catch (e) {
+          if (!(e instanceof Refused)) throw e;
+          refused.push(`${photo.name}: ${e.message}`);
+          continue; // the others still go up
+        }
         if (!evidenceId) continue;
         uploaded += 1;
         await changeDraft(jobId, (d) => setEvidence(d, photo.id, evidenceId));
@@ -119,6 +133,7 @@ export function syncDraft(call: Call, jobId: string): Promise<SyncOutcome> {
       const latest = await changeDraft(jobId, (d) => d);
       await call(`/v1/inspector/jobs/${encodeURIComponent(jobId)}/draft`, { method: "PUT", body: toApiDraft(latest) });
       await markSynced(jobId, latest.updatedAt);
+      if (refused.length > 0) return { ok: false, kind: "error", message: refusedMessage(refused) };
       return { ok: true, uploaded, waiting: waitingPhotos(latest) };
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError(-1, e instanceof Error ? e.message : "Sync failed", null);

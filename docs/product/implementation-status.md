@@ -670,5 +670,15 @@ The first two points change uploads that already exist, not only the Studio.
 
 Tested against the real ClamAV with a harmless signature of our own, real camera data, and in Chrome at computer and phone width.
 
-Not done: inspectors' photos and videos (staff app, resumable uploads) and catalogue 3D files are not virus-checked; documents accepted before today were not checked; a photo has no automatic delete date.
+Not done: documents accepted before today were not checked; a photo has no automatic delete date.
 - 👤 Owner: a lawyer's check of the photo wording (`DESIGN_IMAGE_CONSENT`, marked draft); how long photos may be kept; about 2 GB of memory for ClamAV on the server. Without `MALWARE_SCANNER` documents are still accepted unchecked, with a warning at startup.
+
+## 51. Safe uploads for inspectors and the catalogue (SSOT 57, 59, 71, 141.5) — 23 Dec 2026
+
+- ✅ **Inspectors' photos, videos, PDFs and previews** pass the same check as documents: declared size and SHA-256, real kind, then the virus check. Files up to 200 MB are checked piece by piece, never held whole in memory.
+- ✅ **Evidence stays byte for byte as it was taken.** The place and time in a photo are part of the evidence, so nothing is removed. A phone that names a HEIC photo JPEG, or a MOV video MP4, is accepted, and the real kind is recorded.
+- ✅ **A refused file** is deleted and its record says why. Both inspector apps name the file, go on with the others and do not send it again. A file already accepted can no longer be replaced through its upload link.
+- ✅ **When the check does not answer**, the file waits, nobody can open it, and the next sync asks again without sending it again. A phone that stopped waiting and asks twice gets one answer.
+- ✅ **Catalogue 3D files** are virus-checked before they are used.
+
+Not done: evidence stored before today was not checked. The parked evidence service in `backend/microservices` does not have this check; it must before it goes live.

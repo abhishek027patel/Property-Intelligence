@@ -219,6 +219,11 @@ services:
   clamav:
     profiles: [scan]
     image: clamav/clamav:stable
+    environment: # videos are up to 200 MB
+      CLAMD_CONF_StreamMaxLength: 210M
+      CLAMD_CONF_MaxFileSize: 210M
+      CLAMD_CONF_MaxScanSize: 420M
+      CLAMD_CONF_AlertExceedsMax: "yes"
     volumes:
       - pi-clamav:/var/lib/clamav
     restart: unless-stopped

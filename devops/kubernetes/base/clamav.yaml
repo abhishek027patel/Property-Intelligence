@@ -25,6 +25,12 @@ spec:
         - name: clamav
           image: clamav/clamav:stable
           ports: [{ name: clamd, containerPort: 3310 }]
+          # Inspection videos are up to 200 MB. Too small a limit never lets a file through: it waits, unchecked.
+          env:
+            - { name: CLAMD_CONF_StreamMaxLength, value: 210M }
+            - { name: CLAMD_CONF_MaxFileSize, value: 210M }
+            - { name: CLAMD_CONF_MaxScanSize, value: 420M }
+            - { name: CLAMD_CONF_AlertExceedsMax, value: "yes" }
           startupProbe: { tcpSocket: { port: clamd }, periodSeconds: 10, failureThreshold: 90 }
           readinessProbe: { tcpSocket: { port: clamd }, periodSeconds: 10 }
           livenessProbe: { tcpSocket: { port: clamd }, periodSeconds: 30, failureThreshold: 5 }

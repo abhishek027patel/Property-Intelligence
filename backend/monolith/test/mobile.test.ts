@@ -106,6 +106,7 @@ test("customers' devices are in their data export", async () => {
 
 test("resumable evidence upload: parts, resume after a break, join, integrity check", async () => {
   const bytes = Buffer.concat([Buffer.alloc(UPLOAD_PART_BYTES, 1), Buffer.from("the last part")]);
+  bytes.write("ftypisom", 4, "latin1"); // an MP4 by its first bytes
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const declared = { jobId: "JOB-2042", checklistItemId: "STR-01", fileName: "walkthrough.mp4", contentType: "video/mp4", sizeBytes: bytes.length, sha256 };
   assert.equal((await call("POST", "/v1/evidence/uploads", "operations", { ...declared, sizeBytes: 30 * 1024 * 1024 })).status, 422, "over 25 MB needs a resumable upload");

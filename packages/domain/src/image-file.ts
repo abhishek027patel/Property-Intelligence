@@ -19,6 +19,22 @@ export function fileKind(b: Uint8Array): ImageType | "application/pdf" | null {
   return null;
 }
 
+export type MediaKind = ImageType | "application/pdf" | "image/heic" | "video/mp4" | "video/quicktime";
+const HEIC = ["heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1"], VIDEO = /^(isom|iso[2-9]|mp4[12]|avc1|dash|M4V |M4VH|M4VP|3gp\w|3g2\w|MSNV)$/;
+/** As fileKind(), with the photos and videos phones make. The first 1,024 bytes are enough. */
+export function mediaKind(b: Uint8Array): MediaKind | null {
+  const box = b.length >= 12 ? text(b, 4, 4) : "", brand = text(b, 8, 4);
+  if (box === "ftyp") return HEIC.includes(brand) ? "image/heic" : brand === "qt  " ? "video/quicktime" : VIDEO.test(brand) ? "video/mp4" : null;
+  // Older QuickTime files start with their contents.
+  if (["moov", "mdat", "wide", "free", "skip"].includes(box)) return "video/quicktime";
+  return fileKind(b);
+}
+/** Whether a file is what was announced. Phones mix up photo formats, and video formats, with each other; never a photo with something else. */
+export function sameFamily(real: MediaKind | null, said: string): boolean {
+  const family = (t: string) => (t === "application/pdf" ? t : t.split("/")[0]);
+  return real !== null && family(real) === family(said);
+}
+
 class Broken extends Error {}
 const broken = (): never => { throw new Broken(); };
 function join(parts: readonly Uint8Array[]): Uint8Array {
