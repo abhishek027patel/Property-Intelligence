@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { partsCsv, type PartsList, type PartsTotal, type PricedLine } from "@pi/domain/design-parts";
+import { priceNote } from "@pi/domain/catalog";
 import { formatInrRangeFull } from "@pi/domain/trust";
 import { designs, errorMessage } from "@/lib/designs";
 import { usingApi } from "@/lib/config";
@@ -13,11 +14,11 @@ const GROUPS: { kind: PricedLine["kind"]; title: string; about: string | null }[
   { kind: "OWNED", title: "Already yours", about: null },
 ];
 
-function Total({ total }: { total: PartsTotal }) {
+function Total({ total, seen = false }: { total: PartsTotal; /** Some are prices of real products, not estimates. */ seen?: boolean }) {
   if (!total.lines) return null;
   if (!total.range) return <p>No prices yet for these parts. The sizes and quantities are ready to share with a maker.</p>;
   const left = total.lines - total.priced;
-  return <p><strong className="st-total">{formatInrRangeFull(total.range)}</strong> estimate for {left ? `${total.priced} of ${total.lines} parts. ${left} ${left === 1 ? "has" : "have"} no price yet and ${left === 1 ? "is" : "are"} not included.` : `all ${total.lines} part${total.lines === 1 ? "" : "s"}.`}</p>;
+  return <p><strong className="st-total">{formatInrRangeFull(total.range)}</strong> {seen ? "in estimates and prices seen at sellers" : "estimate"} for {left ? `${total.priced} of ${total.lines} parts. ${left} ${left === 1 ? "has" : "have"} no price yet and ${left === 1 ? "is" : "are"} not included.` : `all ${total.lines} part${total.lines === 1 ? "" : "s"}.`}</p>;
 }
 
 type Props = { designId: string; version: number; title: string };
@@ -64,7 +65,7 @@ export default function Parts({ designId, version, title }: Props) {
             return (
               <section key={g.kind}>
                 <h3>{g.title}</h3>
-                {(g.kind === "FURNITURE" || g.kind === "SURFACE") && <Total total={g.kind === "SURFACE" ? list.surfaces : list.furniture} />}
+                {(g.kind === "FURNITURE" || g.kind === "SURFACE") && <Total total={g.kind === "SURFACE" ? list.surfaces : list.furniture} seen={lines.some((l) => l.seen)} />}
                 {g.about && <p className="st-muted st-fine">{g.about}</p>}
                 <ul>
                   {lines.map((l) => (
@@ -76,6 +77,8 @@ export default function Parts({ designId, version, title }: Props) {
                       </div>
                       {l.kind !== "OWNED" && (l.estimate ? (
                         <details className="st-basis"><summary>{formatInrRangeFull(l.estimate.range)}</summary><p>{l.estimate.basis}</p></details>
+                      ) : l.seen ? (
+                        <details className="st-basis"><summary>₹{(l.seen.amountInr * l.quantity).toLocaleString("en-IN")}</summary><p>{l.quantity > 1 ? `₹${l.seen.amountInr.toLocaleString("en-IN")} each. ` : ""}{priceNote(l.seen)}{l.seen.seller ? ` Sold by ${l.seen.seller.name}.` : ""}</p></details>
                       ) : <span className="st-noprice">No price yet</span>)}
                     </li>
                   ))}

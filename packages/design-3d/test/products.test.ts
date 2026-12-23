@@ -5,7 +5,7 @@ import { homeScene, type SceneProduct } from "../src/scene.ts";
 import { recolour } from "../src/recolour.ts";
 
 const model = { version: "v1", phoneBytes: 1, fullBytes: 1, colourPart: "cloth" };
-const product: SceneProduct = { id: "PRD-00000001", variants: [{ id: "a", name: "Grey", colour: "#808080" }, { id: "b", name: "Blue", colour: "#3355AA" }], model };
+const product: SceneProduct = { id: "PRD-00000001", variants: [{ id: "a", name: "Grey", colour: "#808080" }, { id: "b", name: "Blue", colour: "#3355AA" }], model, width: 2000, depth: 900, height: 800 };
 const data = (variantId: string): DesignData => ({
   rooms: [{ id: "r", name: "Room", type: "LIVING", x: 0, y: 0, width: 5000, depth: 5000, ceilingHeight: 2900, measurement: "MANUAL" }], openings: [], style: null,
   items: [{ id: "i", roomId: "r", type: "SOFA", name: "Test sofa", x: 1000, y: 1000, width: 2000, depth: 900, height: 800, rotation: 0, status: "PROPOSED", finish: null, product: { id: product.id, variantId } }],

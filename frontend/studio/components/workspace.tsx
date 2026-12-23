@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import type { ShownProduct } from "@pi/domain/catalog";
+import type { ProductAsk } from "@pi/domain/design-products";
+import { mayAskForProducts } from "@pi/domain/product-ask";
 import { DESIGN_LIMITS, designLabelText, designTitleProblem, measurementLabel } from "@pi/domain/design";
 import { ideasFor } from "@pi/domain/design-ideas";
 import { lightsIn, lightsText, timeIn, type TimeOfDay } from "@pi/domain/design-lights";
@@ -10,6 +13,7 @@ import { finishText } from "@pi/domain/design-surfaces";
 import { issueLabel, verificationLabel } from "@pi/domain/trust";
 import { paletteFor, WALL_NAMES } from "@pi/domain/design-style";
 import { AI_NOTICE, designs, errorMessage, errorStatus, takeNote, type DesignView, type VersionItem } from "@/lib/designs";
+import { modelFile, productsById } from "@/lib/products";
 import { signIn, useWho } from "@/lib/session";
 import Compass from "./compass";
 import Composer from "./composer";
@@ -18,11 +22,13 @@ import Plan from "./plan";
 import Top, { SampleNotice } from "./top";
 
 /** Messages of this visit that made no version (questions, refusals), shown after the version they followed. */
-type Aside = { after: number; request: string | null; reply: string };
+type Aside = { after: number; request: string | null; reply: string; /** Real products to choose from. */ ask?: ProductAsk };
 // Loaded when first used, so the design itself opens fast on a phone.
 const Arrange = lazy(() => import("./arrange"));
 const FrontView = lazy(() => import("./front-view"));
 const Parts = lazy(() => import("./parts"));
+const ProductList = lazy(() => import("./product-list"));
+const ProductOffers = lazy(() => import("./product-offers"));
 const Quotes = lazy(() => import("./quotes"));
 const View3D = lazy(() => import("@pi/design-3d/view"));
 
@@ -48,6 +54,7 @@ export default function Workspace({ designId }: { designId: string }) {
   const [in3d, setIn3d] = useState(false);
   const [time, setTime] = useState<TimeOfDay>("DAY");
   const [problem, setProblem] = useState<string | null>(null);
+  const [products, setProducts] = useState<ShownProduct[] | null>(null);
   const log = useRef<HTMLOListElement>(null);
 
   const load = useCallback(async () => {
@@ -77,6 +84,15 @@ export default function Workspace({ designId }: { designId: string }) {
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [versions, asides, busy, tab]);
+
+  // The real products in the design on screen, as the catalogue shows them today.
+  const productIds = [...new Set(shown?.version.data.items.flatMap((i) => (i.product ? [i.product.id] : [])))].sort().join(",");
+  useEffect(() => {
+    if (!productIds) return;
+    let live = true;
+    productsById(productIds.split(",")).then((p) => live && setProducts(p), () => undefined);
+    return () => { live = false; };
+  }, [productIds]);
 
   // Only ideas that would work on this design as it is now.
   const ideas = useMemo(() => (latest ? ideasFor({ data: latest.version.data, selectedId }, { in3d, used: versions.map((v) => v.request) }) : []), [latest, versions, selectedId, in3d]);
@@ -114,6 +130,12 @@ export default function Workspace({ designId }: { designId: string }) {
       return setAsides((a) => [...a, { after: latest.version.version, request, reply: `Showing the home in 3D ${{ DAY: "by day", EVENING: "in the evening", NIGHT: "at night" }[when]}.${when !== "DAY" && !latest.version.data.lights?.length ? " The design has no lights yet, so each room has one plain lamp. Try “Warm lights in every room”." : ""}` }]);
     }
     void run(async () => {
+      // Looking for real products changes nothing until one is chosen: no version, no AI.
+      const ask = mayAskForProducts(request) ? (await import("@pi/domain/design-products")).readProductAsk(latest.version.data, request, { selectedId }) : null;
+      if (ask) {
+        setAsides((a) => [...a, { after: latest.version.version, request, reply: "question" in ask ? ask.question : "", ...("question" in ask ? {} : { ask }) }]);
+        return setDraft("");
+      }
       const { view, notes } = await designs.send(designId, { baseVersion: latest.version.version, message: request, selectedId });
       if (!view) {
         setAsides((a) => [...a, { after: latest.version.version, request, reply: notes }]);
@@ -174,7 +196,10 @@ export default function Workspace({ designId }: { designId: string }) {
   const note = (a: Aside, key: string) => (
     <li key={key} className="st-turn">
       {a.request && <p className="st-you"><span className="sr-only">You: </span>{a.request}</p>}
-      <div className="st-reply note"><span className="sr-only">Studio: </span>{a.reply}</div>
+      <div className="st-reply note"><span className="sr-only">Studio: </span>{a.reply}
+        {a.ask && <Suspense fallback={LOADING}><ProductOffers ask={a.ask} data={latest.version.data} busy={busy || arranging} past={a.after !== latest.version.version}
+          onChoose={(patch, summary, more) => void run(async () => { saved(await designs.save(designId, { baseVersion: latest.version.version, patch, summary })); if (more) setAsides((x) => [...x, { after: latest.version.version + 1, request: null, reply: more }]); setTab("design"); })} /></Suspense>}
+      </div>
     </li>
   );
 
@@ -226,7 +251,7 @@ export default function Workspace({ designId }: { designId: string }) {
               <button type="button" className="st-link" onClick={() => setSelectedId(null)}>Clear</button>
             </p>
           )}
-          <Composer value={draft} onChange={setDraft} onSubmit={(e) => { e.preventDefault(); send(draft); }} busy={busy} label="Ask for a change" placeholder={selected ? `Make it bigger, move it left 300 mm, remove it…` : "Make the kitchen L-shaped, add a desk to bedroom 2…"} button="Send" maxLength={DESIGN_LIMITS.requestChars} />
+          <Composer value={draft} onChange={setDraft} onSubmit={(e) => { e.preventDefault(); send(draft); }} busy={busy} label="Ask for a change" placeholder={selected ? "Make it bigger, show me real options, remove it…" : "Make the kitchen L-shaped, add a desk to bedroom 2…"} button="Send" maxLength={DESIGN_LIMITS.requestChars} />
           <p className="st-muted st-fine">{old ? `Changes are made to the latest version (v${latest.version.version}). ` : ""}{latest.ai ? `${AI_NOTICE} AI can make mistakes: confirm on site before you buy or build.` : "Simple changes to furniture, finishes, lights and style work today, by fixed rules. AI is not connected yet."}</p>
         </section>
 
@@ -254,7 +279,7 @@ export default function Workspace({ designId }: { designId: string }) {
             <p className="st-canvas st-muted st-empty">3D opens once the rooms are joined up. Until then it would show a home that is not yours.</p>
           ) : in3d ? (
             <Suspense fallback={<p className="st-canvas st-muted st-empty" role="status">Opening 3D…</p>}>
-              <View3D data={data} time={time} onTime={setTime} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} fallback="This device cannot show 3D. The plan shows the same design." />
+              <View3D data={data} products={products ?? undefined} load={modelFile} time={time} onTime={setTime} selectedId={selectedId} onSelect={setSelectedId} readOnly={old} fallback="This device cannot show 3D. The plan shows the same design." />
               <p className="st-muted st-fine">Drag to look around, pinch to zoom, tap an item to choose it. Wall thickness and the heights of doors and windows are usual sizes, not measured{time !== "DAY" && data.rooms.some((r) => !lightsIn(data, r).length) ? "; rooms without lights of their own have one plain lamp" : ""}{data.rooms.some((r) => r.ceilingHeight === null) ? "; so are ceilings without a height" : ""}.</p>
             </Suspense>
           ) : (
@@ -314,6 +339,7 @@ export default function Workspace({ designId }: { designId: string }) {
                 })}</ul>
               </section>
             )}
+            {productIds && <Suspense fallback={LOADING}><ProductList data={data} products={products} /></Suspense>}
             <section>
               <h2>Checks</h2>
               <ul>

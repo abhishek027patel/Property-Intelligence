@@ -38,14 +38,15 @@ export const measurementLabel: Record<MeasurementSource, string> = {
   ESTIMATED: "Estimated · confirm on site",
 };
 
-export type ItemSpec = { name: string; width: number; depth: number; height: number; frontClearance: number; overlay?: boolean };
+export type ItemSpec = { name: string; width: number; depth: number; height: number; frontClearance: number; overlay?: boolean; hangs?: boolean };
 
-/** Item kinds the Studio knows, with typical sizes in mm. frontClearance: space needed in front (doors, drawers, sitting). overlay: may lie over other items (rugs). */
+/** Item kinds the Studio knows, with typical sizes in mm. frontClearance: space needed in front (doors, drawers, sitting). overlay: shares its floor with other items (rugs under them, a TV above). hangs: on the wall, see hangingHeight(). */
 export const ITEM_TYPES = {
   SOFA: { name: "Sofa", width: 2200, depth: 900, height: 800, frontClearance: 0 },
   ARMCHAIR: { name: "Armchair", width: 850, depth: 850, height: 800, frontClearance: 0 },
   COFFEE_TABLE: { name: "Coffee table", width: 1200, depth: 600, height: 400, frontClearance: 0 },
   TV_UNIT: { name: "TV unit", width: 1800, depth: 400, height: 450, frontClearance: 0 },
+  TV: { name: "TV", width: 1230, depth: 60, height: 710, frontClearance: 0, overlay: true, hangs: true },
   DINING_TABLE: { name: "Dining table", width: 1400, depth: 900, height: 750, frontClearance: 0 },
   CHAIR: { name: "Chair", width: 450, depth: 500, height: 850, frontClearance: 0 },
   BED_KING: { name: "King bed", width: 1800, depth: 2000, height: 450, frontClearance: 0 },
@@ -162,6 +163,16 @@ export const footprint = (i: Pick<DesignItem, "x" | "y" | "width" | "depth" | "r
 const roomRect = (r: DesignRoom): Rect => ({ x: r.x, y: r.y, w: r.width, h: r.depth });
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w - EPS && b.x < a.x + a.w - EPS && a.y < b.y + b.h - EPS && b.y < a.y + a.h - EPS;
 const inside = (a: Rect, b: Rect) => a.x >= b.x - EPS && a.y >= b.y - EPS && a.x + a.w <= b.x + b.w + EPS && a.y + a.h <= b.y + b.h + EPS;
+
+/** Under a hanging item: what is lower than this fits below it. */
+const UNDER_HANGING = 900;
+export const hangs = (type: ItemType) => "hangs" in (ITEM_TYPES[type] ?? {});
+/** How high above the floor an item starts, in mm: 0 unless it hangs on the wall. A TV hangs just above the unit below it. */
+export function hangingHeight(data: Pick<DesignData, "items">, i: DesignItem): number {
+  if (!hangs(i.type)) return 0;
+  const f = footprint(i), below = data.items.filter((o) => o.roomId === i.roomId && !("overlay" in ITEM_TYPES[o.type]) && o.height <= UNDER_HANGING && overlaps(f, footprint(o)));
+  return Math.max(Math.round(Math.max(500, 1100 - i.height / 2)), ...below.map((o) => o.height + 120));
+}
 
 /** The space in front of an item, by its rotation (0: +y, 90: −x, 180: −y, 270: +x). */
 export function frontZone(i: DesignItem, depth: number): Rect {
@@ -311,6 +322,15 @@ export function checkDesign(data: DesignData, opts: { base?: DesignData | null; 
       if (A.item.roomId === B.item.roomId && overlaps(A.rect, B.rect)) err("item-overlap", `${A.item.name} overlaps ${B.item.name}.`, A.item.id, B.item.id);
     }
 
+  // What hangs on a wall may be above low furniture, not behind something tall or another TV.
+  const hung = data.items.filter((i) => hangs(i.type) && rooms.has(i.roomId));
+  hung.forEach((h, n) => {
+    const other = solid.find((s) => s.item.roomId === h.roomId && s.item.height > UNDER_HANGING && overlaps(footprint(h), s.rect))?.item ?? hung.slice(n + 1).find((o) => o.roomId === h.roomId && overlaps(footprint(h), footprint(o)));
+    if (other) err("item-overlap", `${h.name} overlaps ${other.name}.`, h.id, other.id);
+    const top = rooms.get(h.roomId)!.ceilingHeight;
+    if (top !== null && hangingHeight(data, h) + h.height > top) err("too-tall", `${h.name} does not fit under the ceiling of ${rooms.get(h.roomId)!.name}.`, h.id);
+  });
+
   // Warnings: space in front of doors and drawers.
   for (const { item } of solid) {
     const need = ITEM_TYPES[item.type]?.frontClearance ?? 0;
@@ -433,7 +453,7 @@ export function applyDesignPatch(data: DesignData, ops: readonly DesignPatchOp[]
       case "addItem": items.push({ ...p.item }); break;
       case "updateItem": { const i = items.findIndex((x) => x.id === p.id); if (i < 0) missing("item", p.id); else {
           const { fit, ...next } = { ...items[i]!, ...p.set, id: p.id }, was = items[i]!;
-          if (next.product && !p.set.product && (["type", "width", "depth", "height", "finish"] as const).some((k) => next[k] !== was[k])) delete next.product;
+          if (next.product && !p.set.product && (["type", "width", "depth", "height", "finish"] as const).some((k) => next[k] !== was[k])) { delete next.product; if (!p.set.name) next.name = ITEM_TYPES[next.type].name; }
           // A new width keeps the choices inside and works out the sizes again.
           items[i] = fit && next.type === items[i]!.type ? { ...next, fit: p.set.fit ? fit : refit(fit, next.type, next.width) } : next;
         } break; }

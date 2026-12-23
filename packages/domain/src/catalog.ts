@@ -165,12 +165,15 @@ export function withModel(p: Product, model: ProductModel | null, by: { name: st
 /* ---------- What customers see ---------- */
 
 export type ShownPrice = { amountInr: number; city: string | null; source: string; checkedOn: string };
-/** The price to show in a city: that city's own first, then one for everywhere; the newest, and never older than 90 days. */
+/**
+ * The price to show in a city: that city's own first, then one for everywhere; the newest, and never older than 90 days.
+ * Without a city: one for everywhere, or else the newest from any city, which the price then names.
+ */
 export function currentPrice(p: Pick<Product, "prices">, city: string | null, today: string): ShownPrice | null {
   const fresh = p.prices.filter((x) => x.checkedOn <= today && Date.parse(today) - Date.parse(x.checkedOn) <= PRICE_DAYS * DAY).sort((a, b) => b.checkedOn.localeCompare(a.checkedOn));
   const here = city?.trim().toLowerCase();
   const own = here ? fresh.find((x) => x.city?.trim().toLowerCase() === here) : undefined;
-  return own ?? fresh.find((x) => x.city === null) ?? null;
+  return own ?? fresh.find((x) => x.city === null) ?? (here ? null : fresh[0] ?? null);
 }
 export const priceNote = (x: ShownPrice) => `Price seen, not a quote. ${x.source}, checked on ${x.checkedOn}${x.city ? `, ${x.city}` : ""}.`;
 

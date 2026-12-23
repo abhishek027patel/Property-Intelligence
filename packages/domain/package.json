@@ -35,6 +35,8 @@
     "./design-editor": "./src/design-editor.ts",
     "./catalog": "./src/catalog.ts",
     "./glb": "./src/glb.ts",
+    "./design-products": "./src/design-products.ts",
+    "./product-ask": "./src/product-ask.ts",
     "./design-lights": "./src/design-lights.ts",
     "./design-style": "./src/design-style.ts",
     "./design-ideas": "./src/design-ideas.ts",

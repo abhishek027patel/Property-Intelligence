@@ -21,7 +21,7 @@ import { TIME_LOOK, type Block, type Face, type ItemModel, type Scene, type Shee
 
 const BLUE = "#3B82F6", NIGHT = "#0A0A0A";
 const OUT: Record<Exclude<Face, null>, [number, number]> = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
-type Moved = { x: number; z: number; turn: number };
+type Moved = { x: number; z: number; turn: number; up: number };
 type Thing = { group: Group; key: string; lit: string; to: Moved; from: Moved | null; since: number; fresh: boolean; model: string | null };
 type Flight = { from: [Vector3, Vector3, number]; to: [Vector3, Vector3, number]; since: number };
 const ease = (t: number) => 1 - (1 - t) ** 3;
@@ -185,10 +185,10 @@ export class HomeDrawing {
     return m;
   }
   /** Writes how the room's lamps reach every corner of a shape. x, z, turn: where it stands. */
-  private bake(g: BufferGeometry, room: RoomLight | undefined, at: Moved = { x: 0, z: 0, turn: 0 }, shade: (x: number, y: number, z: number) => number = () => 1) {
+  private bake(g: BufferGeometry, room: RoomLight | undefined, at: Moved = { x: 0, z: 0, turn: 0, up: 0 }, shade: (x: number, y: number, z: number) => number = () => 1) {
     const p = g.getAttribute("position"), n = g.getAttribute("normal"), out = new Float32Array(p.count * 4), c = Math.cos(at.turn), s = Math.sin(at.turn), rgb: [number, number, number] = [0, 0, 0];
     for (let i = 0; i < p.count; i++) {
-      const px = p.getX(i), pz = p.getZ(i), nx = n.getX(i), nz = n.getZ(i), x = at.x + px * c + pz * s, y = p.getY(i), z = at.z - px * s + pz * c;
+      const px = p.getX(i), pz = p.getZ(i), nx = n.getX(i), nz = n.getZ(i), x = at.x + px * c + pz * s, y = p.getY(i) + at.up, z = at.z - px * s + pz * c;
       if (room) lightAt([x, y, z], [nx * c + nz * s, n.getY(i), nz * c - nx * s], room, rgb);
       out[i * 4] = rgb[0]; out[i * 4 + 1] = rgb[1]; out[i * 4 + 2] = rgb[2]; out[i * 4 + 3] = shade(x, y, z);
     }
@@ -279,7 +279,7 @@ export class HomeDrawing {
         const item = t.model === key ? this.scene?.items.find((i) => i.id === id) : undefined;
         if (!item || !this.scene) continue;
         this.clear(t.group);
-        t.group.add(...this.modelMeshes(model), this.shadowUnder(item.blocks));
+        t.group.add(...this.modelMeshes(model), ...(item.up ? [] : [this.shadowUnder(item.blocks)]));
         for (const c of t.group.children) if (c instanceof Mesh && !c.userData.under) this.bake(c.geometry as BufferGeometry, this.scene.glow[item.roomId], t.to);
       }
       this.renderer.shadowMap.needsUpdate = true;
@@ -326,18 +326,18 @@ export class HomeDrawing {
     }
     for (const [id, t] of this.things) if (!scene.items.some((i) => i.id === id)) { this.clear(t.group); this.world.remove(t.group); this.things.delete(id); }
     for (const i of scene.items) {
-      const to = { x: i.x, z: i.z, turn: i.turn }, was = this.things.get(i.id);
+      const to = { x: i.x, z: i.z, turn: i.turn, up: i.up }, was = this.things.get(i.id);
       const t = was ?? { group: new Group(), key: "", lit: "", to, from: null, since: 0, fresh: true, model: null };
       if (!was) { t.group.userData.item = i.id; this.world.add(t.group); this.things.set(i.id, t); }
-      const changed = t.key !== i.key, moved = t.to.x !== to.x || t.to.z !== to.z || t.to.turn !== to.turn;
+      const changed = t.key !== i.key, moved = t.to.x !== to.x || t.to.z !== to.z || t.to.turn !== to.turn || t.to.up !== to.up;
       if (changed) {
         this.clear(t.group);
         const ready = i.model ? this.models.get(JSON.stringify(i.model)) : undefined;
-        t.group.add(...(ready ? this.modelMeshes(ready) : this.meshes(i.blocks)), this.shadowUnder(i.blocks));
+        t.group.add(...(ready ? this.modelMeshes(ready) : this.meshes(i.blocks)), ...(i.up ? [] : [this.shadowUnder(i.blocks)]));
         t.model = i.model ? JSON.stringify(i.model) : null;
         if (i.model && ready === undefined) this.fetchModel(i.model);
       }
-      if (moving && (!was || moved)) { t.from = { x: t.group.position.x, z: t.group.position.z, turn: t.group.rotation.y }; t.fresh = !was; t.since = now; }
+      if (moving && (!was || moved)) { t.from = { x: t.group.position.x, z: t.group.position.z, turn: t.group.rotation.y, up: t.group.position.y }; t.fresh = !was; t.since = now; }
       const lit = JSON.stringify([scene.glow[i.roomId], to]);
       if (changed || lit !== t.lit) for (const m of t.group.children) if (m instanceof Mesh && !m.userData.under) this.bake(m.geometry as BufferGeometry, scene.glow[i.roomId], to);
       t.key = i.key; t.to = to; t.lit = lit;
@@ -355,7 +355,7 @@ export class HomeDrawing {
     const k = ease(at), f = t.fresh || !t.from ? t.to : t.from;
     // The short way round.
     const turn = MathUtils.euclideanModulo(t.to.turn - f.turn + Math.PI, 2 * Math.PI) - Math.PI;
-    t.group.position.set(f.x + (t.to.x - f.x) * k, 0, f.z + (t.to.z - f.z) * k);
+    t.group.position.set(f.x + (t.to.x - f.x) * k, f.up + (t.to.up - f.up) * k, f.z + (t.to.z - f.z) * k);
     t.group.rotation.y = at === 1 ? t.to.turn : f.turn + turn * k;
     t.group.scale.setScalar(t.fresh && t.from ? 0.6 + 0.4 * k : 1);
     if (at === 1) { t.from = null; t.fresh = false; }

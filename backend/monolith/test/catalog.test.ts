@@ -129,3 +129,18 @@ test("a 3D model: uploaded, checked from its own bytes, seen by customers only o
   const none = await call("DELETE", `${path}/model`, { version: 7 });
   assert.deepEqual([none.status, none.body.status, none.body.model], [200, "REVIEW", null]);
 });
+
+test("a chosen product in a design: saved with it, its price in the parts list, gone from it once retired", async () => {
+  const id = (await call("POST", "/v1/admin/design-products", { body: { ...sofa, seller: { name: "Test shop", url: null } } })).body.id as string;
+  for (const [move, version] of [["SUBMIT", 1], ["PUBLISH", 2]] as const) await call("POST", `/v1/admin/design-products/${id}/status`, { body: { move }, version });
+  const design = (await call("POST", "/v1/design-briefs", { role: "customer", body: { brief: "A 2BHK", propertyId: null, useReportData: false } })).body.view.design.id as string, path = `/v1/designs/${design}/versions`;
+  const save = (baseVersion: number, set: object) => call("POST", path, { role: "customer", body: { baseVersion, summary: "Test change.", patch: [{ op: "updateItem", id: "sofa", set }] } });
+  assert.ok((await save(1, { product: { id: "../../etc", variantId: "grey" } })).status >= 400);
+  const saved = await save(1, { name: "Test sofa", width: 2000, depth: 900, height: 800, finish: "Grey", product: { id, variantId: "grey" } });
+  assert.deepEqual([saved.status, saved.body.version.data.items.find((i: { id: string }) => i.id === "sofa").product.id], [201, id]);
+  const line = async () => (await call("GET", `${path}/2/parts?city=Indore`, { role: "customer" })).body.lines.find((l: { product: string | null }) => l.product);
+  const seen = await line();
+  assert.deepEqual([seen.seen.amountInr, seen.seen.seller.name, seen.estimate], [40000, "Test shop", null]);
+  await call("POST", `/v1/admin/design-products/${id}/status`, { body: { move: "RETIRE", note: "No longer made" }, version: 3 });
+  assert.equal((await line()).seen, null);
+});

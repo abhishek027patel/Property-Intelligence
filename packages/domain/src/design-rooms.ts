@@ -2,7 +2,7 @@
  * Arranging rooms and placing doors and windows (SSOT 137.4, 137.6). An inspection measures rooms, not how they
  * connect, so the owner joins them up: by dragging or in the chat. Pure geometry; the editor writes what happened.
  */
-import { footprint, ITEM_TYPES, openingLine, roomGroups, sharedLength, sharedWall, wallLine, type DesignData, type DesignItem, type DesignOpening, type DesignPatchOp, type DesignRoom, type OpeningKind, type Wall } from "./design.ts";
+import { footprint, hangs, ITEM_TYPES, openingLine, roomGroups, sharedLength, sharedWall, wallLine, type DesignData, type DesignItem, type DesignOpening, type DesignPatchOp, type DesignRoom, type OpeningKind, type Wall } from "./design.ts";
 
 /** Clear space between rooms that are not joined, so nobody reads them as neighbours. */
 const GAP = 900;
@@ -119,7 +119,7 @@ export function itemsInTheWay(data: DesignData, o: DesignOpening): DesignItem[] 
   // Only rooms on this wall: another room's furniture within reach of the zone is behind its own wall.
   const beside = new Set([room.id, ...wallParts(data, room, o.wall).shared.filter((s) => s.from < l.to && l.from < s.to).map((s) => s.room.id)]);
   return data.items.filter((i) => {
-    if (!beside.has(i.roomId) || "overlay" in ITEM_TYPES[i.type] || (o.kind === "WINDOW" && i.height <= 1000)) return false;
+    if (!beside.has(i.roomId) || ("overlay" in ITEM_TYPES[i.type] && !hangs(i.type)) || (o.kind === "WINDOW" && !hangs(i.type) && i.height <= 1000)) return false;
     const f = footprint(i);
     return f.x < z.x + z.w && z.x < f.x + f.w && f.y < z.y + z.h && z.y < f.y + f.h;
   });

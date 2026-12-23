@@ -9,6 +9,7 @@ import {
   DESIGN_LIMITS,
   footprint,
   frontZone,
+  hangs,
   ITEM_TYPES,
   ROTATIONS,
   type DesignData,
@@ -45,7 +46,7 @@ import { besideOps, itemsInTheWay, moveRoomOps, openingSpot, wallParts } from ".
 const HOME_ROOMS: Partial<Record<ItemType, RoomType[]>> = {
   DESK: ["STUDY", "BEDROOM", "LIVING"], WARDROBE: ["BEDROOM"], NIGHTSTAND: ["BEDROOM"], BED_KING: ["BEDROOM"], BED_QUEEN: ["BEDROOM"], BED_SINGLE: ["BEDROOM"],
   FRIDGE: ["KITCHEN"], KITCHEN_COUNTER: ["KITCHEN"], WASHING_MACHINE: ["UTILITY", "BALCONY", "BATHROOM", "KITCHEN"], DINING_TABLE: ["DINING", "LIVING"],
-  TOILET: ["BATHROOM"], BASIN: ["BATHROOM"], SHOWER: ["BATHROOM"], BATHTUB: ["BATHROOM"], STORAGE: ["LIVING", "PASSAGE", "BEDROOM"],
+  TOILET: ["BATHROOM"], BASIN: ["BATHROOM"], SHOWER: ["BATHROOM"], BATHTUB: ["BATHROOM"], STORAGE: ["LIVING", "PASSAGE", "BEDROOM"], TV: ["LIVING", "BEDROOM"],
 };
 const ANY_ROOM: RoomType[] = ["LIVING", "BEDROOM", "OTHER"];
 export const homeRooms = (data: DesignData, type: ItemType): DesignRoom[] => (HOME_ROOMS[type] ?? ANY_ROOM).flatMap((h) => data.rooms.filter((r) => r.type === h));
@@ -82,13 +83,18 @@ export function findSpot(data: DesignData, room: DesignRoom, item: DesignItem, o
   const blockedBefore = checkDesign({ rooms: [room], openings: [], items: others, style: null }, { base: data }).warnings.filter((w) => w.code === "front-clearance").length;
   const doors = openingZones(data, false);
   // Tall items should not stand in front of a window.
-  const windows = item.height > 1000 ? openingZones(data, true) : [];
-  const overlay = "overlay" in ITEM_TYPES[item.type];
+  const wallOnly = hangs(item.type), windows = item.height > 1000 || wallOnly ? openingZones(data, true) : [];
+  const overlay = "overlay" in ITEM_TYPES[item.type] && !wallOnly;
   const candidates: DesignItem[] = [];
   const add = (rotation: Rotation, x: number, y: number) => candidates.push({ ...item, roomId: room.id, rotation, x: Math.round(x), y: Math.round(y) });
   if (overlay && !wall) {
     const f = footprint({ ...item, rotation: 0 });
     add(0, room.x + (room.width - f.w) / 2, room.y + (room.depth - f.h) / 2);
+  }
+  // A TV goes above its unit when there is one.
+  if (wallOnly) for (const u of others.filter((i) => i.type === "TV_UNIT" && (!wall || WALL_BACKS[i.rotation] === wall))) {
+    const f = footprint(u), g = footprint({ ...item, rotation: u.rotation });
+    add(u.rotation, u.rotation === 90 ? f.x + f.w - g.w : u.rotation === 270 ? f.x : f.x + (f.w - g.w) / 2, u.rotation === 180 ? f.y + f.h - g.h : u.rotation === 0 ? f.y : f.y + (f.h - g.h) / 2);
   }
   for (const rotation of ROTATIONS) {
     if (wall && WALL_BACKS[rotation] !== wall) continue;
@@ -155,10 +161,17 @@ export function createDesignEditor(start: DesignData) {
   const apply = (more: DesignPatchOp[], said: string): boolean => {
     const next = applyDesignPatch(now, more);
     if (next.problems.length || ops.length + more.length > DESIGN_LIMITS.patchOps || checkDesign(next.data, { base: now }).errors.length) return false;
+    for (const i of now.items) if (i.product && next.data.items.some((x) => x.id === i.id && !x.product)) notes.push(`${i.name} is only made as it is, so this is now a plain ${lower(ITEM_TYPES[i.type].name)}, not that product.`);
     now = next.data;
     ops.push(...more);
     done.push(said);
     return true;
+  };
+  const together = (f: () => boolean): boolean => {
+    const before = { now, ops: [...ops], done: [...done] };
+    if (f()) return true;
+    ({ now, ops, done } = before);
+    return false;
   };
   const refuse = (why: string) => {
     notes.push(why);
@@ -225,6 +238,24 @@ export function createDesignEditor(start: DesignData) {
       const spot = findSpot(now, r, { ...i, ...set });
       if (spot && apply([{ op: "updateItem", id: i.id, set: { ...set, x: spot.x, y: spot.y, rotation: spot.rotation } }], `${what} I moved it to a wall where it fits.`)) return true;
       return refuse(width !== i.width ? `${i.name} at ${mmText(width)} wide does not fit in ${r.name}, so it stays at ${mmText(i.width)}.` : `${i.name} does not fit in ${r.name} at that size, so it stays as it is.`);
+    },
+    /** A real product (catalog.ts) in place of an item, against the same wall; or new, when there is none. */
+    useProduct(p: { id: string; type: ItemType; name: string; width: number; depth: number; height: number; variants: { id: string; name: string }[] }, variantId: string, at: DesignItem | null, rooms: DesignRoom[]): boolean {
+      const v = p.variants.find((x) => x.id === variantId) ?? p.variants[0], size = `${p.width.toLocaleString("en-IN")} × ${p.depth.toLocaleString("en-IN")} × ${mmText(p.height)}`;
+      if (!v) return refuse(`${p.name} has no colours to choose from.`);
+      const is = { type: p.type, name: p.name.slice(0, 60), width: p.width, depth: p.depth, height: p.height, finish: v.name, status: "PROPOSED" as const, product: { id: p.id, variantId: v.id } };
+      if (!at) {
+        for (const r of rooms) { const spot = findSpot(now, r, { ...is, id: newId(p.type), roomId: r.id, x: 0, y: 0, rotation: 0 }); if (spot && apply([{ op: "addItem", item: spot }], `Added ${p.name} (${size}, ${lower(v.name)}) in ${r.name}.`)) return true; }
+        return refuse(rooms.length ? `${p.name} (${size}) does not fit in ${orList(rooms)} with what is there now.` : `Tell me which room ${p.name} should go in.`);
+      }
+      const r = room(at.roomId)!, f = footprint(at), g = footprint({ ...at, ...is }), across = at.rotation === 0 || at.rotation === 180, what = at.product?.id === p.id ? `${p.name} in ${r.name} is now ${lower(v.name)}.` : `${p.name} (${size}, ${lower(v.name)}) replaces ${lower(at.name)} in ${r.name}.`;
+      // Its back stays where the old back was; centred first, then lined up with either end.
+      const back = { x: at.rotation === 90 ? f.x + f.w - g.w : f.x, y: at.rotation === 180 ? f.y + f.h - g.h : f.y }, spare = across ? f.w - g.w : f.h - g.h;
+      const put = (x: number, y: number, rotation: Rotation, said: string) => together(() => apply([{ op: "updateItem", id: at.id, set: { ...is, x: Math.round(x), y: Math.round(y), rotation } }], said));
+      for (const s of [spare / 2, 0, spare]) if (put(back.x + (across ? s : 0), back.y + (across ? 0 : s), at.rotation, what)) return true;
+      const spot = findSpot(now, r, { ...at, ...is });
+      if (spot && put(spot.x, spot.y, spot.rotation, `${what} I moved it to a wall where it fits.`)) return true;
+      return refuse(`${p.name} (${size}) does not fit in ${r.name} with what is there now.`);
     },
     moveToRoom(i: DesignItem, rooms: DesignRoom[], wall?: Wall | null): boolean {
       for (const r of rooms) {
@@ -526,11 +557,6 @@ export function createDesignEditor(start: DesignData) {
       return apply([{ op: "removeOpening", id: found[0]!.id }], `Removed the ${name} on the ${WALL_NAMES[found[0]!.wall]} wall of ${room(found[0]!.roomId)!.name}.`);
     },
     /** All or nothing: when `f` fails, everything it did is undone; its reasons stay in `notes`. */
-    together(f: () => boolean): boolean {
-      const before = { now, ops: [...ops], done: [...done] };
-      if (f()) return true;
-      ({ now, ops, done } = before);
-      return false;
-    },
+    together,
   };
 }

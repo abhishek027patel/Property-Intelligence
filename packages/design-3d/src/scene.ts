@@ -3,7 +3,7 @@
  * so where things are can be tested. Worked out from the saved design each time and never stored.
  */
 import type { ShownProduct } from "@pi/domain/catalog";
-import { compassSide, footprint, wallLine, WALLS, type DesignData, type LightPoint, type Wall } from "@pi/domain/design";
+import { compassSide, footprint, hangingHeight, wallLine, WALLS, type DesignData, type LightPoint, type Wall } from "@pi/domain/design";
 import { lightsIn, type TimeOfDay } from "@pi/domain/design-lights";
 import { fullFinish, surfaceOf } from "@pi/domain/design-surfaces";
 import { finishColour, paletteFor } from "@pi/domain/design-style";
@@ -25,8 +25,8 @@ export type Triple = [number, number, number];
 /** version changes with the file. */
 export type ItemModel = { productId: string; version: string; tint: { part: string; colour: string } | null };
 /** What 3D needs to know about the catalogue products a design uses. */
-export type SceneProduct = Pick<ShownProduct, "id" | "variants" | "model">;
-export type SceneItem = { id: string; roomId: string; name: string; /** Middle of the item on the floor, and its turn around y in radians. */ x: number; z: number; turn: number; blocks: Block[]; /** The product's own 3D file, when it has one; the blocks stand in until it is here. */ model: ItemModel | null; /** Changes when the item must be drawn again. */ key: string };
+export type SceneProduct = Pick<ShownProduct, "id" | "variants" | "model" | "width" | "depth" | "height">;
+export type SceneItem = { id: string; roomId: string; name: string; /** Middle of the item on the floor, and its turn around y in radians. */ x: number; z: number; /** How high it hangs; 0 on the floor. */ up: number; turn: number; blocks: Block[]; /** The product's own 3D file, when it has one; the blocks stand in until it is here. */ model: ItemModel | null; /** Changes when the item must be drawn again. */ key: string };
 export type SceneRoom = { id: string; name: string; floor: Block; ceiling: Block | null; stand: Point; look: Point };
 export type Scene = {
   rooms: SceneRoom[];
@@ -109,10 +109,10 @@ export function homeScene(data: DesignData, openId: string | null = null, produc
     const product = i.product && products.find((x) => x.id === i.product!.id), n = product ? Math.max(0, product.variants.findIndex((v) => v.id === i.product!.variantId)) : 0;
     const colour = product?.variants[n]?.colour ?? finishColour(i.finish);
     // The first colour is the model as it was made; the others are laid over the part that takes them.
-    const model: ItemModel | null = product?.model ? { productId: product.id, version: product.model.version, tint: n && product.model.colourPart ? { part: product.model.colourPart, colour: product.variants[n]!.colour } : null } : null;
+    const model: ItemModel | null = product?.model && product.width === i.width && product.depth === i.depth && product.height === i.height ? { productId: product.id, version: product.model.version, tint: n && product.model.colourPart ? { part: product.model.colourPart, colour: product.variants[n]!.colour } : null } : null;
     const f = footprint(i), looks = furnitureOf(data, i, p, colour, i.id === openId);
     const blocks = [...looks.body, ...looks.above].map(metres);
-    return { id: i.id, roomId: i.roomId, name: i.name, x: (f.x + f.w / 2) * M, z: (f.y + f.h / 2) * M, turn: i.rotation === 0 ? 0 : (-i.rotation * Math.PI) / 180, blocks, model, key: JSON.stringify([blocks, model]) };
+    return { id: i.id, roomId: i.roomId, name: i.name, x: (f.x + f.w / 2) * M, z: (f.y + f.h / 2) * M, up: hangingHeight(data, i) * M, turn: i.rotation === 0 ? 0 : (-i.rotation * Math.PI) / 180, blocks, model, key: JSON.stringify([blocks, model, hangingHeight(data, i)]) };
   });
 
   /* Coverings: floors, ceilings, and each room's side of every wall piece, cut where the wall is. */

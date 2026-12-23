@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Router, type RequestHandler, type Response } from "express";
 import { z } from "zod";
 import { can } from "../../domain/access.ts";
-import { editProduct, moveProduct, PRODUCT_LIMITS, PRODUCT_MOVES, PRODUCT_STATUSES, PRODUCT_TYPES, productMove, productProblems, withModel, publishProblems, RIGHTS_KEYS, searchProducts, shownProduct, isShown, modelFit, type ModelFile, type Product, type ProductInput, type ProductModel, type ProductMove, type ProductSearch } from "../../domain/catalog.ts";
+import { editProduct, moveProduct, PRODUCT_LIMITS, PRODUCT_MOVES, PRODUCT_STATUSES, PRODUCT_TYPES, productMove, productProblems, withModel, publishProblems, RIGHTS_KEYS, searchProducts, shownProduct, isShown, modelFit, type ModelFile, type Product, type ProductInput, type ProductModel, type ProductMove, type ProductSearch, type ShownProduct } from "../../domain/catalog.ts";
 import { checkGlb, MODEL_LIMITS, MODEL_QUALITIES, modelProblems, type ModelQuality } from "../../domain/glb.ts";
 import { param, parse, requirePermission, requireRole, type Actor } from "../../http/middleware.ts";
 import { notFound, ProblemError } from "../../http/problem.ts";
@@ -31,6 +31,12 @@ const slotSchema = z.object({ quality: z.enum(MODEL_QUALITIES), sizeBytes: z.num
 const fileKey = z.string().regex(/^[0-9a-f-]{36}$/);
 const modelSchema = z.object({ phone: fileKey, full: fileKey, colourPart: text(80).nullable(), sourceName: text(160) });
 const qualityIn = (q: string): ModelQuality => { if (q === "phone" || q === "full") return q; throw notFound("Model file"); };
+
+/** Published products by id, as customers may see them; the others are left out. */
+export const shownProducts = (store: AggregateStore<Product>, now: () => Date = () => new Date()) => async (ids: readonly string[], city: string | null): Promise<ShownProduct[]> => {
+  const today = now().toISOString().slice(0, 10), found = await Promise.all([...new Set(ids)].map((id) => store.get(id)));
+  return found.flatMap((s) => (s && isShown(s.data, today) ? [shownProduct(s.data, city, today)] : []));
+};
 
 /**
  * Product catalogue (studio-3d-plan phase 3). Staff write entries, others check and publish them; every change is in the
@@ -156,8 +162,8 @@ export function catalogRouter(deps: { products: AggregateStore<Product>; storage
   const studioOnly: RequestHandler = (_req, _res, next) => next(deps.studio ? undefined : notFound("Route"));
   /** The products a design uses, by id. One that is no longer shown is left out, and the design keeps its size. */
   router.get("/v1/design-products/chosen", studioOnly, requireRole("customer"), async (req, res) => {
-    const { ids, city } = parse(chosenSchema, req.query), found = await Promise.all([...new Set(ids)].map((id) => deps.products.get(id)));
-    res.json({ products: found.flatMap((s) => (s && isShown(s.data, today()) ? [shownProduct(s.data, city ?? null, today())] : [])) });
+    const { ids, city } = parse(chosenSchema, req.query);
+    res.json({ products: await shownProducts(deps.products, now)(ids, city ?? null) });
   });
   router.get("/v1/design-products/:productId/model/:quality", studioOnly, requireRole("customer"), async (req, res) => {
     const found = await deps.products.get(param(req, "productId"));

@@ -59,7 +59,7 @@ export default function ProductModelPanel({ row, unsaved, canEdit, onSaved }: { 
   }, [row, colour]);
   const products = useMemo<SceneProduct[]>(() => {
     const model = ready ? { version: `${ready.name}-${ready.turn}`, phoneBytes: 0, fullBytes: 0, colourPart: part || null } : shownModel(row.model);
-    return [{ id: row.id, variants: row.variants, model: model && { ...model, colourPart: part || null } }];
+    return [{ id: row.id, variants: row.variants, width: row.width, depth: row.depth, height: row.height, model: model && { ...model, colourPart: part || null } }];
   }, [ready, row, part]);
   const load = useCallback(async () => (ready ? ready.files.phone : new Uint8Array(await (await api<Blob>(`${path}/model/phone`, { as: "blob" })).data.arrayBuffer())), [ready, path]);
   useEffect(() => { if (row.model) setLooking(true); }, [row.model]);
