@@ -192,7 +192,9 @@ jobs:
         if: always()
         with:
           name: image-worker-pictures
-          path: /tmp/*/image.jpg
+          path: |
+            /tmp/room/image.jpg
+            /tmp/home/image.jpg
           retention-days: 7
 
   backend-monolith:

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # This file uses Blender's Python API, so it carries a licence that goes with Blender's. It runs as its own program:
 # it reads one folder and writes one picture, and shares no code with the rest of the platform.
-"""Draws a scene made by src/scene-file.ts: scene.json and its pictures in, out.jpg out.
+"""Draws a scene made by src/scene-file.ts. It comes in on standard input (src/blender.ts): one line of JSON, then the
+bytes of the pictures and 3D files that it lists. The picture goes out as out.jpg in the folder.
 
     blender -b --factory-startup --python scene.py -- <folder>     or, with the bpy package:     python3 scene.py <folder>
 
@@ -17,8 +18,12 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 folder = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else sys.argv[1]
-with open(os.path.join(folder, "scene.json"), encoding="utf-8") as f:
-    S = json.load(f)
+S = json.loads(sys.stdin.buffer.readline())
+DOTS = {p["name"]: (p["size"], sys.stdin.buffer.read(p["bytes"])) for p in S["pictures"]}
+for m in S["models"]:
+    # The number of a product, never a path.
+    with open(os.path.join(folder, f"{os.path.basename(m['id'])}.glb"), "wb") as f:
+        f.write(sys.stdin.buffer.read(m["bytes"]))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -44,8 +49,15 @@ pictures = {}
 def picture(name, colour):
     key = (name, colour)
     if key not in pictures:
-        image = bpy.data.images.load(os.path.join(folder, name))
+        size, dots = DOTS[name]
+        px = np.frombuffer(dots, dtype=np.uint8).reshape(size * size, -1).astype(np.float32) / 255
+        if px.shape[1] == 1:
+            px = np.concatenate([np.repeat(px, 3, axis=1), np.ones((size * size, 1), dtype=np.float32)], axis=1)
+        image = bpy.data.images.new(name, size, size, alpha=True)
         image.colorspace_settings.name = "sRGB" if colour else "Non-Color"
+        image.pixels.foreach_set(px.reshape(-1))
+        image.update()
+        image.pack()
         pictures[key] = image
     return pictures[key]
 

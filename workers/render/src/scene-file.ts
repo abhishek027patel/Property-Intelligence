@@ -1,5 +1,5 @@
 /**
- * What Blender is given: the scene of the 3D view (@pi/design-3d/scene) as one JSON file, its floors and tiles as
+ * What Blender is given: the scene of the 3D view (@pi/design-3d/scene) as JSON, its floors and tiles as
  * pictures, and where the camera stands. All the deciding happens here, in the code the Studio uses too; scene.py only
  * draws. So the image shows the same furniture, finishes and lights as the 3D view.
  */
@@ -7,10 +7,9 @@ import { homeScene, TIME_LOOK, type Block, type Face, type Scene, type SceneProd
 import { drawFinish, drawTexture, hasPattern, pictureSize, type FullFinish, type Picture } from "@pi/design-3d/patterns";
 import type { DesignData } from "@pi/domain/design";
 import { RENDER_LABEL, RENDER_SIZE, type RenderCamera, type RenderView } from "@pi/domain/design-renders";
-import { png } from "./png.ts";
 
 export type RenderJob = { id: string; lease: string; data: DesignData; view: RenderView; products: SceneProduct[] };
-export type SceneFile = { json: Record<string, unknown>; /** Pictures to write next to it. */ pictures: Record<string, Uint8Array>; /** Products whose 3D file is needed. */ models: string[] };
+export type SceneFile = { json: Record<string, unknown>; /** Raw dots by name: 4 numbers for each dot, or 1. */ pictures: Record<string, { size: number; dots: Uint8Array }>; /** Products whose 3D file is needed. */ models: string[] };
 
 const OUT: Record<Exclude<Face, null>, [number, number]> = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
 type V = [number, number, number];
@@ -31,11 +30,11 @@ export function sceneFile(job: Pick<RenderJob, "data" | "view" | "products">, qu
   const covered = view.roomId !== null || view.roof, { x, z, width, depth } = scene.bounds;
   const inTheWay = (f: Face) => !covered && f !== null && (camera.eye[0] - x) * OUT[f][0] + (camera.eye[2] - z) * OUT[f][1] > (OUT[f][0] ? width : depth) / 2;
 
-  const pictures: Record<string, Uint8Array> = {}, finishes = new Map<string, Record<string, unknown>>();
+  const pictures: SceneFile["pictures"] = {}, finishes = new Map<string, Record<string, unknown>>();
   const keep = (name: string, p: Picture) => {
-    pictures[`${name}.png`] = png(p.size, p.size, 4, p.colour);
-    pictures[`${name}-height.png`] = png(p.size, p.size, 1, p.height);
-    return { picture: `${name}.png`, heights: `${name}-height.png`, width: p.width, depth: p.depth };
+    pictures[name] = { size: p.size, dots: p.colour };
+    pictures[`${name}-height`] = { size: p.size, dots: p.height };
+    return { picture: name, heights: `${name}-height`, width: p.width, depth: p.depth };
   };
   const finish = (f: FullFinish) => {
     const key = JSON.stringify(f), had = finishes.get(key);

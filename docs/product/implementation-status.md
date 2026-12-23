@@ -693,7 +693,7 @@ Still switched off (`STUDIO_ENABLED`), and images need a worker (`RENDER_WORKER_
 - ✅ **Never made twice**: the same view of the same design is answered with the image that is there, also after going back to an old version.
 - ✅ **Daily limit** of 5 for each customer (`DESIGN_RENDER_DAILY_LIMIT`), by the day in India. A failed image does not count.
 - ✅ **Honest**: “Conceptual image. Not a photo of the finished home.” is part of the picture, so it stays when the picture is shared.
-- ✅ **Private**: the worker gets sizes and looks, not the customer, the design's name or names anyone typed, and deletes its folder after each image. Images go with the design and the account, and are in the data export.
+- ✅ **Private**: the worker gets sizes and looks, not the customer, the design's name or names anyone typed, and never writes the plan to its disk. Images go with the design and the account, and are in the data export.
 - ✅ Also better in 3D: in a kitchen with something in every corner you now stand on open floor instead of inside a cabinet.
 
 Measured on 2 processor cores without a graphics card: about 4½ minutes for 1600 × 900 at 48 samples. The daily limit and the number of workers decide what this costs.

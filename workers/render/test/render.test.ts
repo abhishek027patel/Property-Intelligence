@@ -3,22 +3,13 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { inflateSync } from "node:zlib";
 import { templateById } from "@pi/domain/design";
-import { png } from "../src/png.ts";
 import { sceneFile, type RenderJob } from "../src/scene-file.ts";
 import { settings, work, type Settings } from "../src/worker.ts";
 
 const data = templateById("2bhk")!.data, living = data.rooms.find((r) => r.type === "LIVING")!.id;
 type Shell = { hidden: boolean }[];
 const file = (view: Partial<RenderJob["view"]>) => sceneFile({ data, products: [], view: { roomId: null, camera: null, roof: false, time: "DAY", ...view } }, { samples: 8 });
-
-test("a PNG holds the dots it was given", () => {
-  const p = Buffer.from(png(2, 2, 1, Uint8Array.from([1, 2, 3, 4])));
-  assert.equal(p.subarray(1, 4).toString(), "PNG");
-  const at = p.indexOf("IDAT");
-  assert.deepEqual([...inflateSync(p.subarray(at + 4, at + 4 + p.readUInt32BE(at - 4)))], [0, 1, 2, 0, 3, 4]);
-});
 
 test("the scene: closed inside a room, open from above with the walls in the way left out", () => {
   const inside = file({ roomId: living }), above = file({}), out = file({ roof: true });
@@ -28,7 +19,7 @@ test("the scene: closed inside a room, open from above with the walls in the way
   assert.equal(out.json.covered, true);
   assert.equal((inside.json.items as unknown[]).length, data.items.length);
   assert.match(String(inside.json.label), /^Conceptual image/);
-  for (const name of ["wood.png", "fabric.png"]) assert.ok(inside.pictures[name]);
+  for (const name of ["wood", "fabric-height"]) assert.ok(inside.pictures[name]!.dots.length >= inside.pictures[name]!.size ** 2);
   const cam = { eye: [1, 1.5, 1], at: [2, 1.5, 2], fov: 50 } as RenderJob["view"]["camera"];
   assert.deepEqual(file({ roomId: living, camera: cam }).json.camera, cam);
 });

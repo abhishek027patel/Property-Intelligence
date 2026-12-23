@@ -5,7 +5,7 @@ Makes the photo-quality images of the Design Studio (`docs/product/studio-3d-pla
 1. It asks the API for work: `POST /v1/render-jobs/claim`. Nothing can call the worker, so it can stand on any machine, such as a rented one with a graphics card.
 2. `src/scene-file.ts` builds the scene with the code the 3D view uses (`@pi/design-3d/scene` and `/patterns`), so furniture, finishes, lights and the sun are the same.
 3. `scene.py` has Blender (Cycles) draw it and writes “Conceptual image” on it. It sets the brightness from a small test picture first.
-4. The image goes to the API. The folder with the plan is deleted.
+4. The image goes to the API. The plan is handed to Blender directly and never written to disk.
 
 The worker never learns whose home it is: the API sends sizes, kinds and looks, without the customer, the design's name or any name that was typed.
 
