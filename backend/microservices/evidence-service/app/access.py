@@ -6,9 +6,9 @@ GRANTS: dict[str, frozenset[str]] = {
     "qa": frozenset({"jobs.view", "qa.review", "reports.edit", "reports.approve", "audit.view", "documents.review", "support.handle", "checklists.approve"}),
     "inspector_lead": frozenset({"jobs.view", "jobs.schedule", "inspectors.view", "inspectors.manage", "inspector_app.use", "checklists.approve"}),
     "inspector": frozenset({"inspector_app.use"}),
-    "platform_admin": frozenset({"jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view", "privacy.manage", "staff.manage", "vendors.view", "vendors.verify"}),
+    "platform_admin": frozenset({"jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view", "privacy.manage", "staff.manage", "vendors.view", "vendors.verify", "catalog.manage", "catalog.publish"}),
     "security_admin": frozenset({"audit.view", "audit.export", "integrations.view", "privacy.manage"}),
-    "vendor_manager": frozenset({"vendors.view", "vendors.verify", "quotes.manage", "vendor_projects.resolve", "audit.view", "customers.view"}),
+    "vendor_manager": frozenset({"vendors.view", "vendors.verify", "quotes.manage", "vendor_projects.resolve", "audit.view", "customers.view", "catalog.manage"}),
     "customer": frozenset({}),
     "vendor": frozenset({}),
 }

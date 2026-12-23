@@ -58,12 +58,14 @@ import type { PassportEntry } from "./domain/passport-entries.ts";
 import { passportRouter } from "./modules/passport/passport-module.ts";
 import { decisionRouter, type StoredDecisionInputs } from "./modules/decision/decision-module.ts";
 import { sharingRouter } from "./modules/passport/sharing-module.ts";
+import { catalogRouter } from "./modules/catalog/catalog-module.ts";
 import { designRouter } from "./modules/design/design-module.ts";
 import { requestStatus } from "./domain/vendors.ts";
 import { createDesignQuoteSource } from "./modules/design/design-quote-source.ts";
 import { createReportSource } from "./modules/design/design-report-source.ts";
 import { createDesignAssistant } from "./modules/design/design-assistant.ts";
 import { MemoryRateLimitStore } from "./http/rate-limit-store.ts";
+import type { Product } from "./domain/catalog.ts";
 import type { Design, DesignVersion } from "./domain/design.ts";
 import type { PassportCorrection, PassportShare } from "./domain/passport-sharing.ts";
 import { vendorsRouter, type VendorStores } from "./modules/vendors/vendors-module.ts";
@@ -103,6 +105,7 @@ export type Stores = {
   passportCorrections: AggregateStore<PassportCorrection>;
   designs: AggregateStore<Design>;
   designVersions: AggregateStore<DesignVersion>;
+  products: AggregateStore<Product>;
   consents: AggregateStore<ConsentRecord>;
   deletionRequests: AggregateStore<DeletionRequest>;
 } & VendorStores;
@@ -131,6 +134,7 @@ export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryA
     passportCorrections: new MemoryStore(outbox),
     designs: new MemoryStore(outbox),
     designVersions: new MemoryStore(outbox),
+    products: new MemoryStore(outbox),
     consents: new MemoryStore(outbox),
     deletionRequests: new MemoryStore(outbox),
     vendors: new MemoryStore(outbox),
@@ -174,6 +178,7 @@ export function postgresStores(db: Databases): Stores {
     passportCorrections: new PgStore(at("passport"), "passport.corrections"),
     designs: new PgStore(at("design"), "design.designs"),
     designVersions: new PgStore(at("design"), "design.versions"),
+    products: new PgStore(at("catalog"), "catalog.products"),
     consents: new PgStore(at("privacy"), "privacy.consents"),
     deletionRequests: new PgStore(at("privacy"), "privacy.deletion_requests"),
     vendors: new PgStore(at("partners"), "partners.vendors"),
@@ -352,6 +357,7 @@ export function createApp(
   app.use(documentReviewRouter({ documents: stores.documents, storage: integrations.storage, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(reportDraftRouter({ reports: stores.reports, jobs: stores.opsJobs, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(costLibraryRouter({ items: stores.costLibrary }));
+  app.use(catalogRouter({ products: stores.products, studio: config.studio?.enabled ?? false }));
   app.use(passportRouter({ entries: stores.passportEntries, properties: stores.properties, documents: stores.documents }));
   app.use(
     vendorsRouter({

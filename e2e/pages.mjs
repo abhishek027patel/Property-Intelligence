@@ -12,7 +12,7 @@ export const TARGETS = {
   },
   workforce: {
     port: 3002,
-    pages: ["/", "/ops", "/schedule", "/reports", "/inspectors", "/audit", "/inspector"],
+    pages: ["/", "/ops", "/schedule", "/reports", "/inspectors", "/catalogue", "/audit", "/inspector"],
   },
   partners: {
     port: 3003,
