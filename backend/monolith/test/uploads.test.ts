@@ -100,8 +100,8 @@ test("a photo with a virus, one that is not a picture, or one too large is refus
   assert.equal((await post(Buffer.from(JSON.stringify([1, 2, 3])), "application/json")).status, 422, "a list is not a file");
   assert.equal((await post(Buffer.alloc(0))).status, 422);
   // Without an announced size, reading still stops at the limit.
-  const endless = await fetch(`${base}${at}/images${query()}`, { method: "POST", headers: { "content-type": "image/jpeg", "x-actor-role": "customer", "x-actor-id": "ph-2" }, duplex: "half", body: new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(1_000_000)); } }) } as RequestInit).then((r) => r.status, () => 413);
-  assert.equal(endless, 413);
+  const endless = await fetch(`${base}${at}/images${query()}`, { method: "POST", headers: { "content-type": "image/jpeg", "x-actor-role": "customer", "x-actor-id": "ph-2", "idempotency-key": randomUUID() }, duplex: "half", body: new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(1_000_000)); } }) } as RequestInit).then((r) => r.status, (e: Error) => `connection closed: ${e.message}`);
+  assert.ok(endless === 413 || String(endless).startsWith("connection closed"), String(endless));
   assert.equal((await post(photo("SLOW"))).status, 503);
   assert.equal((await post(Buffer.alloc(10_000_001, 1))).status, 413);
   assert.equal((await post(photo("a"), "image/jpeg", unset)).status, 503, "no scanner, no photos");
