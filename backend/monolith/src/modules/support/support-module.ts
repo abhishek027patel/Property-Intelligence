@@ -128,7 +128,9 @@ export function supportRouter(deps: { cases: AggregateStore<SupportCase>; jobs: 
     if (body.kind === "REFUND") {
       if (!c.data.jobId) throw conflict("This case is not linked to a job.");
       if (!actorCan(actor, "disputes.resolve")) throw new ProblemError(403, "forbidden", "Not allowed");
-      await runJobAction(deps.jobs, c.data.jobId, { type: "START_REFUND", reason: `Dispute ${c.id}: ${body.note.slice(0, 200)}` }, actor, res.locals.correlationId);
+      // Tried again after the case itself failed to save: the refund already started then.
+      const started = (await deps.jobs.get(c.data.jobId))?.data.audit.some((a) => a.action.startsWith(`Refund approved: Dispute ${c.id}:`));
+      if (!started) await runJobAction(deps.jobs, c.data.jobId, { type: "START_REFUND", reason: `Dispute ${c.id}: ${body.note.slice(0, 200)}` }, actor, res.locals.correlationId);
     }
     res.json(await save(c.id, next, c.version, `Dispute outcome: ${body.kind}`, { status: c.data.status, stage: c.data.stage }, res));
   });

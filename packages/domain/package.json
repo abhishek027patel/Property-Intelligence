@@ -9,6 +9,7 @@
     "./property": "./src/property.ts",
     "./inspection": "./src/inspection.ts",
     "./operations": "./src/operations.ts",
+    "./payments": "./src/payments.ts",
     "./format": "./src/format.ts",
     "./inspection-rules": "./src/inspection-rules.ts",
     "./job-workflow": "./src/job-workflow.ts",

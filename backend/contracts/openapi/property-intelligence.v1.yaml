@@ -558,6 +558,7 @@ paths:
     post:
       tags: [Workforce]
       summary: Record a manual payment (payments.record) or refund (refunds.complete); moves the job's payment status
+      description: A payment is the full amount due; part payments are refused (422). A refund smaller than what is due needs a note. The same reference again finishes a request that failed half way.
       operationId: recordPayment
       parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
       requestBody:
@@ -582,7 +583,7 @@ paths:
   /v1/admin/payments/reconciliation:
     get:
       tags: [Workforce]
-      summary: Per job, price vs recorded payments and refunds
+      summary: Per job, price vs recorded payments and refunds, whether they agree, and money that needs a check
       operationId: paymentReconciliation
       responses:
         "200": { description: OK }
@@ -1174,6 +1175,10 @@ components:
         product: { type: string, enum: [Inspection + Report, Digital Review] }
         priceInr: { type: integer }
         payment: { type: string, enum: [PENDING, PAID, REFUND_PENDING, REFUNDED] }
+        paymentReview:
+          description: Money that does not fit the booking (paid twice, or too little); amountInr should go back to the customer.
+          type: [object, "null"]
+          properties: { at: { type: string, format: date-time }, reason: { type: string }, amountInr: { type: integer } }
         status: { $ref: "#/components/schemas/JobStatus" }
         requestedAt: { type: string, format: date-time }
         scheduledAt: { type: [string, "null"], format: date-time }
@@ -1224,7 +1229,7 @@ components:
         - type: object
           required: [type]
           properties:
-            type: { type: string, enum: [MARK_PAID, START, SUBMIT, BEGIN_QA, APPROVE, DELIVER, MARK_REFUNDED] }
+            type: { type: string, enum: [START, SUBMIT, BEGIN_QA, APPROVE, DELIVER] }
     ReportSummary:
       type: object
       properties:

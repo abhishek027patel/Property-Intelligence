@@ -1,19 +1,23 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import type { OpsJob } from "../../domain/operations.ts";
+import { amountDue, amountProblem, balance, matchesRecords } from "../../domain/payments.ts";
 import { parse, requirePermission, actorCan, type Actor } from "../../http/middleware.ts";
-import { notFound, ProblemError } from "../../http/problem.ts";
+import { conflict, notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
-import type { AggregateStore } from "../../platform/store.ts";
+import { findEvery, type AggregateStore } from "../../platform/store.ts";
 import { runJobAction } from "../operations/operations-module.ts";
 import type { PaymentGateway } from "../../platform/integrations.ts";
 import type { AuditLog } from "../../platform/audit.ts";
 import express from "express";
 
 /**
- * Payments and refunds (SSOT 140.4, 140.8). Manual records until a payment gateway is chosen: staff record
- * what was received or refunded, with the method and reference, and the job's payment status moves with it.
+ * Payments and refunds (SSOT 140.4, 140.8): what was received or refunded, with the method and reference. The job's
+ * payment status moves with it.
+ *
+ * The record is always saved first, under an id made from its reference, and the job second. Whatever fails in between,
+ * the same request again finds the record and finishes the job, so money is never without a record or counted twice.
  */
 
 export type PaymentRecord = {
@@ -28,6 +32,20 @@ export type PaymentRecord = {
   recordedBy: string;
 };
 
+/** One record per payment: the provider's payment id, or kind, method and reference for a manual one. */
+const recordId = (...parts: string[]) => `PAY-${createHash("sha256").update(parts.map((p) => p.trim().toLowerCase()).join("|")).digest("hex").slice(0, 32)}`;
+const recordsOf = async (payments: AggregateStore<PaymentRecord>, jobId: string) => (await findEvery(payments, { jobId })).map((p) => p.data);
+
+/** Best effort: a link that stays open is still safe, because a payment on it is recorded and refunded. */
+export async function closePaymentLink(gateway: PaymentGateway | undefined, job: OpsJob): Promise<void> {
+  if (!gateway || !job.paymentLink) return;
+  try {
+    await gateway.cancelPaymentLink(job.paymentLink.id);
+  } catch (error) {
+    console.error(JSON.stringify({ level: "warn", msg: "payment link not cancelled", jobId: job.id, error: String(error) }));
+  }
+}
+
 const recordSchema = z.object({
   jobId: z.string().min(1).max(40),
   kind: z.enum(["PAYMENT", "REFUND"]),
@@ -37,7 +55,7 @@ const recordSchema = z.object({
   note: z.string().max(1000).default(""),
 });
 
-export function paymentsRouter(deps: { payments: AggregateStore<PaymentRecord>; jobs: AggregateStore<OpsJob> }) {
+export function paymentsRouter(deps: { payments: AggregateStore<PaymentRecord>; jobs: AggregateStore<OpsJob>; gateway?: PaymentGateway }) {
   const router = Router();
 
   router.get("/v1/admin/payments", requirePermission("payments.record", "refunds.complete", "audit.view"), async (req, res) => {
@@ -49,12 +67,13 @@ export function paymentsRouter(deps: { payments: AggregateStore<PaymentRecord>; 
   /** Reconciliation view: what each job should have received and what is recorded against it. */
   router.get("/v1/admin/payments/reconciliation", requirePermission("payments.record", "audit.view"), async (_req, res) => {
     const [jobs, payments] = await Promise.all([deps.jobs.list(), deps.payments.list()]);
+    const byJob = new Map<string, PaymentRecord[]>();
+    for (const { data: p } of payments) byJob.set(p.jobId, [...(byJob.get(p.jobId) ?? []), p]);
     res.json(
       jobs.map(({ data: j }) => {
-        const mine = payments.map((p) => p.data).filter((p) => p.jobId === j.id);
-        const received = mine.filter((p) => p.kind === "PAYMENT").reduce((n, p) => n + p.amountInr, 0);
-        const refunded = mine.filter((p) => p.kind === "REFUND").reduce((n, p) => n + p.amountInr, 0);
-        return { jobId: j.id, priceInr: j.priceInr, payment: j.payment, receivedInr: received, refundedInr: refunded, records: mine.length, matches: j.payment === "PAID" ? received >= j.priceInr : true };
+        const mine = byJob.get(j.id) ?? [];
+        const b = balance(mine);
+        return { jobId: j.id, priceInr: j.priceInr, payment: j.payment, receivedInr: b.receivedInr, refundedInr: b.refundedInr, records: mine.length, matches: matchesRecords(j, b), review: j.paymentReview?.reason ?? null };
       }),
     );
   });
@@ -66,16 +85,33 @@ export function paymentsRouter(deps: { payments: AggregateStore<PaymentRecord>; 
     if (!actorCan(actor, needed)) throw new ProblemError(403, "forbidden", "Not allowed for this role", `Needs ${needed}.`);
     const job = await deps.jobs.get(body.jobId);
     if (!job) throw notFound(`Job ${body.jobId}`);
-    if (body.amountInr > job.data.priceInr) throw new ProblemError(422, "amount-too-high", "Amount is more than the job price", `The job price is ₹${job.data.priceInr}.`);
-    const before = { payment: job.data.payment };
-    const updated = await runJobAction(deps.jobs, body.jobId, { type: body.kind === "PAYMENT" ? "MARK_PAID" : "MARK_REFUNDED" }, actor, res.locals.correlationId);
-    const record: PaymentRecord = { id: randomUUID(), ...body, note: body.note ?? "", recordedAt: new Date().toISOString(), recordedBy: actor.name };
-    await deps.payments.save(record.id, record, 0);
+    const action = body.kind === "PAYMENT" ? "MARK_PAID" : "MARK_REFUNDED";
+    const id = recordId(body.jobId, body.kind, body.method, body.reference);
+    const known = (await deps.payments.get(id))?.data ?? null;
+    if (known && known.amountInr !== body.amountInr) throw conflict(`Reference ${known.reference} is already recorded for this job with a different amount.`);
+    const others = (await recordsOf(deps.payments, body.jobId)).filter((r) => r.id !== id);
+    const review = job.data.paymentReview ?? null;
+    // Money that never fitted the booking goes back without changing whether the booking itself is paid.
+    const returning = body.kind === "REFUND" && job.data.payment !== "REFUND_PENDING" && review !== null;
+    if (!returning && job.data.payment !== (body.kind === "PAYMENT" ? "PENDING" : "REFUND_PENDING")) {
+      throw conflict(known ? "This is already recorded." : body.kind === "PAYMENT" ? "Payment is not pending." : "No refund is pending.");
+    }
+    if (body.kind === "PAYMENT" && job.data.status === "CANCELLED") throw conflict("This booking is cancelled. Do not take payment for it.");
+    if (amountDue(body.kind, job.data, balance(others)) === 0) throw conflict("The full amount is already recorded under another reference. Enter that reference again to finish it.");
+    const problem = amountProblem(body.kind, body.amountInr, body.note ?? "", job.data, balance(others));
+    if (problem) throw new ProblemError(422, "wrong-amount", "The amount is not right", problem);
+
+    const record: PaymentRecord = known ?? { id, ...body, note: body.note ?? "", recordedAt: new Date().toISOString(), recordedBy: actor.name };
+    if (!known) await deps.payments.save(id, record, 0);
+    const updated = returning
+      ? (await deps.jobs.save(body.jobId, { ...job.data, paymentReview: null, audit: [...job.data.audit, { at: record.recordedAt, actor: actor.id, action: `Extra payment returned: ${body.reference}` }] }, job.version)).data
+      : await runJobAction(deps.jobs, body.jobId, { type: action }, actor, res.locals.correlationId, review ? { paymentReview: null } : {});
+    if (body.kind === "PAYMENT") await closePaymentLink(deps.gateway, updated);
     auditDetail(res, {
       action: body.kind === "PAYMENT" ? "Payment recorded" : "Refund recorded",
       entityType: "job",
       entityId: body.jobId,
-      before,
+      before: { payment: job.data.payment },
       after: { payment: updated.payment, amountInr: body.amountInr, method: body.method, reference: body.reference },
     });
     res.status(201).json({ record, job: updated });
@@ -86,8 +122,8 @@ export function paymentsRouter(deps: { payments: AggregateStore<PaymentRecord>; 
 
 /**
  * Payment provider webhook. Mounted before authentication and JSON parsing: the provider's signature on the raw
- * body is the authentication. Always answers 200 to a correctly signed call so the provider stops retrying;
- * anything unexpected is logged and left for operations.
+ * body is the authentication. Answers 200 once the money is recorded and the job agrees with it. If a save fails it
+ * answers with an error, so the provider sends the call again, and the next one finishes what is missing.
  */
 export function paymentWebhookRouter(deps: { gateway: PaymentGateway; jobs: AggregateStore<OpsJob>; payments: AggregateStore<PaymentRecord>; audit: AuditLog }) {
   const router = Router();
@@ -112,32 +148,48 @@ export function paymentWebhookRouter(deps: { gateway: PaymentGateway; jobs: Aggr
         return;
       }
       const stored = await deps.jobs.get(event.jobId);
-      if (!stored || stored.data.paymentLink?.id !== event.linkId) {
-        log("payment webhook for unknown job or link", { jobId: event.jobId, linkId: event.linkId });
+      if (!stored) {
+        log("payment webhook for unknown job", { jobId: event.jobId, linkId: event.linkId });
         res.json({ status: "ignored" });
         return;
       }
-      if (stored.data.payment !== "PENDING") {
+      // The signature and our own reference say whose money this is; which of the job's links was paid does not matter.
+      const system: Actor = { id: `${deps.gateway.provider}-webhook`, name: "Payment gateway", roles: [], system: true };
+      const correlationId = (res.locals.correlationId as string | undefined) ?? null;
+      const id = recordId(deps.gateway.provider, event.paymentId);
+      const known = await deps.payments.get(id);
+      const record: PaymentRecord = known?.data ?? {
+        id, jobId: event.jobId, kind: "PAYMENT", amountInr: event.amountInr, method: "GATEWAY",
+        reference: event.paymentId, note: `${deps.gateway.provider}${event.method ? ` · ${event.method}` : ""}`, recordedAt: new Date().toISOString(), recordedBy: system.name,
+      };
+      if (!known) await deps.payments.save(id, record, 0);
+
+      const job = stored.data;
+      const { netInr } = balance(await recordsOf(deps.payments, event.jobId));
+      const audit = (action: string, after: OpsJob) => deps.audit.append({
+        id: randomUUID(), at: new Date().toISOString(), actorId: system.id, actorName: system.name, action, entityType: "job", entityId: event.jobId,
+        before: { payment: job.payment }, after: { payment: after.payment, amountInr: event.amountInr, reference: event.paymentId }, correlationId,
+      });
+      if (job.payment === "PENDING" && netInr >= job.priceInr) {
+        const extra = netInr - job.priceInr;
+        const review = extra > 0 && job.status !== "CANCELLED" ? { at: record.recordedAt, reason: "More was paid than the price.", amountInr: extra } : null;
+        await audit("Payment received online", await runJobAction(deps.jobs, event.jobId, { type: "MARK_PAID" }, system, correlationId, { paymentReview: review }));
+        res.json({ status: "recorded" });
+        return;
+      }
+      // Money that does not settle the booking: too little, or paid again. Shown to staff until it is returned.
+      const wrong = job.payment === "PENDING" ? { reason: "Less was paid than the price.", amountInr: netInr }
+        : job.payment === "PAID" ? { reason: "The customer paid twice.", amountInr: netInr - job.priceInr }
+        : job.payment === "REFUNDED" && !known ? { reason: "Paid again after the refund.", amountInr: event.amountInr + (job.paymentReview?.amountInr ?? 0) }
+        : null; // a refund is already due and covers everything received
+      if (!wrong || wrong.amountInr <= 0 || job.paymentReview?.amountInr === wrong.amountInr) {
         res.json({ status: "already-recorded" });
         return;
       }
-      if (event.amountInr < stored.data.priceInr) {
-        log("payment webhook amount lower than price", { jobId: event.jobId, amountInr: event.amountInr, priceInr: stored.data.priceInr });
-        res.json({ status: "needs-review" });
-        return;
-      }
-      const system: Actor = { id: `${deps.gateway.provider}-webhook`, name: "Payment gateway", roles: [], system: true };
-      const job = await runJobAction(deps.jobs, event.jobId, { type: "MARK_PAID" }, system, (res.locals.correlationId as string | undefined) ?? null);
-      const record: PaymentRecord = {
-        id: randomUUID(), jobId: event.jobId, kind: "PAYMENT", amountInr: event.amountInr, method: "GATEWAY",
-        reference: event.paymentId, note: `${deps.gateway.provider}${event.method ? ` · ${event.method}` : ""}`, recordedAt: new Date().toISOString(), recordedBy: system.name,
-      };
-      await deps.payments.save(record.id, record, 0);
-      await deps.audit.append({
-        id: randomUUID(), at: record.recordedAt, actorId: system.id, actorName: system.name, action: "Payment received online", entityType: "job", entityId: event.jobId,
-        before: { payment: "PENDING" }, after: { payment: job.payment, amountInr: event.amountInr, reference: event.paymentId }, correlationId: (res.locals.correlationId as string | undefined) ?? null,
-      });
-      res.json({ status: "recorded" });
+      log("payment needs review", { jobId: event.jobId, reason: wrong.reason });
+      const flagged = await deps.jobs.save(event.jobId, { ...job, paymentReview: { at: record.recordedAt, ...wrong }, audit: [...job.audit, { at: record.recordedAt, actor: system.id, action: `Payment to check: ${wrong.reason}` }] }, stored.version);
+      await audit("Payment received that needs a check", flagged.data);
+      res.json({ status: "needs-review" });
     } catch (error) {
       next(error);
     }

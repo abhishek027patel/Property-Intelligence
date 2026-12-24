@@ -41,6 +41,8 @@ export function apply(job: OpsJob, action: Action, actor: string, at: string): R
   switch (action.type) {
     case "MARK_PAID":
       if (job.payment !== "PENDING") return fail("Payment is not pending.");
+      // The link can still be paid after a cancellation: the money is due back at once.
+      if (job.status === "CANCELLED") return withAudit(job, actor, "Payment received after cancellation; refund due", at, { payment: "REFUND_PENDING" });
       return withAudit(job, actor, "Payment recorded", at, { payment: "PAID" });
 
     case "SCHEDULE":
@@ -117,7 +119,7 @@ export function apply(job: OpsJob, action: Action, actor: string, at: string): R
 /** Primary next actions to show for a job, in order. */
 export function availableActions(job: OpsJob): Action["type"][] {
   const actions: Action["type"][] = [];
-  if (job.payment === "PENDING") actions.push("MARK_PAID");
+  if (job.payment === "PENDING" && job.status !== "CANCELLED") actions.push("MARK_PAID");
   if (job.payment === "REFUND_PENDING") actions.push("MARK_REFUNDED");
   switch (job.status) {
     case "REQUESTED":

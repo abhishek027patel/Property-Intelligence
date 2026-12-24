@@ -5,6 +5,7 @@ import type { PaymentGateway, PaymentLink, PaymentWebhookEvent } from "./integra
 /**
  * Razorpay Payment Links (India: UPI, cards, net banking, wallets). Plain HTTPS, no SDK.
  * - Create: POST /v1/payment_links (amount in paise, reference_id = our job id, callback to the customer site).
+ * - Cancel: POST /v1/payment_links/{id}/cancel. A payment that still arrives is handled by the webhook.
  * - Confirm: webhook `payment_link.paid`, signed with HMAC-SHA256 of the raw body (X-Razorpay-Signature).
  * Keys come only from environment variables; errors never include them.
  */
@@ -46,6 +47,15 @@ export class RazorpayGateway implements PaymentGateway {
     const data = (await res.json()) as { id?: string; short_url?: string; expire_by?: number };
     if (!data.id || !data.short_url) throw new ProblemError(502, "payment-provider-error", "Payment provider error", "Unexpected response.");
     return { id: data.id, url: data.short_url, expiresAt: data.expire_by ? new Date(data.expire_by * 1000).toISOString() : null };
+  }
+
+  async cancelPaymentLink(linkId: string): Promise<void> {
+    const res = await this.o.fetch(`${this.o.baseUrl}/v1/payment_links/${encodeURIComponent(linkId)}/cancel`, {
+      method: "POST",
+      headers: { authorization: `Basic ${Buffer.from(`${this.o.keyId}:${this.o.keySecret}`).toString("base64")}` },
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) throw new ProblemError(502, "payment-provider-error", "Payment provider error", `The payment link could not be cancelled (${res.status}).`);
   }
 
   verifyWebhook(rawBody: Buffer, signature: string | undefined): boolean {

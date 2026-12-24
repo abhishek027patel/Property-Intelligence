@@ -123,6 +123,8 @@ export type PaymentWebhookEvent = { kind: "PAID"; linkId: string; jobId: string;
 export interface PaymentGateway {
   readonly provider: string;
   createPaymentLink(input: { jobId: string; amountInr: number; description: string; customer: { name: string; email: string | null }; callbackUrl: string }): Promise<PaymentLink>;
+  /** Stops a link from being paid (booking cancelled, or paid another way). Throws when the provider refuses or does not answer. */
+  cancelPaymentLink(linkId: string): Promise<void>;
   /** Checks the provider's signature on the raw webhook body. */
   verifyWebhook(rawBody: Buffer, signature: string | undefined): boolean;
   parseWebhook(body: unknown): PaymentWebhookEvent | null;
@@ -133,6 +135,7 @@ export class NotConfiguredPayments implements PaymentGateway {
   async createPaymentLink(): Promise<PaymentLink> {
     throw notConfigured("Payment gateway");
   }
+  async cancelPaymentLink(): Promise<void> {}
   verifyWebhook(): boolean {
     return false;
   }

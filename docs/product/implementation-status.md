@@ -767,3 +767,17 @@ Not done: a test with real voices, accents and phones.
 👤 To test on a real phone: an inspection sent back by QA. To test after deployment: a session longer than five minutes with two copies of the customer site.
 
 Not done: the Java inspection service (not in use) reopens the inspection too, but does not send QA's reason yet.
+
+## 58. Fixes from the application audit, step 2: payments and reports — 24 Dec 2026
+
+- ✅ **A payment always has its record.** The record is saved first, under an id made from the payment's reference, and the booking second. If a save fails, the same request again (Razorpay repeats its call by itself) finishes it, without counting the money twice. A job can no longer be marked paid or refunded without an amount, method and reference.
+- ✅ **Full price only** (decided 24 Dec 2026). Staff record the whole amount due; part payments are refused. A refund smaller than what was received needs its reason in the note.
+- ✅ **Payments after a cancellation go to refund at once.** Cancelling a booking, or recording a manual payment, also closes its Razorpay link.
+- ✅ **Paid twice, or too little**: the booking says so on the dashboard, the board and its own page until the money is returned or the rest is paid. The reconciliation view compares records and status in every state.
+- ✅ **Delivery, scheduling, submission and dispute refunds can be tried again** when a save fails. The customer's copy of the report is saved before the job is marked delivered, so "your report is ready" is never sent for a report that does not open. QA's items are saved together with the submission.
+
+Good to know: if the last save of a delivery fails, the approved report can be open to the customer for the moments until staff press Deliver again.
+
+👤 To test with Razorpay's test keys: paying a link, paying after a cancellation, closing a link.
+
+Not done: the Java services (not in use) keep the older payment rules.
