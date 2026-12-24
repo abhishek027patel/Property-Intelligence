@@ -82,7 +82,8 @@ test("a colour for one thing does not restyle the whole home", () => {
   for (const t of ["make the sofa white", "a white sofa"]) {
     const r = run(plan(), t);
     assert.equal(r.data.style, null, t);
-    assert.equal(r.notUnderstood.length, 1, t);
+    assert.equal(r.data.items.find((i) => i.type === "SOFA")!.finish, "white", t);
+    assert.deepEqual(r.notUnderstood, [], t);
   }
 });
 

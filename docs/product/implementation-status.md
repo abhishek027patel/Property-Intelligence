@@ -713,4 +713,14 @@ Still switched off (`STUDIO_ENABLED`).
 - ✅ Shown to people without designs yet. Everyone else sees their designs, as before.
 - ✅ Better starting plans: in the 1BHK and 2BHK the sofa now faces the TV and beds stand with their head to a wall. On the flat plan this did not show; in 3D it did.
 
-Not done: a test on real phones; voice input; a colour for one piece of furniture by chat (“a cream rug” adds a rug and does not say that the colour was left out).
+Not done: a test on real phones; voice input.
+
+## 54. Design Studio, part 17: colours for one piece of furniture (SSOT 137.3, 137.5) — 24 Dec 2026
+
+- ✅ **By chat**: “add a cream rug”, “make the sofa dark green”, “make the wardrobes white”, “make the sofa dark green and the bed in bedroom 2 blue”. No AI. The plan, 3D, photo-quality images and the parts list all use it.
+- ✅ **The customer's own words are kept** (`@pi/domain/design-finish`), with materials: “brown leather”. The drawings show colours; what they cannot show (leather, stripes, a red plant) is said.
+- ✅ **Nothing is dropped silently**: “a round rug” adds a rug and says that “round” was not done.
+- ✅ “A walnut bed” colours the frame, “a green bed” its cover. A colour can say which piece is meant (“remove the blue armchair”).
+- ✅ “Add a small sofa” now adds one; before, it made the existing sofa smaller.
+
+Not done: a colour for the kitchen worktop or for cushions and curtains.

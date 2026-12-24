@@ -19,7 +19,7 @@ test("every kind of item fills its own size exactly, and never goes past it", ()
   for (const type of ITEM_TYPE_KEYS) {
     const i = item(type), d = design([i]);
     for (const open of [false, true]) {
-      const { body } = furnitureOf(d, i, paletteFor(null), null, open);
+      const { body } = furnitureOf(d, i, paletteFor(null), { wood: null, cloth: null }, open);
       const low = (k: "x" | "y" | "z", s: "w" | "h" | "d") => Math.min(...body.map((b) => b[k] - b[s] / 2)), high = (k: "x" | "y" | "z", s: "w" | "h" | "d") => Math.max(...body.map((b) => b[k] + b[s] / 2));
       const by = type === "RUG" ? 1.1 : 0.6;
       near(low("x", "w"), -i.width / 2, `${type} left`, by); near(high("x", "w"), i.width / 2, `${type} right`, by);

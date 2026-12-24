@@ -5,6 +5,7 @@
  * (wall cabinets, a loft, a tap): it belongs to the item but not to its size.
  */
 import type { DesignData, DesignItem, FitModule, StylePalette } from "@pi/domain/design";
+import type { OwnColours } from "@pi/domain/design-style";
 import { fitOf, loftHeight, wallCabinets, WALL_CABINET } from "@pi/domain/design-modules";
 
 /** wood: grain over the colour; glow: a lamp, bright when the lights are on. */
@@ -21,12 +22,12 @@ export function shade(hex: string, f: number): string {
   return "#" + [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16); return Math.round(c + (to - c) * k).toString(16).padStart(2, "0"); }).join("").toUpperCase();
 }
 
-/** colour: the item's own finish when it has one we can draw. */
-export function furnitureOf(data: DesignData, item: DesignItem, palette: StylePalette, finish: string | null, open = false): Furniture {
+/** own: the colours the customer chose for this item, when they can be drawn. */
+export function furnitureOf(data: DesignData, item: DesignItem, palette: StylePalette, own: OwnColours, open = false): Furniture {
   const { width: W, depth: D, height: H } = item, body: Part[] = [], above: Part[] = [];
   const L = -W / 2, R = W / 2, B = -D / 2, F = D / 2;
-  const woods = new Set<string>(), tone = (f: number) => { const c = shade(finish ?? palette.wood, f); woods.add(c); return c; };
-  const wood = tone(0), cloth = finish ?? palette.fabric, soft = shade(cloth, 0.12);
+  const woods = new Set<string>(), tone = (f: number) => { const c = shade(own.wood ?? palette.wood, f); woods.add(c); return c; };
+  const wood = tone(0), cloth = own.cloth ?? palette.fabric, soft = shade(cloth, 0.12);
   // By edges: left, right, bottom, top, back, front.
   const make = (list: Part[], shape: Part["shape"], x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, colour: string, surface: Surface = woods.has(colour) ? "wood" : "matte") => {
     if (x1 - x0 > 0.5 && y1 - y0 > 0.5 && z1 - z0 > 0.5) list.push({ shape, x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, w: x1 - x0, h: y1 - y0, d: z1 - z0, colour, surface });
@@ -184,7 +185,7 @@ export function furnitureOf(data: DesignData, item: DesignItem, palette: StylePa
       break;
     }
     case "FRIDGE": {
-      const split = H * 0.66, c = finish ?? "#C9CED3";
+      const split = H * 0.66, c = own.wood ?? "#C9CED3";
       pad(L, R, 20, H, B, F - 45, shade(c, -0.12), "metal");
       box(L + 40, R - 40, 0, 25, B + 40, F - 80, DARK);
       pad(L, R, 30, split - 5, F - 50, F - 14, c, "metal"); pad(L, R, split + 5, H, F - 50, F - 14, c, "metal");
