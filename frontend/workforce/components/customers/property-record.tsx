@@ -13,7 +13,7 @@ import { useStaffRole } from "@/lib/auth/roles";
 import NeedsApi from "@/components/shell/needs-api";
 
 type Detail = {
-  property: { id: string; title: string; location: string; type: string; source: string; intent: string; createdAt: string; mergedInto?: string | null };
+  property: { id: string; title: string; location: string; type: string; source: string; intent: string; createdBy: string; createdAt: string; mergedInto?: string | null };
   customerName: string | null;
   reportPublished: boolean;
   jobs: OpsJob[];
