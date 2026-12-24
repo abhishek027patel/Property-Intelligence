@@ -65,6 +65,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 - Build: `pnpm build`, `pnpm build:figma`, `pnpm build:v0`, `pnpm build:workforce`
 - Docker: `pnpm docker:build`, `pnpm docker:up`
 - Tests: `pnpm test` (Node's built-in test runner on `*.test.ts`, no extra dependencies).
+- Journeys: `DATABASE_URL=… node journeys/run.mjs` in `e2e/` (empty database): people working through the screens on the real API. Extend it when you add a step to the booking, inspection or report flow.
 - Lint: `pnpm lint` (ESLint: TypeScript, React hooks, jsx-a11y, Next.js; CI allows no warnings) and `pnpm lint:py` (Ruff for the Python services).
 
 ## Required workflow

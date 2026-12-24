@@ -842,3 +842,13 @@ Not done: 3D files that staff started to upload for the catalogue and did not fi
 👤 To open the Studio: `devops/kubernetes/README.md`, “Opening the Studio”.
 
 Not done: tried on a real cluster (there is none yet), with a 9 MB photo.
+
+## 64. Fixes from the application audit, step 5, part 4: tests through the screens — 25 Dec 2026
+
+- ✅ **Journeys** (`e2e/journeys`, in CI on every change to these parts): a buyer adds a flat and books; the lead adds an inspector; operations record the payment and plan the visit; the inspector does the checklist on a phone with a photo; QA sends it back; the inspector corrects it; QA approves and writes the report; operations deliver it; the buyer reads it with the photo. Then sign-ins that outlast their tokens, and a board with 150 jobs. On the production builds, the real API and PostgreSQL. A stand-in signs people in: it follows Keycloak's one-time refresh tokens.
+- ✅ **Scheduling works at the first try.** Found by the journey: the form showed an inspector as chosen but sent none when the list arrived after the form.
+- ✅ **Staff can write their own checklist in production.** The first checklist was only added with sample data; without it there was nothing to start the next version from.
+
+Run it: `DATABASE_URL=… node journeys/run.mjs` in `e2e/`, with an empty database.
+
+Not done: a vendor's journey from quote to finished project (tested through the API only), and the phone apps.

@@ -28,6 +28,7 @@ jobs:
       packages: ${{ steps.pick.outputs.packages }}
       render: ${{ steps.pick.outputs.render }}
       monolith: ${{ steps.pick.outputs.monolith }}
+      journeys: ${{ steps.pick.outputs.journeys }}
       node: ${{ steps.pick.outputs.node }}
       dotnet: ${{ steps.pick.outputs.dotnet }}
       kong: ${{ steps.pick.outputs.kong }}
@@ -274,6 +275,42 @@ jobs:
           sleep 1  # the audit row is written right after the response
           curl -sf -H "x-actor-role: security_admin" "http://localhost:8080/v1/admin/audit?entityId=JOB-2041" | grep -q "Report draft started"
 
+  # People doing their work through the screens, on the real API and PostgreSQL (e2e/journeys): add a property, book,
+  # inspect, send back, correct, approve, deliver, read; sign-ins that outlast their tokens; a board with 150 jobs.
+  journeys:
+    name: Journeys through the screens
+    needs: changes
+    if: needs.changes.outputs.journeys == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pi
+          POSTGRES_PASSWORD: pi
+          POSTGRES_DB: journeys
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pi" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - name: Build, start and walk through
+        working-directory: e2e
+        env: { DATABASE_URL: "postgres://pi:pi@localhost:5432/journeys" }
+        run: |
+          npm install --no-audit --no-fund --no-package-lock --loglevel=error
+          node journeys/run.mjs
+      - name: What the screens showed when it failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with: { name: journeys, path: e2e/results/journeys/, retention-days: 14 }
+
   ms-java:
     name: Microservice · ${{ matrix.service }}
     needs: changes
@@ -477,7 +514,7 @@ jobs:
   result:
     name: CI result
     runs-on: ubuntu-latest
-    needs: [changes, frontend, mobile, packages, render-worker, backend-monolith, ms-java, ms-python, ms-node, ms-dotnet, gateway-kong, docker, identity, kubernetes]
+    needs: [changes, frontend, mobile, packages, render-worker, backend-monolith, journeys, ms-java, ms-python, ms-node, ms-dotnet, gateway-kong, docker, identity, kubernetes]
     if: always()
     steps:
       - name: Every needed job passed
