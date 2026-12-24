@@ -24,6 +24,24 @@ test("the scene: closed inside a room, open from above with the walls in the way
   assert.deepEqual(file({ roomId: living, camera: cam }).json.camera, cam);
 });
 
+test("detail: every piece in the design's own size and colours; decoration only in the room that is shown, clear of doors, and said", () => {
+  type Item = { detail: Record<string, unknown> | null; decor: { kind: string }[] };
+  const items = (f: ReturnType<typeof file>) => f.json.items as Item[], room = file({ roomId: living }), at = (id: string) => data.items.findIndex((i) => i.id === id);
+  data.items.forEach((i, n) => { const d = items(room)[n]!.detail!; assert.deepEqual([d.type, d.w, d.d, d.h], [i.type, i.width * 0.001, i.depth * 0.001, i.height * 0.001]); });
+  const counter = items(room)[at("counter")]!.detail as { modules: { type: string; width: number }[]; w: number };
+  assert.ok(Math.abs(counter.modules.reduce((s, m) => s + m.width, 0) - counter.w) < 0.002);
+  assert.ok(items(room)[at("dining")]!.decor.length > 0);
+  assert.equal(items(room)[at("counter")]!.decor.length, 0, "not in rooms that are not shown");
+  assert.ok(items(file({ roof: true })).every((i) => i.decor.length === 0));
+  assert.match(String(room.json.label), /decoration is added/);
+  const walls = room.json.decor as { kind: string; x: number; z: number }[], home = data.rooms.find((r) => r.id === living)!;
+  assert.equal(walls.filter((w) => w.kind === "curtain").length, 1);
+  for (const w of walls) assert.ok(w.x >= home.x / 1000 - 0.01 && w.x <= (home.x + home.width) / 1000 + 0.01 && w.z >= home.y / 1000 - 0.01 && w.z <= (home.y + home.depth) / 1000 + 0.01, w.kind);
+  // A kitchen that is already there: its inside is not made up.
+  const there = { ...data, items: data.items.map((i) => (i.id === "counter" ? { ...i, status: "EXISTING" as const } : i)) };
+  assert.equal((sceneFile({ data: there, products: [], view: { roomId: living, camera: null, roof: false, time: "DAY" } }, { samples: 8 }).json.items as Item[])[at("counter")]!.detail, null);
+});
+
 test("settings: a token that would travel in the open is refused", () => {
   const token = "t".repeat(32);
   assert.throws(() => settings({ RENDER_API_URL: "http://api.example.com", RENDER_WORKER_TOKEN: token }), /https/);

@@ -10,7 +10,7 @@
  * - Pure function: the same request on the same design gives the same result.
  */
 import { atWall, fitOf, type KitchenShape } from "./design-modules.ts";
-import { createDesignEditor, homeRooms, lower, MAIN_DOOR } from "./design-editor.ts";
+import { createDesignEditor, GOES_WITH, homeRooms, lower, MAIN_DOOR } from "./design-editor.ts";
 import { finishIn, notDrawn } from "./design-finish.ts";
 import { STYLE_PRESETS } from "./design-style.ts";
 import { compassIn, MAIN_ROOM, ROOM_WORDS } from "./design-words.ts";
@@ -175,9 +175,13 @@ function mentions(text: string): { start: number; end: number }[] {
   return found.sort((a, b) => a.start - b.start);
 }
 
+/** Between a piece and the piece that says where it goes: "chairs around the dining table". */
+const BESIDE = /^ (?:at|around|round|to|for|by|near|beside|next to|on (?:each|either|both) sides? of|in front of|under) (?:(?:the|my|our) )?(?:[\w-]+ ){0,3}$/i;
 /** "Remove the sofa and the TV" → one part per item, when the items are a plain list. */
 function perItem(part: string): string[] {
   const m = mentions(part);
+  // "A rug and a coffee table in front of the sofa": the sofa says where, for both.
+  if (m.length > 2 && BESIDE.test(part.slice(m.at(-2)!.end, m.at(-1)!.start))) m.pop();
   const listed = m.length > 1 && m.slice(1).every((x, i) => /^\s*(,|and|,\s*and|&|\+)\s*((an?|the|our|my|one|two|three|four|five|six|\d|some|new|small|big)\s+)*(?:(?!in |with |to |of |for |on |at )[a-z-]+ ){0,3}$/i.test(part.slice(m[i]!.end, x.start)));
   if (!listed || SWAP.test(part)) return [part];
   // What describes the first item ("a red sofa") is not said of the next.
@@ -362,6 +366,20 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     const before = m ? (/\b(\d|one|two|three|four|five|six|pair of|couple of)\s+(?:\w+\s+)?$/i.exec(t.slice(0, m.start))?.[1]?.toLowerCase() ?? null) : null;
     const plural = m ? /[^s]s$/i.test(t.slice(m.start, m.end)) : false;
     return said(ed.add(item, rooms, before === null ? (plural ? 2 : 1) : Number(before) || COUNTS.indexOf(before) + 1 || 2, wall));
+  };
+
+  /**
+   * "4 chairs around the dining table", "a bedside table next to the bed": the second piece says where, it is not a second
+   * thing to add. findSpot() puts them together, so only the first piece is left, and the room of the second.
+   */
+  const together = (t: string): { text: string; room?: DesignRoom } => {
+    const [a, b, more] = mentions(t);
+    if (!a || !b || more) return { text: t };
+    const type = typeIn(t.slice(a.start, a.end))[0], partners = typeIn(t.slice(b.start, b.end)), link = BESIDE.test(t.slice(a.end, b.start));
+    const near = type && link ? ed.data.items.filter((i) => partners.includes(i.type) && GOES_WITH[type]?.includes(i.type)) : [];
+    if (!near.length) return { text: t };
+    const rooms = roomsIn(t), here = rooms.length ? near.filter((i) => rooms.some((r) => r.id === i.roomId)) : near;
+    return { text: `${t.slice(0, a.end)}${t.slice(b.end)}`, room: ed.room((here[0] ?? near[0]!).roomId) };
   };
 
   const move = (item: DesignItem, t: string) => {
@@ -654,7 +672,8 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
 
   const hadLights = Boolean(data.lights?.length);
   const said = parts(tidy(text));
-  for (const t of said) {
+  for (const words of said) {
+    const beside = ADD.test(words) ? together(words) : { text: words }, t = beside.text;
     if ((!NEGATIVE.test(t) || /\bno lights?\b/i.test(t)) && readLooks(t)) continue;
     if (!NEGATIVE.test(t) && readSurface(t)) continue;
     if (!NEGATIVE.test(t) && (readNorth(t) || readInside(t) || readOpening(t) || readRoom(t))) {
@@ -683,7 +702,7 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     // "I want the sofa in green" is about the sofa that is there.
     else if (/\b(need|want)\b/i.test(t) && /\b(the|my|our)\b/i.test(t) && readFinish(t)) ok = true;
     else if (ADD.test(t) && typeIn(t).length && ((!BIGGER.test(t) && !SMALLER.test(t)) || NEW_ONE.test(t))) {
-      addItem(typeIn(t), t);
+      addItem(typeIn(t), t, beside.room);
       ok = true;
     } else if ((BIGGER.test(t) || SMALLER.test(t) || SIZE.test(t)) && (typeIn(t).length || /\b(it|this|that)\b/i.test(t)))
       ok = withItem(t, (i) => {
@@ -713,7 +732,7 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     const onWall = /\b(against|along|by the|away from)\b/i.test(t) && /\bwall\b/i.test(t) && (WALL_WORDS.some(([, re]) => re.test(t)) || compassIn(t) !== null) && !(ADD.test(t) && AWAY.test(t));
     const where = ok && !onWall ? PLACED.exec(t)?.[0] : undefined;
     if (where && !notUnderstood.includes(where)) notUnderstood.push(where);
-    const quoted = t.length > 120 ? `${t.slice(0, 117)}…` : t;
+    const quoted = words.length > 120 ? `${words.slice(0, 117)}…` : words;
     if (!ok && !notUnderstood.includes(quoted)) notUnderstood.push(quoted);
   }
   // The same sentence about two counters is said once.

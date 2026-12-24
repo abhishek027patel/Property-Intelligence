@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { footprint, openingLine, templateById, type DesignItem } from "@pi/domain/design";
-import { STORY, STORY_PLAN } from "@pi/domain/design-story";
+import { STORY, STORY_PICTURES, STORY_PLAN } from "@pi/domain/design-story";
 import { paletteFor } from "@pi/domain/design-style";
 import { watchStory } from "@pi/web-motion/story";
 
@@ -29,17 +29,29 @@ function PlanPicture() {
   );
 }
 
+const APART = new Set(STORY_PICTURES.filter((p) => p.near.length).map((p) => p.name));
+/** The step from which the camera stands where it stands in this step: a room keeps its place while it changes. */
+const cameraFrom = (n: number): number => { const at = (i: number) => JSON.stringify(STORY_PICTURES.find((p) => p.name === STORY[i]?.id)?.view.camera ?? i); return n > 0 && at(n - 1) === at(n) ? cameraFrom(n - 1) : n; };
+
 /** One home, designed by the messages that pass: the start page's answer to "what does this do?". */
 export default function Story({ onStart }: { onStart: () => void }) {
-  const root = useRef<HTMLDivElement>(null), [near, setNear] = useState(false), steps = STORY.length + 1;
+  const root = useRef<HTMLDivElement>(null), steps = STORY.length + 1;
+  /** Pictures are fetched a step ahead of the reader, not by everyone who came to write a message. */
+  const [ready, setReady] = useState(0);
   useEffect(() => watchStory(root.current!, steps), [steps]);
   useEffect(() => {
-    // The pictures are fetched once someone scrolls this far, not by everyone who came to write a message.
-    const seen = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { setNear(true); seen.disconnect(); } });
-    seen.observe(root.current!);
+    const seen = new IntersectionObserver((e) => { const far = Math.max(0, ...e.filter((x) => x.isIntersecting).map((x) => Number((x.target as HTMLElement).dataset.step) + 1)); setReady((had) => Math.max(had, far)); }, { rootMargin: "150% 0px" });
+    for (const x of root.current!.querySelectorAll("[data-step]")) seen.observe(x);
     return () => seen.disconnect();
   }, []);
-  const scene = (n: number) => ({ "--i": n }) as CSSProperties;
+  const scene = (n: number) => ({ "--i": n, "--c": cameraFrom(n) }) as CSSProperties;
+  /** Two shapes of the same picture, made ready for their size: the image service has nothing to add. */
+  const layer = (name: string, n: number, alt: string, kind: "far" | "near") => (
+    <picture className={kind}>
+      <source media="(max-aspect-ratio: 1/1)" srcSet={n < ready ? `/story/${name.replace(/(-near)?$/, "-tall$1")}.webp` : undefined} width={800} height={1200} />
+      <img src={n < ready ? `/story/${name}.webp` : undefined} alt={alt} width={1600} height={900} decoding="async" />
+    </picture>
+  );
   return (
     <section className="st-story-section" id="story" aria-labelledby="story-title">
       <h2 id="story-title">See a home take shape</h2>
@@ -49,17 +61,14 @@ export default function Story({ onStart }: { onStart: () => void }) {
           <figure className="st-scene" style={scene(n)}>
             {s.picture === null ? <PlanPicture /> : (
               <>
-                {/* Two shapes of the same picture, made ready for their size: the image service has nothing to add. */}
-                <picture>
-                  <source media="(max-aspect-ratio: 1/1)" srcSet={near ? `/story/${s.id}-tall.webp` : undefined} width={900} height={1350} />
-                  { }
-                  <img src={near ? `/story/${s.id}.webp` : undefined} alt={s.picture} width={1600} height={900} decoding="async" />
-                </picture>
-                <figcaption>Conceptual image, made in the Studio</figcaption>
+                {layer(s.id, n, s.picture, "far")}
+                {/* The furniture in front, on its own: it comes closer than the room behind it. */}
+                {APART.has(s.id) && layer(`${s.id}-near`, n, "", "near")}
+                <figcaption>Conceptual image. Small decoration is added.</figcaption>
               </>
             )}
           </figure>
-          <div className="st-story-say">
+          <div className="st-story-say" data-step={n} style={scene(n)}>
             <p className="st-you"><span className="sr-only">Message: </span>{s.message}</p>
             <p className="st-reply note"><span className="sr-only">Studio: </span>{s.reply}</p>
           </div>
@@ -68,10 +77,10 @@ export default function Story({ onStart }: { onStart: () => void }) {
       <div className="st-story-step">
         <figure className="st-scene last" style={scene(STORY.length)}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={near ? "/story/home.webp" : undefined} alt="The whole home from above, without its roof: every room furnished as designed." width={1600} height={900} decoding="async" />
-          <figcaption>Conceptual image, made in the Studio</figcaption>
+          <img src={STORY.length < ready ? "/story/home.webp" : undefined} alt="The whole home from above, without its roof: every room furnished as designed." width={1600} height={900} decoding="async" />
+          <figcaption>Conceptual image. Small decoration is added.</figcaption>
         </figure>
-        <div className="st-story-say end">
+        <div className="st-story-say end" data-step={STORY.length} style={scene(STORY.length)}>
           <h2>Every room, from one conversation</h2>
           <p>Each message is saved as its own version, so you can always go back. Room sizes are estimates until you add your own.</p>
           <button type="button" className="st-button" onClick={onStart}>Start designing</button>

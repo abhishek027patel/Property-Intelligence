@@ -724,3 +724,18 @@ Not done: a test on real phones; voice input.
 - ✅ “Add a small sofa” now adds one; before, it made the existing sofa smaller.
 
 Not done: a colour for the kitchen worktop or for cushions and curtains.
+
+## 55. Design Studio, part 18: rooms that look real (`studio-3d-plan.md` phases 5 and 6; SSOT 137.1, 137.4, 137.6) — 24 Dec 2026
+
+Still switched off (`STUDIO_ENABLED`). For customers' own images and for the start page alike: both come from the same worker.
+
+- ✅ **Furniture and appliances with real detail**: sofas and beds with cushions and folds, wooden tables with grain, kitchens with a sink, tap, hob and chimney, refrigerator, washing machine, wardrobes, wash basin, toilet, shower, TV, rugs. Our own shapes (`workers/render/detail.py`), in the size and colours of the design.
+- ✅ **Real plants** in pots, a few fruit and vases, and a view outside the window: Poly Haven, CC0, listed in `workers/render/models/README.md`.
+- ✅ **Small decoration** (curtains, skirting, prints, lamps, books) makes a room look lived in. It is not part of the design or its cost, keeps clear of doors, and every picture says “Small decoration is added”.
+- ✅ **The start page shows seven steps**: plan, living room by day, redesigned, kitchen, bedroom, bathroom, living room in the evening; then the whole home. The furniture in front moves a little more than the room behind it while the page scrolls, so the room has depth. Only size and opacity change; “reduce motion” still gives an ordinary page.
+- ✅ **Pieces go where they belong**: chairs around the table, bedside tables on both sides of the bed, the coffee table and the rug in front of the sofa. “Add 4 chairs around the dining table” used to add tables.
+- ✅ **A toilet and a wash basin keep 500 mm free in front.** Before, a shower could be put right before a toilet. Older designs may now show this as a notice.
+
+Not in 3D: the 3D view still has its plain shapes; this detail is for pictures only. A bed's headboard is drawn up to 880 mm, though the plan records the lying height only. Existing kitchens and wardrobes are drawn plainly, because their inside is not known.
+
+Not done: detail for desks, bookshelves and bathtubs; a test on a graphics card.
