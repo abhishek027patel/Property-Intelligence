@@ -126,7 +126,7 @@ export function documentsRouter(deps: { documents: AggregateStore<StoredDocument
     const docs = await deps.documents.find({ stored: true, ...(status ? { status } : {}) }, page);
     setNextCursor(res, docs, page);
     const propertyIds = [...new Set(docs.map((d) => d.data.propertyId))];
-    const properties = (await Promise.all(propertyIds.map((id) => deps.properties.get(id)))).filter((p) => p !== null);
+    const properties = await deps.properties.getMany(propertyIds);
     const titles = new Map(properties.map((p) => [p.id, `${p.data.title} · ${p.data.location}`]));
     res.json(
       docs

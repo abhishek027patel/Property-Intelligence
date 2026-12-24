@@ -17,6 +17,7 @@ import type { ReportRecord } from "../reports/reports-module.ts";
 import type { PaymentGateway } from "../../platform/integrations.ts";
 import { defaultSettings, type PlatformSettings } from "../../domain/settings.ts";
 import { quote, type Quote } from "../../domain/pricing.ts";
+import { missingDocuments, type StoredDocument } from "../../domain/documents.ts";
 import { cityServed } from "../../domain/site.ts";
 import { requireFeature } from "../../http/features.ts";
 
@@ -29,6 +30,7 @@ type Deps = {
   properties: AggregateStore<PropertyRecord>;
   workspaces: AggregateStore<PropertyWorkspace>;
   jobs: AggregateStore<OpsJob>;
+  documents: AggregateStore<StoredDocument>;
   payments: PaymentGateway;
   customerAppUrl: string;
   /** Current platform settings (products, prices, offers, cities, switches); falls back to the defaults. */
@@ -132,16 +134,19 @@ export function customerRouter(deps: Deps) {
 
   router.get("/v1/me/properties", requireRole("customer"), async (_req, res) => {
     const actor = res.locals.actor as Actor;
-    // Only this customer's rows: properties they added and their bookings, plus a workspace lookup per property.
+    // Only this customer's rows: properties they added and their bookings; then one query for all their reports and one for all their documents.
     const [properties, jobs, online] = await Promise.all([deps.properties.find({ createdBy: actor.id, mergedInto: null }), deps.jobs.find({ customerId: actor.id }), payOnline()]);
     const mine = properties.map((p) => p.data);
-    const withReport = new Set((await Promise.all(mine.map((p) => deps.workspaces.get(p.id)))).filter((w) => w !== null).map((w) => w.id));
+    const ids = mine.map((p) => p.id);
+    const [withReport, documents] = await Promise.all([deps.workspaces.existing(ids), deps.documents.findIn("propertyId", ids).catch(() => null)]);
     res.json(
       mine
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .map((p) => ({
           id: p.id, title: p.title, location: p.location, type: p.type, createdAt: p.createdAt,
           reportAvailable: withReport.has(p.id),
+          // Left out, not guessed, when the documents cannot be read just now.
+          ...(documents ? { missingDocuments: missingDocuments(documents.map((d) => d.data).filter((d) => d.propertyId === p.id)) } : {}),
           jobs: jobs.map((j) => j.data).filter((j) => j.propertyId === p.id).map((j) => customerJob(j, online)),
         })),
     );

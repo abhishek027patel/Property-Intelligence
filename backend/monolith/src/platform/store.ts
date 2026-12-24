@@ -36,6 +36,12 @@ export type PageOptions = {
 
 export const MAX_PAGE = 1000;
 
+/**
+ * Free-text search over a few fields, newest first. Every word must be found (or `atLeast` of them), ignoring case.
+ * With `orIn`, a word also counts when the row's `field` is one of `values[i]`: a customer's name, say, looked up elsewhere.
+ */
+export type Search = { words: string[]; fields: string[]; atLeast?: number; orIn?: { field: string; values: string[][] }; newestBy: string; limit: number };
+
 export interface AggregateStore<T> {
   get(id: string): Promise<Stored<T> | null>;
   /** Every row. Only for rare, bounded jobs (merges, exports); request paths use find or page. */
@@ -44,6 +50,12 @@ export interface AggregateStore<T> {
   find(match: Match, options?: PageOptions): Promise<Stored<T>[]>;
   /** Rows whose text field equals `value`, ignoring case (e.g. a property's source address). */
   findText(field: string, value: string, options?: PageOptions): Promise<Stored<T>[]>;
+  /** Rows whose field is one of `values`: one query for a page of results, not one per row. No cap; pass a bounded list. */
+  findIn(field: string, values: string[]): Promise<Stored<T>[]>;
+  getMany(ids: string[]): Promise<Stored<T>[]>;
+  /** Which of these ids exist, without reading the rows. */
+  existing(ids: string[]): Promise<Set<string>>;
+  search(search: Search): Promise<Stored<T>[]>;
   /** How many rows match (no cap). */
   count(match: Match): Promise<number>;
   /** Insert (expectedVersion = 0) or update (expectedVersion = current) with events. Throws 409 on a stale version. */
@@ -60,6 +72,8 @@ export interface Outbox {
   markDelivered(eventIds: string[]): Promise<void>;
   /** Try again later, or never again by itself (`retryInSeconds: null`). */
   markFailed(eventId: string, failure: { error: string; handled: string[]; retryInSeconds: number | null }): Promise<void>;
+  /** Deletes a batch of events delivered longer ago than this. */
+  clearDelivered(olderThanDays: number): Promise<void>;
   /** The outboxes behind this one, when it joins several databases. */
   parts?: Outbox[];
 }
@@ -81,6 +95,9 @@ export class MemoryOutbox implements Outbox {
       e.attempts++;
     }
     return due.map(({ event, attempts, handled }) => ({ event, attempts, handled }));
+  }
+  async clearDelivered() {
+    // Memory is gone at the next restart anyway.
   }
   async markFailed(id: string, failure: { handled: string[]; retryInSeconds: number | null }) {
     for (const e of this.events) {
@@ -134,6 +151,32 @@ export class MemoryStore<T> implements AggregateStore<T> {
     return this.page((data) => typeof data[field] === "string" && (data[field] as string).toLowerCase() === wanted, options);
   }
 
+  async findIn(field: string, values: string[]) {
+    const wanted = new Set<unknown>(values);
+    return [...this.rows.values()].filter((r) => wanted.has((r.data as Record<string, unknown>)[field])).map((r) => structuredClone(r));
+  }
+
+  async getMany(ids: string[]) {
+    return [...new Set(ids)].flatMap((id) => { const r = this.rows.get(id); return r ? [structuredClone(r)] : []; });
+  }
+
+  async existing(ids: string[]) {
+    return new Set(ids.filter((id) => this.rows.has(id)));
+  }
+
+  async search(s: Search) {
+    const words = s.words.map((w) => w.toLowerCase());
+    const text = (r: Stored<T>, field: string) => String((r.data as Record<string, unknown>)[field] ?? "");
+    return [...this.rows.values()]
+      .filter((r) => {
+        const hay = s.fields.map((f) => text(r, f)).join(" ").toLowerCase();
+        return words.filter((w, i) => hay.includes(w) || s.orIn?.values[i]?.includes(text(r, s.orIn.field))).length >= (s.atLeast ?? words.length);
+      })
+      .sort((a, b) => text(b, s.newestBy).localeCompare(text(a, s.newestBy)) || (a.id < b.id ? 1 : -1))
+      .slice(0, pageLimit(s.limit))
+      .map((r) => structuredClone(r));
+  }
+
   async save(id: string, data: T, expectedVersion: number, events: DomainEvent[] = []) {
     const current = this.rows.get(id);
     if ((current?.version ?? 0) !== expectedVersion) throw conflict("This record was changed by someone else. Reload and try again.");
@@ -177,6 +220,9 @@ export class PgOutbox implements Outbox {
       [limit, leaseSeconds],
     );
     return rows.sort((a, b) => Number(a.id) - Number(b.id)).map(({ event, attempts, handled }) => ({ event, attempts, handled }));
+  }
+  async clearDelivered(olderThanDays: number) {
+    await this.pool.query("delete from platform.outbox where id in (select id from platform.outbox where delivered_at < now() - $1 * interval '1 day' order by id limit 5000)", [olderThanDays]);
   }
   async markFailed(id: string, failure: { error: string; handled: string[]; retryInSeconds: number | null }) {
     await this.pool.query(
@@ -247,6 +293,50 @@ export class PgStore<T> implements AggregateStore<T> {
     const { rows } = await this.pool.query<Stored<T>>(
       `select id, version, data from ${this.table} where lower(data->>'${field}') = lower($1) and ($2::text is null or id > $2) order by id limit $3`,
       [value, options.after ?? null, pageLimit(options.limit)],
+    );
+    return rows;
+  }
+
+  /** One look in the GIN index per value. */
+  async findIn(field: string, values: string[]) {
+    if (!FIELD.test(field)) throw new Error(`Invalid field ${field}`);
+    if (values.length === 0) return [];
+    const { rows } = await this.pool.query<Stored<T>>(
+      `select t.id, t.version, t.data from unnest($1::text[]) as wanted(v) join ${this.table} t on t.data @> jsonb_build_object('${field}', wanted.v) order by t.id`,
+      [[...new Set(values)]],
+    );
+    return rows;
+  }
+
+  async getMany(ids: string[]) {
+    if (ids.length === 0) return [];
+    const { rows } = await this.pool.query<Stored<T>>(`select id, version, data from ${this.table} where id = any($1::text[])`, [ids]);
+    return rows;
+  }
+
+  async existing(ids: string[]) {
+    if (ids.length === 0) return new Set<string>();
+    const { rows } = await this.pool.query<{ id: string }>(`select id from ${this.table} where id = any($1::text[])`, [ids]);
+    return new Set(rows.map((r) => r.id));
+  }
+
+  /** Reads the table in the database (no index for text inside words), but only the page of results leaves it. */
+  async search(s: Search) {
+    for (const f of [...s.fields, s.newestBy, ...(s.orIn ? [s.orIn.field] : [])]) if (!FIELD.test(f)) throw new Error(`Invalid field ${f}`);
+    const params: unknown[] = [pageLimit(s.limit)];
+    const add = (value: unknown) => `$${params.push(value)}`;
+    const found = s.words.map((w, i) => {
+      const inText = `position(${add(w.toLowerCase())} in hay.t) > 0`;
+      const ids = s.orIn?.values[i];
+      return ids?.length ? `(${inText} or data->>'${s.orIn!.field}' = any(${add(ids)}::text[]))` : `(${inText})`;
+    });
+    const all = s.atLeast === undefined || s.atLeast >= found.length;
+    const where = found.length === 0 ? "" : all ? `where ${found.join(" and ")}` : `where ${found.map((f) => `${f}::int`).join(" + ")} >= ${add(s.atLeast)}::int`;
+    const { rows } = await this.pool.query<Stored<T>>(
+      `select id, version, data from ${this.table}
+       ${found.length ? `cross join lateral (select lower(concat_ws(' ', ${s.fields.map((f) => `data->>'${f}'`).join(", ")})) as t offset 0) hay` : ""}
+       ${where} order by data->>'${s.newestBy}' desc nulls last, id desc limit $1`,
+      params,
     );
     return rows;
   }

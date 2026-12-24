@@ -448,7 +448,7 @@ paths:
   /v1/admin/documents:
     get: { tags: [Workforce], summary: "Documents queue (documents.review)", operationId: documentsQueue, parameters: [{ $ref: "#/components/parameters/PageLimit" }, { $ref: "#/components/parameters/PageCursor" }], responses: { "200": { description: OK } } }
   /v1/admin/properties:
-    get: { tags: [Workforce], summary: "Property search (customers.view)", operationId: searchProperties, responses: { "200": { description: OK } } }
+    get: { tags: [Workforce], summary: "Property search, newest 200 (customers.view); possibleDuplicates counts the same customer's records", operationId: searchProperties, responses: { "200": { description: OK } } }
   /v1/admin/checklists:
     get: { tags: [Workforce], summary: "Checklist versions (checklists.manage, checklists.approve or jobs.view)", operationId: listChecklists, responses: { "200": { description: OK } } }
 

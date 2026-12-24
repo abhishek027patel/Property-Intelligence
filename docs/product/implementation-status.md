@@ -353,7 +353,7 @@ Still open here: dashboards, telemetry in the microservices, end-to-end and acce
 
 - ✅ **Load test at volume** (#92): 100,000 properties, 200 users, one API copy: 974 requests/s, p95 90 ms for reads, 81 ms for the report PDF, 170 ms for writes, no errors. The first run failed at 125 requests/s, because staff list pages were too large and the dashboard read too many jobs; #92 fixed both.
 - ✅ **Database reads that scale** (#85). Request paths read only matching rows (`store.find`, a GIN index per table) instead of whole tables. Staff lists page with `x-next-cursor`. The load test seeds large synthetic data first (100,000 properties by default).
-  - Still whole-table (staff-only, infrequent): admin property search, analytics, the all-payments list and reconciliation. These want SQL aggregates or a search index next.
+  - Still whole-table (staff-only, infrequent): analytics over all time and reconciliation (section 61).
 - ✅ **Security headers** (#86): CSP, HSTS, frame, nosniff, referrer and permissions on all three apps; locked-down headers and no-store on every API response.
 - ✅ **Errors and alerts** (#87):
   - Error pages in every app.
@@ -807,4 +807,15 @@ Database changes: five columns on `platform.outbox` in every area and the table 
 
 👤 At deployment: give PostgreSQL `max_connections` of at least 400, or use PgBouncer; run the load test on staging with 6 copies.
 
-Not done: events that were delivered are kept for ever (when to delete them is a decision). A message that the e-mail, WhatsApp or push service refuses is logged and not tried again.
+Records of delivered events are deleted after 90 days (decided 25 Dec 2026). Not done: a message that the e-mail, WhatsApp or push service refuses is logged and not tried again.
+
+## 61. Fixes from the application audit, step 5, part 1: speed and staff screens — 25 Dec 2026
+
+- ✅ **The staff property list is fast at any size.** The database does the search, and only the page's own bookings are read. Measured with 100,000 properties and bookings on PostgreSQL, 2-core machine: list 0.12 s, search 0.2–0.4 s (before: 4.1 s at 20,000, and nobody else was answered meanwhile). It shows the newest 200.
+- ✅ **Possible duplicates**: the list counts the same customer's own records, which staff can merge; likenesses with other customers' records are on the property's page, which now looks at the whole city instead of its first 1,000 records.
+- ✅ **Payment check and analytics** read a page at a time: 0.5 s and 0.8 s at 100,000 bookings (0.3 s for this month). The payment check puts what does not match first.
+- ✅ **My properties, quotes and the document queue** ask the database once instead of once per row. The customer page gets the missing documents with the list.
+- ✅ **A job says who acts next** (“Waiting for QA to start the review.”) instead of “closed” when the reader has no action.
+- ✅ **Staff navigation in four groups**: a side bar on wide screens, a menu on phones and tablets.
+
+Not done: if text search gets slow far above 100,000 properties, add a trigram index (a database change).

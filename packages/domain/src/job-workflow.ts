@@ -116,6 +116,28 @@ export function apply(job: OpsJob, action: Action, actor: string, at: string): R
   }
 }
 
+/** What the job waits for and who does it, for staff who have no action on it themselves. Null when nothing is left to do. */
+export function waitingFor(job: OpsJob): string | null {
+  if (job.payment === "REFUND_PENDING") return "Waiting for operations to complete the refund.";
+  switch (job.status) {
+    case "REQUESTED":
+      return job.payment === "PENDING" ? "Waiting for the customer's payment." : "Waiting for operations to schedule the inspection.";
+    case "SCHEDULED":
+      return "Waiting for the inspector to start the inspection.";
+    case "IN_PROGRESS":
+      return job.returned ? "Waiting for the inspector to correct the inspection and submit it again." : "Waiting for the inspector to submit the inspection.";
+    case "SUBMITTED":
+      return "Waiting for QA to start the review.";
+    case "QA_REVIEW":
+      return "Waiting for QA to finish the review and approve the report.";
+    case "APPROVED":
+      return "Waiting for operations to deliver the report.";
+    case "DELIVERED":
+    case "CANCELLED":
+      return null;
+  }
+}
+
 /** Primary next actions to show for a job, in order. */
 export function availableActions(job: OpsJob): Action["type"][] {
   const actions: Action["type"][] = [];

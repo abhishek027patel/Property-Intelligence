@@ -9,7 +9,7 @@ import { parse, requirePermission, type Actor } from "../../http/middleware.ts";
 import { ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import type { Integrations } from "../../platform/integrations.ts";
-import type { AggregateStore } from "../../platform/store.ts";
+import { findEvery, type AggregateStore } from "../../platform/store.ts";
 import type { PaymentRecord } from "../payments/payments-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 
@@ -123,7 +123,11 @@ export function managementRouter(deps: Deps) {
 
   router.get("/v1/admin/analytics", requirePermission("analytics.view"), async (req, res) => {
     const { from, to } = range(req.query);
-    const [properties, jobs, payments, cases] = await Promise.all([deps.properties.list(), deps.jobs.list(), deps.payments.list(), deps.cases.list()]);
+    // Only the period asked for, a page at a time, so that other requests are answered in between.
+    const since = (field: string) => (from ? { field, at: from } : undefined);
+    const [properties, jobs, payments, cases] = await Promise.all([
+      findEvery(deps.properties, {}, since("createdAt")), findEvery(deps.jobs, {}, since("requestedAt")), findEvery(deps.payments, {}, since("recordedAt")), findEvery(deps.cases, { kind: "DISPUTE" }, since("createdAt")),
+    ]);
     res.json({
       from, to,
       ...analytics({

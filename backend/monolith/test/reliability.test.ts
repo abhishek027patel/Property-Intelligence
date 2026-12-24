@@ -14,7 +14,8 @@ import { connectionsPerCopy, DATABASE_AREAS, isUnreachable, openDatabases, type 
 import { EventBus, newEvent, NoopPublisher } from "../src/platform/events.ts";
 import { createIntegrations } from "../src/platform/integrations.ts";
 import { MAX_ATTEMPTS, OutboxRelay, retryAfterSeconds } from "../src/platform/outbox-relay.ts";
-import { MemoryOutbox, PgOutbox, type Outbox } from "../src/platform/store.ts";
+import { duplicateCandidates, duplicateSearch } from "../src/domain/property-records.ts";
+import { MemoryOutbox, MemoryStore, PgOutbox, PgStore, type AggregateStore, type Outbox, type Search } from "../src/platform/store.ts";
 
 /** Set to a throw-away PostgreSQL to run the database tests too (CI does). */
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -223,6 +224,14 @@ test("PostgreSQL: two relays, a failing event, and keys shared by two copies", {
     await twoCopiesSendOnce(new PgOutbox(pool), 60);
     assert.equal((await new PgOutbox(pool).pending(10)).length, 0);
 
+    // Old records of sent messages go after 90 days; one that is not sent, or was sent lately, stays.
+    await pool.query("update platform.outbox set delivered_at = now() - interval '91 days' where aggregate_id <> 'J1'");
+    await add("waiting");
+    await pool.query("update platform.outbox set created_at = now() - interval '200 days' where aggregate_id = 'waiting'");
+    await new PgOutbox(pool).clearDelivered(90);
+    assert.deepEqual((await pool.query("select aggregate_id from platform.outbox order by id")).rows.map((r: { aggregate_id: string }) => r.aggregate_id), ["J1", "waiting"]);
+    await pool.query("truncate platform.outbox");
+
     await add("bad");
     const bus = new EventBus(new NoopPublisher());
     bus.subscribe("Booked", "mail", async () => undefined);
@@ -247,5 +256,47 @@ test("PostgreSQL: two relays, a failing event, and keys shared by two copies", {
     assert.equal(await b.claim("one key"), "yours", "after a day the key is free");
   } finally {
     await databases.close();
+  }
+});
+
+/* ---------------- Search and lists in the database (ISS-022, ISS-023): both stores give the same answers ---------------- */
+
+type Home = { id: string; title: string; location: string; source: string; createdBy: string; createdAt: string };
+const homes: Home[] = [
+  ["P1", "Lotus flat", "Indore", "Flat 12, Lotus Towers, Vijay Nagar", "c1"], ["P2", "Lotus villa", "Pune", "https://homes.test/lotus-villa_9", "c2"],
+  ["P3", "Flat", "Indore", "Lotus Towers Vijay Nagar 12", "c1"], ["P4", "50% share", "Bhopal", "Plot 7", "c3"], ["P5", "Flat", "Indore", "Palm Court 4", "c4"],
+].map(([id, title, location, source, createdBy], i) => ({ id: id!, title: title!, location: location!, source: source!, createdBy: createdBy!, createdAt: `2026-12-0${i + 1}T00:00:00.000Z` }));
+const FIELDS = ["id", "title", "location", "source"];
+
+async function storeAnswers(store: AggregateStore<Home>) {
+  for (const h of homes) await store.save(h.id, h, 0);
+  const ids = async (s: Partial<Search>) => (await store.search({ words: [], fields: FIELDS, newestBy: "createdAt", limit: 10, ...s })).map((r) => r.id);
+  assert.deepEqual(await ids({}), ["P5", "P4", "P3", "P2", "P1"], "newest first");
+  assert.deepEqual(await ids({ limit: 2 }), ["P5", "P4"]);
+  assert.deepEqual(await ids({ words: ["LOTUS", "indore"] }), ["P3", "P1"], "every word, any field, any case");
+  assert.deepEqual(await ids({ words: ["%"] }), ["P4"], "signs are only text");
+  assert.deepEqual(await ids({ words: ["_"] }), ["P2"]);
+  assert.deepEqual(await ids({ words: ["asha", "flat"], orIn: { field: "createdBy", values: [["c1", "c3"], []] } }), ["P3", "P1"], "a customer's name counts for its own word");
+  assert.deepEqual(await ids({ words: ["lotus", "towers", "palm"], atLeast: 2 }), ["P3", "P1"]);
+  for (const target of homes) { // the search never loses a possible duplicate
+    const wanted = duplicateCandidates(target, homes).map((d) => d.id);
+    const got = await ids({ ...duplicateSearch(target.source), fields: ["source"] });
+    assert.ok(wanted.every((id) => got.includes(id)), `${target.id}: ${wanted} in ${got}`);
+  }
+  assert.deepEqual((await store.findIn("createdBy", ["c1", "c3", "c1", "none"])).map((r) => r.id).sort(), ["P1", "P3", "P4"]);
+  assert.deepEqual((await store.getMany(["P2", "none", "P1"])).map((r) => r.id).sort(), ["P1", "P2"]);
+  assert.deepEqual([...(await store.existing(["P2", "none"]))], ["P2"]);
+  assert.deepEqual([(await store.findIn("createdBy", [])).length, (await store.getMany([])).length, (await store.existing([])).size], [0, 0, 0]);
+}
+test("search, findIn, getMany and existing in memory", () => storeAnswers(new MemoryStore<Home>(new MemoryOutbox())));
+
+test("the same on PostgreSQL", { skip: databaseUrl ? false : "TEST_DATABASE_URL is not set" }, async () => {
+  const pool = new pg.Pool({ connectionString: databaseUrl });
+  try {
+    await pool.query("create schema if not exists scratch; drop table if exists scratch.homes; create table scratch.homes (id text primary key, version int not null, data jsonb not null, updated_at timestamptz not null)");
+    await storeAnswers(new PgStore<Home>(pool, "scratch.homes"));
+    await pool.query("drop schema scratch cascade");
+  } finally {
+    await pool.end();
   }
 });
