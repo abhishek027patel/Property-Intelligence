@@ -4,7 +4,7 @@ import { useState } from "react";
 import { formatDate, formatDateTime } from "@pi/domain/format";
 import { formatInrRange } from "@pi/domain/trust";
 import { actualCostInr, formatRupees, PROJECT_STATUS_LABELS, QUOTE_REQUEST_STATUS_LABELS, type Project, type ProjectStatus, type QuoteRequest } from "@pi/domain/vendors";
-import { act, useApi, usingApi } from "@/lib/api/use-api";
+import { act, usingApi, useApiList } from "@/lib/api/use-api";
 import { useStaffRole } from "@/lib/auth/roles";
 import NeedsApi from "@/components/shell/needs-api";
 import { TableScroll } from "@/components/shell/table-scroll";
@@ -50,7 +50,7 @@ function Resolve({ p, onDone }: { p: Project; onDone: (text: string, ok: boolean
 function Projects() {
   const { can } = useStaffRole();
   const [status, setStatus] = useState<ProjectStatus | "">("DISPUTED");
-  const { data, error, reload } = useApi<Project[]>(`/v1/admin/vendor-projects?limit=200${status ? `&status=${status}` : ""}`);
+  const { data, error, reload } = useApiList<Project>(`/v1/admin/vendor-projects${status ? `?status=${status}` : ""}`);
   const [open, setOpen] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   return (
@@ -105,7 +105,7 @@ function Projects() {
 }
 
 function Requests() {
-  const { data, error } = useApi<QuoteRequest[]>("/v1/admin/quote-requests?limit=200");
+  const { data, error } = useApiList<QuoteRequest>("/v1/admin/quote-requests");
   return (
     <>
       {error && <p className="ops-message ops-message--bad" role="alert">{error}</p>}

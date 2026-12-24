@@ -48,7 +48,7 @@ export default function Jobs() {
             <Link href={{ pathname: "/jobs/[jobId]", params: { jobId: item.id } }} asChild>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${item.propertyTitle}, ${item.address}, ${formatDateTime(item.scheduledAt)}`}
+                accessibilityLabel={`${item.propertyTitle}, ${item.address}, ${formatDateTime(item.scheduledAt)}${item.returned ? ", sent back by quality review" : ""}`}
                 style={({ pressed }) => ({ backgroundColor: pressed ? color.raised : color.surface, borderWidth: 1, borderColor: color.line, padding: space.md, gap: 4 })}
               >
                 <Text style={type.kicker}>
@@ -56,6 +56,7 @@ export default function Jobs() {
                 </Text>
                 <Text style={type.strong}>{item.propertyTitle}</Text>
                 <Text style={type.small}>{item.address}</Text>
+                {item.returned && <Text style={[type.small, { color: color.orange }]}>Sent back by quality review: {item.returned.reason}</Text>}
               </Pressable>
             </Link>
           )}

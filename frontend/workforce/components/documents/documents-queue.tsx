@@ -7,7 +7,7 @@ import { documentStatusLabel } from "@pi/domain/documents";
 import type { DocumentStatus } from "@pi/domain/property";
 import { formatDateTime } from "@pi/domain/format";
 import { api } from "@/lib/api/client";
-import { act, useApi, usingApi } from "@/lib/api/use-api";
+import { act, usingApi, useApiList } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
 import AiReviewPanel from "@/components/documents/ai-review-panel";
 import PassportEntriesQueue from "@/components/documents/passport-entries-queue";
@@ -20,7 +20,7 @@ const statuses = Object.keys(documentStatusLabel) as DocumentStatus[];
 /** Documents queue (SSOT 21, 140.4): review status, professional review, notes. Not a title guarantee. */
 export default function DocumentsQueue() {
   const [filter, setFilter] = useState<DocumentStatus | "">("UPLOADED");
-  const { data, error, reload } = useApi<Row[]>(`/v1/admin/documents${filter ? `?status=${filter}` : ""}`);
+  const { data, error, reload } = useApiList<Row>(`/v1/admin/documents${filter ? `?status=${filter}` : ""}`);
   const [open, setOpen] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);

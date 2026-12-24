@@ -4,10 +4,10 @@ import type { ChecklistItem, InspectionDraft, InspectionJob, ItemResult } from "
 import type { OpsJob } from "../../domain/operations.ts";
 import { param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
 import { jobAccess } from "./ownership.ts";
-import { qaItemsFromInspection } from "../../domain/inspection-handoff.ts";
+import { qaItemsFromInspection, returnedWork } from "../../domain/inspection-handoff.ts";
 import type { InspectorProfile } from "../../domain/inspectors.ts";
 import { ProblemError, conflict, notFound } from "../../http/problem.ts";
-import type { AggregateStore } from "../../platform/store.ts";
+import { findEvery, type AggregateStore } from "../../platform/store.ts";
 import { runJobAction } from "../operations/operations-module.ts";
 import { checkSubmission, problemText } from "./rules.ts";
 
@@ -74,10 +74,17 @@ export function inspectionRouter(deps: {
     assertOwnJob(res.locals.actor as Actor, jobId).then(() => next(), next);
   });
 
+  /**
+   * Submitted and still closed. A job in progress with a submitted draft was sent back by QA, so the inspector may work
+   * on it again. Read from the job instead of clearing a mark on the draft: there is no second save that could fail.
+   */
+  const closed = async (jobId: string, draft: ApiDraft | undefined) => Boolean(draft?.submittedAt) && (await deps.opsJobs.get(jobId))?.data.status !== "IN_PROGRESS";
+
   router.get("/v1/inspector/jobs", inspector, async (_req, res) => {
     const visible = await visibleJobIds(res.locals.actor as Actor);
     const jobs = visible === "all" ? await deps.jobs.find({}) : (await Promise.all([...visible].map((id) => deps.jobs.get(id)))).filter((j) => j !== null);
-    res.json(jobs.map((j) => j.data));
+    const back = new Map((await findEvery(deps.opsJobs, { status: "IN_PROGRESS" })).flatMap((j) => { const r = returnedWork(j.data); return r ? [[j.id, r] as const] : []; }));
+    res.json(jobs.map((j) => ({ ...j.data, returned: back.get(j.id) ?? null })));
   });
 
   router.get("/v1/inspector/jobs/:jobId/checklist", inspector, async (req, res) => {
@@ -86,9 +93,11 @@ export function inspectionRouter(deps: {
   });
 
   router.get("/v1/inspector/jobs/:jobId/draft", inspector, async (req, res) => {
-    const draft = await deps.drafts.get(param(req, "jobId"));
-    if (!draft) throw notFound(`Draft for ${param(req, "jobId")}`);
-    res.json(draft.data);
+    const jobId = param(req, "jobId");
+    const [draft, job] = await Promise.all([deps.drafts.get(jobId), deps.opsJobs.get(jobId)]);
+    if (!draft) throw notFound(`Draft for ${jobId}`);
+    const open = !(await closed(jobId, draft.data));
+    res.json({ ...draft.data, submittedAt: open ? null : draft.data.submittedAt, returned: job ? returnedWork(job.data) : null });
   });
 
   router.put("/v1/inspector/jobs/:jobId/draft", inspector, async (req, res) => {
@@ -97,7 +106,7 @@ export function inspectionRouter(deps: {
     const draft = parse(draftSchema, req.body);
     if (draft.jobId !== jobId) throw new ProblemError(400, "job-mismatch", "Draft belongs to another job");
     const current = await deps.drafts.get(jobId);
-    if (current?.data.submittedAt) throw conflict("This inspection was already submitted.");
+    if (await closed(jobId, current?.data)) throw conflict("This inspection was already submitted.");
     if (current && Date.parse(current.data.updatedAt) > Date.parse(draft.updatedAt)) {
       throw conflict("The server has a newer version of this draft. Download it before saving.");
     }
@@ -109,7 +118,7 @@ export function inspectionRouter(deps: {
     const jobId = param(req, "jobId");
     const stored = await deps.drafts.get(jobId);
     if (!stored) throw notFound(`Draft for ${jobId}`);
-    if (stored.data.submittedAt) throw conflict("This inspection was already submitted.");
+    if (await closed(jobId, stored.data)) throw conflict("This inspection was already submitted.");
     const checklist = await deps.checklistFor(jobId);
     const check = checkSubmission(toRulesDraft(stored.data), checklist);
     if (!check.ready) {

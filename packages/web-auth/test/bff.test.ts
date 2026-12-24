@@ -127,3 +127,64 @@ test("accounts off: session says so, everything else is unavailable", async () =
   assert.deepEqual(await (await off(new Request(`${APP}/bff/session`))).json(), { enabled: false, signedIn: false });
   assert.equal((await off(new Request(`${APP}/bff/login`))).status, 503);
 });
+
+/** A Keycloak that, like our realms, accepts each refresh token once. `down`: it answers 503. */
+async function strictApp(copyLifetime = 1) {
+  let valid = "", n = 0, refreshes = 0, down = false;
+  const kc = createServer(async (req, res) => {
+    let body = "";
+    for await (const c of req) body += c;
+    const at = `http://${req.headers.host}`;
+    res.setHeader("content-type", "application/json");
+    if (req.url?.endsWith("openid-configuration")) return void res.end(JSON.stringify({ authorization_endpoint: `${at}/auth`, token_endpoint: `${at}/token`, revocation_endpoint: `${at}/revoke` }));
+    if (req.url === "/revoke") { if (new URLSearchParams(body).get("token") === valid) valid = "revoked"; return void res.end(); }
+    if (down) { res.statusCode = 503; return void res.end("starting"); }
+    const p = new URLSearchParams(body);
+    if (p.get("grant_type") === "refresh_token") {
+      refreshes++;
+      await new Promise((r) => setTimeout(r, 20));
+      if (p.get("refresh_token") !== valid) { res.statusCode = 400; return void res.end('{"error":"invalid_grant"}'); }
+    }
+    valid = `r${++n}`;
+    res.end(JSON.stringify({ access_token: jwt({ sub: "u", name: "U" }), refresh_token: valid, expires_in: n === 1 ? copyLifetime : 300, refresh_expires_in: 1800 }));
+  });
+  const h = createBffHandler({ issuer: `${await listen(kc)}/realms/pi-staff`, clientId: "c", apiUrl, sessionSecret: "x".repeat(40), cookieName: "strict" });
+  after(() => { kc.close(); });
+  const jar = new Map<string, string>();
+  const go = async (path: string, headers: Record<string, string> = {}, method = "GET", cookies = [...jar].map(([k, v]) => `${k}=${v}`).join("; ")) => h(new Request(`${APP}${path}`, { method, headers: { cookie: cookies, ...headers } }));
+  const keep = (res: Response) => { for (const c of res.headers.getSetCookie()) { const [k, v] = c.split("; ")[0]!.split("=") as [string, string]; if (c.includes("Max-Age=0")) jar.delete(k); else jar.set(k, v); } return res; };
+  const login = keep(await go("/bff/login"));
+  keep(await go(`/bff/callback?code=x&state=${new URL(login.headers.get("location")!).searchParams.get("state")}`));
+  return { go, keep, jar, cookies: () => [...jar].map(([k, v]) => `${k}=${v}`).join("; "), refreshes: () => refreshes, setDown: (d: boolean) => { down = d; } };
+}
+
+test("calls sent together after the token ran out share one refresh, and nobody is signed out", async () => {
+  const app = await strictApp();
+  const old = app.cookies();
+  const answers = await Promise.all(["jobs", "reports", "inspectors", "metrics"].map((p) => app.go(`/bff/api/v1/${p}`)));
+  assert.deepEqual(answers.map((r) => r.status), [200, 200, 200, 200]);
+  assert.equal(app.refreshes(), 1);
+  answers.forEach(app.keep);
+  assert.equal((await app.go("/bff/api/v1/late", {}, "GET", old)).status, 200, "a call that left with the old cookie still works");
+  assert.equal(app.refreshes(), 1);
+  assert.equal((await (await app.go("/bff/session")).json()).signedIn, true);
+});
+
+test("signing out ends the shared session too", async () => {
+  const app = await strictApp();
+  const old = app.cookies();
+  await app.go("/bff/api/v1/jobs"); // refreshed, but the browser never stored the new cookie
+  assert.equal((await app.go("/bff/logout", { "x-pi-csrf": "1" }, "POST")).status, 200);
+  assert.equal((await app.go("/bff/api/v1/jobs", {}, "GET", old)).status, 401);
+});
+
+test("a sign-in server that is restarting does not sign anyone out", async () => {
+  const app = await strictApp(0);
+  app.setDown(true);
+  const during = app.keep(await app.go("/bff/api/v1/jobs"));
+  assert.equal(during.status, 503);
+  assert.ok(app.jar.size > 0, "the session is kept");
+  assert.equal((await (await app.go("/bff/session")).json()).signedIn, true);
+  app.setDown(false);
+  assert.equal(app.keep(await app.go("/bff/api/v1/jobs")).status, 200);
+});

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import type { OpsJob, QaDecision } from "@pi/domain/operations";
 import { paymentLabel, statusLabel } from "@pi/domain/operations";
-import { useOpsJobs } from "@/lib/operations/ops-store";
+import { useOpsJob } from "@/lib/operations/ops-store";
 import { availableActions, qaComplete, type Action } from "@pi/domain/job-workflow";
 import { jobActionPermission } from "@pi/domain/access";
 import { formatInr } from "@pi/domain/trust";
@@ -29,14 +29,13 @@ const decisionText: Record<QaDecision, string> = {
 
 /** One job: actions allowed by the workflow, QA review, notes and audit trail. */
 export default function OpsJobView({ jobId }: { jobId: string }) {
-  const { jobs, dispatch, updateNotes, ready, error } = useOpsJobs();
+  const { jobs, job, dispatch, updateNotes, ready, error } = useOpsJob(jobId);
   const { name, can } = useStaffRole();
   const { report } = useReport(jobId);
   const { inspectors } = useInspectors(jobs);
   const { items: evidence, replace: replaceEvidence } = useJobEvidence(jobId);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const job = jobs.find((j) => j.id === jobId);
 
   if (error && !job) return <main className="ops-page"><p className="ops-message ops-message--bad" role="alert">{error}</p></main>;
   if (!ready) return <main className="ops-page"><p className="ops-muted">Loading job…</p></main>;

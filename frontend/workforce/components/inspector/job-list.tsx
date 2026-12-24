@@ -31,6 +31,7 @@ export default function JobList() {
             </span>
             <strong>{job.propertyTitle}</strong>
             <small>{job.address}</small>
+            {job.returned && <small className="insp-returned">Sent back by QA: {job.returned.reason}</small>}
           </Link>
         </li>
       ))}

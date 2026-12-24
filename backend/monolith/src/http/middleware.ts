@@ -5,7 +5,7 @@ import { ZodError, type ZodType } from "zod";
 import { ProblemError } from "./problem.ts";
 import type { Config } from "../config.ts";
 import { can, isStaff, knownRoles, type Permission, type Role } from "../domain/access.ts";
-import { OidcVerifier, TokenError } from "../modules/identity/oidc.ts";
+import { IdentityUnavailable, OidcVerifier, TokenError } from "../modules/identity/oidc.ts";
 import { currentTraceId, recordServerError } from "../platform/metrics.ts";
 
 /** Every request gets a correlation id (SSOT 41, 100); echoed back and logged. */
@@ -99,6 +99,7 @@ export function authenticate(config: Config, verifiers: { staff: OidcVerifier | 
         claims = await verifier.verify(token);
       } catch (error) {
         if (error instanceof TokenError) throw new ProblemError(401, "unauthenticated", "Invalid or expired token", error.message);
+        if (error instanceof IdentityUnavailable) throw new ProblemError(503, "sign-in-unavailable", "Sign-in cannot be checked right now", "Try again in a moment. You are still signed in.");
         throw error;
       }
       // Customer- and partner-realm tokens only ever get their own role, whatever roles they claim.
@@ -150,7 +151,7 @@ export function cors(origins: string[]) {
       res.setHeader("vary", "Origin");
       res.setHeader("access-control-allow-headers", "authorization, content-type, idempotency-key, x-correlation-id, x-actor-id, x-actor-role, x-actor-name, if-match");
       res.setHeader("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-      res.setHeader("access-control-expose-headers", "x-correlation-id, etag, content-disposition");
+      res.setHeader("access-control-expose-headers", "x-correlation-id, etag, content-disposition, x-next-cursor");
       res.setHeader("access-control-max-age", "600");
     }
     if (req.method === "OPTIONS") {

@@ -27,7 +27,12 @@ function matches(data: unknown, match: Match, top: boolean): boolean {
 }
 
 /** One page of rows in id order; `after` is the last id of the previous page (keyset pagination). */
-export type PageOptions = { limit?: number; after?: string | null };
+export type PageOptions = {
+  limit?: number;
+  after?: string | null;
+  /** Only rows whose ISO time in `field` is at or after `at` (UTC, as the platform writes times). */
+  since?: { field: string; at: string };
+};
 
 export const MAX_PAGE = 1000;
 
@@ -86,7 +91,7 @@ export class MemoryStore<T> implements AggregateStore<T> {
   private page(test: (data: Record<string, unknown>) => boolean, options: PageOptions) {
     const limit = pageLimit(options.limit);
     return [...this.rows.values()]
-      .filter((r) => (!options.after || r.id > options.after) && test(r.data as Record<string, unknown>))
+      .filter((r) => (!options.after || r.id > options.after) && (!options.since || String((r.data as Record<string, unknown>)[options.since.field] ?? "") >= options.since.at) && test(r.data as Record<string, unknown>))
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .slice(0, limit)
       .map((r) => structuredClone(r));
@@ -178,9 +183,11 @@ export class PgStore<T> implements AggregateStore<T> {
 
   async find(match: Match, options: PageOptions = {}) {
     const where = this.where(match);
+    if (options.since && !FIELD.test(options.since.field)) throw new Error(`Invalid field ${options.since.field}`);
+    const since = options.since ? ` and data->>'${options.since.field}' >= $4` : "";
     const { rows } = await this.pool.query<Stored<T>>(
-      `select id, version, data from ${this.table} where ${where.sql} and ($2::text is null or id > $2) order by id limit $3`,
-      [where.json, options.after ?? null, pageLimit(options.limit)],
+      `select id, version, data from ${this.table} where ${where.sql} and ($2::text is null or id > $2)${since} order by id limit $3`,
+      [where.json, options.after ?? null, pageLimit(options.limit), ...(options.since ? [options.since.at] : [])],
     );
     return rows;
   }
@@ -237,11 +244,11 @@ export class PgStore<T> implements AggregateStore<T> {
 }
 
 /** Every matching row, page by page: for jobs that must see all of one customer's or property's rows (erasure, export, merge). */
-export async function findEvery<T>(store: AggregateStore<T>, match: Match): Promise<Stored<T>[]> {
+export async function findEvery<T>(store: AggregateStore<T>, match: Match, since?: PageOptions["since"]): Promise<Stored<T>[]> {
   const rows: Stored<T>[] = [];
   let after: string | null = null;
   for (;;) {
-    const page: Stored<T>[] = await store.find(match, { limit: MAX_PAGE, after });
+    const page: Stored<T>[] = await store.find(match, { limit: MAX_PAGE, after, ...(since ? { since } : {}) });
     rows.push(...page);
     if (page.length < MAX_PAGE) return rows;
     after = page[page.length - 1]!.id;

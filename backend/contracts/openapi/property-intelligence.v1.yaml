@@ -294,6 +294,10 @@ paths:
         - name: status
           in: query
           schema: { $ref: "#/components/schemas/JobStatus" }
+        - name: view
+          in: query
+          description: '"current": every open job and every pending refund, plus jobs finished recently (requested in the last 90 days), newest first, without pages.'
+          schema: { type: string, enum: [current] }
         - { $ref: "#/components/parameters/PageLimit" }
         - { $ref: "#/components/parameters/PageCursor" }
       responses:
@@ -1093,6 +1097,15 @@ components:
         accessContact: { type: string }
         customerNotes: { type: string }
         checklistId: { type: string }
+        returned: { oneOf: [{ $ref: "#/components/schemas/ReturnedWork" }, { type: "null" }] }
+    ReturnedWork:
+      type: object
+      description: What QA asked for, while the inspection is back with the inspector.
+      required: [at, reason, changes]
+      properties:
+        at: { type: string, format: date-time }
+        reason: { type: string }
+        changes: { type: array, items: { type: object, properties: { title: { type: string }, note: { type: string } } } }
     ChecklistItem:
       type: object
       required: [id, category, label, guidance]
@@ -1145,6 +1158,7 @@ components:
               heightM: { type: string }
         submittedAt: { type: [string, "null"], format: date-time }
         updatedAt: { type: string, format: date-time }
+        returned: { description: From the server only, oneOf: [{ $ref: "#/components/schemas/ReturnedWork" }, { type: "null" }] }
 
     # ---------- Operations ----------
     JobStatus: { type: string, enum: [REQUESTED, SCHEDULED, IN_PROGRESS, SUBMITTED, QA_REVIEW, APPROVED, DELIVERED, CANCELLED] }
@@ -1236,6 +1250,7 @@ components:
       properties:
         report: { type: object, description: ReportDraft (packages/domain/src/report.ts) }
         problems: { type: array, items: { type: string }, description: Open readiness checks; empty means it can be approved }
+        correction: { type: [object, "null"], description: The inspection was corrected after this report was last saved (InspectionCorrection in packages/domain/src/inspection-handoff.ts). It cannot be approved before it is saved again. }
         versions: { type: array, items: { type: object, properties: { version: { type: integer }, savedAt: { type: string }, savedBy: { type: string } } } }
     PaymentRecord:
       type: object

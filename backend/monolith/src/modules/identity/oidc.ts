@@ -43,11 +43,22 @@ function decodeJson<T>(part: string, what: string): T {
   }
 }
 
+/** The sign-in service could not be asked, so the token is neither good nor bad (503, never a sign-out). */
+export class IdentityUnavailable extends Error {}
+
+/** With known keys, how long to wait after a failed refresh, and how old those keys may get. */
+const RETRY_MS = 30_000;
+const MAX_STALE_MS = 24 * 60 * 60 * 1000;
+/** A sign-in service that accepts the connection and never answers must not hold requests. */
+const fetchKeys: Fetcher = (url) => fetch(url, { signal: AbortSignal.timeout(5_000) });
+
 /** Fetches and caches one issuer's signing keys. Refreshes on an unknown key id, at most once a minute. */
 export class JwksCache {
   private keys = new Map<string, KeyObject>();
   private fetchedAt = 0;
   private jwksUri: string | null = null;
+  private refreshing: Promise<void> | null = null;
+  private retryAt = 0;
   private readonly issuer: string;
   private readonly fetcher: Fetcher;
   private readonly ttlMs: number;
@@ -55,19 +66,38 @@ export class JwksCache {
   private readonly discoveryBase: string;
 
   /** `internalBaseUrl` reaches the same issuer from inside the cluster (e.g. http://keycloak:8080) when its public URL does not resolve there. */
-  constructor(issuer: string, fetcher: Fetcher = fetch, ttlMs = 10 * 60 * 1000, internalBaseUrl: string | null = null) {
+  constructor(issuer: string, fetcher: Fetcher = fetchKeys, ttlMs = 10 * 60 * 1000, internalBaseUrl: string | null = null) {
     this.issuer = issuer.replace(/\/$/, "");
     this.fetcher = fetcher;
     this.ttlMs = ttlMs;
     this.discoveryBase = internalBaseUrl ? this.issuer.replace(new URL(this.issuer).origin, internalBaseUrl.replace(/\/$/, "")) : this.issuer;
   }
 
+  /**
+   * Known keys keep working when the sign-in service does not answer (a restart, a network fault), for at most a day:
+   * keys change rarely, and a key withdrawn on purpose stops working at the first refresh that succeeds.
+   */
   async key(kid: string | undefined): Promise<KeyObject> {
-    const stale = Date.now() - this.fetchedAt > this.ttlMs;
-    if (stale || (kid && !this.keys.has(kid) && Date.now() - this.fetchedAt > 60_000)) await this.refresh();
-    const found = kid ? this.keys.get(kid) : this.keys.size === 1 ? [...this.keys.values()][0] : undefined;
+    const now = Date.now();
+    const age = now - this.fetchedAt;
+    const known = this.find(kid);
+    const wanted = age > this.ttlMs || (kid !== undefined && !known && age > 60_000);
+    if (wanted && (!known || now >= this.retryAt)) {
+      try {
+        await (this.refreshing ??= this.refresh().finally(() => { this.refreshing = null; }));
+      } catch (error) {
+        this.retryAt = Date.now() + RETRY_MS;
+        if (known && age < MAX_STALE_MS) return known;
+        throw new IdentityUnavailable(error instanceof Error ? error.message : "Keys could not be fetched");
+      }
+    }
+    const found = this.find(kid);
     if (!found) throw new TokenError("Signing key not found");
     return found;
+  }
+
+  private find(kid: string | undefined): KeyObject | undefined {
+    return kid ? this.keys.get(kid) : this.keys.size === 1 ? [...this.keys.values()][0] : undefined;
   }
 
   private async refresh(): Promise<void> {

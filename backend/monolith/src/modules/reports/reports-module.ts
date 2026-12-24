@@ -1,5 +1,6 @@
 import { pageParams, setNextCursor } from "../../http/paging.ts";
 import { Router } from "express";
+import { CORRECTION_PROBLEM, type InspectionCorrection } from "../../domain/inspection-handoff.ts";
 import { z } from "zod";
 import type { OpsJob } from "../../domain/operations.ts";
 import { emptyDraft, reportProblems, SYSTEMS, type DraftFinding, type ReportDraft } from "../../domain/report.ts";
@@ -66,6 +67,8 @@ export function reportsRouter(deps: {
   jobs: AggregateStore<OpsJob>;
   /** Findings pre-filled from the submitted inspection, or null if the job has no inspector draft (sample jobs). */
   inspectionFindings?: (jobId: string) => Promise<DraftFinding[] | null>;
+  /** How the latest inspection differs from an older report draft, or null when the report is up to date. */
+  correction?: (report: ReportDraft) => Promise<InspectionCorrection | null>;
 }) {
   const router = Router();
   const view = requirePermission("jobs.view", "reports.edit");
@@ -85,6 +88,7 @@ export function reportsRouter(deps: {
     res.json({
       report: stored.data.current,
       problems: reportProblems(stored.data.current),
+      correction: (await deps.correction?.(stored.data.current)) ?? null,
       versions: stored.data.versions.map(({ version, savedAt, savedBy }) => ({ version, savedAt, savedBy })),
     });
   });
@@ -153,7 +157,8 @@ export function reportsRouter(deps: {
   return router;
 }
 
-export async function reportReadiness(reports: AggregateStore<ReportRecord>, jobId: string): Promise<string[]> {
+export async function reportReadiness(reports: AggregateStore<ReportRecord>, jobId: string, correction: (report: ReportDraft) => Promise<InspectionCorrection | null>): Promise<string[]> {
   const stored = await reports.get(jobId);
-  return stored ? reportProblems(stored.data.current) : ["No report draft yet."];
+  if (!stored) return ["No report draft yet."];
+  return [...((await correction(stored.data.current)) ? [CORRECTION_PROBLEM] : []), ...reportProblems(stored.data.current)];
 }

@@ -37,6 +37,10 @@ type Tokens = { access_token: string; refresh_token?: string; id_token?: string;
 type SessionData = { a: string; r: string | null; e: number; s: string; n: string; m: string | null; ro: string[]; x: number };
 type Pending = { state: string; verifier: string; nonce: string; returnTo: string; x: number };
 
+/** How long the answer to a refresh is shared: calls sent before the browser had the new cookie still carry the old one. */
+const SHARE_MS = 30_000;
+const KEYCLOAK_MS = 10_000;
+
 const CHUNK = 3800;
 const MAX_CHUNKS = 4;
 const enc = new TextEncoder();
@@ -109,7 +113,7 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
     if (!config.issuer) return Promise.reject(new Error("Sign-in is not configured"));
     const realm = config.issuer.replace(/\/$/, "").split("/").pop() ?? "";
     const url = config.internalUrl ? `${config.internalUrl.replace(/\/$/, "")}/realms/${realm}/.well-known/openid-configuration` : `${config.issuer.replace(/\/$/, "")}/.well-known/openid-configuration`;
-    endpointsPromise ??= fetch(url).then(async (r) => {
+    endpointsPromise ??= fetch(url, { signal: AbortSignal.timeout(KEYCLOAK_MS) }).then(async (r) => {
       if (!r.ok) throw new Error(`OpenID discovery failed (${r.status})`);
       return (await r.json()) as Endpoints;
     });
@@ -173,21 +177,49 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
     };
   }
 
-  async function tokenRequest(params: Record<string, string>): Promise<Tokens | null> {
+  /** "refused": Keycloak said no for good (`invalid_grant`). "unavailable": it could not answer, so nothing is known. */
+  async function tokenRequest(params: Record<string, string>): Promise<Tokens | "refused" | "unavailable"> {
     const body = new URLSearchParams({ client_id: config.clientId, ...params });
     if (config.clientSecret) body.set("client_secret", config.clientSecret);
-    const res = await fetch((await endpoints()).token_endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body });
-    return res.ok ? ((await res.json()) as Tokens) : null;
+    try {
+      const res = await fetch((await endpoints()).token_endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body, signal: AbortSignal.timeout(KEYCLOAK_MS) });
+      if (res.ok) return (await res.json()) as Tokens;
+      const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+      return error === "invalid_grant" ? "refused" : "unavailable";
+    } catch {
+      return "unavailable";
+    }
   }
 
-  async function freshSession(request: Request): Promise<{ session: SessionData | null; setCookies: string[] }> {
+  /**
+   * One refresh per refresh token. Keycloak accepts each token once, and a page sends several calls at the same time:
+   * they all wait for the first refresh and share its answer. Kept in this server's memory only, so with several
+   * copies of an app one browser must stay on one copy (session affinity in devops/kubernetes).
+   */
+  type Refreshed = Tokens | "refused" | "unavailable";
+  const refreshes = new Map<string, { answer: Promise<Refreshed>; until: number }>();
+  function refresh(token: string): Promise<Refreshed> {
+    const now = Date.now();
+    for (const [t, r] of refreshes) if (r.until < now) refreshes.delete(t);
+    const running = refreshes.get(token);
+    if (running) return running.answer;
+    const entry = { answer: tokenRequest({ grant_type: "refresh_token", refresh_token: token }), until: now + KEYCLOAK_MS + SHARE_MS };
+    refreshes.set(token, entry);
+    // An outage is asked about again by the next call.
+    void entry.answer.then((r) => { if (r === "unavailable") refreshes.delete(token); });
+    return entry.answer;
+  }
+
+  /** `usable` is false while Keycloak cannot be reached and the access token has run out: still signed in, no calls yet. */
+  async function freshSession(request: Request): Promise<{ session: SessionData | null; usable: boolean; setCookies: string[] }> {
     const s = await readSession(request);
-    if (!s) return { session: null, setCookies: [] };
-    if (s.e - Date.now() > 30_000) return { session: s, setCookies: [] };
-    if (!s.r) return { session: null, setCookies: await sessionCookies(request, null) };
-    const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: s.r });
-    const next = t ? fromTokens(t, s) : null;
-    return { session: next, setCookies: await sessionCookies(request, next) };
+    if (!s) return { session: null, usable: false, setCookies: [] };
+    if (s.e - Date.now() > 30_000) return { session: s, usable: true, setCookies: [] };
+    if (!s.r) return { session: null, usable: false, setCookies: await sessionCookies(request, null) };
+    const t = await refresh(s.r);
+    if (t === "unavailable") return { session: s, usable: s.e > Date.now(), setCookies: [] };
+    const next = t === "refused" ? null : fromTokens(t, s);
+    return { session: next, usable: next !== null, setCookies: await sessionCookies(request, next) };
   }
 
   function withCookies(response: Response, cookies: string[]): Response {
@@ -218,7 +250,8 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
     if (!enabled) return problem(503, "Sign-in is not configured");
 
     if (path === "/login" && request.method === "GET") {
-      const ep = await endpoints();
+      const ep = await endpoints().catch(() => null);
+      if (!ep) return problem(503, "Sign-in is not reachable. Try again in a moment.");
       const verifier = random(48);
       const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(verifier))));
       const pending: Pending = { state: random(), verifier, nonce: random(), returnTo: safePath(url.searchParams.get("returnTo")), x: Date.now() + 10 * 60_000 };
@@ -245,7 +278,8 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
       if (url.searchParams.get("error")) return fail(url.searchParams.get("error") ?? "error");
       if (!pending || pending.x < Date.now() || url.searchParams.get("state") !== pending.state) return fail("state");
       const t = await tokenRequest({ grant_type: "authorization_code", code: url.searchParams.get("code") ?? "", redirect_uri: `${origin(request)}/bff/callback`, code_verifier: pending.verifier });
-      if (!t) return fail("token");
+      if (t === "refused") return fail("token");
+      if (t === "unavailable") return fail("unavailable");
       // The ID token came straight from the token endpoint over TLS (OIDC Core 3.1.3.7); check it belongs to this login.
       if (t.id_token && claims(t.id_token).nonce !== pending.nonce) return fail("nonce");
       const session = fromTokens(t, null);
@@ -256,8 +290,12 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
     if (path === "/logout" && request.method === "POST") {
       const s = await readSession(request);
       const ep = await endpoints().catch(() => null);
-      if (s?.r && ep?.revocation_endpoint) {
-        const body = new URLSearchParams({ client_id: config.clientId, token: s.r, token_type_hint: "refresh_token" });
+      // A refresh shared a moment ago may have replaced this token: end the newest one, and never hand it out again.
+      const shared = s?.r ? await refreshes.get(s.r)?.answer : undefined;
+      const token = typeof shared === "object" ? shared.refresh_token ?? s?.r : s?.r;
+      if (s?.r) refreshes.set(s.r, { answer: Promise.resolve("refused"), until: Date.now() + SHARE_MS });
+      if (token && ep?.revocation_endpoint) {
+        const body = new URLSearchParams({ client_id: config.clientId, token, token_type_hint: "refresh_token" });
         if (config.clientSecret) body.set("client_secret", config.clientSecret);
         await fetch(ep.revocation_endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body }).catch(() => undefined);
       }
@@ -268,8 +306,9 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
     }
 
     if (path.startsWith("/api/")) {
-      const { session, setCookies } = await freshSession(request);
+      const { session, usable, setCookies } = await freshSession(request);
       if (!session) return withCookies(problem(401, "Your session has ended. Sign in again."), setCookies);
+      if (!usable) return problem(503, "Sign-in cannot be checked right now. You are still signed in; try again in a moment.");
       const target = `${(config.apiUrl ?? "").replace(/\/$/, "")}${path.slice(4)}${url.search}`;
       const headers = new Headers({ authorization: `Bearer ${session.a}` });
       for (const h of ["accept", "content-type", "idempotency-key", "if-match", "x-correlation-id"]) {
@@ -292,7 +331,7 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
         return withCookies(problem(502, "The service is not reachable"), setCookies);
       }
       const out = new Headers({ "cache-control": "no-store" });
-      for (const h of ["content-type", "etag", "content-disposition", "x-correlation-id", "location", "retry-after"]) {
+      for (const h of ["content-type", "etag", "content-disposition", "x-correlation-id", "location", "retry-after", "x-next-cursor"]) {
         const v = upstream.headers.get(h);
         if (v) out.set(h, v);
       }

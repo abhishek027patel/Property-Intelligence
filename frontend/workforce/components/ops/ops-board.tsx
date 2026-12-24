@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import type { JobStatus } from "@pi/domain/operations";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { RECENT_DAYS, type JobStatus } from "@pi/domain/operations";
 import { paymentLabel, statusLabel } from "@pi/domain/operations";
 import { useOpsJobs } from "@/lib/operations/ops-store";
 import { formatInr } from "@pi/domain/trust";
@@ -14,6 +16,8 @@ const columns: JobStatus[] = ["REQUESTED", "SCHEDULED", "IN_PROGRESS", "SUBMITTE
 export default function OpsBoard() {
   const { jobs, reset, ready, error, source } = useOpsJobs();
   const { inspectors } = useInspectors(jobs);
+  const router = useRouter();
+  const [find, setFind] = useState("");
   const cancelled = jobs.filter((j) => j.status === "CANCELLED");
   const needsAction = jobs.filter((j) => j.payment === "PENDING" || j.payment === "REFUND_PENDING" || j.status === "SUBMITTED" || (j.status === "REQUESTED" && j.payment === "PAID"));
 
@@ -35,6 +39,14 @@ export default function OpsBoard() {
           )}
         </div>
       </header>
+
+      {source === "api" && (
+        <form className="ops-find" role="search" onSubmit={(e) => { e.preventDefault(); const id = find.trim().toUpperCase(); if (id) router.push(`/ops/jobs/${encodeURIComponent(/^\d+$/.test(id) ? `JOB-${id}` : id)}`); }}>
+          <label className="ops-field"><span>Open a job by its number</span><input className="ops-input" value={find} onChange={(e) => setFind(e.target.value)} placeholder="JOB-12345" maxLength={20} /></label>
+          <button type="submit" className="ops-button ops-button--ghost" disabled={!find.trim()}>Open</button>
+          <p className="ops-muted">This board lists every open job, and finished ones requested in the last {RECENT_DAYS} days.</p>
+        </form>
+      )}
 
       {error && <p className="ops-message ops-message--bad" role="alert">{error}</p>}
       {!ready ? (

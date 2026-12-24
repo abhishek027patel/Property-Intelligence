@@ -9,10 +9,10 @@ test("the checklist is shown by system, in its own order", () => {
   assert.equal(s.reduce((n, x) => n + x.items.length, 0), residentialChecklist.length);
 });
 
-import { addPhoto, addRoom, checkIn, patchResult, pendingPhotos, removePhoto, setEvidence, updateRoom } from "../lib/draft-core.ts";
+import { addPhoto, addRoom, checkIn, patchResult, removePhoto, setEvidence, updateRoom } from "../lib/draft-core.ts";
 import { allParts, hex, partRange } from "../lib/upload-core.ts";
 import { fieldWarnings } from "../lib/warnings-core.ts";
-import { newDraft } from "@pi/domain/inspection-sync";
+import { newDraft, pendingPhotos, takeServerCopy } from "@pi/domain/inspection-sync";
 import { checkSubmission } from "@pi/domain/inspection-rules";
 import { UPLOAD_PART_BYTES } from "@pi/domain/mobile";
 
@@ -63,8 +63,6 @@ test("field warnings: low battery, battery saver, low space", () => {
   assert.match(fieldWarnings({ level: null, lowPower: true }, null)[0] ?? "", /Battery saver/);
   assert.match(fieldWarnings({ level: 0.9, lowPower: false }, 100 * 1024 * 1024)[0] ?? "", /100 MB free/);
 });
-
-import { takeServerCopy } from "../lib/draft-core.ts";
 
 test("taking the server copy keeps photos still waiting on the phone", () => {
   let local = newDraft("JOB-1", "t1");

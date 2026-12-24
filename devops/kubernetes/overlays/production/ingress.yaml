@@ -3,16 +3,23 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: property-intelligence
+  name: property-intelligence-apps
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
     nginx.ingress.kubernetes.io/proxy-body-size: 2m
+    # One browser stays on one copy of a website: calls sent together share one sign-in refresh, which that copy keeps in
+    # memory (packages/web-auth/src/bff.ts). Without this, two copies would each use the one-time refresh token.
+    nginx.ingress.kubernetes.io/affinity: cookie
+    nginx.ingress.kubernetes.io/affinity-mode: persistent
+    nginx.ingress.kubernetes.io/session-cookie-name: pi-route
+    nginx.ingress.kubernetes.io/session-cookie-samesite: Lax
+    nginx.ingress.kubernetes.io/session-cookie-secure: "true"
 spec:
   ingressClassName: nginx
   tls:
-    - hosts: [app.example.com, staff.example.com, partners.example.com, api.example.com, auth.example.com, staff-auth.example.com, partner-auth.example.com]
-      secretName: property-intelligence-tls
+    - hosts: [app.example.com, staff.example.com, partners.example.com]
+      secretName: property-intelligence-apps-tls
   rules:
     - host: app.example.com
       http:
@@ -28,6 +35,21 @@ spec:
       http:
         paths:
           - { path: /, pathType: Prefix, backend: { service: { name: frontend-partners, port: { name: http } } } }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: property-intelligence
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: 2m
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [api.example.com, auth.example.com, staff-auth.example.com, partner-auth.example.com]
+      secretName: property-intelligence-tls
+  rules:
     - host: api.example.com
       http:
         paths:

@@ -754,3 +754,16 @@ Limits: English (India) only, because the chat's rules read English. Browsers wi
 👤 For the lawyer's check of the notices: the wording of the voice notice.
 
 Not done: a test with real voices, accents and phones.
+
+## 57. Fixes from the application audit, step 1: returned inspections, sign-in, job lists — 24 Dec 2026
+
+- ✅ **An inspection QA sends back opens again** for the inspector, on the web and on the phone, with QA's reason and notes. It used to stay locked for good. The API reads this from the job, so no second save can fail. Submitting closes it again (SSOT 34, 140.4).
+- ✅ **A report written before the correction cannot be approved unchecked.** The editor says what is new and what is no longer an issue; QA checks it and saves it first.
+- ✅ **Web users stay signed in.** Calls sent together share one token refresh. Before, each used Keycloak's one-time refresh token, and all but one signed the user out. Keycloak's rule is unchanged. In production a browser stays on one copy of a website (ingress affinity).
+- ✅ **A sign-in server that restarts signs nobody out.** The API keeps known signing keys for up to a day; the websites answer "try again" instead of ending the session.
+- ✅ **Staff see every open job.** `GET /v1/ops/jobs?view=current` returns all open jobs, pending refunds and jobs finished recently (requested in the last 90 days), without pages. Older jobs open by number. Reports, documents, vendors, quote requests, projects and privacy requests load every page.
+- ✅ **Photos waiting on the device are kept** when the web inspector app takes the server's copy after a conflict, as the phone app already did.
+
+👤 To test on a real phone: an inspection sent back by QA. To test after deployment: a session longer than five minutes with two copies of the customer site.
+
+Not done: the Java inspection service (not in use) reopens the inspection too, but does not send QA's reason yet.

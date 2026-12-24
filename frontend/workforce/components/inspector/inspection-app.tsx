@@ -11,7 +11,7 @@ import { checkSubmission, itemProblems, problemText, roomProblems } from "@pi/do
 import { formatDateTime } from "@pi/domain/format";
 import { usingApi, api } from "@/lib/api/client";
 import { putPhoto } from "@/lib/inspection/photo-store";
-import { fetchServerDraft, submitInspection, syncDraft, waitingPhotos } from "@/lib/inspection/sync";
+import { fetchServerDraft, submitInspection, syncDraft, waitingPhotos, reopenIfReturned, takeServerCopy } from "@/lib/inspection/sync";
 
 type View = { name: "overview" } | { name: "checklist" } | { name: "item"; itemId: string } | { name: "rooms" } | { name: "review" };
 
@@ -86,6 +86,30 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
     });
   }, []);
 
+  /** QA can send a submitted inspection back: ask the server when this page opens, comes back to the front, or reconnects. */
+  const submittedAt = draft?.submittedAt ?? null;
+  useEffect(() => {
+    if (!usingApi || !submittedAt) return;
+    let live = true;
+    const check = () => {
+      if (document.visibilityState === "hidden" || !navigator.onLine) return;
+      fetchServerDraft(job.id).then((server) => {
+        const current = draftRef.current;
+        if (!live || !current) return;
+        const next = reopenIfReturned(current, server);
+        if (next === current) return;
+        saveDraft(next);
+        setDraft(next);
+      }, () => undefined); // offline or signed out: it stays locked until the next check
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      live = false;
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [job.id, submittedAt, online]);
+
   /** Background sync: one at a time; if the draft changed meanwhile, run again. */
   const runSync = useCallback(async () => {
     if (!usingApi) return;
@@ -127,14 +151,16 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
     update((d) => d); // newer timestamp: the server accepts it over its copy
     setSync({ kind: "idle" });
   };
-  const takeServerCopy = async () => {
+  const applyServerCopy = async () => {
     const server = await fetchServerDraft(job.id).catch(() => null);
     if (!server) {
       setSync({ kind: "error", message: "Could not load the server's version. Try again." });
       return;
     }
-    setDraft(server);
-    saveDraft(server);
+    // Photos still waiting on this device are kept: the server cannot have them yet.
+    const merged = takeServerCopy(draftRef.current ?? server, server);
+    setDraft(merged);
+    saveDraft(merged);
     setSync({ kind: "synced", at: new Date().toISOString(), waiting: 0 });
   };
 
@@ -209,7 +235,20 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
           You are offline. Keep working — everything is saved on this device{usingApi ? " and will sync when you reconnect" : ""}.
         </p>
       )}
-      {usingApi && online && !locked && <SyncBanner state={sync} waiting={waitingPhotos(draft)} onRetry={() => void runSync()} onKeepMine={keepMine} onUseServer={() => void takeServerCopy()} />}
+      {usingApi && online && !locked && <SyncBanner state={sync} waiting={waitingPhotos(draft)} onRetry={() => void runSync()} onKeepMine={keepMine} onUseServer={() => void applyServerCopy()} />}
+
+      {!locked && draft.returned && (
+        <section className="insp-banner insp-banner--warn" aria-labelledby="insp-returned-title">
+          <h2 id="insp-returned-title">QA sent this back</h2>
+          <p>{draft.returned.reason}</p>
+          {draft.returned.changes.length > 0 && (
+            <ul>
+              {draft.returned.changes.map((c) => <li key={c.title}>{c.title}: {c.note}</li>)}
+            </ul>
+          )}
+          <p>Correct it here, then submit again.</p>
+        </section>
+      )}
 
       {view.name === "overview" && (
         <Overview
@@ -298,8 +337,7 @@ export function Overview(props: {
         <section className="insp-card insp-card--done">
           <h2>Submitted {formatDateTime(draft.submittedAt)}</h2>
           <p>
-            Saved on this device. Upload to operations for QA starts when the evidence service is connected — it is not
-            built yet, so keep this device until then.
+            {usingApi ? "QA has it now. If they send it back, it opens here again." : "Saved on this device (sample mode, no server connected)."}
           </p>
         </section>
       ) : draft.checkedInAt ? (

@@ -5,7 +5,8 @@ import { emptyDraft, reportProblems, type ReportDraft } from "@pi/domain/report"
 import type { OpsJob } from "@pi/domain/operations";
 import type { Severity } from "@pi/domain/trust";
 import { sampleReportDraft } from "@/lib/sample/sample-report";
-import { api, ApiError, usingApi } from "@/lib/api/client";
+import type { InspectionCorrection } from "@pi/domain/inspection-handoff";
+import { api, apiEvery, ApiError, usingApi } from "@/lib/api/client";
 
 /**
  * Report drafts. API: /v1/admin/reports (versions kept on the server, If-Match on save).
@@ -15,7 +16,7 @@ import { api, ApiError, usingApi } from "@/lib/api/client";
 
 export type ReportSummary = { jobId: string; version: number; updatedAt: string; updatedBy: string; openChecks: number };
 export type VersionInfo = { version: number; savedAt: string; savedBy: string };
-type Entry = { report: ReportDraft | null; etag: string | null; versions: VersionInfo[]; loaded: boolean; error: string | null };
+type Entry = { report: ReportDraft | null; etag: string | null; versions: VersionInfo[]; /** The inspection was corrected after this report was last saved. */ correction?: InspectionCorrection | null; loaded: boolean; error: string | null };
 type State = { summaries: Record<string, ReportSummary>; summariesLoaded: boolean; byJob: Record<string, Entry> };
 export type SaveResult = { ok: true } | { ok: false; reason: string };
 
@@ -76,14 +77,14 @@ function reason(e: unknown): string {
 
 async function loadSummaries() {
   try {
-    const { data } = await api<ReportSummary[]>("/v1/admin/reports");
+    const data = await apiEvery<ReportSummary>("/v1/admin/reports");
     emit({ ...snapshot(), summaries: Object.fromEntries(data.map((s) => [s.jobId, s])), summariesLoaded: true });
   } catch {
     emit({ ...snapshot(), summariesLoaded: true });
   }
 }
 
-type ApiReport = { report: ReportDraft; problems: string[]; versions: VersionInfo[] };
+type ApiReport = { report: ReportDraft; problems: string[]; versions: VersionInfo[]; correction?: InspectionCorrection | null };
 
 function setEntry(jobId: string, entry: Entry) {
   const s = snapshot();
@@ -96,7 +97,7 @@ function setEntry(jobId: string, entry: Entry) {
 async function loadReport(jobId: string) {
   try {
     const { data, etag } = await api<ApiReport>(`/v1/admin/reports/${encodeURIComponent(jobId)}`);
-    setEntry(jobId, { report: data.report, etag, versions: data.versions, loaded: true, error: null });
+    setEntry(jobId, { report: data.report, etag, versions: data.versions, correction: data.correction ?? null, loaded: true, error: null });
   } catch (e) {
     const missing = e instanceof ApiError && e.status === 404;
     setEntry(jobId, { report: null, etag: null, versions: [], loaded: true, error: missing ? null : reason(e) });
@@ -170,6 +171,7 @@ export function useReport(jobId: string) {
   return {
     report: entry?.report ?? null,
     versions: entry?.versions ?? [],
+    correction: entry?.correction ?? null,
     ready: usingApi ? entry?.loaded === true : true,
     error: entry?.error ?? null,
     start,

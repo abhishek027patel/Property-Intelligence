@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { DeletionPlan, DeletionRequest } from "@pi/domain/privacy";
 import { formatDateTime } from "@pi/domain/format";
 import { api, ApiError } from "@/lib/api/client";
-import { useApi, usingApi } from "@/lib/api/use-api";
+import { useApi, usingApi, useApiList } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
 import { TableScroll } from "@/components/shell/table-scroll";
 
@@ -12,7 +12,7 @@ const statusText: Record<DeletionRequest["status"], string> = { RECEIVED: "To do
 
 /** Account deletion requests (SSOT 59, DPDP Act). privacy.manage: platform and security admins. */
 export default function PrivacyRequests() {
-  const { data, error, reload } = useApi<DeletionRequest[]>("/v1/admin/privacy/requests");
+  const { data, error, reload } = useApiList<DeletionRequest>("/v1/admin/privacy/requests");
   const [openId, setOpenId] = useState<string | null>(null);
   if (!usingApi) return <NeedsApi title="Privacy requests" />;
   const todo = data?.filter((r) => r.status === "RECEIVED").length ?? 0;

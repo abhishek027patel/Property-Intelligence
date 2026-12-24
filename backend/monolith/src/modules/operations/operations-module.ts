@@ -8,7 +8,9 @@ import { schedulingProblems, type InspectorProfile } from "../../domain/inspecto
 import { auditDetail } from "../../platform/audit.ts";
 import { conflict, notFound, ProblemError } from "../../http/problem.ts";
 import { newEvent, type DomainEvent } from "../../platform/events.ts";
-import type { AggregateStore } from "../../platform/store.ts";
+import { findEvery, type AggregateStore } from "../../platform/store.ts";
+import { OPEN_STATUSES } from "../../domain/metrics.ts";
+import { RECENT_DAYS } from "../../domain/operations.ts";
 import { apply, type Action } from "./workflow.ts";
 
 /** Operations/Inspection job workflow (SSOT A.9, Phase 19). Rules live in workflow.ts (tested). */
@@ -79,6 +81,18 @@ export function operationsRouter(deps: {
   const staff = requirePermission("jobs.view");
 
   router.get("/v1/ops/jobs", staff, async (req, res) => {
+    if (req.query.view === "current") {
+      // Everything staff may still have to act on, however many, plus recent finished jobs. Never cut off by a page.
+      const since = { field: "requestedAt", at: new Date(Date.now() - RECENT_DAYS * 86_400_000).toISOString() };
+      const [open, refunds, recent] = await Promise.all([
+        Promise.all(OPEN_STATUSES.map((status) => findEvery(deps.jobs, { status }))),
+        findEvery(deps.jobs, { payment: "REFUND_PENDING" }),
+        Promise.all((["DELIVERED", "CANCELLED"] as const).map((status) => findEvery(deps.jobs, { status }, since))),
+      ]);
+      const rows = new Map([...open.flat(), ...refunds, ...recent.flat()].map((j) => [j.id, j.data]));
+      res.json([...rows.values()].sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)));
+      return;
+    }
     const status = typeof req.query.status === "string" ? req.query.status : null;
     const page = pageParams(req);
     const rows = await deps.jobs.find(status ? { status } : {}, page);

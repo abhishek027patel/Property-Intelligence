@@ -10,12 +10,16 @@ import com.pi.inspection.api.JobService;
 import com.pi.inspection.domain.Checklist;
 import com.pi.inspection.domain.ChecklistRecord;
 import com.pi.inspection.domain.ChecklistRecordRepository;
+import com.pi.inspection.domain.DraftRecord;
 import com.pi.inspection.domain.DraftRecordRepository;
+import com.pi.inspection.domain.InspectionDraft;
 import com.pi.inspection.domain.InspectionJob;
 import com.pi.inspection.domain.InspectionJobRepository;
 import com.pi.inspection.domain.InspectorProfile;
 import com.pi.inspection.domain.InspectorProfileRepository;
+import com.pi.inspection.domain.JobState.JobStatus;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,8 +31,9 @@ class InspectorAppAccessTest {
   private final InspectionJobRepository jobs = mock(InspectionJobRepository.class);
   private final InspectorProfileRepository inspectors = mock(InspectorProfileRepository.class);
   private final ChecklistRecordRepository checklists = mock(ChecklistRecordRepository.class);
+  private final DraftRecordRepository drafts = mock(DraftRecordRepository.class);
   private final InspectorAppController controller =
-      new InspectorAppController(jobs, inspectors, checklists, mock(DraftRecordRepository.class), mock(JobService.class));
+      new InspectorAppController(jobs, inspectors, checklists, drafts, mock(JobService.class));
 
   private static MockHttpServletRequest as(String id, String roles) {
     MockHttpServletRequest r = new MockHttpServletRequest();
@@ -84,5 +89,19 @@ class InspectorAppAccessTest {
   void customersAndOtherStaffCannotUseTheInspectorApp() {
     assertThat(outcome(() -> controller.list(as("c1", "customer")))).isEqualTo("403");
     assertThat(outcome(() -> controller.list(as("s1", "security_admin")))).isEqualTo("403");
+  }
+
+  /** A submitted inspection is closed while QA has it, and open again once QA has sent it back (the job is in progress). */
+  @Test
+  void aReturnedInspectionIsOpenAgain() {
+    InspectionJob mine = jobs.findById("JOB-1").orElseThrow();
+    InspectionDraft submitted = new InspectionDraft("JOB-1", null, Map.of(), List.of(), "2026-12-20T10:00:00Z", "2026-12-20T09:00:00Z");
+    when(drafts.findById("JOB-1")).thenReturn(Optional.of(new DraftRecord(submitted)));
+    MockHttpServletRequest me = as("kc-user-1", "inspector");
+    when(mine.getStatus()).thenReturn(JobStatus.QA_REVIEW);
+    assertThat(controller.draft("JOB-1", me).submittedAt()).isNotNull();
+    assertThat(outcome(() -> controller.saveDraft("JOB-1", submitted, me))).isEqualTo("409");
+    when(mine.getStatus()).thenReturn(JobStatus.IN_PROGRESS);
+    assertThat(controller.draft("JOB-1", me).submittedAt()).isNull();
   }
 }

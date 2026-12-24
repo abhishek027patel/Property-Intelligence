@@ -1,7 +1,7 @@
 "use client";
 
 import type { CapturedPhoto, InspectionDraft } from "@pi/domain/inspection";
-import { fromApiDraft, refusedMessage, toApiDraft, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
+import { fromApiDraft, refusedMessage, reopenIfReturned, takeServerCopy, toApiDraft, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
 import { api, ApiError } from "@/lib/api/client";
 import { deletePhoto, getPhoto } from "@/lib/inspection/photo-store";
 
@@ -58,7 +58,7 @@ async function uploadPhoto(jobId: string, itemId: string, photo: CapturedPhoto):
 }
 
 // The draft conversion is shared with the mobile app (@pi/domain/inspection-sync).
-export { toApiDraft, waitingPhotos };
+export { reopenIfReturned, takeServerCopy, toApiDraft, waitingPhotos };
 
 /** Uploads waiting photos, then the draft. Returns the draft with evidence ids filled in. */
 export async function syncDraft(draft: InspectionDraft): Promise<SyncOutcome> {
@@ -107,7 +107,7 @@ export async function submitInspection(draft: InspectionDraft): Promise<SubmitOu
   }
   try {
     await api(`/v1/inspector/jobs/${encodeURIComponent(draft.jobId)}/submit`, { method: "POST" });
-    return { ok: true, draft: { ...synced.draft, submittedAt: new Date().toISOString() } };
+    return { ok: true, draft: { ...synced.draft, submittedAt: new Date().toISOString(), returned: null } };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Submit failed", problems: e instanceof ApiError ? e.problems : [], draft: synced.draft };
   }

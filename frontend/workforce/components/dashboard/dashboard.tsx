@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { OpsJob } from "@pi/domain/operations";
-import { paymentLabel, statusLabel } from "@pi/domain/operations";
+import { paymentLabel, RECENT_DAYS, statusLabel } from "@pi/domain/operations";
 import { dashboardMetrics, OPEN_STATUSES } from "@pi/domain/metrics";
 import { formatInr } from "@pi/domain/trust";
 import { formatDateTime } from "@pi/domain/format";
@@ -59,7 +59,7 @@ export default function Dashboard() {
           <dl className="ops-facts">
             <div><dt>Open jobs</dt><dd>{m.openJobs}</dd></div>
             <div><dt>Paid work in progress</dt><dd>{formatInr(m.paidWorkInProgressInr)}</dd></div>
-            <div><dt>Average request → delivery</dt><dd>{m.turnaroundHours.average === null ? "Not enough data" : `${m.turnaroundHours.average} hours (${m.turnaroundHours.jobs} job${m.turnaroundHours.jobs === 1 ? "" : "s"})`}</dd></div>
+            <div><dt>Average request → delivery{source === "api" ? `, last ${RECENT_DAYS} days` : ""}</dt><dd>{m.turnaroundHours.average === null ? "Not enough data" : `${m.turnaroundHours.average} hours (${m.turnaroundHours.jobs} job${m.turnaroundHours.jobs === 1 ? "" : "s"})`}</dd></div>
           </dl>
           <h3 className="ops-subhead">Inspector load (scheduled or in progress)</h3>
           <ul className="ops-load">

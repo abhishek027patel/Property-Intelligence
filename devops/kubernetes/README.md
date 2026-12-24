@@ -6,7 +6,7 @@ Kustomize manifests for the customer app (Figma direction), the staff app, the A
 |---|---|
 | `base/` | Deployments, Services, probes, pod disruption budgets, NetworkPolicies (deny by default). No secrets, no ingress. |
 | `overlays/local/` | kind / minikube / Docker Desktop: local images, one replica, in-cluster PostgreSQL, Keycloak in dev mode, secrets from git-ignored `*.env` files. |
-| `overlays/production/` | TLS ingress (cert-manager), two replicas of the API and customer app, image tags pinned. |
+| `overlays/production/` | TLS ingress (cert-manager; the websites keep each browser on one copy, because a copy shares one sign-in refresh between calls), two replicas of the API and customer app, image tags pinned. |
 
 ## Secrets
 
