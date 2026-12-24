@@ -192,7 +192,7 @@ export class S3Storage implements ObjectStorage {
       const block = m[1] ?? "";
       const n = Number(/<PartNumber>(\d+)<\/PartNumber>/.exec(block)?.[1]);
       const size = Number(/<Size>(\d+)<\/Size>/.exec(block)?.[1]);
-      const etag = (/<ETag>([^<]+)<\/ETag>/.exec(block)?.[1] ?? "").replace(/&quot;/g, '"');
+      const etag = (/<ETag>([^<]+)<\/ETag>/.exec(block)?.[1] ?? "").replace(/&(?:quot|#34|#x22);/gi, '"'); // AWS writes &quot;, servers written in Go &#34;
       if (n && etag) parts.push({ partNumber: n, sizeBytes: size, etag });
     }
     return parts.sort((a, b) => a.partNumber - b.partNumber);

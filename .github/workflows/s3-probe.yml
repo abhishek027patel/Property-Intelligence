@@ -13,9 +13,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - if: matrix.server == 'versity'
         run: |
-          docker pull ghcr.io/versity/versitygw:latest && docker image inspect ghcr.io/versity/versitygw:latest --format '{{.RepoDigests}} {{.Config.Labels}}'
+          docker pull ghcr.io/versity/versitygw:v1.12.0 && docker image inspect ghcr.io/versity/versitygw:v1.12.0 --format '{{.RepoDigests}} {{.Config.Labels}}'
           mkdir -p /tmp/s3/test && chmod -R 777 /tmp/s3
-          docker run -d --name s3 -p 9000:7070 -v /tmp/s3:/data -e ROOT_ACCESS_KEY=ci-only-user -e ROOT_SECRET_KEY=ci-only-password ghcr.io/versity/versitygw:latest posix /data
+          docker run -d --name s3 -p 9000:7070 -v /tmp/s3:/data -e ROOT_ACCESS_KEY=ci-only-user -e ROOT_SECRET_KEY=ci-only-password ghcr.io/versity/versitygw:v1.12.0 posix /data
       - if: matrix.server == 'seaweed'
         run: |
           docker pull chrislusf/seaweedfs:latest && docker image inspect chrislusf/seaweedfs:latest --format '{{.RepoDigests}} {{.Config.Labels}}'

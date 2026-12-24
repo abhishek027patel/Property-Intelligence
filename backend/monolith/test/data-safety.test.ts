@@ -214,7 +214,7 @@ test("unfinished uploads older than seven days are deleted; finished and recent 
   assert.equal((await stores.evidence.get("EV-OLD"))!.data.clearedAt, new Date(now).toISOString());
 });
 
-/** Set to a throw-away S3 server with a bucket called "test" (CI starts MinIO). */
+/** Set to a throw-away S3 server with a bucket called "test" (CI starts one). */
 const s3Url = process.env.TEST_S3_ENDPOINT;
 test("a real S3 server refuses a file of another size than announced", { skip: s3Url ? false : "TEST_S3_ENDPOINT is not set" }, async () => {
   const s3 = new S3Storage({ endpoint: s3Url!, bucket: "test", region: "us-east-1", accessKeyId: process.env.TEST_S3_KEY!, secretAccessKey: process.env.TEST_S3_SECRET!, forcePathStyle: true });
