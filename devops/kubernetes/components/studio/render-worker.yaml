@@ -1,0 +1,42 @@
+# Makes the photo-quality images (workers/render/README.md). It asks the API for work and nothing can call it, so it has
+# no Service and may also run elsewhere, on a machine with a graphics card: then remove this file from kustomization.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: render-worker
+  labels:
+    app.kubernetes.io/name: render-worker
+    app.kubernetes.io/component: worker
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: render-worker }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: render-worker
+        app.kubernetes.io/component: worker
+    spec:
+      automountServiceAccountToken: false
+      # An image that is being made may take up to 35 minutes; after that the API gives it to another worker anyway.
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: worker
+          image: ghcr.io/abhishek027patel/pi-render-worker:latest
+          env:
+            # Inside the cluster's private network, so plain HTTP is allowed (RENDER_ALLOW_HTTP).
+            - { name: RENDER_API_URL, value: "http://backend-api" }
+            - { name: RENDER_ALLOW_HTTP, value: "true" }
+            - name: RENDER_WORKER_TOKEN
+              valueFrom: { secretKeyRef: { name: pi-render-secrets, key: RENDER_WORKER_TOKEN } }
+          resources:
+            requests: { cpu: "1", memory: 2Gi }
+            limits: { cpu: "4", memory: 6Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }

@@ -1,0 +1,65 @@
+# The Design Studio (SSOT 137). Customers sign in with the customers' Keycloak.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-studio
+  labels:
+    app.kubernetes.io/name: frontend-studio
+    app.kubernetes.io/part-of: property-intelligence
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: frontend-studio
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: frontend-studio
+        app.kubernetes.io/part-of: property-intelligence
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: web
+          image: ghcr.io/abhishek027patel/pi-frontend-studio:latest
+          ports:
+            - name: http
+              containerPort: 3000
+          # Sign-in runs on this server (backend-for-frontend): tokens stay in an HttpOnly cookie.
+          env:
+            # Read when a page is opened: anything but "true" answers 404 everywhere.
+            - { name: STUDIO_ENABLED, value: "true" }
+            - { name: API_URL, value: "http://backend-api" }
+            - { name: OIDC_INTERNAL_URL, value: "http://keycloak-customers:8080" }
+          envFrom:
+            # BFF_SESSION_SECRET (32+ random characters); create it in the cluster, never commit it.
+            - secretRef: { name: pi-web-secrets, optional: true }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-studio
+  labels:
+    app.kubernetes.io/name: frontend-studio
+spec:
+  selector:
+    app.kubernetes.io/name: frontend-studio
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

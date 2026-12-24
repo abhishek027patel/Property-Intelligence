@@ -5,8 +5,20 @@ Kustomize manifests for the customer app (Figma direction), the staff app, the A
 | Path | What it is |
 |---|---|
 | `base/` | Deployments, Services, probes, pod disruption budgets, NetworkPolicies (deny by default). No secrets, no ingress. |
+| `components/studio/` | The Design Studio and its image worker, not applied until the owner opens them (below). |
 | `overlays/local/` | kind / minikube / Docker Desktop: local images, one replica, in-cluster PostgreSQL, Keycloak in dev mode, secrets from git-ignored `*.env` files. |
 | `overlays/production/` | TLS ingress (cert-manager; the websites keep each browser on one copy, because a copy shares one sign-in refresh between calls), two replicas of the API and customer app, image tags pinned. |
+
+## Opening the Studio
+
+The Design Studio is switched off until the owner opens it (`components/studio/`: website, image worker, address, network rules and the API's switch). CI checks that it renders, so it stays ready. To open it:
+
+1. Replace `studio.example.com` in `components/studio/`, and build `pi-frontend-studio` (`devops/docker/frontend.Dockerfile`, `APP=studio`) with the production URLs and `pi-render-worker` (`workers/render/Dockerfile`).
+2. Allow the address in the customers' Keycloak: client `pi-customer-web`, redirect URI, web origin and post-logout redirect URI.
+3. Create the worker's token, the same for the API and the worker: `kubectl -n property-intelligence create secret generic pi-render-secrets --from-literal=RENDER_WORKER_TOKEN="$(openssl rand -hex 32)"`.
+4. Uncomment the two `components:` lines in `overlays/production/kustomization.yaml` and apply.
+
+To close it again, comment them out and apply with `--prune`, or delete the `frontend-studio` and `render-worker` deployments; with `STUDIO_ENABLED` unset the API answers 404 to every Studio call. No design is lost.
 
 ## Secrets
 
@@ -53,4 +65,4 @@ Non-secret settings (issuers, CORS origins, public URLs, storage provider) are i
 - The staff app's browser settings (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_OIDC_ISSUER`) are compiled into the image; build it with the production URLs.
 - NetworkPolicies assume the ingress controller runs in the `ingress-nginx` namespace. Change the label in `base/policies.yaml` otherwise.
 - The production ingress exposes only Keycloak's `/realms` and `/resources` paths; reach the admin console with `kubectl port-forward`.
-- CI renders every overlay and validates it with kubeconform.
+- CI renders every overlay, and production with the Studio opened, and validates them with kubeconform.

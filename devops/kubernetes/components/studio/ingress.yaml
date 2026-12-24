@@ -1,0 +1,71 @@
+# The Studio's address. A photo may be 10 MB (packages/domain/src/image-file.ts), so only the paths that take pictures
+# allow 12 MB; everything else keeps the platform's 2 MB.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: property-intelligence-studio
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: 2m
+    # One browser stays on one copy, as for the other websites (overlays/production/ingress.yaml).
+    nginx.ingress.kubernetes.io/affinity: cookie
+    nginx.ingress.kubernetes.io/affinity-mode: persistent
+    nginx.ingress.kubernetes.io/session-cookie-name: pi-route
+    nginx.ingress.kubernetes.io/session-cookie-samesite: Lax
+    nginx.ingress.kubernetes.io/session-cookie-secure: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [studio.example.com]
+      secretName: property-intelligence-studio-tls
+  rules:
+    - host: studio.example.com
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: frontend-studio, port: { name: http } } } }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: property-intelligence-studio-photos
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: 12m
+    # One browser stays on one copy, as for the other websites (overlays/production/ingress.yaml).
+    nginx.ingress.kubernetes.io/affinity: cookie
+    nginx.ingress.kubernetes.io/affinity-mode: persistent
+    nginx.ingress.kubernetes.io/session-cookie-name: pi-route
+    nginx.ingress.kubernetes.io/session-cookie-samesite: Lax
+    nginx.ingress.kubernetes.io/session-cookie-secure: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [studio.example.com]
+      secretName: property-intelligence-studio-tls
+  rules:
+    - host: studio.example.com
+      http:
+        paths:
+          - { path: /bff/api/v1/designs, pathType: Prefix, backend: { service: { name: frontend-studio, port: { name: http } } } }
+---
+# Only for an image worker outside the cluster: finished images are up to 8 MB.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: property-intelligence-render-jobs
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: 12m
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [api.example.com]
+      secretName: property-intelligence-tls
+  rules:
+    - host: api.example.com
+      http:
+        paths:
+          - { path: /v1/render-jobs, pathType: Prefix, backend: { service: { name: backend-api, port: { name: http } } } }

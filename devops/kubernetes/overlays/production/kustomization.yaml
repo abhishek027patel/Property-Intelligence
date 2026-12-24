@@ -3,6 +3,8 @@
 #   kubectl apply -k devops/kubernetes/overlays/production
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+# Also for this overlay's own files (addresses, backup, scaling): without it they would land in the "default" namespace.
+namespace: property-intelligence
 resources:
   - ../../base
   - ingress.yaml
@@ -10,11 +12,16 @@ resources:
   - backup.yaml
   # Automatic scaling of the API and the web apps (needs metrics-server).
   - autoscaling.yaml
+# The Design Studio and its image worker are not open yet. To open them (README.md, "Opening the Studio"):
+# components:
+#   - ../../components/studio
 images:
   - { name: ghcr.io/abhishek027patel/pi-backend-monolith, newTag: "0.1.0" }
   - { name: ghcr.io/abhishek027patel/pi-frontend-figma, newTag: "0.1.0" }
   - { name: ghcr.io/abhishek027patel/pi-frontend-workforce, newTag: "0.1.0" }
   - { name: ghcr.io/abhishek027patel/pi-frontend-partners, newTag: "0.1.0" }
+  - { name: ghcr.io/abhishek027patel/pi-frontend-studio, newTag: "0.1.0" }
+  - { name: ghcr.io/abhishek027patel/pi-render-worker, newTag: "0.1.0" }
 # Starting sizes; the autoscalers (autoscaling.yaml) take over from here.
 replicas:
   - { name: backend-api, count: 2 }
