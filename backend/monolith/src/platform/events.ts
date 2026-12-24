@@ -35,26 +35,48 @@ export function newEvent(
 
 export type EventHandler = (event: DomainEvent) => Promise<void> | void;
 
+/** Some handlers did their part before one failed; `handled` names them, so that a retry does not repeat them. */
+export class HandlerError extends Error {
+  readonly handled: string[];
+  constructor(cause: unknown, handled: string[]) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.handled = handled;
+  }
+}
+
 /**
- * Delivers events from the outbox to in-process subscribers (modules) and to an external publisher.
- * Handlers must be idempotent: the same event may be delivered more than once.
+ * Delivers events from the outbox to in-process subscribers (modules) and to an external publisher. Each subscriber
+ * has a name that must stay the same between releases: it records who has already handled an event.
  */
 export class EventBus {
-  private handlers = new Map<string, EventHandler[]>();
+  private handlers = new Map<string, { name: string; run: EventHandler }[]>();
   private publisher: ExternalPublisher;
 
   constructor(publisher: ExternalPublisher) {
     this.publisher = publisher;
   }
 
-  subscribe(eventType: string, handler: EventHandler): void {
-    this.handlers.set(eventType, [...(this.handlers.get(eventType) ?? []), handler]);
+  subscribe(eventType: string, name: string, run: EventHandler): void {
+    const list = this.handlers.get(eventType) ?? [];
+    if (list.some((h) => h.name === name)) throw new Error(`${name} already handles ${eventType}`);
+    this.handlers.set(eventType, [...list, { name, run }]);
   }
 
-  async dispatch(event: DomainEvent): Promise<void> {
-    for (const handler of this.handlers.get(event.eventType) ?? []) await handler(event);
-    for (const handler of this.handlers.get("*") ?? []) await handler(event);
-    await this.publisher.publish(event);
+  /** Runs every handler not in `handled`. One that fails does not stop the others; then this throws a HandlerError. */
+  async dispatch(event: DomainEvent, handled: readonly string[] = []): Promise<void> {
+    const done = [...handled];
+    let failure: { cause: unknown } | null = null;
+    const all = [...(this.handlers.get(event.eventType) ?? []), ...(this.handlers.get("*") ?? []), { name: "publisher", run: (e: DomainEvent) => this.publisher.publish(e) }];
+    for (const { name, run } of all) {
+      if (done.includes(name)) continue;
+      try {
+        await run(event);
+        done.push(name);
+      } catch (cause) {
+        failure ??= { cause };
+      }
+    }
+    if (failure) throw new HandlerError(failure.cause, done);
   }
 }
 

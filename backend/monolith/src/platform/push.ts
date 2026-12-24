@@ -45,6 +45,7 @@ export class ExpoPushSender implements PushSender {
           accept: "application/json",
           ...(this.o.accessToken ? { authorization: `Bearer ${this.o.accessToken}` } : {}),
         },
+        signal: AbortSignal.timeout(10_000),
         body: JSON.stringify(batch.map((m) => ({ to: m.to, title: m.title, body: m.body, data: m.data, sound: "default", priority: "high", channelId: "jobs" }))),
       });
       if (!res.ok) throw new Error(`Expo push returned ${res.status}`);

@@ -50,21 +50,45 @@ export interface AggregateStore<T> {
   save(id: string, data: T, expectedVersion: number, events?: DomainEvent[]): Promise<Stored<T>>;
 }
 
+export type ClaimedEvent = { event: DomainEvent; /** This try included. */ attempts: number; handled: string[] };
+
 export interface Outbox {
-  /** Undelivered events, oldest first. */
+  /** Undelivered events, oldest first (looking only). */
   pending(limit: number): Promise<DomainEvent[]>;
+  /** Takes the oldest events that are due; no other copy of the API gets them until the lease ends. */
+  claim(limit: number, leaseSeconds: number): Promise<ClaimedEvent[]>;
   markDelivered(eventIds: string[]): Promise<void>;
+  /** Try again later, or never again by itself (`retryInSeconds: null`). */
+  markFailed(eventId: string, failure: { error: string; handled: string[]; retryInSeconds: number | null }): Promise<void>;
+  /** The outboxes behind this one, when it joins several databases. */
+  parts?: Outbox[];
 }
 
 /* ---------------- In-memory (default for development and tests) ---------------- */
 
 export class MemoryOutbox implements Outbox {
-  readonly events: { event: DomainEvent; delivered: boolean }[] = [];
+  readonly events: { event: DomainEvent; delivered: boolean; claimedUntil: number; attempts: number; handled: string[]; failed: boolean }[] = [];
   add(events: DomainEvent[]) {
-    for (const event of events) this.events.push({ event, delivered: false });
+    for (const event of events) this.events.push({ event, delivered: false, claimedUntil: 0, attempts: 0, handled: [], failed: false });
   }
   async pending(limit: number) {
     return this.events.filter((e) => !e.delivered).slice(0, limit).map((e) => e.event);
+  }
+  async claim(limit: number, leaseSeconds: number) {
+    const due = this.events.filter((e) => !e.delivered && !e.failed && e.claimedUntil <= Date.now()).slice(0, limit);
+    for (const e of due) {
+      e.claimedUntil = Date.now() + leaseSeconds * 1000;
+      e.attempts++;
+    }
+    return due.map(({ event, attempts, handled }) => ({ event, attempts, handled }));
+  }
+  async markFailed(id: string, failure: { handled: string[]; retryInSeconds: number | null }) {
+    for (const e of this.events) {
+      if (e.event.eventId !== id) continue;
+      e.handled = failure.handled;
+      e.failed = failure.retryInSeconds === null;
+      e.claimedUntil = Date.now() + (failure.retryInSeconds ?? 0) * 1000;
+    }
   }
   async markDelivered(ids: string[]) {
     for (const e of this.events) if (ids.includes(e.event.eventId)) e.delivered = true;
@@ -136,10 +160,30 @@ export class PgOutbox implements Outbox {
   }
   async pending(limit: number) {
     const { rows } = await this.pool.query<{ event: DomainEvent }>(
-      "select event from platform.outbox where delivered_at is null order by id limit $1",
+      "select event from platform.outbox where delivered_at is null and failed_at is null order by id limit $1",
       [limit],
     );
     return rows.map((r) => r.event);
+  }
+  async claim(limit: number, leaseSeconds: number) {
+    // "skip locked": two copies asking at the same moment get different events.
+    const { rows } = await this.pool.query<ClaimedEvent & { id: string }>(
+      `update platform.outbox set claimed_until = now() + $2 * interval '1 second', attempts = attempts + 1
+       where id in (
+         select id from platform.outbox
+         where delivered_at is null and failed_at is null and (claimed_until is null or claimed_until <= now())
+         order by id limit $1 for update skip locked)
+       returning id, event, attempts, handled`,
+      [limit, leaseSeconds],
+    );
+    return rows.sort((a, b) => Number(a.id) - Number(b.id)).map(({ event, attempts, handled }) => ({ event, attempts, handled }));
+  }
+  async markFailed(id: string, failure: { error: string; handled: string[]; retryInSeconds: number | null }) {
+    await this.pool.query(
+      `update platform.outbox set handled = $2, last_error = $3, claimed_until = now() + coalesce($4::int, 0) * interval '1 second',
+         failed_at = case when $4::int is null then now() end where event_id = $1`,
+      [id, failure.handled, failure.error, failure.retryInSeconds],
+    );
   }
   async markDelivered(ids: string[]) {
     if (ids.length) await this.pool.query("update platform.outbox set delivered_at = now() where event_id = any($1::uuid[])", [ids]);

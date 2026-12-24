@@ -81,9 +81,17 @@ export class KeycloakStaffDirectory implements StaffDirectory {
     this.http = http;
   }
 
+  private async fetch(url: string, init: RequestInit): Promise<Response> {
+    try {
+      return await this.http(url, { ...init, signal: AbortSignal.timeout(10_000) });
+    } catch {
+      throw new StaffDirectoryError("Keycloak did not answer. Try again in a moment.");
+    }
+  }
+
   private async accessToken(): Promise<string> {
     if (this.token && Date.now() < this.token.until) return this.token.value;
-    const res = await this.http(`${this.cfg.baseUrl}/realms/${encodeURIComponent(this.cfg.realm)}/protocol/openid-connect/token`, {
+    const res = await this.fetch(`${this.cfg.baseUrl}/realms/${encodeURIComponent(this.cfg.realm)}/protocol/openid-connect/token`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ grant_type: "client_credentials", client_id: this.cfg.clientId, client_secret: this.cfg.clientSecret }),
@@ -95,7 +103,7 @@ export class KeycloakStaffDirectory implements StaffDirectory {
   }
 
   private async call(method: string, path: string, body?: unknown): Promise<Response> {
-    const res = await this.http(`${this.cfg.baseUrl}/admin/realms/${encodeURIComponent(this.cfg.realm)}${path}`, {
+    const res = await this.fetch(`${this.cfg.baseUrl}/admin/realms/${encodeURIComponent(this.cfg.realm)}${path}`, {
       method,
       headers: { authorization: `Bearer ${await this.accessToken()}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),

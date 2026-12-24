@@ -25,34 +25,50 @@ export type Databases = {
   outbox: Outbox;
   /** Areas that have their own database (not sharing a URL with another area). */
   separate: DatabaseArea[];
-  migrate(): Promise<string[]>;
-  ping(): Promise<void>;
+  /** Applies what is missing, in every area or the ones given. */
+  migrate(areas?: readonly DatabaseArea[]): Promise<string[]>;
+  /** Areas whose database does not answer within two seconds. */
+  unavailable(): Promise<DatabaseArea[]>;
   close(): Promise<void>;
 };
 
-/** Reads the outbox of every database; event ids are unique, so delivered marks go to every database. */
+/** Every database's outbox. The relay works on `parts`, each by itself; the rest of the code sees one. */
 export class MultiOutbox implements Outbox {
-  private outboxes: Outbox[];
+  readonly parts: Outbox[];
   constructor(outboxes: Outbox[]) {
-    this.outboxes = outboxes;
+    this.parts = outboxes;
+  }
+  async claim(): Promise<never> {
+    throw new Error("Claim events from each outbox in `parts`");
+  }
+  async markFailed(...args: Parameters<Outbox["markFailed"]>) {
+    await Promise.all(this.parts.map((o) => o.markFailed(...args)));
   }
   async pending(limit: number): Promise<DomainEvent[]> {
-    const all = (await Promise.all(this.outboxes.map((o) => o.pending(limit)))).flat();
+    const all = (await Promise.all(this.parts.map((o) => o.pending(limit)))).flat();
     return all.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)).slice(0, limit);
   }
   async markDelivered(ids: string[]) {
-    await Promise.all(this.outboxes.map((o) => o.markDelivered(ids)));
+    await Promise.all(this.parts.map((o) => o.markDelivered(ids)));
   }
 }
 
+/** Used now and then: these keep at most this many connections per copy of the API when they have their own database. */
+const QUIET_AREAS: readonly DatabaseArea[] = ["passport", "documents", "privacy", "partners", "design", "catalog"];
+const QUIET_POOL_MAX = 2;
+
+/** Connections one copy of the API may open in total. Copies x this must stay under the server's max_connections. */
+export function connectionsPerCopy(urls: DatabaseUrls, poolMax: number): number {
+  const areas = new Map<string, DatabaseArea[]>();
+  for (const area of DATABASE_AREAS) areas.set(urls[area], [...(areas.get(urls[area]) ?? []), area]);
+  return [...areas.values()].reduce((sum, a) => sum + poolMaxFor(a, poolMax), 0);
+}
+const poolMaxFor = (areas: DatabaseArea[], poolMax: number) => (areas.every((a) => QUIET_AREAS.includes(a)) ? Math.min(QUIET_POOL_MAX, poolMax) : poolMax);
+
 export function openDatabases(urls: DatabaseUrls, options: { poolMax?: number; statementTimeoutMs?: number } = {}): Databases {
-  const byUrl = new Map<string, { pool: pg.Pool; areas: DatabaseArea[] }>();
-  for (const area of DATABASE_AREAS) {
-    const url = urls[area];
-    const entry = byUrl.get(url);
-    if (entry) entry.areas.push(area);
-    else byUrl.set(url, { pool: createPool(url, options), areas: [area] });
-  }
+  const areasAt = new Map<string, DatabaseArea[]>();
+  for (const area of DATABASE_AREAS) areasAt.set(urls[area], [...(areasAt.get(urls[area]) ?? []), area]);
+  const byUrl = new Map([...areasAt].map(([url, areas]) => [url, { pool: createPool(url, { ...options, poolMax: poolMaxFor(areas, options.poolMax ?? 5) }), areas }]));
   const poolOf = new Map<DatabaseArea, pg.Pool>();
   for (const { pool, areas } of byUrl.values()) for (const area of areas) poolOf.set(area, pool);
   const entries = [...byUrl.values()];
@@ -60,18 +76,35 @@ export function openDatabases(urls: DatabaseUrls, options: { poolMax?: number; s
     pool: (area) => poolOf.get(area)!,
     outbox: new MultiOutbox(entries.map((e) => new PgOutbox(e.pool))),
     separate: entries.filter((e) => e.areas.length === 1).map((e) => e.areas[0]!),
-    async migrate() {
+    async migrate(wanted = DATABASE_AREAS) {
       const applied: string[] = [];
-      for (const { pool, areas } of entries) for (const area of areas) applied.push(...(await migrate(pool, area)));
+      for (const { pool, areas } of entries) for (const area of areas) if (wanted.includes(area)) applied.push(...(await migrate(pool, area)));
       return applied;
     },
-    async ping() {
-      await Promise.all(entries.map((e) => e.pool.query("select 1")));
+    async unavailable() {
+      const down = await Promise.all(entries.map(async ({ pool, areas }) => ((await answers(pool)) ? [] : areas)));
+      return down.flat();
     },
     async close() {
       await Promise.all(entries.map((e) => e.pool.end()));
     },
   };
+}
+
+async function answers(pool: pg.Pool): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<false>((resolve) => { timer = setTimeout(() => resolve(false), 2_000); });
+  try {
+    return await Promise.race([pool.query("select 1").then(() => true, () => false), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Whether an error means "the database is not there right now" rather than "the request or schema is wrong". */
+export function isUnreachable(error: unknown): boolean {
+  const e = error as { code?: string; message?: string } | null;
+  return ["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "EHOSTUNREACH", "57P01", "57P02", "57P03", "53300"].includes(e?.code ?? "") || /timeout exceeded when trying to connect|Connection terminated|not currently accepting connections/i.test(e?.message ?? "");
 }
 
 /** Per-area URLs from the environment, falling back to DATABASE_URL. */

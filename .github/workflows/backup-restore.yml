@@ -38,6 +38,7 @@ jobs:
       STORAGE: postgres
       NODE_ENV: production
       ALLOW_DEV_AUTH: "true"
+      SEED_SAMPLE_DATA: "true"
       RATE_LIMITS: "off"
       DATABASE_URL_PLATFORM: postgres://pi_platform:area-ci@localhost:5432/pi_platform
       DATABASE_URL_PROPERTY: postgres://pi_property:area-ci@localhost:5432/pi_property

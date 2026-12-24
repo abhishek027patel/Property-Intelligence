@@ -36,7 +36,7 @@ export function notificationsFor(job: OpsJob, template: TemplateName, customerAp
 
 export function registerNotifications(bus: EventBus, notifier: Notifier, deps: { jobs: AggregateStore<OpsJob>; customerAppUrl: string }): void {
   for (const [eventType, template] of Object.entries(TEMPLATES)) {
-    bus.subscribe(eventType, async (event) => {
+    bus.subscribe(eventType, "customer-messages", async (event) => {
       const job = await deps.jobs.get(event.aggregateId);
       if (!job) return;
       for (const n of notificationsFor(job.data, template, deps.customerAppUrl)) {

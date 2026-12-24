@@ -652,7 +652,7 @@ paths:
   /healthz:
     get: { tags: [Platform], summary: "Liveness probe", operationId: healthz, security: [], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /readyz:
-    get: { tags: [Platform], summary: "Readiness probe (database reachable when STORAGE=postgres)", operationId: readyz, security: [], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+    get: { tags: [Platform], summary: "Readiness probe. 503 when the platform database is away; status degraded when only other areas are", operationId: readyz, security: [], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/client-errors:
     post: { tags: [Platform], summary: "A scrubbed browser error report from a web app (no personal data); logged and counted in pi.client.errors. Public, rate limited by address", operationId: reportClientError, security: [], responses: { "202": { description: Recorded }, "204": { description: Not a valid report; ignored }, default: { $ref: "#/components/responses/Error" } } }
   /v1/site:

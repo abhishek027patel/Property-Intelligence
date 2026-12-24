@@ -37,7 +37,7 @@ export function registerInspectorPush(
   deps: { jobs: AggregateStore<OpsJob>; inspectors: AggregateStore<InspectorProfile>; devices: AggregateStore<Device> },
 ): void {
   for (const [eventType, kind] of Object.entries(EVENTS)) {
-    bus.subscribe(eventType, async (event) => {
+    bus.subscribe(eventType, "inspector-push", async (event) => {
       const job = (await deps.jobs.get(event.aggregateId))?.data;
       if (!job?.inspectorId) return;
       const profile = (await deps.inspectors.get(job.inspectorId))?.data;
@@ -80,7 +80,7 @@ async function sendTo(push: PushSender, devices: AggregateStore<Device>, found: 
 
 export function registerCustomerPush(bus: EventBus, push: PushSender, deps: { jobs: AggregateStore<OpsJob>; devices: AggregateStore<Device> }): void {
   for (const [eventType, kind] of Object.entries(CUSTOMER_EVENTS)) {
-    bus.subscribe(eventType, async (event) => {
+    bus.subscribe(eventType, "customer-push", async (event) => {
       const job = (await deps.jobs.get(event.aggregateId))?.data;
       if (!job?.customerId) return; // sample jobs have no customer account
       try {

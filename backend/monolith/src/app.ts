@@ -4,7 +4,7 @@ import type { ChecklistItem, InspectionJob } from "./domain/inspection.ts";
 import type { OpsJob } from "./domain/operations.ts";
 import type { PropertyWorkspace } from "./domain/property.ts";
 import type { InspectorProfile } from "./domain/inspectors.ts";
-import { authenticate, correlationId, cors, errorHandler, idempotency, notFoundHandler, requestLog, securityHeaders } from "./http/middleware.ts";
+import { authenticate, correlationId, cors, errorHandler, notFoundHandler, requestLog, securityHeaders } from "./http/middleware.ts";
 import { evidenceRouter, type EvidenceRecord } from "./modules/evidence/evidence-module.ts";
 import { inspectionRouter, toRulesDraft } from "./modules/inspection/inspection-module.ts";
 import { inspectionCorrection, reportFindingsFromInspection } from "./domain/inspection-handoff.ts";
@@ -43,13 +43,14 @@ import type { AiCall } from "./domain/analytics.ts";
 import type { PlatformSettings } from "./domain/settings.ts";
 import { auditWrites, MemoryAuditLog, PgAuditLog, type AuditLog } from "./platform/audit.ts";
 import { EventBus, KafkaPublisherNotConfigured, NoopPublisher } from "./platform/events.ts";
-import { recordAiCall, recordDomainEvent } from "./platform/metrics.ts";
+import { idempotency, type IdempotencyStore } from "./http/idempotency.ts";
+import { recordAiCall, recordDatabases, recordDomainEvent } from "./platform/metrics.ts";
 import type { ConsentRecord, DeletionRequest } from "./domain/privacy.ts";
 import { consentGate, privacyRouter } from "./modules/privacy/privacy-module.ts";
 import type { Integrations } from "./platform/integrations.ts";
 import { OutboxRelay } from "./platform/outbox-relay.ts";
 import { findEvery, MemoryOutbox, MemoryStore, PgStore, type AggregateStore, type Outbox } from "./platform/store.ts";
-import type { DatabaseArea, Databases } from "./platform/databases.ts";
+import { DATABASE_AREAS, type DatabaseArea, type Databases } from "./platform/databases.ts";
 import inspectionFixture from "./fixtures/sample-inspection.json" with { type: "json" };
 import operationsFixture from "./fixtures/sample-operations.json" with { type: "json" };
 import workspaceFixture from "./fixtures/sample-workspace.json" with { type: "json" };
@@ -100,6 +101,8 @@ export type Stores = {
   checklists: AggregateStore<ChecklistVersion>;
   audit: AuditLog;
   outbox: Outbox;
+  /** Areas whose database does not answer (PostgreSQL only). */
+  unavailable?: () => Promise<DatabaseArea[]>;
   logAi: (entry: AiRequestLog) => Promise<void>;
   /** AI request log for usage and cost (W3). */
   aiCalls: () => Promise<AiCall[]>;
@@ -206,6 +209,7 @@ export function postgresStores(db: Databases): Stores {
       return rows.map((r) => ({ feature: r.feature, provider: r.provider ?? "none", model: r.model, inputTokens: r.input_tokens, outputTokens: r.output_tokens, latencyMs: r.latency_ms, status: r.status, at: r.created_at.toISOString() }));
     },
     audit: new PgAuditLog(platform),
+    unavailable: () => db.unavailable(),
     outbox: db.outbox,
     logAi: async (e) => {
       await platform.query(
@@ -269,7 +273,7 @@ export function createApp(
   config: Config,
   stores: Stores,
   integrations: Integrations,
-  options: { verifiers?: Parameters<typeof authenticate>[1]; rateLimitStore?: RateLimitStore } = {},
+  options: { verifiers?: Parameters<typeof authenticate>[1]; rateLimitStore?: RateLimitStore; idempotencyStore?: IdempotencyStore } = {},
 ): { app: Express; relay: OutboxRelay; bus: EventBus } {
   const bus = new EventBus(config.eventBroker.brokers ? new KafkaPublisherNotConfigured() : new NoopPublisher());
   registerNotifications(bus, integrations.notifier, { jobs: stores.opsJobs, customerAppUrl: config.customerAppUrl });
@@ -277,8 +281,8 @@ export function createApp(
     registerInspectorPush(bus, integrations.push, { jobs: stores.opsJobs, inspectors: stores.inspectors, devices: stores.devices });
     registerCustomerPush(bus, integrations.push, { jobs: stores.opsJobs, devices: stores.devices });
   }
-  bus.subscribe("*", async (event) => recordDomainEvent(event));
-  const relay = new OutboxRelay(stores.outbox, bus);
+  bus.subscribe("*", "metrics", async (event) => recordDomainEvent(event));
+  const relay = new OutboxRelay(stores.outbox.parts ?? stores.outbox, bus);
 
   const app = express();
   app.disable("x-powered-by");
@@ -301,12 +305,12 @@ export function createApp(
     res.json({ status: "ok" });
   });
   app.get("/readyz", async (_req, res) => {
-    try {
-      await stores.outbox.pending(1);
-      res.json({ status: "ready", storage: config.storage, objects: integrations.storage.provider });
-    } catch {
-      res.status(503).json({ status: "not-ready" });
-    }
+    // Every request needs the platform database (settings, audit, limits). When another area's is down, only what
+    // uses it fails; taking every copy out of service would turn that into a full outage.
+    const down = (await stores.unavailable?.()) ?? [];
+    recordDatabases(DATABASE_AREAS.map((area) => ({ area, up: !down.includes(area) })));
+    if (down.includes("platform")) res.status(503).json({ status: "not-ready", unavailable: down });
+    else res.json({ status: down.length ? "degraded" : "ready", storage: config.storage, objects: integrations.storage.provider, unavailable: down });
   });
 
   // Signed-URL uploads for local storage: the signature is the permission (like a cloud pre-signed URL).
@@ -320,7 +324,7 @@ export function createApp(
   app.use(authenticate(config, options.verifiers));
   app.use(limits.byUser);
   app.use(auditWrites(stores.audit));
-  app.use(idempotency());
+  app.use(idempotency(options.idempotencyStore));
   app.use(propertyRouter({ properties: stores.properties, workspaces: stores.workspaces, documents: stores.documents, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportCorrections: stores.passportCorrections }));
   app.use(decisionRouter({ inputs: stores.decisionInputs, properties: stores.properties, workspaces: stores.workspaces, current: (w) => currentWorkspace({ documents: stores.documents, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportCorrections: stores.passportCorrections }, w, { ownerView: true }) }));
   app.use(sharingRouter({ shares: stores.passportShares, corrections: stores.passportCorrections, properties: stores.properties, workspaces: stores.workspaces, documents: stores.documents, siteUrl: config.customerAppUrl, current: (w) => currentWorkspace({ documents: stores.documents, passportEntries: stores.passportEntries, passportCorrections: stores.passportCorrections }, w, { ownerView: false }) }));

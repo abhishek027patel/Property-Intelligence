@@ -1,21 +1,43 @@
 import { createApp, memoryStores, postgresStores, seedSampleData, type Stores } from "./app.ts";
 import { loadConfig } from "./config.ts";
-import { openDatabases } from "./platform/databases.ts";
+import { DATABASE_AREAS, isUnreachable, openDatabases, type DatabaseArea } from "./platform/databases.ts";
+import { PostgresIdempotencyStore, type IdempotencyStore } from "./http/idempotency.ts";
 import { MemoryRateLimitStore, PostgresRateLimitStore, type RateLimitStore } from "./http/rate-limit-store.ts";
 import { createIntegrations } from "./platform/integrations.ts";
 
 const config = loadConfig();
 let stores: Stores;
 let closeDb = async () => {};
+let idempotencyStore: IdempotencyStore | undefined;
 let rateLimitStore: RateLimitStore = new MemoryRateLimitStore();
 
 if (config.storage === "postgres" && config.databases) {
   const databases = openDatabases(config.databases, config.database);
-  const applied = await databases.migrate();
-  if (applied.length) console.log(JSON.stringify({ level: "info", msg: "migrations applied", applied }));
+  const log = (applied: string[]) => applied.length && console.log(JSON.stringify({ level: "info", msg: "migrations applied", applied }));
+  log(await databases.migrate(["platform"])); // nothing works without it
+  const waiting = new Set<DatabaseArea>(DATABASE_AREAS.filter((a) => a !== "platform"));
+  /** An area whose database is away does not stop this copy from starting; its changes are applied once it is back. */
+  const catchUp = async () => {
+    for (const area of waiting) {
+      try {
+        log(await databases.migrate([area]));
+        waiting.delete(area);
+      } catch (error) {
+        if (!isUnreachable(error)) throw error;
+        console.error(JSON.stringify({ level: "error", msg: "database not reachable; its area is unavailable", area }));
+      }
+    }
+  };
+  await catchUp();
+  const retry = () => {
+    if (waiting.size === 0) return;
+    setTimeout(() => void catchUp().then(retry, (error: unknown) => { console.error(JSON.stringify({ level: "error", msg: "migration failed", error: String(error) })); process.exit(1); }), 10_000).unref();
+  };
+  retry();
   console.log(JSON.stringify({ level: "info", msg: "databases", separate: databases.separate.length, areas: databases.separate }));
   stores = postgresStores(databases);
   if (config.rateLimits?.store === "postgres") rateLimitStore = new PostgresRateLimitStore(databases.pool("platform"));
+  idempotencyStore = new PostgresIdempotencyStore(databases.pool("platform"));
   closeDb = () => databases.close();
 } else {
   stores = memoryStores();
@@ -24,7 +46,7 @@ if (config.storage === "postgres" && config.databases) {
 
 if (config.seedSampleData) await seedSampleData(stores);
 
-const { app, relay } = createApp(config, stores, createIntegrations(config), { rateLimitStore });
+const { app, relay } = createApp(config, stores, createIntegrations(config), { rateLimitStore, ...(idempotencyStore ? { idempotencyStore } : {}) });
 relay.start();
 const server = app.listen(config.port, () => {
   console.log(JSON.stringify({ level: "info", msg: "listening", port: config.port, storage: config.storage }));
@@ -32,9 +54,9 @@ const server = app.listen(config.port, () => {
 
 async function shutdown(signal: string) {
   console.log(JSON.stringify({ level: "info", msg: "shutting down", signal }));
-  relay.stop();
+  const settled = relay.stop();
   server.close(async () => {
-    await relay.drain();
+    await settled; // events still waiting are picked up by another copy, or at the next start
     await closeDb();
     process.exit(0);
   });

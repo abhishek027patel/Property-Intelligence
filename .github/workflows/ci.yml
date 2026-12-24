@@ -224,6 +224,7 @@ jobs:
       - name: Typecheck
         run: pnpm --filter @pi/backend-monolith typecheck
       - name: Unit and API tests
+        env: { TEST_DATABASE_URL: postgres://pi:pi@localhost:5432/pi }
         run: pnpm --filter @pi/backend-monolith test
       - name: Build
         run: pnpm --filter @pi/backend-monolith build
@@ -240,6 +241,7 @@ jobs:
           STORAGE: postgres
           NODE_ENV: production
           ALLOW_DEV_AUTH: "true"
+          SEED_SAMPLE_DATA: "true"
           DATABASE_URL_PLATFORM: postgres://pi_platform:area-ci@localhost:5432/pi_platform
           DATABASE_URL_PROPERTY: postgres://pi_property:area-ci@localhost:5432/pi_property
           DATABASE_URL_PASSPORT: postgres://pi_passport:area-ci@localhost:5432/pi_passport
