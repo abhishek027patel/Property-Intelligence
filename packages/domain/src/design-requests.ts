@@ -11,6 +11,7 @@
  */
 import { atWall, fitOf, type KitchenShape } from "./design-modules.ts";
 import { createDesignEditor, homeRooms, lower, MAIN_DOOR } from "./design-editor.ts";
+import { finishIn, notDrawn } from "./design-finish.ts";
 import { STYLE_PRESETS } from "./design-style.ts";
 import { compassIn, MAIN_ROOM, ROOM_WORDS } from "./design-words.ts";
 import { coloursIn, finishKind, FINISHES, WET_ROOMS, type FinishId } from "./design-surfaces.ts";
@@ -89,6 +90,11 @@ function mmIn(text: string): number | null {
 const SURFACE = /\b(walls?|ceilings?|curtains?|doors?|windows?|paint)\b/i;
 /** Where to put something, relative to something else: the fixed rules cannot follow it, so they must say so. */
 const PLACED = /\b(near|beside|next to|close to|under|below|above|over|behind|against|facing|opposite|between|in front of|in the (?:corner|middle|cent(?:re|er))|by the|along|away from|so that|so there)\b.*$/i;
+/** Words before an item that say which or how many, words that say nothing about its look, and words between it and its colour. */
+const ARTICLES = ["a", "an", "the", "our", "my", "this", "that", "some", "both", "all", "every", "each", "another", "new", "one", "two", "three", "four", "five", "six", ...VERBS.split("|").filter((v) => /^[a-z]+$/.test(v)), "want", "need", "of"];
+const ORDINARY = /^(\d+([.,]\d+)?(mm|cm|m|ft|feet|foot|inch|inches|in|")?|x|by|mm|cm|m|met(re|er)s?|ft|feet|foot|inch(es)?|in|wide|long|deep|high|tall|big|bigger|large|larger|small|smaller|compact|little|tiny|nice|good|beautiful|lovely|cos?zy|comfortable|comfy|simple|plain|modern|extra|more|free|please|also|and|pair|couple|size|sized|colou?r|colou?red|warm|kitchen|to|me|i|we|you|can|could|would|like|with|for|just|proper|smart|set|single|double|king|queen|study|dining|living)$/;
+const LINKS = /^(in|of|with|to|into|is|are|be|should|must|made|look|looks|colou?r|colou?red|finish|fabric|cover|upholstery|front|fronts|shutters?|doors?|the|a|an|its|their|all|both|completely|fully|set|unit|and|but|also|size|sized|instead)$/;
+const NEW_ONE = /\b(add|put|place|include|need|want|get me|give me|fit)\b.*?\b(an?|another|one|two|three|\d) (?:[\w-]+ ){0,3}?(small|compact|big|large|wide)\b/i;
 const EACH = /\b(both|each|every|all)\b/i;
 const COUNTS = ["one", "two", "three", "four", "five", "six"];
 
@@ -172,10 +178,17 @@ function mentions(text: string): { start: number; end: number }[] {
 /** "Remove the sofa and the TV" → one part per item, when the items are a plain list. */
 function perItem(part: string): string[] {
   const m = mentions(part);
-  const listed = m.length > 1 && m.slice(1).every((x, i) => /^\s*(,|and|,\s*and|&|\+)\s*((an?|the|our|my|one|two|three|four|five|six|\d|some|new|small|big)\s+)*$/i.test(part.slice(m[i]!.end, x.start)));
+  const listed = m.length > 1 && m.slice(1).every((x, i) => /^\s*(,|and|,\s*and|&|\+)\s*((an?|the|our|my|one|two|three|four|five|six|\d|some|new|small|big)\s+)*(?:(?!in |with |to |of |for |on |at )[a-z-]+ ){0,3}$/i.test(part.slice(m[i]!.end, x.start)));
   if (!listed || SWAP.test(part)) return [part];
-  const head = part.slice(0, m[0]!.start), tail = part.slice(m.at(-1)!.end);
-  return m.map((x, i) => (i === 0 ? head : `${head.replace(/\b(an?|the|our|my|one|two|three|four|five|six|\d)\s+$/i, "")}${part.slice(m[i - 1]!.end, x.start).replace(/^[\s,&+]*(and\b)?\s*/i, "")}`) + part.slice(x.start, x.end) + tail);
+  // What describes the first item ("a red sofa") is not said of the next.
+  const head = part.slice(0, m[0]!.start), verb = /^(.*?)\b(?:an?|the|our|my|one|two|three|four|five|six|\d) .*$/i.exec(head)?.[1] ?? head, tail = part.slice(m.at(-1)!.end);
+  return m.map((x, i) => (i === 0 ? head : `${verb}${part.slice(m[i - 1]!.end, x.start).replace(/^[\s,&+]*(and\b)?\s*/i, "")}`) + part.slice(x.start, x.end) + tail);
+}
+
+/** "Make the sofa dark green and the bed blue" → one part per item, when each has its own colour. */
+function perColour(part: string): string[] {
+  const pieces = part.split(/,| and | & /i).filter((p) => p.trim());
+  return pieces.length > 1 && !ADD.test(part) && !REMOVE.test(part) && !MOVE.test(part) && pieces.every((p) => mentions(p).length > 0 && finishIn(p)) ? pieces : [part];
 }
 
 /**
@@ -195,6 +208,7 @@ function parts(text: string): string[] {
     // "...in light oak with warm lights and white walls": what the home has is its own part.
     .flatMap((s) => s.split(/,? with (?![\w-]+ (?:[\w-]+ )?grout)(?=(?:[\w-]+ ){0,5}(?:lights|lighting|walls|floors?|flooring)\b)/i))
     .flatMap((s) => (SWAP.test(s) ? [s] : s.split(/,?\s+(?=with (?:an?|more|extra|two|three|\d)\b)/i)))
+    .flatMap(perColour)
     .flatMap(perItem)
     .map((s) => s.trim())
     .filter((s) => /[a-z0-9]/i.test(s));
@@ -247,7 +261,8 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
   const typeIn = itemTypesIn;
 
   type Pick = { item: DesignItem } | { ask: string } | null;
-  const itemIn = (t: string): Pick => {
+  /** described: a colour that says which one ("the blue rug"). */
+  const itemIn = (t: string, described: string | null = null): Pick => {
     const named = ed.data.items.filter((i) => t.toLowerCase().includes(i.name.toLowerCase()));
     let types = typeIn(t);
     // People say "the TV" for the unit it stands on, when the design has no TV of its own.
@@ -258,6 +273,10 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
       return sel && /\b(it|this|that|selected)\b/i.test(t) ? { item: sel } : null;
     }
     if (!found.length) return { ask: `There is no ${lower(ITEM_TYPES[types[0]!].name)} in this design yet. You can ask me to add one.` };
+    if (found.length > 1 && described) {
+      const same = found.filter((i) => i.finish?.toLowerCase().includes(described.toLowerCase()));
+      if (same.length) found = same;
+    }
     if (found.length > 1) {
       const sel = found.find((i) => i.id === opts.selectedId);
       if (sel) return { item: sel };
@@ -273,18 +292,76 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
   /** The wall named for furniture: a side of the plan or a compass direction. Null when it cannot be placed (a note says why). */
   const wallNamed = (t: string): Wall | null | undefined => (/\bwalls?\b/i.test(t) ? WALL_WORDS.find(([, re]) => re.test(t))?.[0] ?? compass(t) : undefined);
   const AWAY = /\b(away from|off) the\b/i;
+  /** The text without its rooms: "a rug in the green bedroom" is not a green rug. */
+  const roomless = (t: string): string => {
+    let s = withoutRooms(t);
+    for (const [, re] of ROOM_WORDS) s = s.replace(re, " § ");
+    return s.split(" ").filter(Boolean).join(" ").replace(/ ?\b(?:in|to|into|for|of|at) (?:the |my |our |both |all |every )?(?:[a-z-]+ ){0,2}§/g, " ");
+  };
+  /** The colour or material said of the item a part names: just before it ("a cream rug"), and after it ("in cream", "to white"). */
+  const looksSaid = (t: string): { before: string | null; after: string | null; other: string | null; name: string } => {
+    const s = roomless(t), [m, next] = mentions(s);
+    if (!m) return { before: null, after: finishIn(s)?.text ?? null, other: null, name: "" };
+    // The words between the article and the item describe it.
+    const front = s.slice(0, m.start), near = front.slice(ARTICLES.reduce((at, w) => Math.max(at, ` ${front}`.lastIndexOf(` ${w} `) < 0 ? 0 : ` ${front}`.lastIndexOf(` ${w} `) + w.length + 1), 0)), b = finishIn(near);
+    let other = near;
+    for (const x of [...(b?.spans ?? [])].reverse()) other = other.slice(0, x.at) + other.slice(x.end);
+    const strange = other.split(/[\s,]+/).filter((w) => w && !ORDINARY.test(w)).join(" ");
+    const back = s.slice(m.end, next?.start ?? s.length).replace(/(?:,| and) (?:an?|the|my|our|one|two|\d) .*$/i, "").replace(PLACED, ""), a = finishIn(back);
+    const link = a && back.slice(0, a.at).split(/[\s,]+/).filter(Boolean).every((w) => LINKS.test(w));
+    return { before: b?.text ?? null, after: link ? a.text : null, other: strange || null, name: s.slice(m.start, m.end) };
+  };
+  const finishItem = (i: DesignItem, finish: string) => {
+    const it = ed.data.items.find((x) => x.id === i.id);
+    if (it && ed.setFinish(it, finish)) sayWhatShows(it.type, finish);
+  };
+  const sayWhatShows = (type: ItemType, finish: string) => {
+    const why = notDrawn(type, lower(ITEM_TYPES[type].name), finish);
+    if (why && !ed.notes.includes(why)) ed.notes.push(why);
+  };
+  /** "Make the sofa dark green", "both beds in blue", "the wardrobes should be white". True when it was about the look of furniture, done or not. */
+  const readFinish = (t: string): boolean => {
+    if (/^\s*(is|are|does|do we|what|which|why|how)\b/i.test(t)) return false;
+    const { before, after } = looksSaid(t), finish = after ?? before;
+    if (!finish) return false;
+    if (/\bkitchen (cabinet|cupboard|unit|shutter)s?\b|\b(cabinet|cupboard|unit|shutter)s? (in|of) the kitchen\b/i.test(t)) {
+      const runs = ed.data.items.filter((i) => i.type === "KITCHEN_COUNTER");
+      if (!runs.length) ed.notes.push("There is no kitchen counter in this design yet.");
+      for (const i of runs) finishItem(i, finish);
+      return true;
+    }
+    const types = typeIn(withoutRooms(t));
+    if (types[0] === "KITCHEN_COUNTER") return ed.notes.push("I can give the kitchen cabinets a colour, but not the worktop on its own yet. Say, for example, “make the kitchen cabinets white”.") > 0;
+    const m = mentions(withoutRooms(t))[0], many = EACH.test(t) || Boolean(m && /[^s]s$/i.test(withoutRooms(t).slice(m.start, m.end)));
+    if (types.length && many) {
+      const rooms = roomsIn(t), all = ed.data.items.filter((i) => types.includes(i.type) && (!rooms.length || rooms.some((r) => r.id === i.roomId)));
+      if (all.length) { for (const i of all) finishItem(i, finish); return true; }
+    }
+    return withItem(t, (i) => finishItem(i, finish), after ? before : null);
+  };
   const addItem = (types: ItemType[], t: string, prefer?: DesignRoom): boolean => {
     const type = types.length > 1 && types === BEDS ? "BED_QUEEN" : types[0]!;
     const named = roomsIn(t);
     const rooms = named.length ? named : prefer ? [prefer] : homeRooms(ed.data, type);
-    const item = { type, width: mmIn(t) ?? undefined, ...(type === "TV" ? tvSize(t) : null) }, wall = AWAY.test(t) ? undefined : wallNamed(t);
+    const looks = looksSaid(t), finish = [looks.before, looks.after].filter(Boolean).join(" ") || null;
+    // "A small sofa": smaller than usual, not a change to the sofa that is there.
+    const usual = ITEM_TYPES[type].width, width = mmIn(t) ?? (SMALLER.test(t) ? Math.round((usual * 0.85) / 50) * 50 : BIGGER.test(t) ? Math.round((usual * 1.15) / 50) * 50 : undefined);
+    const had = ed.data.items.length;
+    const said = (ok: boolean): boolean => {
+      if (ed.data.items.length > had) {
+        if (finish) sayWhatShows(type, finish);
+        if (looks.other) ed.notes.push(`This is a plain ${lower(ITEM_TYPES[type].name)}: I could not do “${looks.other}”.`);
+      }
+      return ok;
+    };
+    const item = { type, width, finish, ...(type === "TV" ? tvSize(t) : null) }, wall = AWAY.test(t) ? undefined : wallNamed(t);
     if (wall === null) return false;
-    if (named.length > 1 && EACH.test(t)) return ed.addToEach(item, named);
+    if (named.length > 1 && EACH.test(t)) return said(ed.addToEach(item, named));
     // "two plants", "2 plants"; a plural without a number means a pair ("bedside tables").
     const m = mentions(t)[0];
     const before = m ? (/\b(\d|one|two|three|four|five|six|pair of|couple of)\s+(?:\w+\s+)?$/i.exec(t.slice(0, m.start))?.[1]?.toLowerCase() ?? null) : null;
     const plural = m ? /[^s]s$/i.test(t.slice(m.start, m.end)) : false;
-    return ed.add(item, rooms, before === null ? (plural ? 2 : 1) : Number(before) || COUNTS.indexOf(before) + 1 || 2, wall);
+    return said(ed.add(item, rooms, before === null ? (plural ? 2 : 1) : Number(before) || COUNTS.indexOf(before) + 1 || 2, wall));
   };
 
   const move = (item: DesignItem, t: string) => {
@@ -300,8 +377,8 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     else ed.moveElsewhere(item);
   };
 
-  const withItem = (t: string, f: (i: DesignItem) => void): boolean => {
-    const p = itemIn(t);
+  const withItem = (t: string, f: (i: DesignItem) => void, described: string | null = null): boolean => {
+    const p = itemIn(t, described);
     if (!p) return false;
     if ("ask" in p) ed.notes.push(p.ask);
     else f(p.item);
@@ -420,7 +497,7 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
     const kitchens = (() => { const named = roomsIn(t); return (named.length ? named : ed.data.rooms).filter((r) => r.type === "KITCHEN"); })();
     const inKitchen = /\bkitchen\b/i.test(t) || about("KITCHEN_COUNTER") || (chosen?.type === "KITCHEN_COUNTER" && !about("WARDROBE"));
     const kitchen = () => (kitchens.length === 1 ? kitchens[0]! : (ed.notes.push(kitchens.length ? `Which kitchen: ${kitchens.map((r) => r.name).join(" or ")}?` : "There is no kitchen in this design."), null));
-    const finish = FINISH.exec(t)?.[1]?.toLowerCase() ?? null;
+    const finish = FINISH.test(t) ? finishIn(roomless(t))?.text ?? null : null;
 
     const shape = SHAPES.find(([, re]) => re.test(t))?.[0];
     if (shape && (inKitchen || shape === "ISLAND") && !about("WARDROBE")) {
@@ -593,12 +670,19 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
         // Nothing half-done: the old item comes back when the new one does not fit.
         ed.together(() => ed.remove(old) && addItem(typeIn(swap[2]!), swap[2]!, room));
       });
-    } else if (REMOVE.test(t)) ok = withItem(t, (i) => void ed.remove(i));
-    else if (TURN.test(t)) ok = withItem(t, (i) => void ed.turn(i));
-    else if (MOVE.test(t)) ok = withItem(t, (i) => move(i, t));
+    } else if (REMOVE.test(t)) ok = withItem(t, (i) => void ed.remove(i), looksSaid(t).before);
+    else if (TURN.test(t)) ok = withItem(t, (i) => void ed.turn(i), looksSaid(t).before);
+    else if (MOVE.test(t)) ok = withItem(t, (i) => move(i, t), looksSaid(t).before);
     else if (KEEP.test(t) && typeIn(t).length)
-      ok = withItem(t, (i) => void ed.keep(i));
-    else if (ADD.test(t) && typeIn(t).length && !BIGGER.test(t) && !SMALLER.test(t)) {
+      ok = withItem(t, (i) => {
+        ed.keep(i);
+        // "We have a brown leather sofa": the design shows theirs.
+        const { before, after } = looksSaid(t), own = [before, after].filter(Boolean).join(" ");
+        if (own) finishItem(i, own);
+      });
+    // "I want the sofa in green" is about the sofa that is there.
+    else if (/\b(need|want)\b/i.test(t) && /\b(the|my|our)\b/i.test(t) && readFinish(t)) ok = true;
+    else if (ADD.test(t) && typeIn(t).length && ((!BIGGER.test(t) && !SMALLER.test(t)) || NEW_ONE.test(t))) {
       addItem(typeIn(t), t);
       ok = true;
     } else if ((BIGGER.test(t) || SMALLER.test(t) || SIZE.test(t)) && (typeIn(t).length || /\b(it|this|that)\b/i.test(t)))
@@ -609,7 +693,11 @@ export function readDesignRequest(data: DesignData, text: string, opts: { select
         const by = mm !== null && /\bby\b/i.test(t);
         const width = mm !== null && !by ? mm : i.width + sign * (by ? mm! : Math.max(100, Math.round((i.width * 0.1) / 50) * 50));
         ed.resize(i, { width, ...(i.type === "TV" ? { height: Math.round((i.height * width) / i.width) } : {}) });
-      });
+        // "Bigger and dark green".
+        const { after } = looksSaid(t.replace(BIGGER, " ").replace(SMALLER, " ").replace(SIZE, " "));
+        if (after) finishItem(i, after);
+      }, looksSaid(t).before);
+    else if (readFinish(t)) ok = true;
     if (!ok && !NEGATIVE.test(t)) ok = setStyle(t);
     if (!ok && /\b(quotes?|quotations?)\b/i.test(t)) {
       ed.notes.push("Open “Quotes from makers” under the plan: choose the parts, and up to five approved makers can send you a price.");

@@ -183,11 +183,13 @@ export function createDesignEditor(start: DesignData) {
     while ([...now.items, ...now.rooms, ...now.openings, ...(now.lights ?? [])].some((x) => x.id === `${base}-${n}`)) n++;
     return `${base}-${n}`;
   };
+  /** "Cream rug": what it is called in a reply. */
+  const calledOf = (n: NewItem) => { const name = n.name ?? ITEM_TYPES[n.type].name; return n.finish && !name.toLowerCase().includes(n.finish.toLowerCase()) ? `${n.finish} ${lower(name)}` : name; };
   const place = (n: NewItem, r: DesignRoom, wall?: Wall | null): boolean => {
-    const spec = ITEM_TYPES[n.type], name = n.name ?? spec.name;
+    const spec = ITEM_TYPES[n.type], name = n.name ?? spec.name, called = calledOf(n);
     const item: DesignItem = { id: newId(n.type), roomId: r.id, type: n.type, name, x: 0, y: 0, width: n.width ?? spec.width, depth: n.depth ?? spec.depth, height: n.height ?? spec.height, rotation: 0, status: "PROPOSED", finish: n.finish ?? null };
     const spot = findSpot(now, r, item, { wall });
-    return spot !== null && apply([{ op: "addItem", item: spot }], `Added ${one(name)} (${mmText(item.width)} wide) ${wall ? `on the ${WALL_NAMES[wall]} wall of` : "in"} ${r.name}.`);
+    return spot !== null && apply([{ op: "addItem", item: spot }], `Added ${one(called)} (${mmText(item.width)} wide) ${wall ? `on the ${WALL_NAMES[wall]} wall of` : "in"} ${r.name}.`);
   };
   const noFit = (n: NewItem, where: DesignRoom[], another = false) => {
     const spec = ITEM_TYPES[n.type], name = n.name ?? spec.name;
@@ -211,7 +213,7 @@ export function createDesignEditor(start: DesignData) {
       if (elsewhere) notes.push(`There was no free place on the ${WALL_NAMES[wall!]} wall for ${wanted > 1 ? "all of them" : `the ${lower(name)}`}, so I used another.`);
       // Said once: "Added 2 plants (450 mm wide) in Living and dining."
       const said = done.slice(before);
-      if (added > 1 && new Set(said).size === 1) done.splice(before, said.length, said[0]!.replace(`Added ${one(name)} (`, `Added ${added} ${lower(plural(name))} (`));
+      if (added > 1 && new Set(said).size === 1) done.splice(before, said.length, said[0]!.replace(`Added ${one(calledOf(n))} (`, `Added ${added} ${lower(plural(calledOf(n)))} (`));
       if (added < wanted) noFit(n, rooms, added > 0);
       return added > 0;
     },
@@ -305,6 +307,7 @@ export function createDesignEditor(start: DesignData) {
       return apply([{ op: "updateItem", id: i.id, set: { status: "EXISTING" } }], `Marked ${lower(i.name)} as yours, so it stays. Tell me its width if it is not ${mmText(i.width)}.`);
     },
     setFinish(i: DesignItem, finish: string): boolean {
+      if (i.finish?.toLowerCase() === finish.toLowerCase()) return refuse(`${i.name} in ${room(i.roomId)!.name} already has that finish.`);
       return apply([{ op: "updateItem", id: i.id, set: { finish } }], `Finish of ${lower(i.name)} in ${room(i.roomId)!.name}: ${finish}.`);
     },
     /* Inside wardrobes and kitchens (design-modules.ts). */

@@ -53,6 +53,7 @@ const FURNISH: Idea[] = [
 ];
 const ANY: Idea[] = [
   ["Make the sofa bigger", ({ data: d }) => { const s = has(d, "SOFA"), r = s.length === 1 && d.rooms.find((x) => x.id === s[0]!.roomId); return Boolean(r && s[0]!.width <= 2400 && Math.min(r.width, r.depth) > 3200); }],
+  ["Make the sofa dark green", ({ data: d }) => { const s = has(d, "SOFA"); return s.length === 1 && !s[0]!.finish && !s[0]!.product; }],
   ["Try darker wood", ({ data: d }) => d.style?.name !== "Warm walnut"],
   ["Try light oak", ({ data: d }) => d.style?.name !== "Calm light oak"],
   ["Add 2 plants in the living room", ({ data: d }) => { const r = only(d, "LIVING"); return Boolean(r && r.width * r.depth > 12_000_000 && !has(d, "PLANT").length); }],

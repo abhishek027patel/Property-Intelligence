@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { footprint, openingLine as lineOf, wallLine, type DesignData, type DesignItem, type DesignOpening, type DesignRoom, type ItemType, type StylePalette, type Wall } from "@pi/domain/design";
 import { moduleRects } from "@pi/domain/design-modules";
-import { finishColour, paletteFor } from "@pi/domain/design-style";
+import { ownColours, paletteFor } from "@pi/domain/design-style";
 import { fullFinish, surfaceOf } from "@pi/domain/design-surfaces";
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -61,7 +61,7 @@ export default function Plan({ data, selectedId, onSelect, readOnly = false, fla
   const floorOf = (r: DesignRoom) => fullFinish(surfaceOf(r, "floor", p).finish).colours[0];
 
   const draw = (i: DesignItem) => {
-    const b = boxes.get(i.id)!, fill = (i.type === "KITCHEN_COUNTER" ? null : finishColour(i.finish)) ?? fillFor(i.type, p), on = i.id === selectedId;
+    const b = boxes.get(i.id)!, own = ownColours(i), fill = (i.type === "KITCHEN_COUNTER" ? null : /^BED_/.test(i.type) ? own.cloth : own.cloth ?? own.wood) ?? fillFor(i.type, p), on = i.id === selectedId;
     const upright = b.h > b.w * 1.2, along = upright ? b.h : b.w, across = upright ? b.w : b.h;
     const size = Math.min(fs * 0.9, across * 0.5), fits = i.name.length * size * 0.56 < along * 0.94 && size > fs * 0.55;
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;

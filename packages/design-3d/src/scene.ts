@@ -6,7 +6,7 @@ import type { ShownProduct } from "@pi/domain/catalog";
 import { compassSide, footprint, hangingHeight, wallLine, WALLS, type DesignData, type LightPoint, type Wall } from "@pi/domain/design";
 import { lightsIn, type TimeOfDay } from "@pi/domain/design-lights";
 import { fullFinish, surfaceOf } from "@pi/domain/design-surfaces";
-import { finishColour, paletteFor } from "@pi/domain/design-style";
+import { ownColours, paletteFor } from "@pi/domain/design-style";
 import { furnitureOf, shade, type Part } from "./furniture.ts";
 import { lampColour, roomLight, type RoomLight } from "./glow.ts";
 import type { FullFinish } from "./patterns.ts";
@@ -107,10 +107,10 @@ export function homeScene(data: DesignData, openId: string | null = null, produc
 
   const items = data.items.map((i): SceneItem => {
     const product = i.product && products.find((x) => x.id === i.product!.id), n = product ? Math.max(0, product.variants.findIndex((v) => v.id === i.product!.variantId)) : 0;
-    const colour = product?.variants[n]?.colour ?? finishColour(i.finish);
+    const made = product?.variants[n]?.colour, colours = made ? { wood: made, cloth: made } : ownColours(i);
     // The first colour is the model as it was made; the others are laid over the part that takes them.
     const model: ItemModel | null = product?.model && product.width === i.width && product.depth === i.depth && product.height === i.height ? { productId: product.id, version: product.model.version, tint: n && product.model.colourPart ? { part: product.model.colourPart, colour: product.variants[n]!.colour } : null } : null;
-    const f = footprint(i), looks = furnitureOf(data, i, p, colour, i.id === openId);
+    const f = footprint(i), looks = furnitureOf(data, i, p, colours, i.id === openId);
     const blocks = [...looks.body, ...looks.above].map(metres);
     return { id: i.id, roomId: i.roomId, name: i.name, x: (f.x + f.w / 2) * M, z: (f.y + f.h / 2) * M, up: hangingHeight(data, i) * M, turn: i.rotation === 0 ? 0 : (-i.rotation * Math.PI) / 180, blocks, model, key: JSON.stringify([blocks, model, hangingHeight(data, i)]) };
   });

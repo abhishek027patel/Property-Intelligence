@@ -56,18 +56,22 @@ export const COLOURS: Named[] = [
   n("walnut", "#7A5239"), n("teak", "#A8713F"), n("oak", "#C9A27A", "(?:light |natural )?oak"), n("ash", "#D8CDBB"), n("wenge", "#46342A"), n("cherry", "#9A5A3C"), n("maple", "#DDBF97"),
   n("white", "#F2F1ED"), n("black", "#26272A"), n("grey", "#9A9DA1", "gr[ae]y"), n("blue", "#4C6E94"), n("green", "#5E7F67"), n("red", "#9C4138"), n("brown", "#6E4F3A"), n("pink", "#D9A5A8"), n("yellow", "#E2C766"), n("orange", "#CC7A45"), n("purple", "#7B6791", "purple|lavender|lilac"), n("gold", "#BD9B5C"),
 ];
-/** The colours a text names, in the order it names them. */
-export function coloursIn(text: string): string[] {
+type Said = { at: number; end: number; hex: string };
+/** Each colour a text names and where, in the order it names them. "Dark" and "light" before a colour belong to it. */
+export function coloursNamed(text: string): Said[] {
   let rest = text;
-  const found: { at: number; hex: string }[] = [];
+  const found: Said[] = [];
   for (const c of COLOURS) {
     const m = c.words.exec(rest);
     if (!m) continue;
-    found.push({ at: m.index, hex: c.hex });
-    rest = rest.slice(0, m.index) + "#".repeat(m[0].length) + rest.slice(m.index + m[0].length);
+    const end = m.index + m[0].length, tone = /\b(dark|deep|light|pale|pastel) $/i.exec(rest.slice(0, m.index)), at = tone ? tone.index : m.index;
+    found.push({ at, end, hex: tone ? toned(c.hex, /dark|deep/i.test(tone[1]!) ? -0.35 : 0.4) : c.hex });
+    rest = rest.slice(0, at) + "#".repeat(end - at) + rest.slice(end);
   }
-  return found.sort((a, b) => a.at - b.at).map((f) => f.hex);
+  return found.sort((x, y) => x.at - y.at);
 }
+export const coloursIn = (text: string): string[] => coloursNamed(text).map((f) => f.hex);
+const toned = (hex: string, by: number) => `#${rgb(hex).map((c) => Math.round(c + ((by > 0 ? 255 : 0) - c) * Math.abs(by)).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 /** The nearest named colour, for a colour that came as a code. */
 export function colourName(hex: string, among: readonly Named[] = COLOURS): string {
