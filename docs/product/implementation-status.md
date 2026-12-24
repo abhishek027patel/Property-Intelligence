@@ -713,7 +713,7 @@ Still switched off (`STUDIO_ENABLED`).
 - ✅ Shown to people without designs yet. Everyone else sees their designs, as before.
 - ✅ Better starting plans: in the 1BHK and 2BHK the sofa now faces the TV and beds stand with their head to a wall. On the flat plan this did not show; in 3D it did.
 
-Not done: a test on real phones; voice input.
+Not done: a test on real phones.
 
 ## 54. Design Studio, part 17: colours for one piece of furniture (SSOT 137.3, 137.5) — 24 Dec 2026
 
@@ -739,3 +739,18 @@ Still switched off (`STUDIO_ENABLED`). For customers' own images and for the sta
 Not in 3D: the 3D view still has its plain shapes; this detail is for pictures only. A bed's headboard is drawn up to 880 mm, though the plan records the lying height only. Existing kitchens and wardrobes are drawn plainly, because their inside is not known.
 
 Not done: detail for desks, bookshelves and bathtubs; a test on a graphics card.
+
+## 56. Design Studio, part 19: speak instead of type (`studio-3d-plan.md` phase 6; SSOT 137.1) — 24 Dec 2026
+
+Still switched off (`STUDIO_ENABLED`).
+
+- ✅ **A microphone in both message boxes.** Words appear while you speak. Nothing is sent until the customer presses the button, so a misheard word can be corrected first. Typing, Escape, sending or leaving the page ends it.
+- ✅ **Consent first.** The browser turns speech into text, and some browsers send the sound to their own service (Google's in Chrome). The customer is told and agrees once per device. Where the browser can do it on the device, that is used and said. We never receive or keep sound.
+- ✅ **Spoken words read like typed ones** (`@pi/domain/design-speech`, tested against the chat's rules): “two BHK”, no full stops, “um”, and phones that repeat words.
+- ✅ The microphone is allowed on the Studio only; the other sites still block it. The browser checks in CI cover consent, listening, stopping and a blocked microphone, with a stand-in for the speech service.
+
+Limits: English (India) only, because the chat's rules read English. Browsers without speech to text (Firefox) do not show the button.
+
+👤 For the lawyer's check of the notices: the wording of the voice notice.
+
+Not done: a test with real voices, accents and phones.

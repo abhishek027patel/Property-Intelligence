@@ -336,7 +336,7 @@ Build these in order. They get harder.
 ### Phase 6: finish and open (medium)
 
 - [x] Animation and scroll effects on the start page, respecting "reduce motion"
-- [ ] Voice input, using speech to text into the same chat box
+- [x] Voice input, using speech to text into the same chat box
 - [ ] Test on a low-cost Android phone, an iPhone and a laptop
 - [ ] Pass the `design-change` AI evaluation with the chosen provider
 - [ ] Legal review of consent, sharing and AI notices
@@ -398,7 +398,7 @@ These come from your code and from the bugs we hit in the prototype.
 | Many separate small objects slow phones down | Join or repeat shapes, limit lights that cast shadows, and draw only when something changes |
 | A phone runs out of memory | Load only the current room's detailed models, and release the rest |
 | 3D not available on the device | Show the 2D plan with a short message |
-| `Permissions-Policy` blocks camera and microphone | Allow them on the Studio only, when voice and camera are added |
+| `Permissions-Policy` blocks camera and microphone | The microphone is allowed on the Studio only (voice, 24 Dec 2026). The camera stays blocked until it is needed |
 
 **Speed targets**
 

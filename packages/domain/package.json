@@ -39,6 +39,7 @@
     "./design-images": "./src/design-images.ts",
     "./design-renders": "./src/design-renders.ts",
     "./design-finish": "./src/design-finish.ts",
+    "./design-speech": "./src/design-speech.ts",
     "./design-story": "./src/design-story.ts",
     "./image-file": "./src/image-file.ts",
     "./design-photo": "./src/design-photo.ts",
