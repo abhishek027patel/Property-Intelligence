@@ -4,6 +4,7 @@ import { DATABASE_AREAS, isUnreachable, openDatabases, type DatabaseArea } from 
 import { PostgresIdempotencyStore, type IdempotencyStore } from "./http/idempotency.ts";
 import { MemoryRateLimitStore, PostgresRateLimitStore, type RateLimitStore } from "./http/rate-limit-store.ts";
 import { createIntegrations } from "./platform/integrations.ts";
+import { startUploadCleanup } from "./platform/upload-cleanup.ts";
 
 const config = loadConfig();
 let stores: Stores;
@@ -46,14 +47,17 @@ if (config.storage === "postgres" && config.databases) {
 
 if (config.seedSampleData) await seedSampleData(stores);
 
-const { app, relay } = createApp(config, stores, createIntegrations(config), { rateLimitStore, ...(idempotencyStore ? { idempotencyStore } : {}) });
+const integrations = createIntegrations(config);
+const { app, relay } = createApp(config, stores, integrations, { rateLimitStore, ...(idempotencyStore ? { idempotencyStore } : {}) });
 relay.start();
+const stopCleanup = startUploadCleanup({ ...stores, storage: integrations.storage });
 const server = app.listen(config.port, () => {
   console.log(JSON.stringify({ level: "info", msg: "listening", port: config.port, storage: config.storage }));
 });
 
 async function shutdown(signal: string) {
   console.log(JSON.stringify({ level: "info", msg: "shutting down", signal }));
+  stopCleanup();
   const settled = relay.stop();
   server.close(async () => {
     await settled; // events still waiting are picked up by another copy, or at the next start

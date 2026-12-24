@@ -8,7 +8,7 @@ import { jobAccess } from "../inspection/ownership.ts";
 import type { MalwareScanner } from "../../platform/malware.ts";
 import { acceptUpload, checkStored } from "../../platform/upload-check.ts";
 import { conflict, notFound, ProblemError } from "../../http/problem.ts";
-import { auditDetail } from "../../platform/audit.ts";
+import { auditDetail, auditRead, type AuditLog } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
 import type { AggregateStore } from "../../platform/store.ts";
@@ -40,6 +40,8 @@ export type EvidenceRecord = {
   uploadId?: string;
   /** The parts are joined; what is left is the check, which can be tried again without sending the file again. */
   joined?: boolean;
+  /** Never finished, so what had arrived was deleted (upload-cleanup.ts). The phone starts the file again. */
+  clearedAt?: string;
   /** A small JPEG made on the capturing phone, checked and stored next to the file (SSOT 141.5). */
   thumbnail?: { objectKey: string; sizeBytes: number; sha256: string; status: "UPLOAD_PENDING" | "STORED" };
 };
@@ -61,6 +63,7 @@ const thumbnailSchema = z.object({ sizeBytes: z.number().int().min(100).max(THUM
 const refused = (e: EvidenceRecord) => new ProblemError(422, "file-refused", "This file cannot be accepted", e.refusal ?? "It was refused by our checks.");
 
 export function evidenceRouter(deps: {
+  audit: AuditLog;
   evidence: AggregateStore<EvidenceRecord>;
   storage: ObjectStorage;
   scanner: MalwareScanner;
@@ -265,6 +268,8 @@ export function evidenceRouter(deps: {
     const thumb = req.query.variant === "thumb" && stored.data.thumbnail?.status === "STORED" ? stored.data.thumbnail : null;
     const stream = await deps.storage.read(thumb ? thumb.objectKey : stored.data.objectKey);
     if (!stream) throw notFound("Evidence file");
+    // Office staff opening a full file; not the small previews, and not inspectors with their own jobs.
+    if (!customerMayView && !thumb && actorCan(actor, "jobs.view")) await auditRead(deps.audit, res, { action: `Evidence opened: ${stored.data.jobId}`, entityType: "evidence", entityId: id });
     res.setHeader("content-type", thumb ? "image/jpeg" : stored.data.contentType);
     res.setHeader("x-evidence-variant", thumb ? "thumb" : "full");
     res.setHeader("cache-control", "private, no-store");

@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import type { Pool } from "pg";
 import type { Actor } from "../http/middleware.ts";
+import { CHANGE_SAVED, trackChanges } from "./change-context.ts";
+import type { EventBus } from "./events.ts";
 
 /**
  * Platform audit log (SSOT 57, 140.6): every successful write — who, what, when, before/after.
@@ -24,6 +26,7 @@ export type AuditRecord = {
 export type AuditQuery = { actorId?: string; entityType?: string; entityId?: string; text?: string; from?: string; to?: string; limit?: number };
 
 export interface AuditLog {
+  /** Adds the entry; one with the same id stays as it is. */
   append(record: AuditRecord): Promise<void>;
   query(q: AuditQuery): Promise<AuditRecord[]>;
 }
@@ -43,7 +46,7 @@ function matches(r: AuditRecord, q: AuditQuery): boolean {
 export class MemoryAuditLog implements AuditLog {
   readonly records: AuditRecord[] = [];
   async append(record: AuditRecord) {
-    this.records.push(structuredClone(record));
+    if (!this.records.some((r) => r.id === record.id)) this.records.push(structuredClone(record));
   }
   async query(q: AuditQuery) {
     return this.records.filter((r) => matches(r, q)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, q.limit ?? 500);
@@ -57,7 +60,7 @@ export class PgAuditLog implements AuditLog {
   }
   async append(r: AuditRecord) {
     await this.pool.query(
-      "insert into platform.audit_log (id, at, actor_id, actor_name, action, entity_type, entity_id, before, after, correlation_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+      "insert into platform.audit_log (id, at, actor_id, actor_name, action, entity_type, entity_id, before, after, correlation_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict (id) do nothing",
       [r.id, r.at, r.actorId, r.actorName, r.action, r.entityType, r.entityId, JSON.stringify(r.before ?? null), JSON.stringify(r.after ?? null), r.correlationId],
     );
   }
@@ -92,31 +95,51 @@ export function auditDetail(res: Response, detail: Detail) {
   res.locals.audit = detail;
 }
 
+/**
+ * Records that a member of staff looked at a customer's or vendor's papers. Written before anything is shown: without an
+ * entry there is no answer.
+ */
+export async function auditRead(log: AuditLog, res: Response, detail: Omit<Detail, "before" | "after">): Promise<void> {
+  const actor = res.locals.actor as Actor;
+  await log.append({ id: randomUUID(), at: new Date().toISOString(), actorId: actor.id, actorName: actor.name, ...detail, before: null, after: null, correlationId: (res.locals.correlationId as string | undefined) ?? null });
+}
+
+/** Fills in what auditWrites could not write: a change was saved, but its entry is missing (change-context.ts). */
+export function registerAuditCheck(bus: EventBus, log: AuditLog): void {
+  bus.subscribe(CHANGE_SAVED, "audit", async (event) => {
+    const { actorId, request } = event.payload as { actorId: string; request: string };
+    await log.append({ id: event.eventId, at: event.occurredAt, actorId, actorName: actorId, action: `${request}: saved, but the details were not recorded`, entityType: "request", entityId: event.aggregateId, before: null, after: null, correlationId: event.correlationId });
+  });
+}
+
 /** Records every successful POST/PUT/DELETE. Uses the module's detail when given, else the route. */
 export function auditWrites(log: AuditLog) {
   return (req: Request, res: Response, next: NextFunction) => {
     if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
-    res.on("finish", () => {
-      if (res.statusCode >= 400 || res.getHeader("idempotent-replay")) return;
-      const actor = res.locals.actor as Actor | undefined;
-      const d = res.locals.audit as Detail | undefined;
-      const record: AuditRecord = {
-        id: randomUUID(),
-        at: new Date().toISOString(),
-        actorId: actor?.id ?? "anonymous",
-        actorName: actor?.name ?? "anonymous",
-        action: d?.action ?? `${req.method} ${req.path}`,
-        entityType: d?.entityType ?? "request",
-        entityId: d?.entityId ?? req.path,
-        before: d?.before ?? null,
-        after: d?.after ?? null,
-        correlationId: (res.locals.correlationId as string | undefined) ?? null,
-      };
-      log.append(record).catch((error: unknown) => {
-        console.error(JSON.stringify({ level: "error", msg: "audit append failed", correlationId: record.correlationId, error: String(error) }));
+    const who = { actorId: (res.locals.actor as Actor | undefined)?.id ?? "anonymous", request: `${req.method} ${req.path}`, correlationId: (res.locals.correlationId as string | undefined) ?? null };
+    trackChanges(who, (auditId) => {
+      res.on("finish", () => {
+        if (res.statusCode >= 400 || res.getHeader("idempotent-replay")) return;
+        const actor = res.locals.actor as Actor | undefined;
+        const d = res.locals.audit as Detail | undefined;
+        const record: AuditRecord = {
+          id: auditId,
+          at: new Date().toISOString(),
+          actorId: actor?.id ?? "anonymous",
+          actorName: actor?.name ?? "anonymous",
+          action: d?.action ?? `${req.method} ${req.path}`,
+          entityType: d?.entityType ?? "request",
+          entityId: d?.entityId ?? req.path,
+          before: d?.before ?? null,
+          after: d?.after ?? null,
+          correlationId: (res.locals.correlationId as string | undefined) ?? null,
+        };
+        log.append(record).catch((error: unknown) => {
+          console.error(JSON.stringify({ level: "error", msg: "audit append failed", correlationId: record.correlationId, error: String(error) }));
+        });
       });
+      next();
     });
-    next();
   };
 }
 

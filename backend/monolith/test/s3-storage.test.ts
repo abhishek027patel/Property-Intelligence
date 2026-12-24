@@ -25,7 +25,7 @@ test("path style for MinIO and similar; content type is signed on upload links",
   const url = new URL(slot.uploadUrl);
   assert.equal(url.origin, "http://minio:9000");
   assert.equal(url.pathname, "/examplebucket/jobs/J/evidence/E1");
-  assert.equal(url.searchParams.get("X-Amz-SignedHeaders"), "content-type;host");
+  assert.equal(url.searchParams.get("X-Amz-SignedHeaders"), "content-length;content-type;host");
   assert.throws(() => s3.presign("GET", "../secret", 60), /Invalid object key/);
 });
 
@@ -58,7 +58,7 @@ test("resumable uploads use S3 multipart: start, signed part links, list, comple
     const url = new URL(String(input));
     seen.push({ url, method: init?.method, body: typeof init?.body === "string" ? init.body : "" });
     if (url.searchParams.has("uploads")) return new Response("<InitiateMultipartUploadResult><UploadId>UP-1</UploadId></InitiateMultipartUploadResult>");
-    if (init?.method === "GET") return new Response("<ListPartsResult><Part><PartNumber>2</PartNumber><ETag>&quot;b2&quot;</ETag><Size>3</Size></Part><Part><PartNumber>1</PartNumber><ETag>&quot;a1&quot;</ETag><Size>5</Size></Part></ListPartsResult>");
+    if (init?.method === "GET") return new Response("<ListPartsResult><Part><PartNumber>2</PartNumber><ETag>&quot;b2&quot;</ETag><Size>3</Size></Part><Part><PartNumber>1</PartNumber><ETag>&#34;a1&#34;</ETag><Size>5</Size></Part></ListPartsResult>");
     if (init?.method === "POST") return new Response("<CompleteMultipartUploadResult></CompleteMultipartUploadResult>");
     return new Response(null, { status: 204 });
   };

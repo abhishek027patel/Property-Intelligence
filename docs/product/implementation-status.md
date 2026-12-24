@@ -819,3 +819,17 @@ Records of delivered events are deleted after 90 days (decided 25 Dec 2026). Not
 - ✅ **Staff navigation in four groups**: a side bar on wide screens, a menu on phones and tablets.
 
 Not done: if text search gets slow far above 100,000 properties, add a trigram index (a database change).
+
+## 62. Fixes from the application audit, step 5, part 2: merging, uploads and the audit log — 25 Dec 2026
+
+- ✅ **Merging two properties moves everything**: bookings, cases, inspections, documents, Passport entries, links and corrections, quote requests, vendor projects, linked designs and purchase figures (the kept property's own figures win). If it stops halfway, the same request finishes it; the property is called merged only at the end.
+- ✅ **All or nothing**: accepting or closing a quote request and publishing a checklist save all their records in one database transaction (`saveTogether`). Rule for new code: records of one business area together; across areas, last what makes it visible, so a retry can finish it.
+- ✅ **Upload size is part of the signed link**: S3 storage refuses a file of another size. CI checks this against a real S3 server (Versity S3 Gateway).
+- ✅ **Resumable uploads work with S3 servers other than Amazon's**: the new check found that joining the parts failed on servers that write quotation marks as `&#34;` (MinIO, SeaweedFS and others).
+- ✅ **Unfinished uploads are deleted after 7 days** (decided 25 Dec 2026), every six hours. A finished file is never touched. A phone that was offline for longer starts the file again from its own copy.
+- ✅ **Every saved change ends up in the audit log**: a marker is stored in the same transaction as the change and fills in an entry if the detailed one is missing.
+- ✅ **Opening is recorded too**: staff who open a customer's document or property record, a full evidence file or a vendor's file leave an entry. If it cannot be written, nothing is shown.
+
+👤 At deployment: check one upload with the storage provider you choose (the size is signed). In the bucket, also add a rule that deletes unfinished multipart uploads after 7 days.
+
+Not done: 3D files that staff started to upload for the catalogue and did not finish have no record, so they are not cleaned up.

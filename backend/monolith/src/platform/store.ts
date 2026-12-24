@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from "pg";
 import type { DomainEvent } from "./events.ts";
 import { conflict } from "../http/problem.ts";
+import { changeMarker, CHECK_AUDIT_AFTER_SECONDS } from "./change-context.ts";
 
 /**
  * Aggregate storage with a transactional outbox (SSOT 50, A.30): saving an aggregate and recording its
@@ -60,6 +61,60 @@ export interface AggregateStore<T> {
   count(match: Match): Promise<number>;
   /** Insert (expectedVersion = 0) or update (expectedVersion = current) with events. Throws 409 on a stale version. */
   save(id: string, data: T, expectedVersion: number, events?: DomainEvent[]): Promise<Stored<T>>;
+  /** The same save, to be made together with others by saveTogether(). */
+  change(id: string, data: T, expectedVersion: number, events?: DomainEvent[]): Change;
+}
+
+/** One save among several. `db` is the database (or, in memory, the outbox) it belongs to. */
+export type Change = { id: string } & ({ kind: "pg"; db: Pool; run: (client: PoolClient) => Promise<void> } | { kind: "memory"; db: MemoryOutbox; check: () => void; run: () => void });
+
+/**
+ * Saves records of one business area in one transaction: all of them or none. For records in different areas there is
+ * no such thing: save first what may exist without the rest, and last what makes it visible, so a retry can finish it.
+ */
+export async function saveTogether(changes: Change[]): Promise<void> {
+  const [first] = changes;
+  if (!first) return;
+  if (changes.some((c) => c.db !== first.db)) throw new Error("saveTogether needs records of one database");
+  const marker = changeMarker(first.id);
+  try {
+    if (first.kind === "pg") {
+      await inTransaction(first.db, async (client) => {
+        for (const c of changes) if (c.kind === "pg") await c.run(client);
+        if (marker) await addEvents(client, [marker.event], CHECK_AUDIT_AFTER_SECONDS);
+      });
+    } else {
+      for (const c of changes) if (c.kind === "memory") c.check();
+      for (const c of changes) if (c.kind === "memory") c.run();
+      if (marker) first.db.add([marker.event], CHECK_AUDIT_AFTER_SECONDS);
+    }
+  } catch (error) {
+    marker?.undo();
+    throw error;
+  }
+}
+
+async function inTransaction(pool: Pool, work: (client: PoolClient) => Promise<void>): Promise<void> {
+  const client = await pool.connect();
+  let broken: Error | undefined;
+  try {
+    await client.query("begin");
+    await work(client);
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback").catch((e: Error) => { broken = e; }); // the connection is gone: do not use it again
+    throw error;
+  } finally {
+    client.release(broken);
+  }
+}
+
+async function addEvents(client: PoolClient, events: DomainEvent[], waitSeconds = 0): Promise<void> {
+  for (const event of events) {
+    await client.query("insert into platform.outbox (event_id, event_type, aggregate_id, event, claimed_until) values ($1, $2, $3, $4, case when $5::int > 0 then now() + $5::int * interval '1 second' end)", [
+      event.eventId, event.eventType, event.aggregateId, JSON.stringify(event), waitSeconds,
+    ]);
+  }
 }
 
 export type ClaimedEvent = { event: DomainEvent; /** This try included. */ attempts: number; handled: string[] };
@@ -82,8 +137,8 @@ export interface Outbox {
 
 export class MemoryOutbox implements Outbox {
   readonly events: { event: DomainEvent; delivered: boolean; claimedUntil: number; attempts: number; handled: string[]; failed: boolean }[] = [];
-  add(events: DomainEvent[]) {
-    for (const event of events) this.events.push({ event, delivered: false, claimedUntil: 0, attempts: 0, handled: [], failed: false });
+  add(events: DomainEvent[], waitSeconds = 0) {
+    for (const event of events) this.events.push({ event, delivered: false, claimedUntil: waitSeconds ? Date.now() + waitSeconds * 1000 : 0, attempts: 0, handled: [], failed: false });
   }
   async pending(limit: number) {
     return this.events.filter((e) => !e.delivered).slice(0, limit).map((e) => e.event);
@@ -177,13 +232,20 @@ export class MemoryStore<T> implements AggregateStore<T> {
       .map((r) => structuredClone(r));
   }
 
+  change(id: string, data: T, expectedVersion: number, events: DomainEvent[] = []): Change {
+    const check = () => {
+      if ((this.rows.get(id)?.version ?? 0) !== expectedVersion) throw conflict("This record was changed by someone else. Reload and try again.");
+    };
+    const run = () => {
+      this.rows.set(id, { id, version: expectedVersion + 1, data: structuredClone(data) });
+      this.outbox.add(events);
+    };
+    return { id, kind: "memory", db: this.outbox, check, run };
+  }
+
   async save(id: string, data: T, expectedVersion: number, events: DomainEvent[] = []) {
-    const current = this.rows.get(id);
-    if ((current?.version ?? 0) !== expectedVersion) throw conflict("This record was changed by someone else. Reload and try again.");
-    const row = { id, version: expectedVersion + 1, data: structuredClone(data) };
-    this.rows.set(id, row);
-    this.outbox.add(events);
-    return structuredClone(row);
+    await saveTogether([this.change(id, data, expectedVersion, events)]);
+    return structuredClone(this.rows.get(id)!);
   }
 }
 
@@ -341,39 +403,25 @@ export class PgStore<T> implements AggregateStore<T> {
     return rows;
   }
 
+  change(id: string, data: T, expectedVersion: number, events: DomainEvent[] = [], saved?: (row: Stored<T>) => void): Change {
+    const run = async (client: PoolClient) => {
+      const json = JSON.stringify(data);
+      const result =
+        expectedVersion === 0
+          ? await client.query<Stored<T>>(`insert into ${this.table} (id, version, data, updated_at) values ($1, 1, $2, now()) on conflict (id) do nothing returning id, version, data`, [id, json])
+          : await client.query<Stored<T>>(`update ${this.table} set data = $2, version = version + 1, updated_at = now() where id = $1 and version = $3 returning id, version, data`, [id, json, expectedVersion]);
+      const [row] = result.rows;
+      if (!row) throw conflict("This record was changed by someone else. Reload and try again.");
+      saved?.(row);
+      await addEvents(client, events);
+    };
+    return { id, kind: "pg", db: this.pool, run };
+  }
+
   async save(id: string, data: T, expectedVersion: number, events: DomainEvent[] = []) {
-    const client: PoolClient = await this.pool.connect();
-    try {
-      await client.query("begin");
-      let result;
-      if (expectedVersion === 0) {
-        result = await client.query<Stored<T>>(
-          `insert into ${this.table} (id, version, data, updated_at) values ($1, 1, $2, now()) on conflict (id) do nothing returning id, version, data`,
-          [id, JSON.stringify(data)],
-        );
-      } else {
-        result = await client.query<Stored<T>>(
-          `update ${this.table} set data = $2, version = version + 1, updated_at = now() where id = $1 and version = $3 returning id, version, data`,
-          [id, JSON.stringify(data), expectedVersion],
-        );
-      }
-      if (result.rowCount !== 1) throw conflict("This record was changed by someone else. Reload and try again.");
-      for (const event of events) {
-        await client.query("insert into platform.outbox (event_id, event_type, aggregate_id, event) values ($1, $2, $3, $4)", [
-          event.eventId,
-          event.eventType,
-          event.aggregateId,
-          JSON.stringify(event),
-        ]);
-      }
-      await client.query("commit");
-      return result.rows[0] as Stored<T>;
-    } catch (error) {
-      await client.query("rollback");
-      throw error;
-    } finally {
-      client.release();
-    }
+    let row: Stored<T> | null = null;
+    await saveTogether([this.change(id, data, expectedVersion, events, (r) => { row = r; })]);
+    return row as unknown as Stored<T>;
   }
 }
 

@@ -1,7 +1,11 @@
 /* Partner portal (SSOT 37). Figma design direction: the platform tokens (AGENTS.md visual system), its own styles. */
+/* Until our fonts have arrived: fonts every computer has, with our fonts' width and height, so that nothing on the page moves. */
+@font-face { font-family: "Inter Stand-in"; src: local("Arial"), local("Liberation Sans"); size-adjust: 107.12%; ascent-override: 90.44%; descent-override: 22.52%; line-gap-override: 0%; }
+@font-face { font-family: "JetBrains Stand-in"; src: local("Courier New"), local("Liberation Mono"); ascent-override: 102%; descent-override: 30%; line-gap-override: 0%; }
+
 :root {
-  --font-inter: "Inter Variable";
-  --font-jetbrains-mono: "JetBrains Mono";
+  --font-inter: "Inter Variable", "Inter Stand-in";
+  --font-jetbrains-mono: "JetBrains Mono", "JetBrains Stand-in";
   --black: #000000;
   --s1: #050505;
   --s2: #0a0a0a;

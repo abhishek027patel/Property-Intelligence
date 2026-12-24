@@ -82,9 +82,9 @@ export class S3Storage implements ObjectStorage {
     return `${origin}${path}?${canonicalQuery}&X-Amz-Signature=${signature}`;
   }
 
-  async createUploadSlot(objectKey: string, contentType: string, _sizeBytes: number): Promise<UploadSlot> {
-    // Content-Type is signed, so the upload must use the declared type. Size and SHA-256 are checked on completion.
-    const uploadUrl = this.presign("PUT", objectKey, SLOT_SECONDS, { "content-type": contentType });
+  async createUploadSlot(objectKey: string, contentType: string, sizeBytes: number): Promise<UploadSlot> {
+    // Type and size are signed: storage refuses anything else (clients send Content-Length by themselves). SHA-256 is checked on completion.
+    const uploadUrl = this.presign("PUT", objectKey, SLOT_SECONDS, { "content-type": contentType, "content-length": String(sizeBytes) });
     return { uploadUrl, expiresAt: new Date(this.o.now().getTime() + SLOT_SECONDS * 1000).toISOString(), objectKey };
   }
 
@@ -179,8 +179,8 @@ export class S3Storage implements ObjectStorage {
     return { uploadId };
   }
 
-  async createPartSlot(objectKey: string, uploadId: string, partNumber: number, _sizeBytes: number): Promise<UploadSlot> {
-    const uploadUrl = this.presign("PUT", objectKey, SLOT_SECONDS, {}, { partNumber: String(partNumber), uploadId });
+  async createPartSlot(objectKey: string, uploadId: string, partNumber: number, sizeBytes: number): Promise<UploadSlot> {
+    const uploadUrl = this.presign("PUT", objectKey, SLOT_SECONDS, { "content-length": String(sizeBytes) }, { partNumber: String(partNumber), uploadId });
     return { uploadUrl, expiresAt: new Date(this.o.now().getTime() + SLOT_SECONDS * 1000).toISOString(), objectKey };
   }
 
@@ -192,7 +192,7 @@ export class S3Storage implements ObjectStorage {
       const block = m[1] ?? "";
       const n = Number(/<PartNumber>(\d+)<\/PartNumber>/.exec(block)?.[1]);
       const size = Number(/<Size>(\d+)<\/Size>/.exec(block)?.[1]);
-      const etag = (/<ETag>([^<]+)<\/ETag>/.exec(block)?.[1] ?? "").replace(/&quot;/g, '"');
+      const etag = (/<ETag>([^<]+)<\/ETag>/.exec(block)?.[1] ?? "").replace(/&(?:quot|#34|#x22);/gi, '"'); // AWS writes &quot;, servers written in Go &#34;
       if (n && etag) parts.push({ partNumber: n, sizeBytes: size, etag });
     }
     return parts.sort((a, b) => a.partNumber - b.partNumber);
