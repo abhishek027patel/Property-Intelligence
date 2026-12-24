@@ -700,3 +700,17 @@ Measured on 2 processor cores without a graphics card: about 4½ minutes for 160
 
 Not done: a test on a graphics card, with its cost for each image; 360° room views; a portrait picture for phones; curtains, plants and other things that make a room look lived in.
 - 👤 Owner: how many images are free and what more would cost (plan section 11, decision 5); where the worker runs (a rented graphics card is quicker); the token in the secret store on both sides.
+
+## 53. Design Studio, part 16: the start page (`studio-3d-plan.md` phase 6, first point; SSOT 137.1) — 24 Dec 2026
+
+Still switched off (`STUDIO_ENABLED`).
+
+- ✅ **The message box is still the first thing**, now with a short staged entrance.
+- ✅ **Below it one home is designed while you scroll**: the plan draws itself, then the same room by day, redesigned, and in the evening, then the whole home from above with a button back to the message box. The page scrolls as usual; nothing holds the reader.
+- ✅ **Nothing is staged**: the messages are ones the Studio understands, the answers are its own (tested), and the pictures were made by our image worker from those messages. Each says “Conceptual image”.
+- ✅ **Without motion** (“reduce motion”) the same story is an ordinary page: message, then picture.
+- ✅ **Light**: loaded after the page; pictures only when someone scrolls that far; phones held upright get their own shape.
+- ✅ Shown to people without designs yet. Everyone else sees their designs, as before.
+- ✅ Better starting plans: in the 1BHK and 2BHK the sofa now faces the TV and beds stand with their head to a wall. On the flat plan this did not show; in 3D it did.
+
+Not done: a test on real phones; voice input; a colour for one piece of furniture by chat (“a cream rug” adds a rug and does not say that the colour was left out).

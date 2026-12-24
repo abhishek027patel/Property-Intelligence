@@ -28,7 +28,8 @@ test("a move to a wall goes to that wall or is refused with the reason", () => {
   const tv = run({ changes: [{ do: "move", item: "tv", wall: "W" }] }).data.items.find((i) => i.id === "tv")!;
   assert.deepEqual([tv.x, tv.rotation], [0, 270]);
   // The bed and the bathroom door leave no space for the wardrobe on the bottom wall.
-  const r = run({ changes: [{ do: "move", item: "mwr", wall: "S" }] });
+  const full = plan(); Object.assign(full.items.find((i) => i.id === "mbed")!, { x: 5200, y: 5700, rotation: 0 });
+  const r = run({ changes: [{ do: "move", item: "mwr", wall: "S" }] }, full);
   assert.deepEqual([r.ops.length, r.notes], [0, ["There is no free place for wardrobe on the bottom wall of Master bedroom."]]);
   assert.match(run({ changes: [{ do: "move", item: "counter", wall: "S" }] }).notes[0]!, /no free place|bottom wall/);
 });

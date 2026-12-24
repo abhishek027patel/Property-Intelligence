@@ -2,9 +2,10 @@
   "name": "@pi/web-motion",
   "private": true,
   "type": "module",
-  "description": "Motion behaviour shared by the customer web apps (no styles, no dependencies): the navigation bar that hides on scroll down and comes back on scroll up.",
+  "description": "Motion behaviour shared by the customer web apps (no styles, no dependencies): the navigation bar that hides on scroll down and comes back on scroll up, and stories told by scrolling.",
   "exports": {
-    "./nav": "./src/nav.ts"
+    "./nav": "./src/nav.ts",
+    "./story": "./src/story.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
