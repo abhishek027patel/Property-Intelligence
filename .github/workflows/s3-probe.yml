@@ -1,0 +1,27 @@
+name: S3 probe (temporary)
+on: { push: { branches: [audit-step-5b] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { server: [versity, seaweed] } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: pnpm install --frozen-lockfile
+      - if: matrix.server == 'versity'
+        run: |
+          docker pull ghcr.io/versity/versitygw:latest && docker image inspect ghcr.io/versity/versitygw:latest --format '{{.RepoDigests}} {{.Config.Labels}}'
+          mkdir -p /tmp/s3/test && chmod -R 777 /tmp/s3
+          docker run -d --name s3 -p 9000:7070 -v /tmp/s3:/data -e ROOT_ACCESS_KEY=ci-only-user -e ROOT_SECRET_KEY=ci-only-password ghcr.io/versity/versitygw:latest posix /data
+      - if: matrix.server == 'seaweed'
+        run: |
+          docker pull chrislusf/seaweedfs:latest && docker image inspect chrislusf/seaweedfs:latest --format '{{.RepoDigests}} {{.Config.Labels}}'
+          echo '{"identities":[{"name":"ci","credentials":[{"accessKey":"ci-only-user","secretKey":"ci-only-password"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' > /tmp/s3.json
+          docker run -d --name s3 -p 9000:8333 -v /tmp/s3.json:/s3.json:ro chrislusf/seaweedfs:latest server -s3 -s3.config=/s3.json
+          sleep 15; docker exec s3 sh -c 'echo "s3.bucket.create -name test" | weed shell' || true
+      - run: |
+          sleep 5; docker ps -a; docker logs s3 2>&1 | tail -15; cd backend/monolith
+          TEST_S3_ENDPOINT=http://localhost:9000 TEST_S3_KEY=ci-only-user TEST_S3_SECRET=ci-only-password node --test test/data-safety.test.ts 2>&1 | grep -A28 "real S3"; docker logs s3 2>&1 | tail -25
