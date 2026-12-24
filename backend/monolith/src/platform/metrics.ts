@@ -13,6 +13,18 @@ const domainEvents = meter.createCounter("pi.domain.events", {
   description: "Business events delivered from the outbox (bookings, payments, inspections, reports, disputes)",
 });
 
+const eventsGivenUp = meter.createCounter("pi.outbox.given_up", { description: "Events set aside after too many failed deliveries, by type (docs/operations/events.md)" });
+export function recordEventGivenUp(event: DomainEvent): void {
+  eventsGivenUp.add(1, { type: event.eventType });
+}
+
+const databaseUp = meter.createObservableGauge("pi.database.up", { description: "1 when the business area's database answers, 0 when not" });
+let databases: { area: string; up: boolean }[] = [];
+databaseUp.addCallback((result) => { for (const d of databases) result.observe(d.up ? 1 : 0, { area: d.area }); });
+export function recordDatabases(state: { area: string; up: boolean }[]): void {
+  databases = state;
+}
+
 const serverErrors = meter.createCounter("pi.http.server_errors", { description: "Requests that failed with an unexpected server error (500)" });
 const clientErrors = meter.createCounter("pi.client.errors", { description: "Errors reported by the web apps' browsers, by app and kind" });
 

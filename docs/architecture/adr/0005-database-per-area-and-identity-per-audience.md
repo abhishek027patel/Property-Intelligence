@@ -37,5 +37,5 @@ Records such as a booking, a report or a property are read by both the customer 
 
 - A change that spans two areas cannot be one database transaction. It already wasn't in practice: modules talk through the API and through events (SSOT 50), never across tables.
 - Backups and restores are per database. The nightly job and the rehearsal cover every area.
-- More connections. The default pool is 5 per database per API copy when areas are separate (`DB_POOL_MAX`). Use PgBouncer if pods × databases × pool nears the server's limit.
+- More connections. The default pool is 5 per database per API copy when areas are separate (`DB_POOL_MAX`), and 2 for the six quiet areas: 42 per copy. Use PgBouncer if pods × databases × pool nears the server's limit.
 - The microservices already own their data per service; this brings the monolith in line, so moving an area out later does not move its data.

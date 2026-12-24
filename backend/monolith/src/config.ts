@@ -213,6 +213,10 @@ function rateLimitStore(storage: string): "memory" | "postgres" {
 export function loadConfig(): Config {
   const storage = env("STORAGE") ?? "memory";
   if (storage !== "memory" && storage !== "postgres") throw new Error(`STORAGE must be "memory" or "postgres", got "${storage}"`);
+  const production = process.env.NODE_ENV === "production";
+  if (storage === "memory" && production && env("ALLOW_MEMORY_STORAGE") !== "true") {
+    throw new Error("Without a database everything is lost at the next restart. In production set STORAGE=postgres (or ALLOW_MEMORY_STORAGE=true for a demo).");
+  }
   const databaseUrl = env("DATABASE_URL");
   const areaUrls = databaseUrls(env, databaseUrl);
   if (storage === "postgres" && !areaUrls.urls) throw new Error(`STORAGE=postgres needs DATABASE_URL, or a URL per area: ${areaUrls.missing.map(envName).join(", ")}`);
@@ -246,7 +250,7 @@ export function loadConfig(): Config {
       partnerInternalBaseUrl: env("OIDC_PARTNER_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL"),
     },
     corsOrigins: (env("CORS_ORIGINS") ?? "http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003,http://localhost:3004").split(",").map((o) => o.trim()).filter(Boolean),
-    seedSampleData: (env("SEED_SAMPLE_DATA") ?? "true") === "true",
+    seedSampleData: (env("SEED_SAMPLE_DATA") ?? (production ? "false" : "true")) === "true",
     llm: llmConfig(),
     objectStorage: {
       provider: storageProvider(env("OBJECT_STORAGE_PROVIDER") ?? "local"),

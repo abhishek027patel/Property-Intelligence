@@ -162,34 +162,6 @@ export function cors(origins: string[]) {
   };
 }
 
-/**
- * Idempotency (SSOT 100): repeated POST/PUT with the same Idempotency-Key returns the first response.
- * In-memory with a TTL; move to Redis or the database when running more than one instance.
- */
-export function idempotency(ttlMs = 24 * 60 * 60 * 1000) {
-  const seen = new Map<string, { at: number; status: number; body: unknown }>();
-  return (req: Request, res: Response, next: NextFunction) => {
-    if (req.method !== "POST" && req.method !== "PUT") return next();
-    const key = req.header("idempotency-key");
-    if (!key) return next(new ProblemError(400, "idempotency-key-required", "Idempotency-Key header is required"));
-    const actor = (res.locals.actor as Actor | undefined)?.id ?? "anonymous";
-    const cacheKey = `${actor}:${req.method}:${req.originalUrl}:${key}`;
-    const now = Date.now();
-    for (const [k, v] of seen) if (now - v.at > ttlMs) seen.delete(k);
-    const hit = seen.get(cacheKey);
-    if (hit) {
-      res.setHeader("idempotent-replay", "true");
-      return res.status(hit.status).json(hit.body);
-    }
-    const json = res.json.bind(res);
-    res.json = (body: unknown) => {
-      if (res.statusCode < 500) seen.set(cacheKey, { at: now, status: res.statusCode, body });
-      return json(body);
-    };
-    next();
-  };
-}
-
 export function parse<T>(schema: ZodType<T>, value: unknown): T {
   try {
     return schema.parse(value);

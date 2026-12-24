@@ -25,6 +25,9 @@ export type S3Options = {
 };
 
 const SLOT_SECONDS = 15 * 60;
+/** How long storage may take to answer, and to send or take a whole file (at most 200 MB, or to join its parts). */
+const ANSWER_MS = 15_000;
+const TRANSFER_MS = 120_000;
 const KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9/_.-]{0,300}$/;
 
 /** RFC 3986 encoding as S3 expects. */
@@ -85,12 +88,17 @@ export class S3Storage implements ObjectStorage {
     return { uploadUrl, expiresAt: new Date(this.o.now().getTime() + SLOT_SECONDS * 1000).toISOString(), objectKey };
   }
 
-  private async get(objectKey: string): Promise<Response | null> {
+  /** `whole`: the file must have arrived within this time too. Without it only the start is limited (a slow reader is fine). */
+  private async get(objectKey: string, whole?: number): Promise<Response | null> {
+    const start = new AbortController();
+    const timer = setTimeout(() => start.abort(), ANSWER_MS);
     let res: Response;
     try {
-      res = await this.o.fetch(this.presign("GET", objectKey, 60));
+      res = await this.o.fetch(this.presign("GET", objectKey, 60), { signal: whole ? AbortSignal.any([start.signal, AbortSignal.timeout(whole)]) : start.signal });
     } catch {
       throw new ProblemError(503, "storage-unreachable", "File storage did not respond");
+    } finally {
+      clearTimeout(timer);
     }
     if (res.status === 404) return null;
     if (!res.ok || !res.body) throw new ProblemError(502, "storage-error", "File storage error", `The storage service returned ${res.status}.`);
@@ -99,14 +107,18 @@ export class S3Storage implements ObjectStorage {
 
   /** Streams the object once to measure it and compute its SHA-256 (files are at most 25 MB). */
   async stat(objectKey: string): Promise<StoredObject | null> {
-    const res = await this.get(objectKey);
+    const res = await this.get(objectKey, TRANSFER_MS);
     if (!res?.body) return null;
     const hash = createHash("sha256");
     let size = 0;
-    for await (const chunk of Readable.fromWeb(res.body as unknown as WebReadableStream<Uint8Array>)) {
-      const buf = chunk as Buffer;
-      size += buf.length;
-      hash.update(buf);
+    try {
+      for await (const chunk of Readable.fromWeb(res.body as unknown as WebReadableStream<Uint8Array>)) {
+        const buf = chunk as Buffer;
+        size += buf.length;
+        hash.update(buf);
+      }
+    } catch {
+      throw new ProblemError(503, "storage-unreachable", "File storage did not respond");
     }
     return { sizeBytes: size, sha256: hash.digest("hex") };
   }
@@ -114,7 +126,7 @@ export class S3Storage implements ObjectStorage {
   async delete(objectKey: string): Promise<void> {
     let res: Response;
     try {
-      res = await this.o.fetch(this.presign("DELETE", objectKey, 60), { method: "DELETE" });
+      res = await this.o.fetch(this.presign("DELETE", objectKey, 60), { method: "DELETE", signal: AbortSignal.timeout(ANSWER_MS) });
     } catch {
       throw new ProblemError(503, "storage-unreachable", "File storage did not respond");
     }
@@ -125,7 +137,7 @@ export class S3Storage implements ObjectStorage {
   async put(objectKey: string, contentType: string, bytes: Uint8Array): Promise<void> {
     let res: Response;
     try {
-      res = await this.o.fetch(this.presign("PUT", objectKey, 60, { "content-type": contentType }), { method: "PUT", headers: { "content-type": contentType }, body: Buffer.from(bytes) });
+      res = await this.o.fetch(this.presign("PUT", objectKey, 60, { "content-type": contentType }), { method: "PUT", headers: { "content-type": contentType }, body: Buffer.from(bytes), signal: AbortSignal.timeout(TRANSFER_MS) });
     } catch {
       throw new ProblemError(503, "storage-unreachable", "File storage did not respond");
     }
@@ -141,7 +153,7 @@ export class S3Storage implements ObjectStorage {
   private async call(method: "GET" | "POST" | "DELETE", objectKey: string, params: Record<string, string>, body?: string): Promise<string> {
     let res: Response;
     try {
-      res = await this.o.fetch(this.presign(method, objectKey, 60, {}, params), { method, ...(body === undefined ? {} : { body, headers: { "content-type": "application/xml" } }) });
+      res = await this.o.fetch(this.presign(method, objectKey, 60, {}, params), { method, signal: AbortSignal.timeout(TRANSFER_MS), ...(body === undefined ? {} : { body, headers: { "content-type": "application/xml" } }) });
     } catch {
       throw new ProblemError(503, "storage-unreachable", "File storage did not respond");
     }
@@ -157,7 +169,7 @@ export class S3Storage implements ObjectStorage {
   async startMultipart(objectKey: string, contentType: string): Promise<{ uploadId: string }> {
     let res: Response;
     try {
-      res = await this.o.fetch(this.presign("POST", objectKey, 60, { "content-type": contentType }, { uploads: "" }), { method: "POST", headers: { "content-type": contentType } });
+      res = await this.o.fetch(this.presign("POST", objectKey, 60, { "content-type": contentType }, { uploads: "" }), { method: "POST", signal: AbortSignal.timeout(ANSWER_MS), headers: { "content-type": contentType } });
     } catch {
       throw new ProblemError(503, "storage-unreachable", "File storage did not respond");
     }

@@ -17,7 +17,7 @@ The latency targets are the same limits the load test enforces (`load/api.js`), 
 
 ## Alerts
 
-`devops/observability/alerts.yaml` holds the rules: site down, API not ready, server errors above 2%, a fast error-budget burn, slow API, browser error spikes, AI failures, pods restarting and a missed backup. Rules marked `page` should wake someone; `ticket` can wait for the next working day. Routing to people (Alertmanager, PagerDuty, Opsgenie, a Slack channel) is set up where alerts are received, not in this repository.
+`devops/observability/alerts.yaml` holds the rules: site down, API not ready, one area's database down, database connections above 80%, an event set aside, server errors above 2%, a fast error-budget burn, slow API, browser error spikes, AI failures, pods restarting and a missed backup. Rules marked `page` should wake someone; `ticket` can wait for the next working day. Routing to people (Alertmanager, PagerDuty, Opsgenie, a Slack channel) is set up where alerts are received, not in this repository.
 
 To make them work:
 

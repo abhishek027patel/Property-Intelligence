@@ -793,3 +793,18 @@ Not done: the Java services (not in use) keep the older payment rules.
 👤 To test on a real phone: remove this phone, then sign in. To release the assistant: an AI provider and key as GitHub secrets, then the “AI evaluation” workflow.
 
 Not done: the Java and Python services (not in use) keep the older rules.
+
+## 60. Fixes from the application audit, step 4: reliability — 25 Dec 2026
+
+- ✅ **Each message goes out once**, however many copies of the API run: a copy claims an event before sending. An event that fails is tried again for about three hours without repeating the part that worked, then set aside with an alert; it no longer holds back the others (`docs/operations/events.md`). One case is left: a copy that stops in the moment between sending and noting it.
+- ✅ **A repeated request never creates a second record**, also when both arrive at once or reach different copies. The answer is kept for a day in the platform database, encrypted with the caller's own key.
+- ✅ **Outside services have a time limit**: file storage 15 s to answer and 2 minutes for a whole file, push messages and Keycloak's staff accounts 10 s.
+- ✅ **One area's database being down affects only that area.** The API stays in service, starts without it, reports it (`/readyz`, `pi.database.up`) and catches up when it is back. Only the platform database is needed by every request.
+- ✅ **No production start without a database**, and no sample data there unless switched on.
+- ✅ **Database connections**: at most 42 per copy (was 60) and 6 copies (was 10), so 252 instead of 600. An alert at 80%.
+
+Database changes: five columns on `platform.outbox` in every area and the table `platform.idempotency_keys`. Nothing is deleted, and the previous version runs on them; how to undo them is in `docs/operations/events.md`.
+
+👤 At deployment: give PostgreSQL `max_connections` of at least 400, or use PgBouncer; run the load test on staging with 6 copies.
+
+Not done: events that were delivered are kept for ever (when to delete them is a decision). A message that the e-mail, WhatsApp or push service refuses is logged and not tried again.

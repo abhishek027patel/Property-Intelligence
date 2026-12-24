@@ -2,8 +2,10 @@
 # Kubernetes has it). Scales on CPU against the pods' CPU requests; scales up fast and down slowly so a burst does not
 # make pods come and go.
 #
-# Database connections: each API pod opens up to DB_POOL_MAX (default 20). At maxReplicas 10 that is 200 connections:
-# keep it under the database's max_connections minus headroom, lower DB_POOL_MAX, or put PgBouncer in front.
+# Database connections: each API pod opens up to 42 (DB_POOL_MAX=5 for each of the 6 busy databases, 2 for each of the 6
+# quiet ones; connectionsPerCopy() in backend/monolith/src/platform/databases.ts). At maxReplicas 6 that is 252, and 336
+# while a deploy runs two extra pods. Give the server max_connections of at least 400 (PostgreSQL's default is 100; three
+# Keycloaks and the backups connect too). Put PgBouncer in front before raising maxReplicas.
 # Request limits are shared between pods in PostgreSQL (RATE_LIMIT_STORE), so scaling out does not loosen them.
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
@@ -12,7 +14,7 @@ metadata:
 spec:
   scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: backend-api }
   minReplicas: 2
-  maxReplicas: 10
+  maxReplicas: 6
   metrics:
     - type: Resource
       resource: { name: cpu, target: { type: Utilization, averageUtilization: 65 } }

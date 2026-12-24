@@ -167,6 +167,7 @@ services:
       # With the identity profile: AUTH_MODE=oidc docker compose ... up
       AUTH_MODE: ${AUTH_MODE:-dev-header}
       ALLOW_DEV_AUTH: ${ALLOW_DEV_AUTH:-true}
+      SEED_SAMPLE_DATA: ${SEED_SAMPLE_DATA:-true}
       OIDC_STAFF_ISSUER: http://localhost:8181/realms/pi-staff
       OIDC_CUSTOMER_ISSUER: http://localhost:8180/realms/pi-customers
       OIDC_STAFF_INTERNAL_URL: http://keycloak-staff:8080

@@ -3,7 +3,7 @@ import pg from "pg";
 
 /** Pool size and statement timeout come from config.database (DB_POOL_MAX, DB_STATEMENT_TIMEOUT_MS). */
 export function createPool(databaseUrl: string, options: { poolMax?: number; statementTimeoutMs?: number } = {}): pg.Pool {
-  return new pg.Pool({
+  const pool = new pg.Pool({
     connectionString: databaseUrl,
     max: options.poolMax ?? 20,
     idleTimeoutMillis: 30_000,
@@ -11,6 +11,9 @@ export function createPool(databaseUrl: string, options: { poolMax?: number; sta
     connectionTimeoutMillis: 5_000,
     statement_timeout: options.statementTimeoutMs ?? 15_000,
   });
+  // A database that restarts ends its idle connections. Without a listener that error would stop the whole process.
+  pool.on("error", (error) => console.error(JSON.stringify({ level: "warn", msg: "idle database connection lost", error: error.message })));
+  return pool;
 }
 
 /** Fixed key for pg_advisory_lock so replicas starting together apply migrations one at a time. */
