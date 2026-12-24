@@ -1,10 +1,10 @@
 import { digest, CryptoDigestAlgorithm } from "expo-crypto";
 import { fetch as expoFetch } from "expo/fetch";
 import type { CapturedPhoto, InspectionDraft } from "@pi/domain/inspection";
-import { fromApiDraft, refusedMessage, toApiDraft, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
+import { fromApiDraft, pendingPhotos, refusedMessage, reopenIfReturned, toApiDraft, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
 import type { Call } from "@pi/mobile-kit/api";
 import { ApiError } from "@pi/mobile-kit/api-core";
-import { pendingPhotos, setEvidence } from "./draft-core";
+import { setEvidence } from "./draft-core";
 import { changeDraft, markSynced, pendingUpload } from "./drafts";
 import { discardFullSize, mediaFile, thumbnailFile } from "./photos";
 import { hex, partRange } from "./upload-core";
@@ -115,7 +115,12 @@ export function syncDraft(call: Call, jobId: string): Promise<SyncOutcome> {
     let uploaded = 0;
     const refused: string[] = [];
     try {
-      const start = await changeDraft(jobId, (d) => d);
+      let start = await changeDraft(jobId, (d) => d);
+      // Submitted here, but quality review may have sent it back since: then it opens again on this phone.
+      if (start.submittedAt) {
+        const server = await fetchServerDraft(call, jobId);
+        start = await changeDraft(jobId, (d) => reopenIfReturned(d, server));
+      }
       if (start.submittedAt) return { ok: true, uploaded: 0, waiting: 0 };
       for (const { itemId, photo } of pendingPhotos(start)) {
         let evidenceId: string | null;
@@ -157,7 +162,7 @@ export async function submitInspection(call: Call, jobId: string): Promise<Submi
   if (synced.waiting > 0) return { ok: false, message: `${synced.waiting} photo(s) have no full-size file on this phone. Retake or remove them.` };
   try {
     await call(`/v1/inspector/jobs/${encodeURIComponent(jobId)}/submit`, { method: "POST" });
-    await changeDraft(jobId, (d) => ({ ...d, submittedAt: new Date().toISOString() }));
+    await changeDraft(jobId, (d) => ({ ...d, submittedAt: new Date().toISOString(), returned: null }));
     return { ok: true };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Submit failed" };

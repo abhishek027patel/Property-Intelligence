@@ -12,6 +12,7 @@ import com.pi.inspection.domain.InspectionRules;
 import com.pi.inspection.domain.InspectorProfile;
 import com.pi.inspection.domain.InspectorProfileRepository;
 import com.pi.inspection.domain.JobAction;
+import com.pi.inspection.domain.JobState.JobStatus;
 import com.pi.inspection.security.Actor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -75,17 +76,18 @@ public class InspectorAppController {
 
   @GetMapping("/v1/inspector/jobs/{jobId}/draft")
   public InspectionDraft draft(@PathVariable String jobId, HttpServletRequest request) {
-    own(inspector(request), jobId);
-    return drafts.findById(jobId).map(DraftRecord::getBody).orElseThrow(() -> ApiProblem.notFound("Draft for " + jobId));
+    InspectionJob job = own(inspector(request), jobId);
+    InspectionDraft draft = drafts.findById(jobId).map(DraftRecord::getBody).orElseThrow(() -> ApiProblem.notFound("Draft for " + jobId));
+    return closed(job, draft) ? draft : draft.notSubmitted();
   }
 
   @PutMapping("/v1/inspector/jobs/{jobId}/draft")
   @Transactional
   public InspectionDraft saveDraft(@PathVariable String jobId, @Valid @RequestBody InspectionDraft draft, HttpServletRequest request) {
-    own(inspector(request), jobId);
+    InspectionJob job = own(inspector(request), jobId);
     if (!jobId.equals(draft.jobId())) throw new ApiProblem(HttpStatus.BAD_REQUEST, "job-mismatch", "Draft belongs to another job", null);
     DraftRecord current = drafts.findById(jobId).orElse(null);
-    if (current != null && current.getBody().submittedAt() != null) throw conflict("This inspection was already submitted.");
+    if (current != null && closed(job, current.getBody())) throw conflict("This inspection was already submitted.");
     if (current != null && OffsetDateTime.parse(current.getBody().updatedAt()).isAfter(OffsetDateTime.parse(draft.updatedAt()))) {
       throw conflict("The server has a newer version of this draft. Download it before saving.");
     }
@@ -100,7 +102,7 @@ public class InspectorAppController {
     Actor actor = inspector(request);
     InspectionJob job = own(actor, jobId);
     DraftRecord stored = drafts.findById(jobId).orElseThrow(() -> ApiProblem.notFound("Draft for " + jobId));
-    if (stored.getBody().submittedAt() != null) throw conflict("This inspection was already submitted.");
+    if (closed(job, stored.getBody())) throw conflict("This inspection was already submitted.");
     List<Checklist.Item> checklist = checklistFor(job);
     InspectionRules.SubmissionCheck check = InspectionRules.checkSubmission(stored.getBody(), checklist);
     if (!check.ready()) {
@@ -118,6 +120,11 @@ public class InspectorAppController {
     // QA reviews what the inspector recorded: one item per issue (or one "confirm coverage" item).
     submitted.setQa(InspectionRules.qaItems(stored.getBody(), checklist));
     return jobs.save(submitted);
+  }
+
+  /** Submitted and still closed: a job in progress with a submitted draft was sent back by QA, so it is open again. */
+  static boolean closed(InspectionJob job, InspectionDraft draft) {
+    return draft.submittedAt() != null && job.getStatus() != JobStatus.IN_PROGRESS;
   }
 
   private Actor inspector(HttpServletRequest request) {

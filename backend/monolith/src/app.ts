@@ -7,10 +7,11 @@ import type { InspectorProfile } from "./domain/inspectors.ts";
 import { authenticate, correlationId, cors, errorHandler, idempotency, notFoundHandler, requestLog, securityHeaders } from "./http/middleware.ts";
 import { evidenceRouter, type EvidenceRecord } from "./modules/evidence/evidence-module.ts";
 import { inspectionRouter, toRulesDraft } from "./modules/inspection/inspection-module.ts";
-import { reportFindingsFromInspection } from "./domain/inspection-handoff.ts";
+import { inspectionCorrection, reportFindingsFromInspection } from "./domain/inspection-handoff.ts";
 import { intelligenceRouter, type AiRequestLog } from "./modules/intelligence/intelligence-module.ts";
 import { registerNotifications } from "./modules/notifications/notifications-module.ts";
 import { registerCustomerPush, registerInspectorPush } from "./modules/notifications/mobile-push.ts";
+import type { ReportDraft } from "./domain/report.ts";
 import { operationsRouter } from "./modules/operations/operations-module.ts";
 import { currentWorkspace, propertyRouter, type PropertyRecord } from "./modules/property/property-module.ts";
 import { adminRouter } from "./modules/admin/admin-module.ts";
@@ -345,11 +346,15 @@ export function createApp(
   app.use(inspectionRouter({ jobs: stores.inspectionJobs, drafts: stores.drafts, checklistFor, opsJobs: stores.opsJobs, inspectors: stores.inspectors }));
   const policies = async () => (await currentSettings(stores.settings)).data.policies;
   app.use(customerRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, payments: integrations.payments, customerAppUrl: config.customerAppUrl, settings: platformSettings, consent: consentGate({ consents: stores.consents, policies }) }));
+  const correction = async (report: ReportDraft) => {
+    const draft = await stores.drafts.get(report.jobId);
+    return draft?.data.submittedAt ? inspectionCorrection(report, toRulesDraft(draft.data), await checklistFor(report.jobId)) : null;
+  };
   app.use(
     operationsRouter({
       jobs: stores.opsJobs,
       inspectors: stores.inspectors,
-      reportReadiness: (jobId) => reportReadiness(stores.reports, jobId),
+      reportReadiness: (jobId) => reportReadiness(stores.reports, jobId, correction),
       prepareDelivery: (job) => prepareDelivery(stores, job),
       onScheduled: async (job) => upsertInspectionJob(stores, job, await currentChecklistId()),
     }),
@@ -358,6 +363,7 @@ export function createApp(
     reportsRouter({
       reports: stores.reports,
       jobs: stores.opsJobs,
+      correction,
       inspectionFindings: async (jobId) => {
         const draft = await stores.drafts.get(jobId);
         return draft?.data.submittedAt ? reportFindingsFromInspection(toRulesDraft(draft.data), await checklistFor(jobId)) : null;

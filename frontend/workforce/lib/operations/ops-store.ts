@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { OpsJob } from "@pi/domain/operations";
 import { apply, type Action, type Result } from "@pi/domain/job-workflow";
 import { sampleOpsJobs } from "@/lib/sample/sample-operations";
@@ -13,6 +13,10 @@ import { api, ApiError, usingApi } from "@/lib/api/client";
  */
 
 type State = { jobs: OpsJob[]; ready: boolean; error: string | null };
+
+/** Jobs opened by number that are not in the current list (finished long ago), kept when the list reloads. */
+const opened = new Map<string, OpsJob>();
+const withOpened = (jobs: OpsJob[]) => [...jobs, ...[...opened.values()].filter((o) => !jobs.some((j) => j.id === o.id))];
 
 const KEY = "pi.ops.jobs.v1";
 const listeners = new Set<() => void>();
@@ -48,8 +52,9 @@ export function reloadJobs(): Promise<void> {
     emit({ jobs: readSample(), ready: true, error: null });
     return Promise.resolve();
   }
-  loading ??= api<OpsJob[]>("/v1/ops/jobs")
-    .then(({ data }) => emit({ jobs: data, ready: true, error: null }))
+  // Every open job and the recent finished ones; the server never cuts this list at a page.
+  loading ??= api<OpsJob[]>("/v1/ops/jobs?view=current")
+    .then(({ data }) => emit({ jobs: withOpened(data), ready: true, error: null }))
     .catch((e: unknown) => emit({ jobs: state?.jobs ?? [], ready: true, error: e instanceof Error ? e.message : "Could not load jobs" }))
     .finally(() => {
       loading = null;
@@ -80,10 +85,11 @@ function subscribe(listener: () => void) {
   };
 }
 
-function failure(e: unknown): Result {
-  if (e instanceof ApiError) return { ok: false, reason: e.problems.length ? `${e.message} ${e.problems.slice(0, 3).join(" · ")}` : e.message };
-  return { ok: false, reason: "Something went wrong. Try again." };
+function failureText(e: unknown): string {
+  if (e instanceof ApiError) return e.problems.length ? `${e.message} ${e.problems.slice(0, 3).join(" · ")}` : e.message;
+  return "Something went wrong. Try again.";
 }
+const failure = (e: unknown): Result => ({ ok: false, reason: failureText(e) });
 
 export function useOpsJobs() {
   const { jobs, ready, error } = useSyncExternalStore(subscribe, snapshot, () => SERVER);
@@ -93,7 +99,7 @@ export function useOpsJobs() {
     if (usingApi) {
       try {
         const { data } = await api<OpsJob>(`/v1/ops/jobs/${encodeURIComponent(jobId)}/actions`, { method: "POST", body: action });
-        emit({ jobs: snapshot().jobs.map((j) => (j.id === jobId ? data : j)), ready: true, error: null });
+        putJob(data);
         return { ok: true, job: data };
       } catch (e) {
         return failure(e);
@@ -111,7 +117,7 @@ export function useOpsJobs() {
     if (usingApi) {
       try {
         const { data } = await api<OpsJob>(`/v1/ops/jobs/${encodeURIComponent(jobId)}/notes`, { method: "PUT", body: { internalNotes } });
-        emit({ jobs: snapshot().jobs.map((j) => (j.id === jobId ? data : j)), ready: true, error: null });
+        putJob(data);
         return { ok: true, job: data };
       } catch (e) {
         return failure(e);
@@ -131,7 +137,31 @@ export function useOpsJobs() {
   return { jobs, ready, error, dispatch, updateNotes, reset, reload: reloadJobs, source: usingApi ? ("api" as const) : ("sample" as const) };
 }
 
+/** One job by its number: from the list, or asked for on its own when it is not there (finished more than 90 days ago). */
+export function useOpsJob(jobId: string) {
+  const all = useOpsJobs();
+  const job = all.jobs.find((j) => j.id === jobId) ?? null;
+  const [asked, setAsked] = useState<{ id: string; error: string | null } | null>(null);
+  const ask = usingApi && all.ready && !job && asked?.id !== jobId;
+  useEffect(() => {
+    if (!ask) return;
+    let live = true;
+    api<OpsJob>(`/v1/ops/jobs/${encodeURIComponent(jobId)}`).then(
+      ({ data }) => {
+        opened.set(data.id, data);
+        emit({ jobs: withOpened(snapshot().jobs), ready: true, error: null });
+      },
+      (e: unknown) => live && setAsked({ id: jobId, error: e instanceof ApiError && e.status === 404 ? null : failureText(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [ask, jobId]);
+  return { ...all, job, ready: all.ready && !ask, error: all.error ?? (asked?.id === jobId ? asked.error : null) };
+}
+
 /** Replace one job after a write made elsewhere (e.g. recording a payment). */
 export function putJob(job: OpsJob) {
+  if (opened.has(job.id)) opened.set(job.id, job);
   emit({ jobs: snapshot().jobs.map((j) => (j.id === job.id ? job : j)), ready: true, error: null });
 }

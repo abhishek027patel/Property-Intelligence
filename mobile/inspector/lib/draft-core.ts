@@ -39,21 +39,3 @@ export const updateRoom = (d: InspectionDraft, id: string, patch: Partial<Omit<R
   stamp({ ...d, rooms: d.rooms.map((r) => (r.id === id ? { ...r, ...patch } : r)) }, now);
 
 export const removeRoom = (d: InspectionDraft, id: string, now: string) => stamp({ ...d, rooms: d.rooms.filter((r) => r.id !== id) }, now);
-
-/** Every photo in the draft that is waiting for upload, with the item it belongs to. */
-export function pendingPhotos(d: InspectionDraft): { itemId: string; photo: CapturedPhoto }[] {
-  return Object.entries(d.results).flatMap(([itemId, r]) => r.photos.filter((p) => !p.evidenceId).map((photo) => ({ itemId, photo })));
-}
-
-/**
- * "Use the server copy" after a conflict: the server's answers win, but photos still waiting on this phone are kept
- * (the server cannot have them yet), each on its own item.
- */
-export function takeServerCopy(local: InspectionDraft, server: InspectionDraft): InspectionDraft {
-  const results = { ...server.results };
-  for (const { itemId, photo } of pendingPhotos(local)) {
-    const r = results[itemId] ?? emptyResult();
-    results[itemId] = { ...r, photos: [...r.photos, photo] };
-  }
-  return { ...server, results };
-}

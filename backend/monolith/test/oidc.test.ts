@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { fakeIssuer } from "./helpers/fake-issuer.ts";
-import { OidcVerifier } from "../src/modules/identity/oidc.ts";
+import { IdentityUnavailable, JwksCache, OidcVerifier } from "../src/modules/identity/oidc.ts";
 
 const ISSUER = "http://kc.test/realms/pi-staff";
 
@@ -49,4 +49,20 @@ test("discovery can use an internal URL while the issuer stays public", async ()
   });
   await v.verify(kc.token({}));
   assert.equal(seen[0], "http://keycloak:8080/realms/pi-staff/.well-known/openid-configuration");
+});
+
+test("known keys keep working while the sign-in server is down; an unknown key is then 'try again', not 'signed out'", async () => {
+  const kc = fakeIssuer(ISSUER);
+  let up = true, asked = 0;
+  const cache = new JwksCache(ISSUER, async (url) => { asked++; if (!up) throw new TypeError("fetch failed"); return kc.fetcher(url); }, 0);
+  await Promise.all([cache.key("k1"), cache.key("k1"), cache.key("k1")]);
+  assert.equal(asked, 2, "calls together share one download (discovery and keys)");
+  up = false;
+  await new Promise((r) => setTimeout(r, 5));
+  assert.ok(await cache.key("k1"));
+  const before = asked;
+  await cache.key("k1");
+  assert.equal(asked, before, "not asked again on every request");
+  const cold = new JwksCache(ISSUER, async () => { throw new TypeError("fetch failed"); });
+  await assert.rejects(cold.key("k1"), IdentityUnavailable);
 });

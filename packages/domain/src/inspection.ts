@@ -12,7 +12,12 @@ export type InspectionJob = {
   accessContact: string;
   customerNotes: string;
   checklistId: string;
+  /** What QA asked for, while the inspection is back with the inspector. */
+  returned?: ReturnedWork | null;
 };
+
+/** An inspection QA sent back: why, and the findings to correct. */
+export type ReturnedWork = { at: string; reason: string; changes: { title: string; note: string }[] };
 
 export type ChecklistItem = {
   id: string;
@@ -63,6 +68,8 @@ export type InspectionDraft = {
   rooms: RoomDimension[];
   submittedAt: string | null;
   updatedAt: string;
+  /** What QA asked for, while the inspection is back with the inspector. */
+  returned?: ReturnedWork | null;
 };
 
 export const emptyResult = (): ItemResult => ({

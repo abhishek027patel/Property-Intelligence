@@ -4,12 +4,12 @@ import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { formatDateTime } from "@pi/domain/format";
 import type { ChecklistItem } from "@pi/domain/inspection";
 import { checkSubmission, itemProblems, problemText } from "@pi/domain/inspection-rules";
-import { waitingPhotos } from "@pi/domain/inspection-sync";
+import { takeServerCopy, waitingPhotos } from "@pi/domain/inspection-sync";
 import { residentialChecklist } from "@pi/domain/sample-inspection";
 import { useCall, useResource } from "@pi/mobile-kit/api";
 import { sections } from "@/lib/checklist-core";
 import { sampleMode } from "@/lib/config";
-import { checkIn, takeServerCopy } from "@/lib/draft-core";
+import { checkIn } from "@/lib/draft-core";
 import { useDraft } from "@/lib/drafts";
 import { fetchServerDraft, keepMine, submitInspection } from "@/lib/sync";
 import { useAutoSync, useFieldWarnings, type SyncState } from "@/lib/sync-hooks";
@@ -91,6 +91,12 @@ export default function Inspect() {
         <Banner tone="ok">Submitted {formatDateTime(draft.submittedAt ?? "")}. Quality review has it now.</Banner>
       ) : (
         <SyncLine state={state} online={online} waiting={waiting} onSync={() => void syncNow()} onKeepMine={() => void keepMine(jobId).then(() => syncNow())} onUseServer={() => void takeServer()} />
+      )}
+
+      {!locked && draft.returned && (
+        <Banner tone="info">
+          {[`Quality review sent this back: ${draft.returned.reason}`, ...draft.returned.changes.map((c) => `• ${c.title}: ${c.note}`), "Correct it here and submit again."].join("\n")}
+        </Banner>
       )}
 
       {draft.checkedInAt ? (

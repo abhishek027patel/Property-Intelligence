@@ -2,7 +2,7 @@
  * Inspection drafts between a device and the API (SSOT 71, 141.3), shared by the web inspector app and the mobile
  * app. The API stores photos as evidence ids (files already uploaded and checked); previews stay on the device.
  */
-import type { CapturedPhoto, InspectionDraft, ItemResult } from "./inspection.ts";
+import { emptyResult, type CapturedPhoto, type InspectionDraft, type ItemResult, type ReturnedWork } from "./inspection.ts";
 import type { Severity } from "./trust.ts";
 
 export type ApiItemResult = Omit<ItemResult, "photos"> & { photoEvidenceIds: string[] };
@@ -15,6 +15,8 @@ export type ApiDraft = {
   rooms: InspectionDraft["rooms"];
   submittedAt: string | null;
   updatedAt: string;
+  /** From the server only: what QA asked for when it sent the inspection back. */
+  returned?: ReturnedWork | null;
 };
 
 /** Only photos already uploaded go up; the others wait on the device. */
@@ -38,6 +40,34 @@ export function fromApiDraft(data: ApiDraft): InspectionDraft {
     }),
   );
   return { ...data, results };
+}
+
+/** Every photo in the draft that is waiting for upload, with the item it belongs to. */
+export function pendingPhotos(d: InspectionDraft): { itemId: string; photo: CapturedPhoto }[] {
+  return Object.entries(d.results).flatMap(([itemId, r]) => r.photos.filter((p) => !p.evidenceId).map((photo) => ({ itemId, photo })));
+}
+
+/**
+ * "Use the server copy" after a conflict: the server's answers win, but photos still waiting on this device are kept
+ * (the server cannot have them yet), each on its own item.
+ */
+export function takeServerCopy(local: InspectionDraft, server: InspectionDraft): InspectionDraft {
+  const results = { ...server.results };
+  for (const { itemId, photo } of pendingPhotos(local)) {
+    const r = results[itemId] ?? emptyResult();
+    results[itemId] = { ...r, photos: [...r.photos, photo] };
+  }
+  return { ...server, results };
+}
+
+/**
+ * QA can send a submitted inspection back. The server then answers with an open draft; this device's locked copy opens
+ * again too (kept as it is, with its photo previews, unless another device has saved a newer one meanwhile).
+ */
+export function reopenIfReturned(local: InspectionDraft, server: InspectionDraft | null): InspectionDraft {
+  if (!local.submittedAt || !server || server.submittedAt) return local;
+  const base = Date.parse(server.updatedAt) > Date.parse(local.updatedAt) ? takeServerCopy(local, server) : local;
+  return { ...base, submittedAt: null, returned: server.returned ?? null };
 }
 
 /** Photos taken but not yet uploaded. */

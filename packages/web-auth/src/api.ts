@@ -15,7 +15,7 @@ export class ApiError extends Error {
 
 type Problem = { type?: string; title?: string; detail?: string; errors?: { message: string }[] };
 type Init = { method?: string; body?: unknown; /** Sent as it is, with its own type, instead of `body`. */ file?: Blob; headers?: Record<string, string>; as?: "json" | "blob" };
-export type ApiCall = <T>(path: string, init?: Init) => Promise<{ data: T; etag: string | null }>;
+export type ApiCall = <T>(path: string, init?: Init) => Promise<{ data: T; etag: string | null; /** More rows follow: pass it as `cursor`. */ next?: string | null }>;
 
 export function createApiClient(config: { baseUrl: string | null; authHeaders: () => Promise<Record<string, string>> }): ApiCall {
   return async function api<T>(path: string, init: Init = {}) {
@@ -39,6 +39,19 @@ export function createApiClient(config: { baseUrl: string | null; authHeaders: (
     }
     // "blob" for protected files (evidence photos) shown through object URLs.
     const data = (init.as === "blob" ? await res.blob() : type.includes("json") ? await res.json() : await res.text()) as T;
-    return { data, etag: res.headers.get("etag") };
+    return { data, etag: res.headers.get("etag"), next: res.headers.get("x-next-cursor") };
   };
+}
+
+/** Every row of a staff list, page by page. A list that stops at its first page hides work without saying so. */
+export async function everyPage<T>(api: ApiCall, path: string): Promise<T[]> {
+  const rows: T[] = [];
+  let cursor: string | null = null;
+  do {
+    const query: string = `${path.includes("?") ? "&" : "?"}limit=1000${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+    const page: { data: T[]; next?: string | null } = await api<T[]>(path + query);
+    rows.push(...page.data);
+    cursor = page.next ?? null;
+  } while (cursor);
+  return rows;
 }

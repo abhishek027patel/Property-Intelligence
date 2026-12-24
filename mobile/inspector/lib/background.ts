@@ -1,7 +1,7 @@
 import * as BackgroundTask from "expo-background-task";
 import * as Network from "expo-network";
 import * as TaskManager from "expo-task-manager";
-import { pendingPhotos } from "./draft-core";
+import { pendingPhotos } from "@pi/domain/inspection-sync";
 import { makeCall } from "@pi/mobile-kit/api";
 import { sampleMode } from "./config";
 import { draftJobIds, lastSynced, loadDraft } from "./drafts";

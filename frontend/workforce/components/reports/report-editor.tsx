@@ -10,7 +10,7 @@ import { coverageLabel, formatInrRange, verificationLabel } from "@pi/domain/tru
 import { statusLabel } from "@pi/domain/operations";
 import { formatDateTime } from "@pi/domain/format";
 import { useStaffRole } from "@/lib/auth/roles";
-import { useOpsJobs } from "@/lib/operations/ops-store";
+import { useOpsJob } from "@/lib/operations/ops-store";
 import { useReport } from "@/lib/reports/report-store";
 import AiDraftPanel from "@/components/reports/ai-draft-panel";
 import EstimateFromLibrary, { useCostLibrary } from "@/components/reports/estimate-from-library";
@@ -31,15 +31,14 @@ function toNumber(value: string): number | null {
 
 /** Report authoring (SSOT 140.4): QA turns an inspection into the customer report. Saved in this browser for now. */
 export default function ReportEditor({ jobId }: { jobId: string }) {
-  const { jobs, ready } = useOpsJobs();
-  const { report, versions, save, start, ready: reportReady, error: reportError, reload } = useReport(jobId);
+  const { job, ready } = useOpsJob(jobId);
+  const { report, versions, save, correction, start, ready: reportReady, error: reportError, reload } = useReport(jobId);
   const { name, can } = useStaffRole();
   const library = useCostLibrary();
   const [draft, setDraft] = useState<ReportDraft | null>(report);
   const [saved, setSaved] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
-  const job = jobs.find((j) => j.id === jobId);
 
   // Without unsaved edits, the screen follows the report as the server holds it.
   if (report && saved && draft !== report) setDraft(report);
@@ -82,6 +81,16 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
 
   const problems = reportProblems(draft);
   const total = remediationRange(draft);
+  const saveNow = (next: ReportDraft, done: string) => {
+    setBusy(true);
+    void save(next, name).then((result) => {
+      setBusy(false);
+      if (result.ok) {
+        setSaved(true);
+        setMessage({ tone: "ok", text: done });
+      } else setMessage({ tone: "bad", text: result.reason });
+    });
+  };
   const update = (patch: Partial<ReportDraft>) => {
     setDraft({ ...draft, ...patch });
     setSaved(false);
@@ -109,16 +118,7 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
               type="button"
               className="ops-button"
               disabled={saved || busy}
-              onClick={() => {
-                setBusy(true);
-                void save(draft, name).then((result) => {
-                  setBusy(false);
-                  if (result.ok) {
-                    setSaved(true);
-                    setMessage({ tone: "ok", text: "Saved as a new version." });
-                  } else setMessage({ tone: "bad", text: result.reason });
-                });
-              }}
+              onClick={() => saveNow(draft, "Saved as a new version.")}
             >
               {busy ? "Saving…" : "Save draft"}
             </button>
@@ -138,6 +138,20 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
             </>
           )}
         </p>
+      )}
+      {correction && !locked && (
+        <section className="ops-message ops-message--bad" aria-labelledby="correction-title">
+          <h2 id="correction-title">The inspector corrected this inspection</h2>
+          <p>It was submitted again {formatDateTime(correction.submittedAt)}, after this report was last saved. Check the report against it; it cannot be approved before you save it.</p>
+          {correction.added.length > 0 && <p>New issues, not in this report: {correction.added.map((f) => f.title).join(", ")}.</p>}
+          {correction.removed.length > 0 && <p>No longer recorded as issues: {correction.removed.map((f) => f.title).join(", ")}. Remove them below if they do not belong in the report.</p>}
+          <div className="ops-actions">
+            {correction.added.some((f) => !draft.findings.some((x) => x.id === f.id)) && (
+              <button type="button" className="ops-button" onClick={() => update({ findings: [...draft.findings, ...correction.added.filter((f) => !draft.findings.some((x) => x.id === f.id))] })}>Add the new issues</button>
+            )}
+            <button type="button" className="ops-button ops-button--ghost" disabled={busy} onClick={() => saveNow(draft, "Checked and saved as a new version.")}>I have checked it: save</button>
+          </div>
+        </section>
       )}
       {locked && <p className="ops-message ops-message--ok">{can("reports.edit") ? "This report is approved and locked. Changes need a new version (not built yet)." : "Read-only for your role."}</p>}
 

@@ -12,6 +12,9 @@
 .insp-net.is-offline { color: var(--orange); border-color: rgba(249, 115, 22, .5); }
 
 .insp-banner { margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line); background: rgba(34, 211, 238, .06); color: var(--text); font-size: 14px; }
+.insp-banner--warn { background: rgba(249, 115, 22, .1); }
+.insp-banner h2 { margin: 0 0 4px; font-size: 15px; }
+.insp-jobs small.insp-returned { color: #fb923c; }
 .insp-banner--bad { background: rgba(239, 68, 68, .1); color: #fecaca; }
 .insp-loading { padding: 40px 16px; color: var(--text); }
 

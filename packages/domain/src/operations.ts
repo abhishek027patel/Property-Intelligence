@@ -61,8 +61,13 @@ export type OpsJob = {
   customerNotes: string;
   internalNotes: string;
   qa: QaFindingReview[];
+  /** Set while the inspection is back with the inspector after QA; cleared when it is submitted again. */
+  returned?: { at: string; reason: string } | null;
   audit: AuditEntry[];
 };
+
+/** Staff screens list every open job, and finished ones requested in the last so many days. */
+export const RECENT_DAYS = 90;
 
 export const statusLabel: Record<JobStatus, string> = {
   REQUESTED: "Requested",

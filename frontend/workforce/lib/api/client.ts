@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiError, createApiClient } from "@pi/web-auth/api";
+import { ApiError, createApiClient, everyPage } from "@pi/web-auth/api";
 import { CSRF_HEADERS } from "@pi/web-auth/session";
 import { API_URL, OIDC_ISSUER } from "@/lib/config";
 import { devActor } from "@/lib/auth/roles";
@@ -19,5 +19,8 @@ export const api = createApiClient({
     return { "x-actor-role": actor.role, "x-actor-id": actor.id, "x-actor-name": actor.name };
   },
 });
+
+/** Every row of a paged staff list. */
+export const apiEvery = <T,>(path: string) => everyPage<T>(api, path);
 
 export const usingApi = API_URL !== null;

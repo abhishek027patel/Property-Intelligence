@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { formatDate } from "@pi/domain/format";
-import { useApi, usingApi } from "@/lib/api/use-api";
+import { usingApi, useApiList } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
 import { TableScroll } from "@/components/shell/table-scroll";
 import type { VendorRow } from "./vendor-types";
@@ -19,7 +19,7 @@ const matches = (v: VendorRow, f: Filter) =>
 /** Vendors (SSOT 37): who has registered and what staff have checked. */
 export default function VendorsList() {
   const [filter, setFilter] = useState<Filter>("waiting");
-  const { data, error } = useApi<VendorRow[]>("/v1/admin/vendors?limit=200");
+  const { data, error } = useApiList<VendorRow>("/v1/admin/vendors");
   if (!usingApi) return <NeedsApi title="Vendors" />;
   const rows = (data ?? []).filter((v) => matches(v, filter));
   return (

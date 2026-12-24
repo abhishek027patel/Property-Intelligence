@@ -3,7 +3,7 @@
 import { coverageLabel, confidenceLabel, formatInrRange, verificationLabel } from "@pi/domain/trust";
 import { remediationRange, reportProblems } from "@pi/domain/report";
 import { formatDate } from "@pi/domain/format";
-import { useOpsJobs } from "@/lib/operations/ops-store";
+import { useOpsJob } from "@/lib/operations/ops-store";
 import { useReport } from "@/lib/reports/report-store";
 
 const reviewText = { NOT_REQUIRED: "Not required", REQUIRED: "Required before commitment", COMPLETED: "Completed" } as const;
@@ -13,9 +13,8 @@ const reviewText = { NOT_REQUIRED: "Not required", REQUIRED: "Required before co
  * "Save as PDF". Shows a DRAFT banner until the job's report is approved.
  */
 export default function ReportPrint({ jobId }: { jobId: string }) {
-  const { jobs, ready } = useOpsJobs();
+  const { job, ready } = useOpsJob(jobId);
   const { report, ready: reportReady } = useReport(jobId);
-  const job = jobs.find((j) => j.id === jobId);
   if (!ready || !reportReady) return <p className="rp-note">Loading…</p>;
   if (!job || !report) return <p className="rp-note">No report draft for {jobId}.</p>;
 

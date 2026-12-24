@@ -61,7 +61,7 @@ export function apply(job: OpsJob, action: Action, actor: string, at: string): R
 
     case "SUBMIT":
       if (job.status !== "IN_PROGRESS") return fail("Only jobs in progress can be submitted.");
-      return withAudit(job, actor, "Inspection submitted", at, { status: "SUBMITTED" });
+      return withAudit(job, actor, "Inspection submitted", at, { status: "SUBMITTED", ...(job.returned ? { returned: null } : {}) });
 
     case "BEGIN_QA":
       if (job.status !== "SUBMITTED") return fail("QA starts after the inspector submits.");
@@ -89,7 +89,7 @@ export function apply(job: OpsJob, action: Action, actor: string, at: string): R
       if (job.status !== "QA_REVIEW") return fail("Only jobs in QA review can be returned.");
       if (!job.qa.some((f) => f.decision === "CHANGES_REQUESTED")) return fail("Request changes on at least one finding first.");
       if (action.reason.trim() === "") return fail("Add a reason for the inspector.");
-      return withAudit(job, actor, `Returned to inspector: ${action.reason.trim()}`, at, { status: "IN_PROGRESS" });
+      return withAudit(job, actor, `Returned to inspector: ${action.reason.trim()}`, at, { status: "IN_PROGRESS", returned: { at, reason: action.reason.trim() } });
 
     case "DELIVER":
       if (job.status !== "APPROVED") return fail("Only approved reports can be delivered.");
