@@ -59,7 +59,7 @@ if (!process.env.SKIP_BUILD) {
   for (const [app, env] of Object.entries(sites)) execFileSync("pnpm", ["--filter", `./frontend/${app}`, "build"], { cwd: root, env: { ...process.env, ...env }, stdio: ["ignore", "ignore", "inherit"] });
   execFileSync("pnpm", ["--filter", "@pi/backend-monolith", "build"], { cwd: root, stdio: ["ignore", "ignore", "inherit"] });
 }
-const identity = await startIdentity(IDENTITY, people, TOKEN_SECONDS);
+const identity = await startIdentity(IDENTITY, people, TOKEN_SECONDS, [CUSTOMER, STAFF]);
 run("api", "node", ["dist/backend/monolith/src/server.js"], "backend/monolith", {
   NODE_ENV: "production", PORT: "8080", STORAGE: "postgres", DATABASE_URL: DB, ALLOW_SHARED_DATABASE: "true", AUTH_MODE: "oidc",
   OIDC_CUSTOMER_ISSUER: issuer("pi-customers"), OIDC_STAFF_ISSUER: issuer("pi-staff"), CORS_ORIGINS: `${CUSTOMER},${STAFF}`, PUBLIC_API_URL: API, CUSTOMER_APP_URL: CUSTOMER,

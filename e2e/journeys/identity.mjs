@@ -14,8 +14,8 @@ const jwt = (claims) => {
   return `${body}.${sign("sha256", Buffer.from(body), privateKey).toString("base64url")}`;
 };
 
-/** realm -> people: { id, name, email, roles }. `tokenSeconds` is how long an access token lasts. */
-export async function startIdentity(port, realms, tokenSeconds) {
+/** realm -> people: { id, name, email, roles }. `tokenSeconds` is how long an access token lasts; `sites` may send people here. */
+export async function startIdentity(port, realms, tokenSeconds, sites) {
   const base = `http://127.0.0.1:${port}`;
   const codes = new Map(), refreshTokens = new Map(), ended = new Set();
   const stats = { refreshes: 0, reused: 0 };
@@ -29,6 +29,8 @@ export async function startIdentity(port, realms, tokenSeconds) {
       refresh_token: refresh, expires_in: tokenSeconds, refresh_expires_in: 1800, token_type: "Bearer",
     };
   }
+  /** Only to a registered site, as in Keycloak: the address comes from our list, never from the request. */
+  const registered = (address) => sites.find((s) => address?.startsWith(`${s}/`));
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, base), [, , realm, ...rest] = url.pathname.split("/"), path = rest.join("/");
     const json = (status, body) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
@@ -38,19 +40,18 @@ export async function startIdentity(port, realms, tokenSeconds) {
     if (path === ".well-known/openid-configuration") return json(200, { issuer: at, authorization_endpoint: `${at}/auth`, token_endpoint: `${at}/token`, jwks_uri: `${at}/certs`, revocation_endpoint: `${at}/revoke`, end_session_endpoint: `${at}/logout` });
     if (path === "certs") return json(200, { keys: [jwk] });
     if (path === "auth") {
-      const q = url.searchParams, who = people.find((p) => p.id === q.get("as"));
+      const q = url.searchParams, site = registered(q.get("redirect_uri")), who = people.find((p) => p.id === q.get("as"));
+      if (!site || q.get("redirect_uri") !== `${site}/bff/callback`) return json(400, { error: "invalid_redirect_uri" });
       if (!who) {
         res.writeHead(200, { "content-type": "text/html" });
         return res.end(`<h1>Test sign-in (${realm})</h1>${people.map((p) => `<p><a href="?${q}&as=${p.id}">${p.name}</a></p>`).join("")}`);
       }
       const code = randomUUID();
       codes.set(code, { id: randomUUID(), person: who, realm, client: q.get("client_id"), nonce: q.get("nonce"), challenge: q.get("code_challenge"), redirect: q.get("redirect_uri") });
-      const back = new URL(q.get("redirect_uri"));
-      back.search = new URLSearchParams({ code, state: q.get("state") });
-      res.writeHead(302, { location: back.href });
+      res.writeHead(302, { location: `${site}/bff/callback?${new URLSearchParams({ code, state: q.get("state") })}` });
       return res.end();
     }
-    if (path === "logout") { res.writeHead(302, { location: url.searchParams.get("post_logout_redirect_uri") ?? "/" }); return res.end(); }
+    if (path === "logout") { const site = registered(url.searchParams.get("post_logout_redirect_uri")); if (!site) return json(400, {}); res.writeHead(302, { location: `${site}/` }); return res.end(); }
     let body = "";
     for await (const part of req) body += part;
     const form = new URLSearchParams(body);
