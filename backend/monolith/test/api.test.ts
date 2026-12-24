@@ -168,7 +168,9 @@ test("roles are enforced", async () => {
 test("workflow rules are enforced by the API", async () => {
   const early = await call("POST", "/v1/ops/jobs/JOB-2045/actions", "operations", { type: "SCHEDULE", inspectorId: "INS-01", scheduledAt: new Date(Date.now() + 86_400_000).toISOString() });
   assert.equal(early.status, 409, "cannot schedule before payment");
-  assert.equal((await call("POST", "/v1/ops/jobs/JOB-2045/actions", "operations", { type: "MARK_PAID" })).status, 200);
+  assert.equal((await call("POST", "/v1/ops/jobs/JOB-2045/actions", "operations", { type: "MARK_PAID" })).status, 422, "never paid without a record");
+  const { priceInr } = (await call("GET", "/v1/ops/jobs/JOB-2045", "operations")).body;
+  assert.equal((await call("POST", "/v1/admin/payments", "operations", { jobId: "JOB-2045", kind: "PAYMENT", amountInr: priceInr, method: "UPI", reference: "UTR-2045" })).status, 201);
   const scheduled = await call("POST", "/v1/ops/jobs/JOB-2045/actions", "operations", { type: "SCHEDULE", inspectorId: "INS-01", scheduledAt: new Date(Date.now() + 86_400_000).toISOString() });
   assert.equal(scheduled.status, 200);
   assert.equal(scheduled.body.status, "SCHEDULED");
@@ -228,7 +230,7 @@ test("manual payments move the job and are kept as records", async () => {
   assert.equal((await call("POST", "/v1/admin/payments", "qa", body)).status, 403);
   assert.equal((await call("POST", "/v1/admin/payments", "operations", body)).status, 409, "nothing to refund");
   const tooMuch = await call("POST", "/v1/admin/payments", "operations", { ...body, kind: "PAYMENT", jobId: "JOB-2042", amountInr: 99_999 });
-  assert.equal(tooMuch.status, 422);
+  assert.equal(tooMuch.status, 409, "already paid");
   const list = await call("GET", "/v1/admin/payments", "operations");
   assert.equal(list.status, 200);
   const recon = await call("GET", "/v1/admin/payments/reconciliation", "operations");

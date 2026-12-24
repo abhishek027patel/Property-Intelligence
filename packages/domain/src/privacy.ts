@@ -150,7 +150,7 @@ export type DeletionPlan = {
   counts: DeletionOutcome;
 };
 
-const OPEN_JOB = (j: OpsJob) => (j.status !== "DELIVERED" && j.status !== "CANCELLED") || j.payment === "REFUND_PENDING";
+const OPEN_JOB = (j: OpsJob) => (j.status !== "DELIVERED" && j.status !== "CANCELLED") || j.payment === "REFUND_PENDING" || Boolean(j.paymentReview);
 const OPEN_CASE = (c: SupportCase) => c.status !== "RESOLVED" && c.status !== "CLOSED";
 
 /** What deleting a customer's account does. Pure: the backend carries it out with `anonymiseJob` etc. */

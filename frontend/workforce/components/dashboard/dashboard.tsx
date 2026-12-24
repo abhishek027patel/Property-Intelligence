@@ -5,6 +5,7 @@ import type { OpsJob } from "@pi/domain/operations";
 import { paymentLabel, RECENT_DAYS, statusLabel } from "@pi/domain/operations";
 import { dashboardMetrics, OPEN_STATUSES } from "@pi/domain/metrics";
 import { formatInr } from "@pi/domain/trust";
+import { exactInr } from "@pi/domain/payments";
 import { formatDateTime } from "@pi/domain/format";
 import { useOpsJobs } from "@/lib/operations/ops-store";
 import { useReportSummaries } from "@/lib/reports/report-store";
@@ -52,6 +53,7 @@ export default function Dashboard() {
         }} href={(j) => `/reports/${j.id}`} />
         <Queue title="Approved, not delivered" empty="Nothing to deliver." jobs={pick(m.toDeliver)} note={() => "Deliver to the customer"} />
         <Queue title="Payments pending" empty="No pending payments." jobs={pick(m.paymentsPending)} note={(j) => `${paymentLabel[j.payment]} · ${formatInr(j.priceInr)}`} />
+        {jobs.some((j) => j.paymentReview) && <Queue title="Payments to check" empty="" jobs={jobs.filter((j) => j.paymentReview)} note={(j) => `${j.paymentReview?.reason ?? ""} ${exactInr(j.paymentReview?.amountInr ?? 0)}`} />}
         <Queue title="Refunds to complete" empty="No refunds pending." jobs={pick(m.refundsPending)} note={(j) => `${paymentLabel[j.payment]} · ${formatInr(j.priceInr)}`} />
 
         <section className="ops-panel">

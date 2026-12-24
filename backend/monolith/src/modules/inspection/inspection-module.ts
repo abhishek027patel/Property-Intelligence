@@ -9,6 +9,7 @@ import type { InspectorProfile } from "../../domain/inspectors.ts";
 import { ProblemError, conflict, notFound } from "../../http/problem.ts";
 import { findEvery, type AggregateStore } from "../../platform/store.ts";
 import { runJobAction } from "../operations/operations-module.ts";
+import { apply } from "../operations/workflow.ts";
 import { checkSubmission, problemText } from "./rules.ts";
 
 /** Inspector API (SSOT 34, 71, Phase 18). The server re-checks the same completeness rules as the app. */
@@ -128,13 +129,16 @@ export function inspectionRouter(deps: {
         ...check.roomIssues.flatMap(({ room, problems }) => problems.map((m) => ({ field: `rooms.${room.id}`, code: "invalid", message: m }))),
       ]);
     }
-    const submitted = await runJobAction(deps.opsJobs, jobId, { type: "SUBMIT" }, res.locals.actor as Actor, res.locals.correlationId);
-    await deps.drafts.save(jobId, { ...stored.data, submittedAt: new Date().toISOString() }, stored.version);
-    // QA reviews what the inspector recorded: one item per issue (or one "confirm coverage" item).
-    const current = await deps.opsJobs.get(jobId);
-    let job = submitted;
-    if (current) job = (await deps.opsJobs.save(jobId, { ...current.data, qa: qaItemsFromInspection(toRulesDraft(stored.data), checklist) }, current.version)).data;
-    res.json(job);
+    const actor = res.locals.actor as Actor;
+    const now = new Date().toISOString();
+    const job = await deps.opsJobs.get(jobId);
+    if (!job) throw notFound(`Job ${jobId}`);
+    const allowed = apply(job.data, { type: "SUBMIT" }, actor.id, now);
+    if (!allowed.ok) throw conflict(allowed.reason);
+    // The draft first: while the job is still in progress the inspection stays open, so a failed second save can simply
+    // be tried again. QA's items (one per issue, or one "confirm coverage" item) are saved together with the job.
+    await deps.drafts.save(jobId, { ...stored.data, submittedAt: now }, stored.version);
+    res.json(await runJobAction(deps.opsJobs, jobId, { type: "SUBMIT" }, actor, res.locals.correlationId, { qa: qaItemsFromInspection(toRulesDraft(stored.data), checklist) }));
   });
 
   return router;

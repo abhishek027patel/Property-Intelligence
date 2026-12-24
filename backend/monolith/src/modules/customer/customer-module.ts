@@ -1,3 +1,4 @@
+import { closePaymentLink } from "../payments/payments-module.ts";
 import { randomInt } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
@@ -124,6 +125,7 @@ export function customerRouter(deps: Deps) {
       callbackUrl: `${deps.customerAppUrl}/account?payment=${encodeURIComponent(jobId)}`,
     });
     await deps.jobs.save(jobId, { ...job, paymentLink: created }, stored.version);
+    await closePaymentLink(deps.payments, job); // the one it replaces
     auditDetail(res, { action: "Payment link created", entityType: "job", entityId: jobId, after: { provider: deps.payments.provider, linkId: created.id } });
     res.status(201).json({ url: created.url });
   });

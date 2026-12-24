@@ -17,7 +17,7 @@ import { currentWorkspace, propertyRouter, type PropertyRecord } from "./modules
 import { adminRouter } from "./modules/admin/admin-module.ts";
 import { customerRouter, prepareDelivery, upsertInspectionJob } from "./modules/customer/customer-module.ts";
 import { inspectorsRouter } from "./modules/inspectors/inspectors-module.ts";
-import { paymentsRouter, paymentWebhookRouter, type PaymentRecord } from "./modules/payments/payments-module.ts";
+import { closePaymentLink, paymentsRouter, paymentWebhookRouter, type PaymentRecord } from "./modules/payments/payments-module.ts";
 import { reportReadiness, reportsRouter, type ReportRecord } from "./modules/reports/reports-module.ts";
 import { LocalDiskStorage } from "./platform/local-storage.ts";
 import { localStorageRouter } from "./platform/local-storage-router.ts";
@@ -356,7 +356,8 @@ export function createApp(
       inspectors: stores.inspectors,
       reportReadiness: (jobId) => reportReadiness(stores.reports, jobId, correction),
       prepareDelivery: (job) => prepareDelivery(stores, job),
-      onScheduled: async (job) => upsertInspectionJob(stores, job, await currentChecklistId()),
+      onCancelled: (job) => closePaymentLink(integrations.payments, job),
+      prepareSchedule: async (job) => upsertInspectionJob(stores, job, await currentChecklistId()),
     }),
   );
   app.use(
@@ -370,7 +371,7 @@ export function createApp(
       },
     }),
   );
-  app.use(paymentsRouter({ payments: stores.payments, jobs: stores.opsJobs }));
+  app.use(paymentsRouter({ payments: stores.payments, jobs: stores.opsJobs, gateway: integrations.payments }));
   app.use(inspectorsRouter({ inspectors: stores.inspectors, jobs: stores.opsJobs }));
   app.use(supportRouter({ cases: stores.cases, jobs: stores.opsJobs }));
   app.use(devicesRouter({ devices: stores.devices }));

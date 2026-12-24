@@ -259,7 +259,7 @@ jobs:
           curl -sf http://localhost:8080/readyz
           curl -sf -H "x-actor-role: customer" http://localhost:8080/v1/properties/PI-IND-2026-000184/workspace | head -c 200
           curl -sf -X POST -H "content-type: application/json" -H "x-actor-role: operations" -H "idempotency-key: $(uuidgen)" \
-            -d '{"type":"MARK_PAID"}' http://localhost:8080/v1/ops/jobs/JOB-2045/actions | head -c 200
+            -d '{"jobId":"JOB-2045","kind":"PAYMENT","amountInr":14900,"method":"UPI","reference":"CI-1"}' http://localhost:8080/v1/admin/payments | head -c 200
           # Workforce API on PostgreSQL (migration 002): metrics, inspectors, report draft, audit log.
           curl -sf -H "x-actor-role: operations" http://localhost:8080/v1/admin/metrics | head -c 200
           curl -sf -H "x-actor-role: operations" http://localhost:8080/v1/admin/inspectors | head -c 200

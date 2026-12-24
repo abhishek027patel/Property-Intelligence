@@ -1,4 +1,5 @@
 /** Operations domain (SSOT 35, A.9, Phase 19). */
+import type { PaymentReview } from "./payments.ts";
 
 export type JobStatus =
   | "REQUESTED"
@@ -54,6 +55,8 @@ export type OpsJob = {
   discountInr?: number;
   offer?: { id: string; label: string; code: string | null } | null;
   payment: PaymentStatus;
+  /** Money that does not fit the booking (paid twice, or too little): staff must return it or settle it. */
+  paymentReview?: PaymentReview | null;
   status: JobStatus;
   requestedAt: string;
   scheduledAt: string | null;

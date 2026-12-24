@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { OpsJob, QaDecision } from "@pi/domain/operations";
 import { paymentLabel, statusLabel } from "@pi/domain/operations";
 import { useOpsJob } from "@/lib/operations/ops-store";
 import { availableActions, qaComplete, type Action } from "@pi/domain/job-workflow";
 import { jobActionPermission } from "@pi/domain/access";
 import { formatInr } from "@pi/domain/trust";
+import { amountDue, balance, exactInr } from "@pi/domain/payments";
 import { formatDateTime } from "@pi/domain/format";
 import { useStaffRole } from "@/lib/auth/roles";
 import { customerReportUrl } from "@/lib/config";
@@ -15,7 +16,7 @@ import { useReport } from "@/lib/reports/report-store";
 import { reportProblems } from "@pi/domain/report";
 import { useInspectors, type InspectorRow } from "@/lib/inspectors/inspectors-store";
 import { usingApi } from "@/lib/api/client";
-import { paymentMethods, recordPayment, type PaymentMethod } from "@/lib/payments/payments";
+import { paymentMethods, paymentRecords, recordPayment, type PaymentMethod } from "@/lib/payments/payments";
 import { photosForFinding, useJobEvidence, type JobEvidence } from "@/lib/evidence/evidence";
 import EvidenceThumb from "@/components/evidence/evidence-thumb";
 import PhotoNote from "@/components/evidence/photo-note";
@@ -124,7 +125,7 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
                 </button>
               )}
               {actions.includes("DELIVER") && (
-                <button type="button" className="ops-button" onClick={() => void run({ type: "DELIVER" }, "Marked as delivered. (Customer notification is not connected yet.)")}>
+                <button type="button" className="ops-button" onClick={() => void run({ type: "DELIVER" }, "Marked as delivered.")}>
                   Deliver report
                 </button>
               )}
@@ -137,6 +138,14 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
             )}
             {(actions.includes("START") || actions.includes("SUBMIT")) && (
               <p className="ops-muted">These steps normally come from the inspector app; they are here until the services are connected.</p>
+            )}
+            {job.paymentReview && (
+              <div className="ops-message ops-message--bad" role="note">
+                <p>{job.paymentReview.reason} {exactInr(job.paymentReview.amountInr)} should go back to the customer{job.payment === "PENDING" ? ", or take the rest of the price" : ""}. Return it, then record it here.</p>
+              </div>
+            )}
+            {usingApi && job.paymentReview && job.payment !== "REFUND_PENDING" && can("refunds.complete") && (
+              <PaymentForm key="return" job={job} kind="REFUND" onDone={(text, ok) => setMessage({ tone: ok ? "ok" : "bad", text })} />
             )}
             {usingApi && actions.includes("MARK_PAID") && (
               <PaymentForm job={job} kind="PAYMENT" onDone={(text, ok) => setMessage({ tone: ok ? "ok" : "bad", text })} />
@@ -351,7 +360,20 @@ function NotesPanel({ initial, onSave }: { initial: string; onSave: (text: strin
 
 /** Manual payment or refund with its reference (SSOT 140.4 Payments; API mode). */
 function PaymentForm({ job, kind, onDone }: { job: OpsJob; kind: "PAYMENT" | "REFUND"; onDone: (text: string, ok: boolean) => void }) {
-  const [amount, setAmount] = useState(String(job.priceInr));
+  // What is due, from the records: a payment is always the full amount; a refund may be less, with the reason in the note.
+  const [due, setDue] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [amount, setAmount] = useState("");
+  useEffect(() => {
+    let live = true;
+    void paymentRecords(job.id).then((records) => {
+      if (!live) return;
+      const n = amountDue(kind, job, balance(records));
+      setDue(n);
+      setAmount(String(n));
+    }, () => live && setFailed(true));
+    return () => { live = false; };
+  }, [job, kind]);
   const [method, setMethod] = useState<PaymentMethod>("UPI");
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
@@ -366,9 +388,11 @@ function PaymentForm({ job, kind, onDone }: { job: OpsJob; kind: "PAYMENT" | "RE
   return (
     <form className="ops-form" onSubmit={(e) => void submit(e)}>
       <h3>{kind === "PAYMENT" ? "Record payment received" : "Record refund paid"}</h3>
+      {failed && <p className="ops-message ops-message--bad" role="alert">The amount due could not be loaded. Reload the page to record it.</p>}
       <label>
         <span>Amount (₹)</span>
-        <input className="ops-input" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ""))} />
+        <input className="ops-input" inputMode="numeric" value={amount} readOnly={kind === "PAYMENT"} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ""))} />
+        {kind === "PAYMENT" && <small className="ops-muted">The full price. Part payments are not taken.</small>}
       </label>
       <label>
         <span>Method</span>
@@ -383,10 +407,10 @@ function PaymentForm({ job, kind, onDone }: { job: OpsJob; kind: "PAYMENT" | "RE
         <input className="ops-input" value={reference} onChange={(e) => setReference(e.target.value)} required minLength={3} maxLength={120} />
       </label>
       <label>
-        <span>Note (optional)</span>
-        <input className="ops-input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
+        <span>{kind === "REFUND" && due !== null && Number(amount) < due ? "Why less than the full amount goes back" : "Note (optional)"}</span>
+        <input className="ops-input" required={kind === "REFUND" && due !== null && Number(amount) < due} value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
       </label>
-      <button type="submit" className="ops-button" disabled={saving}>
+      <button type="submit" className="ops-button" disabled={saving || due === null}>
         {saving ? "Saving…" : kind === "PAYMENT" ? "Record payment" : "Record refund"}
       </button>
     </form>

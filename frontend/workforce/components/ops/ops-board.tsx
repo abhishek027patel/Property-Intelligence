@@ -19,7 +19,7 @@ export default function OpsBoard() {
   const router = useRouter();
   const [find, setFind] = useState("");
   const cancelled = jobs.filter((j) => j.status === "CANCELLED");
-  const needsAction = jobs.filter((j) => j.payment === "PENDING" || j.payment === "REFUND_PENDING" || j.status === "SUBMITTED" || (j.status === "REQUESTED" && j.payment === "PAID"));
+  const needsAction = jobs.filter((j) => j.paymentReview || (j.payment === "PENDING" && j.status !== "CANCELLED") || j.payment === "REFUND_PENDING" || j.status === "SUBMITTED" || (j.status === "REQUESTED" && j.payment === "PAID"));
 
   return (
     <main className="ops-page">
@@ -64,7 +64,7 @@ export default function OpsBoard() {
                     <Link href={`/ops/jobs/${job.id}`}>
                       <strong>{job.id}</strong>
                       <span>
-                        {job.payment === "PENDING"
+                        {job.paymentReview ? "Check a payment" : job.payment === "PENDING"
                           ? "Take payment"
                           : job.payment === "REFUND_PENDING"
                             ? "Complete refund"

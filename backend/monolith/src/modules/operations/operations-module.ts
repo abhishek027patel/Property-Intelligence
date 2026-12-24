@@ -54,16 +54,19 @@ export async function runJobAction(
   action: Action,
   actor: Actor,
   correlationId: string | null,
+  /** Saved together with the action, in the same transaction. */
+  patch: Partial<OpsJob> = {},
 ): Promise<OpsJob> {
   const stored = await jobs.get(jobId);
   if (!stored) throw notFound(`Job ${jobId}`);
   const result = apply(stored.data, action, actor.id, new Date().toISOString());
   if (!result.ok) throw conflict(result.reason);
-  const eventType = EVENT_FOR[action.type];
+  // Paid after a cancellation: the customer must not read "payment received", the money goes back.
+  const eventType = action.type === "MARK_PAID" && result.job.payment === "REFUND_PENDING" ? "RefundApproved" : EVENT_FOR[action.type];
   const events: DomainEvent[] = eventType
     ? [newEvent(eventType, "operations", jobId, { jobId, propertyId: result.job.propertyId, status: result.job.status, payment: result.job.payment, action: action.type }, correlationId)]
     : [];
-  const saved = await jobs.save(jobId, result.job, stored.version, events);
+  const saved = await jobs.save(jobId, { ...result.job, ...patch }, stored.version, events);
   return saved.data;
 }
 
@@ -72,10 +75,12 @@ export function operationsRouter(deps: {
   inspectors: AggregateStore<InspectorProfile>;
   /** Open report checks for a job (empty = ready to approve). */
   reportReadiness: (jobId: string) => Promise<string[]>;
-  /** Before DELIVER: build what the customer will see; returns the step that saves it (null = nothing to publish). */
+  /** For DELIVER: build what the customer will see; returns the step that saves it (null = nothing to publish). */
   prepareDelivery?: (job: OpsJob) => Promise<null | (() => Promise<void>)>;
-  /** After SCHEDULE: make the job available in the assigned inspector's app. */
-  onScheduled?: (job: OpsJob) => Promise<void>;
+  /** For SCHEDULE: puts the job in the assigned inspector's app (shown there once the job itself is saved). */
+  prepareSchedule?: (job: OpsJob) => Promise<void>;
+  /** After CANCEL (best effort): the customer can no longer pay. */
+  onCancelled?: (job: OpsJob) => Promise<void>;
 }) {
   const router = Router();
   const staff = requirePermission("jobs.view");
@@ -122,6 +127,9 @@ export function operationsRouter(deps: {
     const actor = res.locals.actor as Actor;
     const needed = jobActionPermission[action.type];
     if (!actorCan(actor, needed)) throw new ProblemError(403, "forbidden", "Not allowed for this role", `Needs ${needed}.`);
+    if (action.type === "MARK_PAID" || action.type === "MARK_REFUNDED") {
+      throw new ProblemError(422, "record-the-money", "Record the payment or refund itself", "Use /v1/admin/payments with the amount, method and reference. The job follows.");
+    }
     const jobId = param(req, "jobId");
     if (!actorCan(actor, "jobs.view")) {
       // Inspectors act only on jobs assigned to them (SSOT 140.3).
@@ -149,10 +157,16 @@ export function operationsRouter(deps: {
       }
     }
     const before = await deps.jobs.get(jobId);
-    const publish = action.type === "DELIVER" && before && deps.prepareDelivery ? await deps.prepareDelivery(before.data) : null;
+    // What other parts need is saved first, once the action is known to be allowed. The job, and with it the message to
+    // the customer or inspector, comes last: if anything fails, the same action again does all of it.
+    if (before && (action.type === "DELIVER" || action.type === "SCHEDULE")) {
+      const allowed = apply(before.data, action, actor.id, new Date().toISOString());
+      if (!allowed.ok) throw conflict(allowed.reason);
+      if (action.type === "SCHEDULE") await deps.prepareSchedule?.(allowed.job);
+      else await (await deps.prepareDelivery?.(before.data))?.();
+    }
     const after = await runJobAction(deps.jobs, jobId, action, actor, res.locals.correlationId);
-    if (publish) await publish();
-    if (action.type === "SCHEDULE" && deps.onScheduled) await deps.onScheduled(after);
+    if (action.type === "CANCEL") await deps.onCancelled?.(after);
     auditDetail(res, {
       action: `Job action ${action.type}`,
       entityType: "job",
