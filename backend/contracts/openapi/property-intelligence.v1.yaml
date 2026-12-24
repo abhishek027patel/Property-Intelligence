@@ -58,7 +58,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PropertySummary" }
         "409":
-          description: Possible duplicate property
+          description: You already added this property (staff - someone did). Another buyer's record of the same home is not a reason to refuse.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }

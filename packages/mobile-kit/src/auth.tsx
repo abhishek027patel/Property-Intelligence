@@ -2,6 +2,7 @@ import * as AuthSession from "expo-auth-session";
 import * as WebBrowser from "expo-web-browser";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { kit } from "./config";
+import { KEYS, secure } from "./secure";
 import { tokensFrom } from "./session-core";
 import { accessToken, endSession, loadTokens, onSignedOut, storeTokens } from "./tokens";
 
@@ -40,16 +41,22 @@ function KeycloakAuth({ children }: { children: ReactNode }) {
   const { issuer, scheme, clientId } = kit();
   const discovery = AuthSession.useAutoDiscovery(issuer ?? "");
   const redirectUri = AuthSession.makeRedirectUri({ scheme, path: "auth/callback" });
+  // After this phone was removed from an account, the browser may not sign in by itself: the password is asked for.
+  const [fresh, setFresh] = useState(false);
   const [request, , promptAsync] = AuthSession.useAuthRequest(
-    { clientId, redirectUri, scopes: ["openid", "profile", "email", "offline_access"], usePKCE: true },
+    { clientId, redirectUri, scopes: ["openid", "profile", "email", "offline_access"], usePKCE: true, ...(fresh ? { prompt: AuthSession.Prompt.Login } : {}) },
     discovery,
   );
   const [status, setStatus] = useState<AuthState["status"]>("loading");
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    void loadTokens().then((t) => setStatus(t ? "signed-in" : "signed-out"));
+    void Promise.all([loadTokens(), secure.get(KEYS.fresh)]).then(([t, f]) => {
+      setFresh(f !== null);
+      setStatus(t ? "signed-in" : "signed-out");
+    });
     return onSignedOut((why) => {
+      void secure.get(KEYS.fresh).then((f) => setFresh(f !== null));
       setNotice(why);
       setStatus("signed-out");
     });
@@ -71,6 +78,8 @@ function KeycloakAuth({ children }: { children: ReactNode }) {
         discovery,
       );
       await storeTokens(tokensFrom(r, Date.now()));
+      await secure.remove(KEYS.fresh);
+      setFresh(false);
       setStatus("signed-in");
     } catch {
       setNotice("Sign-in did not finish. Try again.");

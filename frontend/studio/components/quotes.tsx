@@ -41,7 +41,8 @@ function QuoteCard({ q, r, act }: { q: CustomerQuote; r: CustomerQuoteRequest; a
       {q.notes && <p>{q.notes}</p>}
       <States s={q.vendorStates} />
       {q.status === "ACCEPTED" && <p className="st-good">You accepted this quote.</p>}
-      {r.status === "OPEN" && q.status === "SUBMITTED" && !asking && <button type="button" className="st-button" onClick={() => setAsking(true)}>Choose this quote</button>}
+      {r.status === "OPEN" && q.status === "SUBMITTED" && !q.vendorStates?.platformApproved.yes && <p>This maker cannot take on work through us right now.</p>}
+      {r.status === "OPEN" && q.status === "SUBMITTED" && q.vendorStates?.platformApproved.yes && !asking && <button type="button" className="st-button" onClick={() => setAsking(true)}>Choose this quote</button>}
       {asking && (
         <form className="st-askform" onSubmit={(e) => { e.preventDefault(); void act(() => quotes.accept(r.id, q.id, digits.length === 10 ? `+91${digits}` : null), `You chose ${q.vendorName}. They can contact you now.`); }}>
           <p>{q.vendorName} will get your name, e-mail and phone number. The other quotes are declined. You pay the maker directly.</p>

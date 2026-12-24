@@ -16,6 +16,8 @@ import {
 import {
   REPORT_DRAFT_FEATURE, REPORT_DRAFT_GATES, aggregateReportDraft, parseReportDraft, scoreReportDraft, type ReportDraftCase,
 } from "../src/domain/ai-report-draft.ts";
+import { ASSISTANT_FEATURE, ASSISTANT_GATES, aggregateAssistant, scoreAssistant, type AssistantCase } from "../src/domain/ai-assistant.ts";
+import { buildAssistantRequest } from "../src/modules/intelligence/intelligence-module.ts";
 import { buildDocumentReviewRequest } from "../src/modules/intelligence/document-review.ts";
 import { buildReportDraftRequest } from "../src/modules/intelligence/report-draft.ts";
 import {
@@ -39,6 +41,19 @@ type Scored = { id: string; notes: string[] };
 type Runner = { gates: Gate[]; run(llm: LlmProvider, onToken: (n: number) => void): Promise<{ scores: Scored[]; metrics: Record<string, number>; cases: number }> };
 
 const runners: Record<string, Runner> = {
+  [ASSISTANT_FEATURE]: {
+    gates: ASSISTANT_GATES,
+    async run(llm, onToken) {
+      const cases = loadCases<AssistantCase>(ASSISTANT_FEATURE);
+      const scores = [];
+      for (const c of cases) {
+        const r = await llm.complete(buildAssistantRequest(c.records, c.question));
+        onToken(r.inputTokens + r.outputTokens);
+        scores.push(scoreAssistant(c, r.text));
+      }
+      return { scores, metrics: aggregateAssistant(scores), cases: cases.length };
+    },
+  },
   [DOCUMENT_REVIEW_FEATURE]: {
     gates: DOCUMENT_REVIEW_GATES,
     async run(llm, onToken) {

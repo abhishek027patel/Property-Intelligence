@@ -46,15 +46,28 @@ test("QA sends an inspection back, the inspector corrects it, and the corrected 
   await stores.inspectionJobs.save(id, { id, propertyId: "PI-IND-2026-000001", propertyTitle: "2 BHK Apartment", address: "Test", scheduledAt: day(0), accessContact: "", customerNotes: "", checklistId: "CL-1" }, 0);
 
   const item = (patch: object = {}) => ({ coverage: "ASSESSED", coverageReason: "", severity: null, observation: "", photoEvidenceIds: [], measurement: "", noEvidenceReason: "", ...patch });
-  const damp = item({ severity: "MEDIUM", observation: "Damp under the sink", noEvidenceReason: "Too dark for a photo" });
+  const damp = item({ severity: "MEDIUM", observation: "Damp under the sink", photoEvidenceIds: ["EV-ok", "EV-ok"] });
   const draft = (results: object) => ({ jobId: id, checkedInAt: day(0), results, rooms: [], submittedAt: null, updatedAt: new Date().toISOString() });
   const at = `/v1/inspector/jobs/${id}`;
+  // Photos count only when they are stored files of this job and this checklist item.
+  const file = (evidenceId: string, patch: object) => stores.evidence.save(evidenceId, { id: evidenceId, jobId: id, checklistItemId: "PLB-01", status: "STORED", ...patch } as never, 0);
+  await file("EV-ok", {});
+  await file("EV-waiting", { status: "UPLOAD_PENDING" });
+  await file("EV-other-job", { jobId: "JOB-9" });
+  await file("EV-other-item", { checklistItemId: "STR-01" });
+  for (const bad of ["EV-invented", "EV-waiting", "EV-other-job", "EV-other-item"]) {
+    assert.equal((await call("PUT", `${at}/draft`, "inspector", draft({ "PLB-01": item({ severity: "MEDIUM", observation: "Damp", photoEvidenceIds: ["EV-ok", bad] }), "STR-01": item() }))).status, 200);
+    const no = await call("POST", `${at}/submit`, "inspector");
+    assert.equal(no.status, 422, bad);
+    assert.match(no.body.errors[0].message, /Wet areas: a photo is not on the server/);
+  }
   assert.equal((await call("PUT", `${at}/draft`, "inspector", draft({ "PLB-01": damp, "STR-01": item() }))).status, 200);
   assert.equal((await call("POST", `${at}/submit`, "inspector")).status, 200);
   assert.equal((await call("PUT", `${at}/draft`, "inspector", draft({ "PLB-01": damp }))).status, 409, "closed while QA has it");
   assert.ok((await call("GET", `${at}/draft`, "inspector")).body.submittedAt);
 
   const act = (action: object) => call("POST", `/v1/ops/jobs/${id}/actions`, "qa", action);
+  assert.equal((await stores.opsJobs.get(id))?.data.qa[0]?.evidenceCount, 1, "the same photo twice is one photo");
   await act({ type: "BEGIN_QA" });
   const report = await call("POST", `/v1/admin/reports/${id}`, "qa");
   assert.equal(report.status, 201);

@@ -13,7 +13,7 @@ import { useStaffRole } from "@/lib/auth/roles";
 import NeedsApi from "@/components/shell/needs-api";
 
 type Detail = {
-  property: { id: string; title: string; location: string; type: string; source: string; intent: string; createdAt: string; mergedInto?: string | null };
+  property: { id: string; title: string; location: string; type: string; source: string; intent: string; createdBy: string; createdAt: string; mergedInto?: string | null };
   customerName: string | null;
   reportPublished: boolean;
   jobs: OpsJob[];
@@ -87,7 +87,8 @@ export default function PropertyRecord({ propertyId }: { propertyId: string }) {
                   <li key={d.id}>
                     <Link href={`/customers/${d.id}`}><span className="ops-card-id">{d.id}</span> {d.property?.title}</Link>
                     <small>{d.property?.source} · similarity {Math.round(d.score * 100)}%</small>
-                    {can("properties.merge") && !p.mergedInto && <button type="button" className="ops-button ops-button--small ops-button--ghost" onClick={() => void merge(d.id)}>Merge into this record</button>}
+                    {d.property && d.property.createdBy !== p.createdBy && <small>Added by another customer. Each buyer keeps their own record and report.</small>}
+                    {can("properties.merge") && !p.mergedInto && d.property?.createdBy === p.createdBy && <button type="button" className="ops-button ops-button--small ops-button--ghost" onClick={() => void merge(d.id)}>Merge into this record</button>}
                   </li>
                 ))}
               </ul>

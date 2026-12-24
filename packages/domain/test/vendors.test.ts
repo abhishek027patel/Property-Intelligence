@@ -173,9 +173,11 @@ test("quotes: priced lines, a validity date within 90 days, a warranty described
   assert.match(quoteProblems({ ...quoteInput, lines: [] }, "2026-12-16").join(), /at least one line/);
   assert.match(quoteProblems({ ...quoteInput, validUntil: "2027-06-01" }, "2026-12-16").join(), /90 days/);
   assert.match(quoteProblems({ ...quoteInput, warrantyTerms: "" }, "2026-12-16").join(), /warranty covers/);
-  assert.equal(canQuoteProblem(request, "V-1", "2026-12-17T00:00:00Z"), null);
-  assert.match(canQuoteProblem(request, "V-2", "2026-12-17T00:00:00Z") ?? "", /not sent to you/);
-  assert.match(canQuoteProblem(request, "V-1", "2027-01-02T00:00:00Z") ?? "", /expired/);
+  assert.equal(canQuoteProblem(request, approved("V-1"), "2026-12-17T00:00:00Z", "2026-12-17"), null);
+  assert.match(canQuoteProblem(request, approved("V-2"), "2026-12-17T00:00:00Z", "2026-12-17") ?? "", /not sent to you/);
+  assert.match(canQuoteProblem(request, approved("V-1"), "2027-01-02T00:00:00Z", "2027-01-02") ?? "", /expired/);
+  assert.match(canQuoteProblem(request, { ...approved("V-1"), suspended: { at: "", by: "", note: "", reason: "Complaints" } }, "2026-12-17T00:00:00Z", "2026-12-17") ?? "", /suspended/);
+  assert.match(canQuoteProblem(request, { ...approved("V-1"), platformApproved: null }, "2026-12-17T00:00:00Z", "2026-12-17") ?? "", /not approved/);
 });
 
 test("a quote is compared with the estimate, not judged by it; only a current quote can be accepted", () => {
@@ -183,9 +185,11 @@ test("a quote is compared with the estimate, not judged by it; only a current qu
   assert.equal(againstEstimate(40000, request.estimate), "above");
   assert.equal(againstEstimate(40000, null), null);
   const quote: Quote = { ...quoteInput, id: "Q-1", requestId: "QR-1", vendorId: "V-1", vendorName: "Sample", version: 1, totalInr: 26000, status: "SUBMITTED", submittedAt: "2026-12-17T00:00:00Z", decidedAt: null };
-  assert.equal(acceptProblem(request, quote, "2026-12-18T00:00:00Z", "2026-12-18"), null);
-  assert.match(acceptProblem(request, { ...quote, status: "WITHDRAWN" }, "2026-12-18T00:00:00Z", "2026-12-18") ?? "", /current quote/);
-  assert.match(acceptProblem(request, quote, "2026-12-18T00:00:00Z", "2027-01-20") ?? "", /expired/);
+  assert.equal(acceptProblem(request, quote, approved("V-1"), "2026-12-18T00:00:00Z", "2026-12-18"), null);
+  assert.match(acceptProblem(request, quote, { ...approved("V-1"), suspended: { at: "", by: "", note: "", reason: "Complaints" } }, "2026-12-18T00:00:00Z", "2026-12-18") ?? "", /choose another quote/);
+  assert.match(acceptProblem(request, quote, null, "2026-12-18T00:00:00Z", "2026-12-18") ?? "", /choose another quote/);
+  assert.match(acceptProblem(request, { ...quote, status: "WITHDRAWN" }, approved("V-1"), "2026-12-18T00:00:00Z", "2026-12-18") ?? "", /current quote/);
+  assert.match(acceptProblem(request, quote, approved("V-1"), "2026-12-18T00:00:00Z", "2027-01-20") ?? "", /expired/);
 });
 
 const project: Project = {

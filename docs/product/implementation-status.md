@@ -781,3 +781,15 @@ Good to know: if the last save of a delivery fails, the approved report can be o
 👤 To test with Razorpay's test keys: paying a link, paying after a cancellation, closing a link.
 
 Not done: the Java services (not in use) keep the older payment rules.
+
+## 59. Fixes from the application audit, step 3: evidence, assistant, vendors, phones, second buyers — 24 Dec 2026
+
+- ✅ **Several buyers can look at the same home** (decided 24 Dec 2026). Each has their own record and report and never learns of the other. Staff see the likeness as a possible duplicate, marked “added by another customer”, and cannot merge it. Only one's own second entry is refused.
+- ✅ **A photo counts as evidence only when the file is stored**, passed its checks, and belongs to this job and this checklist item. Otherwise the inspection cannot be submitted; the inspector is told which item needs its photo again.
+- ✅ **The customer assistant stays off until it has passed an evaluation** (SSOT 25), like every other AI feature: 12 cases in `evals/assistant`, run with the “AI evaluation” workflow. It is now told which systems were not checked. An answer that certifies a title or safety, names a record that does not exist or has an invented figure is not shown to the customer.
+- ✅ **Suspended or no longer approved vendors, or those whose needed licence ran out**, cannot quote, open shared photos or be chosen. Work already agreed goes on.
+- ✅ **A phone removed from an account can sign in again**, as a new phone and with the password asked for again, so that a lost phone does not get back in by itself.
+
+👤 To test on a real phone: remove this phone, then sign in. To release the assistant: an AI provider and key as GitHub secrets, then the “AI evaluation” workflow.
+
+Not done: the Java and Python services (not in use) keep the older rules.

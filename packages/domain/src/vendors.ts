@@ -360,9 +360,19 @@ export function quoteProblems(input: QuoteInput, today: string): string[] {
   return problems;
 }
 
+/** Why this vendor may not take on work now, or null. Checked at every step, not only when a request is sent out. */
+export function standingProblem(vendor: Vendor, category: ServiceCategory, today: string): string | null {
+  if (vendor.suspended) return "Your account is suspended.";
+  if (!vendor.businessVerified || !vendor.platformApproved) return "Your business is not approved.";
+  if (LICENSED_CATEGORIES.includes(category) && !vendor.licences.some((l) => l.category === category && (!l.expiresOn || l.expiresOn >= today))) return `${category} needs a current professional licence.`;
+  return null;
+}
+
 /** Why this vendor cannot quote on this request now, or null. */
-export function canQuoteProblem(request: QuoteRequest, vendorId: string, now: string): string | null {
-  if (!request.invitedVendorIds.includes(vendorId)) return "This request was not sent to you.";
+export function canQuoteProblem(request: QuoteRequest, vendor: Vendor, now: string, today: string): string | null {
+  if (!request.invitedVendorIds.includes(vendor.id)) return "This request was not sent to you.";
+  const standing = standingProblem(vendor, request.category, today);
+  if (standing) return standing;
   const status = requestStatus(request, now);
   if (status !== "OPEN") return status === "EXPIRED" ? "This request has expired." : "This request is no longer open.";
   return null;
@@ -377,11 +387,12 @@ export function againstEstimate(totalInr: number, estimate: InrRange | null): "b
 }
 
 /** The customer accepts one quote: it is accepted, every other live quote declined, the request closed as accepted. */
-export function acceptProblem(request: QuoteRequest, quote: Quote, now: string, today: string): string | null {
+export function acceptProblem(request: QuoteRequest, quote: Quote, vendor: Vendor | null, now: string, today: string): string | null {
   if (quote.requestId !== request.id) return "That quote is for another request.";
   if (requestStatus(request, now) !== "OPEN") return "This request is no longer open.";
   if (quote.status !== "SUBMITTED") return "Only a current quote can be accepted.";
   if (quote.validUntil < today) return "This quote has expired; ask the vendor to send a new one.";
+  if (!vendor || standingProblem(vendor, request.category, today)) return `${quote.vendorName} cannot take on work through us right now. Please choose another quote.`;
   return null;
 }
 

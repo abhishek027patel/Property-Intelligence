@@ -139,6 +139,16 @@ test("intake validates input, creates a property and flags duplicates", async ()
 
   const duplicate = await call("POST", "/v1/properties", "customer", body);
   assert.equal(duplicate.status, 409);
+  assert.match(duplicate.body.detail, new RegExp(created.body.id));
+
+  // Another buyer of the same home gets a record of their own and never learns of the first one.
+  const other = await call("POST", "/v1/properties", "customer", { ...body, source: body.source.toUpperCase() }, randomUUID(), { "x-actor-id": "another-buyer" });
+  assert.equal(other.status, 201);
+  assert.notEqual(other.body.id, created.body.id);
+  assert.equal((await call("GET", `/v1/properties/${created.body.id}`, "customer", undefined, randomUUID(), { "x-actor-id": "another-buyer" })).status, 404);
+  const staffView = await call("GET", `/v1/admin/properties/${created.body.id}`, "operations");
+  assert.ok(staffView.body.duplicates.some((d: { id: string }) => d.id === other.body.id), "staff see the likeness");
+  assert.equal((await call("POST", "/v1/properties", "operations", body)).status, 409, "staff do not add it again");
 });
 
 test("idempotency key replays the first response", async () => {
@@ -716,7 +726,7 @@ test("W3: settings change prices for new bookings; analytics, AI usage and integ
   assert.ok(!JSON.stringify(status.body).includes("test-only-signing-key"), "never shows secrets");
 });
 
-test("assistant: sample answers work, free questions report the model is not configured", async () => {
+test("assistant: sample answers work, free questions wait until the assistant has passed its evaluation", async () => {
   const own = (await call("GET", "/v1/me/properties", "customer", undefined, randomUUID(), { "x-actor-id": "cust-A" })).body.find((p: { reportAvailable: boolean }) => p.reportAvailable);
   assert.ok(own, "cust-A has a delivered report from the journey test");
   const other = await call("POST", `/v1/properties/${own.id}/assistant`, "customer", { question: "Is the roof waterproof?" }, randomUUID(), { "x-actor-id": "cust-B" });
@@ -726,7 +736,7 @@ test("assistant: sample answers work, free questions report the model is not con
   assert.equal(sample.body.isSample, true);
   const free = await call("POST", "/v1/properties/PI-IND-2026-000184/assistant", "customer", { question: "Is the roof waterproof?" });
   assert.equal(free.status, 503);
-  assert.ok(stores.aiLog.some((e) => e.status === "not-configured"));
+  assert.match(free.body.type, /ai-not-released$/);
 });
 
 test("privacy: consent at booking, data export, deletion waits for open work, then anonymises and erases", async () => {

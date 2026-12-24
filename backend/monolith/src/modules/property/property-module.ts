@@ -88,12 +88,15 @@ export function propertyRouter(deps: {
 
   router.post("/v1/properties", requireRole("customer", "operations", "platform_admin"), async (req, res) => {
     const body = parse(intakeSchema, req.body);
-    const existing = (await deps.properties.findText("source", body.source)).find((p) => !p.data.mergedInto);
+    const { id: actor, roles } = res.locals.actor as Actor;
+    // Several buyers often look at the same home. Each gets their own record and report (decided 24 Dec 2026) and never
+    // learns of the other; staff see the likeness as a possible duplicate. Only one's own second entry is refused.
+    const same = (await deps.properties.findText("source", body.source)).filter((p) => !p.data.mergedInto);
+    const existing = roles.includes("customer") ? same.find((p) => p.data.createdBy === actor) : same[0];
     if (existing) {
-      throw new ProblemError(409, "possible-duplicate", "This property may already exist", `A property with the same source exists: ${existing.id}.`);
+      throw new ProblemError(409, "possible-duplicate", "This property is already there", roles.includes("customer") ? `You already added this property (${existing.id}). You will find it under your properties.` : `A property with the same source exists: ${existing.id}.`);
     }
     const id = newPropertyId(body.city);
-    const actor = (res.locals.actor as Actor).id;
     const record: PropertyRecord = {
       id,
       title: body.bedrooms ? `${body.bedrooms} BHK ${body.propertyType}` : body.propertyType,

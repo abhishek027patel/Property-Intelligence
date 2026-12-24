@@ -8,4 +8,4 @@ export const secure = {
   remove: (key: string) => SecureStore.deleteItemAsync(key),
 };
 
-export const KEYS = { tokens: "pi.tokens", installation: "pi.installation" };
+export const KEYS = { tokens: "pi.tokens", installation: "pi.installation", fresh: "pi.fresh-sign-in" };
