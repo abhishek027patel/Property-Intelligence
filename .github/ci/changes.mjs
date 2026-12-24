@@ -42,6 +42,7 @@ export function outputs(run, cfg = config) {
     packages: String(run.has("packages")),
     render: String(run.has("render")),
     monolith: String(run.has("monolith")),
+    journeys: String(run.has("journeys")),
     node: String(run.has("node:notification-service")),
     dotnet: String(run.has("dotnet:gateway")),
     kong: String(run.has("kong")),

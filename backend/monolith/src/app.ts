@@ -221,6 +221,20 @@ export function postgresStores(db: Databases): Stores {
 }
 
 /** Loads the sample property, jobs and checklist if they are not there yet. */
+/**
+ * The first checklist, also without sample data: inspections fall back to it, and staff draft the next version from it
+ * (Checklists in the staff app). Without it they could never publish one of their own.
+ */
+export async function ensureChecklist(stores: Stores): Promise<void> {
+  if (!(await stores.checklists.get("RES-V0"))) {
+    await stores.checklists.save("RES-V0", {
+      id: "RES-V0", family: "RES", version: 0, title: "Residential resale inspection (sample v0 — replace with the engineer-reviewed taxonomy)", status: "PUBLISHED",
+      items: checklist.map((i) => ({ ...i, taxonomy: null })), author: "sample", submittedAt: null, approvedBy: "sample", publishedAt: "2026-01-01T00:00:00+05:30",
+      changeNote: "Sample checklist from SSOT Section 5",
+    }, 0);
+  }
+}
+
 export async function seedSampleData(stores: Stores): Promise<void> {
   const workspace = workspaceFixture as unknown as PropertyWorkspace;
   if (!(await stores.workspaces.get(workspace.property.id))) await stores.workspaces.save(workspace.property.id, workspace, 0);
@@ -233,14 +247,7 @@ export async function seedSampleData(stores: Stores): Promise<void> {
       await stores.inspectors.save(i.id, { id: i.id, name: i.name, cities: [i.city], qualifications: ["Sample data"], active: true, userId: null, unavailable: [], dailyCapacity: 2 }, 0);
     }
   }
-  // Checklist v0 (sample) as the first published version. Real versions are drafted and approved in the Workforce app.
-  if (!(await stores.checklists.get("RES-V0"))) {
-    await stores.checklists.save("RES-V0", {
-      id: "RES-V0", family: "RES", version: 0, title: "Residential resale inspection (sample v0 — replace with the engineer-reviewed taxonomy)", status: "PUBLISHED",
-      items: checklist.map((i) => ({ ...i, taxonomy: null })), author: "sample", submittedAt: null, approvedBy: "sample", publishedAt: "2026-01-01T00:00:00+05:30",
-      changeNote: "Sample checklist from SSOT Section 5",
-    }, 0);
-  }
+  await ensureChecklist(stores);
   for (const job of (inspectionFixture as unknown as { jobs: InspectionJob[] }).jobs) {
     if (!(await stores.inspectionJobs.get(job.id))) await stores.inspectionJobs.save(job.id, job, 0);
   }

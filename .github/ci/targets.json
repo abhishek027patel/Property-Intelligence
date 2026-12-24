@@ -16,6 +16,7 @@
     "mobile:customer": ["@js", "packages/domain/**", "packages/mobile-kit/**", "packages/web-auth/**", "mobile/customer/**"],
     "packages": ["@js", "packages/**"],
     "render": ["@js", "@domain", "packages/design-3d/**", "workers/render/**"],
+    "journeys": ["@js", "packages/domain/**", "packages/web-auth/**", "packages/web-motion/**", "frontend/figma/**", "frontend/workforce/**", "backend/monolith/**", "e2e/**"],
     "monolith": ["@js", "@domain", "backend/monolith/**", "backend/contracts/**"],
     "java:property-service": ["@domain", "@fixtures", "backend/microservices/property-service/**"],
     "java:inspection-service": ["@domain", "@fixtures", "backend/microservices/inspection-service/**"],

@@ -1,4 +1,4 @@
-import { createApp, memoryStores, postgresStores, seedSampleData, type Stores } from "./app.ts";
+import { createApp, ensureChecklist, memoryStores, postgresStores, seedSampleData, type Stores } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { DATABASE_AREAS, isUnreachable, openDatabases, type DatabaseArea } from "./platform/databases.ts";
 import { PostgresIdempotencyStore, type IdempotencyStore } from "./http/idempotency.ts";
@@ -46,6 +46,8 @@ if (config.storage === "postgres" && config.databases) {
 }
 
 if (config.seedSampleData) await seedSampleData(stores);
+// Not worth stopping for: another copy may have just added it, or that area's database is away (the next start adds it).
+else await ensureChecklist(stores).catch((error: unknown) => console.warn(JSON.stringify({ level: "warn", msg: "first checklist not added", error: String(error) })));
 
 const integrations = createIntegrations(config);
 const { app, relay } = createApp(config, stores, integrations, { rateLimitStore, ...(idempotencyStore ? { idempotencyStore } : {}) });

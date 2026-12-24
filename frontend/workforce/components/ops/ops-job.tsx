@@ -223,7 +223,9 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
 
 function ScheduleForm({ job, inspectors: all, onSchedule }: { job: OpsJob; inspectors: InspectorRow[]; onSchedule: (action: Action) => Promise<boolean> }) {
   const inspectors = all.filter((i) => i.active && i.cities.some((c) => c.toLowerCase() === job.city.toLowerCase()));
-  const [inspectorId, setInspectorId] = useState(job.inspectorId ?? inspectors[0]?.id ?? "");
+  // Until someone chooses: the one assigned, or the first. Worked out each time, because the list arrives after the form.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const inspectorId = [chosen, job.inspectorId].find((id) => inspectors.some((i) => i.id === id)) ?? inspectors[0]?.id ?? "";
   const [when, setWhen] = useState("");
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -234,7 +236,7 @@ function ScheduleForm({ job, inspectors: all, onSchedule }: { job: OpsJob; inspe
       <h3>{job.status === "SCHEDULED" ? "Reschedule" : "Schedule and assign"}</h3>
       <label>
         <span>Inspector ({job.city})</span>
-        <select className="ops-input" value={inspectorId} onChange={(e) => setInspectorId(e.target.value)}>
+        <select className="ops-input" value={inspectorId} onChange={(e) => setChosen(e.target.value)}>
           {inspectors.length === 0 && <option value="">No inspectors in {job.city}</option>}
           {inspectors.map((i) => (
             <option key={i.id} value={i.id}>
@@ -247,7 +249,7 @@ function ScheduleForm({ job, inspectors: all, onSchedule }: { job: OpsJob; inspe
         <span>Date and time</span>
         <input className="ops-input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
       </label>
-      <button type="submit" className="ops-button">
+      <button type="submit" className="ops-button" disabled={!inspectorId || !when}>
         Save schedule
       </button>
     </form>
