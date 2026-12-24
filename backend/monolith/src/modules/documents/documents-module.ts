@@ -8,7 +8,7 @@ import { customerSummary } from "../../domain/ai-document-review.ts";
 import type { PropertyDocument } from "../../domain/property.ts";
 import { actorCan, param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
 import { notFound, ProblemError } from "../../http/problem.ts";
-import { auditDetail } from "../../platform/audit.ts";
+import { auditDetail, auditRead, type AuditLog } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
 import type { MalwareScanner } from "../../platform/malware.ts";
@@ -53,7 +53,7 @@ export function toPropertyDocument(d: StoredDocument): PropertyDocument {
   };
 }
 
-export function documentsRouter(deps: { documents: AggregateStore<StoredDocument>; properties: AggregateStore<PropertyRecord>; storage: ObjectStorage; scanner: MalwareScanner; features?: FeatureSource }) {
+export function documentsRouter(deps: { audit: AuditLog; documents: AggregateStore<StoredDocument>; properties: AggregateStore<PropertyRecord>; storage: ObjectStorage; scanner: MalwareScanner; features?: FeatureSource }) {
   const router = Router();
   const reviewer = requirePermission("documents.review");
 
@@ -110,6 +110,7 @@ export function documentsRouter(deps: { documents: AggregateStore<StoredDocument
     if (!d.data.stored) throw notFound(`Document ${d.id}`);
     const stream = await deps.storage.read(d.data.objectKey);
     if (!stream) throw notFound("Document file");
+    if (!(res.locals.actor as Actor).roles.includes("customer")) await auditRead(deps.audit, res, { action: `Document opened: ${d.data.type}`, entityType: "document", entityId: d.id });
     res.setHeader("content-type", d.data.contentType);
     res.setHeader("cache-control", "private, no-store");
     res.setHeader("x-content-type-options", "nosniff");

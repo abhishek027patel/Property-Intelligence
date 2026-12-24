@@ -25,7 +25,7 @@ test("path style for MinIO and similar; content type is signed on upload links",
   const url = new URL(slot.uploadUrl);
   assert.equal(url.origin, "http://minio:9000");
   assert.equal(url.pathname, "/examplebucket/jobs/J/evidence/E1");
-  assert.equal(url.searchParams.get("X-Amz-SignedHeaders"), "content-type;host");
+  assert.equal(url.searchParams.get("X-Amz-SignedHeaders"), "content-length;content-type;host");
   assert.throws(() => s3.presign("GET", "../secret", 60), /Invalid object key/);
 });
 

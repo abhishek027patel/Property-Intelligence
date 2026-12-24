@@ -5,7 +5,7 @@ import { param, parse, requirePermission, type Actor } from "../../http/middlewa
 import { notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
-import type { AggregateStore } from "../../platform/store.ts";
+import { saveTogether, type AggregateStore } from "../../platform/store.ts";
 
 /**
  * Checklist & taxonomy (SSOT 23, 140.4): versioned checklists with the Property Condition Taxonomy. Platform admins
@@ -101,11 +101,13 @@ export function checklistsRouter(deps: { checklists: AggregateStore<ChecklistVer
     const all = await deps.checklists.list();
     const result = approveAndPublish(v.data, (res.locals.actor as Actor).id, new Date().toISOString(), all.map((c) => c.data));
     if (!result.ok) throw new ProblemError(409, "conflict", "Cannot approve", result.reason);
-    for (const r of result.retired) {
-      const stored = all.find((c) => c.id === r.id);
-      if (stored) await deps.checklists.save(r.id, r, stored.version);
-    }
-    res.json(await save(v.id, result.value, v.version, `Checklist ${v.id} approved and published`, { status: v.data.status }, res));
+    // Together: there is never a moment, or a failure, with no published version or with two.
+    await saveTogether([
+      ...result.retired.flatMap((r) => all.filter((c) => c.id === r.id).map((stored) => deps.checklists.change(r.id, r, stored.version))),
+      deps.checklists.change(v.id, result.value, v.version, [newEvent("ChecklistChanged", "inspection", v.id, { checklistId: v.id, status: result.value.status }, res.locals.correlationId)]),
+    ]);
+    auditDetail(res, { action: `Checklist ${v.id} approved and published`, entityType: "checklist", entityId: v.id, before: { status: v.data.status }, after: { status: result.value.status, items: result.value.items.length } });
+    res.json({ ...result.value, recordVersion: v.version + 1 });
   });
 
   return router;

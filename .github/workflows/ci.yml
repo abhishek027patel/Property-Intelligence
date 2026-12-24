@@ -223,8 +223,13 @@ jobs:
           if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
       - name: Typecheck
         run: pnpm --filter @pi/backend-monolith typecheck
+      - name: A throw-away S3 server
+        run: |
+          docker run -d --name s3 -p 9000:9000 -e MINIO_ROOT_USER=ci-only-user -e MINIO_ROOT_PASSWORD=ci-only-password --entrypoint sh minio/minio:RELEASE.2025-04-22T22-12-26Z -c "mkdir -p /data/test && minio server /data"
+          for i in $(seq 1 30); do curl -sf http://localhost:9000/minio/health/ready && break; sleep 1; done
+          curl -sf http://localhost:9000/minio/health/ready
       - name: Unit and API tests
-        env: { TEST_DATABASE_URL: postgres://pi:pi@localhost:5432/pi }
+        env: { TEST_DATABASE_URL: "postgres://pi:pi@localhost:5432/pi", TEST_S3_ENDPOINT: "http://localhost:9000", TEST_S3_KEY: ci-only-user, TEST_S3_SECRET: ci-only-password }
         run: pnpm --filter @pi/backend-monolith test
       - name: Build
         run: pnpm --filter @pi/backend-monolith build

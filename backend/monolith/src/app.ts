@@ -41,7 +41,7 @@ import { rateLimits, trustProxy } from "./http/rate-limit.ts";
 import type { RateLimitStore } from "./http/rate-limit-store.ts";
 import type { AiCall } from "./domain/analytics.ts";
 import type { PlatformSettings } from "./domain/settings.ts";
-import { auditWrites, MemoryAuditLog, PgAuditLog, type AuditLog } from "./platform/audit.ts";
+import { auditWrites, registerAuditCheck, MemoryAuditLog, PgAuditLog, type AuditLog } from "./platform/audit.ts";
 import { EventBus, KafkaPublisherNotConfigured, NoopPublisher } from "./platform/events.ts";
 import { idempotency, type IdempotencyStore } from "./http/idempotency.ts";
 import { recordAiCall, recordDatabases, recordDomainEvent } from "./platform/metrics.ts";
@@ -281,6 +281,7 @@ export function createApp(
     registerInspectorPush(bus, integrations.push, { jobs: stores.opsJobs, inspectors: stores.inspectors, devices: stores.devices });
     registerCustomerPush(bus, integrations.push, { jobs: stores.opsJobs, devices: stores.devices });
   }
+  registerAuditCheck(bus, stores.audit);
   bus.subscribe("*", "metrics", async (event) => recordDomainEvent(event));
   const relay = new OutboxRelay(stores.outbox.parts ?? stores.outbox, bus);
 
@@ -381,7 +382,7 @@ export function createApp(
   app.use(devicesRouter({ devices: stores.devices }));
   app.use(privacyRouter({ consents: stores.consents, requests: stores.deletionRequests, policies, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportShares: stores.passportShares, passportCorrections: stores.passportCorrections, designs: stores.designs, designVersions: stores.designVersions, designImages: stores.designImages, designRenders: stores.designRenders, devices: stores.devices, quoteRequests: stores.quoteRequests, vendorProjects: stores.vendorProjects, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
   app.use(staffRouter({ ...(integrations.staff ? { directory: integrations.staff } : {}) }));
-  app.use(documentsRouter({ documents: stores.documents, properties: stores.properties, storage: integrations.storage, scanner, features }));
+  app.use(documentsRouter({ audit: stores.audit, documents: stores.documents, properties: stores.properties, storage: integrations.storage, scanner, features }));
   app.use(documentReviewRouter({ documents: stores.documents, storage: integrations.storage, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(reportDraftRouter({ reports: stores.reports, jobs: stores.opsJobs, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(costLibraryRouter({ items: stores.costLibrary }));
@@ -389,6 +390,7 @@ export function createApp(
   app.use(passportRouter({ entries: stores.passportEntries, properties: stores.properties, documents: stores.documents }));
   app.use(
     vendorsRouter({
+      audit: stores.audit,
       vendors: stores.vendors,
       quoteRequests: stores.quoteRequests,
       quotes: stores.quotes,
@@ -404,7 +406,7 @@ export function createApp(
       designs: createDesignQuoteSource({ enabled: config.studio?.enabled ?? false, designs: stores.designs, versions: stores.designVersions, properties: stores.properties, rates: stores.costLibrary }),
     }),
   );
-  app.use(propertiesAdminRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, documents: stores.documents, cases: stores.cases }));
+  app.use(propertiesAdminRouter({ ...stores, jobs: stores.opsJobs }));
   app.use(checklistsRouter({ checklists: stores.checklists }));
   app.use(
     managementRouter({
@@ -412,7 +414,7 @@ export function createApp(
     }),
   );
   app.use(adminRouter({ jobs: stores.opsJobs, inspectors: stores.inspectors, audit: stores.audit }));
-  app.use(evidenceRouter({ evidence: stores.evidence, storage: integrations.storage, scanner, inspectors: stores.inspectors, opsJobs: stores.opsJobs }));
+  app.use(evidenceRouter({ audit: stores.audit, evidence: stores.evidence, storage: integrations.storage, scanner, inspectors: stores.inspectors, opsJobs: stores.opsJobs }));
   app.use(
     photoCheckRouter({
       evidence: stores.evidence,

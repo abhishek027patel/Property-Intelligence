@@ -7,6 +7,7 @@ import { canSeeProperty } from "../customer/customer-module.ts";
 import { missingDocuments, type StoredDocument } from "../../domain/documents.ts";
 import { toPropertyDocument } from "../documents/documents-module.ts";
 import { ProblemError, notFound } from "../../http/problem.ts";
+import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { AggregateStore } from "../../platform/store.ts";
 import { reportDocument } from "../../domain/report-document.ts";
@@ -115,6 +116,7 @@ export function propertyRouter(deps: {
       newEvent("PropertyCreated", "property", id, { propertyId: id, type: record.type, intent: record.intent }, res.locals.correlationId),
     ]);
     const summary: PropertySummary = { id, title: record.title, location: record.location, type: record.type };
+    auditDetail(res, { action: "Property added", entityType: "property", entityId: id });
     res.status(201).location(`/v1/properties/${id}/workspace`).json(summary);
   });
 

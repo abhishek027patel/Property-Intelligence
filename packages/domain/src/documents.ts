@@ -51,6 +51,8 @@ export type StoredDocument = {
   sha256: string;
   objectKey: string;
   stored: boolean;
+  /** Never finished, so what had arrived was deleted. The customer sends the file again. */
+  clearedAt?: string;
   status: DocumentStatus;
   documentDate: string | null;
   uploadedBy: string;

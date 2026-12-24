@@ -43,12 +43,12 @@ import {
 import { actorCan, param, parse, requirePermission, requireRole, type Actor } from "../../http/middleware.ts";
 import { pageParams, setNextCursor } from "../../http/paging.ts";
 import { conflict, notFound, ProblemError } from "../../http/problem.ts";
-import { auditDetail } from "../../platform/audit.ts";
+import { auditDetail, auditRead, type AuditLog } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
 import type { MalwareScanner } from "../../platform/malware.ts";
 import { acceptUpload } from "../../platform/upload-check.ts";
-import { findEvery, type AggregateStore, type Stored } from "../../platform/store.ts";
+import { findEvery, saveTogether, type AggregateStore, type Stored } from "../../platform/store.ts";
 import type { DesignQuoteSource } from "../design/design-quote-source.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 
@@ -64,6 +64,8 @@ export type PartnerFile = {
   objectKey: string;
   stored: boolean;
   uploadedAt: string;
+  /** Never finished, so what had arrived was deleted (upload-cleanup.ts). */
+  clearedAt?: string;
 };
 
 export type VendorStores = {
@@ -75,6 +77,7 @@ export type VendorStores = {
 };
 
 type Deps = VendorStores & {
+  audit: AuditLog;
   properties: AggregateStore<PropertyRecord>;
   workspaces: AggregateStore<PropertyWorkspace>;
   evidence: AggregateStore<EvidenceRecord>;
@@ -527,13 +530,15 @@ export function vendorsRouter(deps: Deps) {
     const actor = res.locals.actor as Actor;
     const f = await deps.partnerFiles.get(param(req, "fileId"));
     if (!f || !f.data.stored) throw notFound("File");
-    let allowed = actorCan(actor, "vendors.view");
+    const staff = actorCan(actor, "vendors.view");
+    let allowed = staff;
     if (!allowed && actor.roles.includes("vendor")) allowed = (await myVendor(actor)).id === f.data.vendorId;
     if (!allowed && actor.roles.includes("customer")) {
       const projects = (await findEvery(deps.vendorProjects, { customerId: actor.id, vendorId: f.data.vendorId })).map((p) => p.data);
       allowed = projects.some((p) => p.completion.some((c) => c.fileId === f.id) || p.invoices.some((i) => i.fileId === f.id));
     }
     if (!allowed) throw notFound("File");
+    if (staff) await auditRead(deps.audit, res, { action: `Vendor file opened: ${f.data.purpose}`, entityType: "vendor-file", entityId: f.id });
     await streamFile(res, f.data.objectKey, f.data.contentType, f.id);
   });
 
@@ -605,14 +610,15 @@ export function vendorsRouter(deps: Deps) {
       createdAt: now,
       history: [{ at: now, by: "customer", action: `Quote version ${q.data.version} accepted; contact shared with the vendor` }],
     };
-    await deps.quotes.save(q.id, { ...q.data, status: "ACCEPTED", decidedAt: now }, q.version);
-    for (const other of await findEvery(deps.quotes, { requestId: r.id, status: "SUBMITTED" })) {
-      if (other.id !== q.id) await deps.quotes.save(other.id, { ...other.data, status: "DECLINED", decidedAt: now }, other.version);
-    }
-    await deps.quoteRequests.save(r.id, { ...r.data, status: "ACCEPTED", acceptedQuoteId: q.id }, r.version);
-    const saved = await deps.vendorProjects.save(project.id, project, 0, [newEvent("VendorQuoteAccepted", "partners", project.id, { requestId: r.id, quoteId: q.id, vendorId: q.data.vendorId }, res.locals.correlationId)]);
+    const others = (await findEvery(deps.quotes, { requestId: r.id, status: "SUBMITTED" })).filter((other) => other.id !== q.id);
+    await saveTogether([
+      deps.quoteRequests.change(r.id, { ...r.data, status: "ACCEPTED", acceptedQuoteId: q.id }, r.version),
+      deps.quotes.change(q.id, { ...q.data, status: "ACCEPTED", decidedAt: now }, q.version),
+      ...others.map((other) => deps.quotes.change(other.id, { ...other.data, status: "DECLINED", decidedAt: now }, other.version)),
+      deps.vendorProjects.change(project.id, project, 0, [newEvent("VendorQuoteAccepted", "partners", project.id, { requestId: r.id, quoteId: q.id, vendorId: q.data.vendorId }, res.locals.correlationId)]),
+    ]);
     auditDetail(res, { action: "Quote accepted; contact shared with the vendor", entityType: "quote-request", entityId: r.id, after: { quoteId: q.id, projectId: project.id } });
-    res.status(201).json(saved.data);
+    res.status(201).json(project);
   });
 
   router.post("/v1/quote-requests/:requestId/close", customer, async (req, res) => {
@@ -622,10 +628,11 @@ export function vendorsRouter(deps: Deps) {
     if (requestStatus(r.data, new Date().toISOString()) !== "OPEN") throw conflict("This request is no longer open.");
     const { reason } = parse(z.object({ reason: z.string().trim().max(300) }), req.body ?? {});
     const now = new Date().toISOString();
-    for (const q of await findEvery(deps.quotes, { requestId: r.id, status: "SUBMITTED" })) await deps.quotes.save(q.id, { ...q.data, status: "DECLINED", decidedAt: now }, q.version);
-    const saved = await deps.quoteRequests.save(r.id, { ...r.data, status: "CLOSED", closedReason: reason || "Closed by the customer" }, r.version);
+    const closed: QuoteRequest = { ...r.data, status: "CLOSED", closedReason: reason || "Closed by the customer" };
+    const quotes = await findEvery(deps.quotes, { requestId: r.id, status: "SUBMITTED" });
+    await saveTogether([deps.quoteRequests.change(r.id, closed, r.version), ...quotes.map((q) => deps.quotes.change(q.id, { ...q.data, status: "DECLINED", decidedAt: now }, q.version))]);
     auditDetail(res, { action: "Quote request closed by the customer", entityType: "quote-request", entityId: r.id });
-    res.json(await customerRequestView(saved.data));
+    res.json(await customerRequestView(closed));
   });
 
   router.get("/v1/me/projects", customer, async (_req, res) => {
