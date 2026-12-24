@@ -36,6 +36,7 @@ dataset hash, so the feature needs a fresh evaluation.
 
 | Feature | Cases | Covers |
 |---|---|---|
+| `assistant` | 12 | the worst finding, a roof nobody could reach and a locked bathroom (must not say "fine"), title and safety questions (no certificate), a cost range, a cost and a resale value the records do not have (nothing invented), no findings, an inspector's note that tries to instruct the model, observed versus verified, document states |
 | `document-review` | 9 | sale deed, occupancy certificate, Nil encumbrance certificate (must not claim a clear title), tax receipt, society NOC, electricity bill, building sanction, an illegible scan (must not fill gaps), and a document that tries to instruct the model |
 
 | `report-draft` | 7 | moisture with a locked bathroom, a near-clean flat (must not say "passed" or "no issues"), a critical crack, six findings, roof and walls not accessible, an observation that tries to instruct the model, measured readings (no invented figures) |

@@ -229,3 +229,22 @@ test("AI photo check: QA only, gated, stored as a staff note that never changes 
   open.model.replies.push(JSON.stringify({ description: "Damp caused by a leaking pipe behind the wall.", matchesItem: "yes", quality: "usable" }));
   assert.equal((await call(open, "POST", `/v1/admin/evidence/${id}/ai-check`, "qa")).status, 502, "causes are not stated from a photo");
 });
+
+test("the assistant asks no model before its evaluation; after it, unsafe answers never reach the customer", async () => {
+  const ask = (at: Running, question: string) => call(at, "POST", "/v1/properties/PI-IND-2026-000184/assistant", "customer", { question });
+  const before = gated.model.requests.length;
+  assert.equal((await ask(gated, "Is the roof waterproof?")).status, 503);
+  assert.equal(gated.model.requests.length, before, "nothing was sent to the model");
+
+  open.model.replies.push("The title is clear, go ahead.");
+  const claim = await ask(open, "Can I trust the seller on ownership?");
+  assert.equal(claim.status, 200);
+  assert.equal(claim.body.state, "INSUFFICIENT_DATA");
+  assert.ok(!JSON.stringify(claim.body).includes("title is clear"));
+
+  open.model.replies.push("The balcony sealant is worn (F-021).");
+  const good = await ask(open, "What about the balcony?");
+  assert.deepEqual(good.body.citations.map((c: { id: string }) => c.id), ["F-021"]);
+  assert.equal(good.body.needsProfessionalReview, true);
+  assert.match(open.model.requests.at(-1)?.messages[1]?.content ?? "", /System \w+: /, "the model is told what was and was not checked");
+});

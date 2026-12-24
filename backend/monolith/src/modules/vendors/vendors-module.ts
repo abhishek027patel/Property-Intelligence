@@ -14,6 +14,7 @@ import {
   applyProjectAction,
   applyVendorDecision,
   canQuoteProblem,
+  standingProblem,
   confirmedCompletions,
   leadView,
   matchVendors,
@@ -469,6 +470,8 @@ export function vendorsRouter(deps: Deps) {
     const r = await deps.quoteRequests.get(param(req, "requestId"));
     const evidenceId = param(req, "evidenceId");
     if (!r || !r.data.invitedVendorIds.includes(me.id) || !r.data.sharedEvidence.some((e) => e.id === evidenceId)) throw notFound("Photo");
+    const standing = standingProblem(me.data, r.data.category, todayInIndia());
+    if (standing) throw new ProblemError(403, "not-approved", "Photos are not available", standing);
     const e = await deps.evidence.get(evidenceId);
     if (!e || e.data.status !== "STORED") throw notFound("Photo");
     await streamFile(res, e.data.objectKey, e.data.contentType, e.id);
@@ -479,7 +482,7 @@ export function vendorsRouter(deps: Deps) {
     const r = await deps.quoteRequests.get(param(req, "requestId"));
     if (!r || !r.data.invitedVendorIds.includes(me.id)) throw notFound("Lead");
     const now = new Date().toISOString();
-    const refused = canQuoteProblem(r.data, me.id, now);
+    const refused = canQuoteProblem(r.data, me.data, now, todayInIndia());
     if (refused) throw conflict(refused);
     const body = parse(quoteSchema, req.body);
     const problems = quoteProblems(body, todayInIndia());
@@ -570,7 +573,7 @@ export function vendorsRouter(deps: Deps) {
     const q = await deps.quotes.get(quoteId);
     if (!q) throw notFound("Quote");
     const now = new Date().toISOString();
-    const problem = acceptProblem(r.data, q.data, now, todayInIndia());
+    const problem = acceptProblem(r.data, q.data, (await deps.vendors.get(q.data.vendorId))?.data ?? null, now, todayInIndia());
     if (problem) throw conflict(problem);
     // Contact is shared now, and only with this vendor: name, and the phone and e-mail given when booking.
     const [booking] = r.data.propertyId ? (await deps.jobs.find({ customerId: actor.id, propertyId: r.data.propertyId }, { limit: 1 })).map((j) => j.data) : [];

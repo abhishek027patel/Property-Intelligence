@@ -50,7 +50,8 @@ function Request({ r, live, say }: { r: CustomerQuoteRequest; live: boolean; say
       {q.lines.map((l) => <div className="ownership-row vq-line" key={l.description}><span /><strong>{l.description}</strong><b>{formatRupees(l.amountInr)}</b></div>)}
       <States s={q.vendorStates} />
       {q.status === 'ACCEPTED' && <p className="v0-ok">You accepted this quote.</p>}
-      {live && open && q.status === 'SUBMITTED' && <button type="button" className="pi-outline-button" onClick={() => void accept(q)}>Accept this quote</button>}
+      {live && open && q.status === 'SUBMITTED' && !q.vendorStates?.platformApproved.yes && <p className="panel-text">This vendor cannot take on work through us right now.</p>}
+      {live && open && q.status === 'SUBMITTED' && q.vendorStates?.platformApproved.yes && <button type="button" className="pi-outline-button" onClick={() => void accept(q)}>Accept this quote</button>}
     </div>)}</div>}
     {live && open && <button type="button" className="pi-outline-button" onClick={() => void close()}>Close this request</button>}
   </article>

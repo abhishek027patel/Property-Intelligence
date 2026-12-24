@@ -134,6 +134,17 @@ test("vendors: sign up, checks, a customer's quote request, quotes, acceptance, 
   assert.ok(mine.quotes[0].vendorStates.platformApproved.yes);
   assert.match(mine.disclosure, /does not do the work/);
 
+  // Suspended: no new quote, no photos, and the customer cannot choose them. Reinstated: as before.
+  const decide = (decision: object) => call("POST", `/v1/admin/vendors/${vA}/decisions`, "vendor_manager", "vm", decision);
+  assert.equal((await decide({ type: "SUSPEND", reason: "Complaint under review" })).status, 200);
+  const noQuote = await call("POST", `/v1/partner/leads/${requestId}/quotes`, "vendor", "vendor-a", quote);
+  assert.equal(noQuote.status, 409);
+  assert.match(noQuote.body.detail, /suspended/);
+  const noAccept = await call("POST", `/v1/quote-requests/${requestId}/accept`, "customer", owner, { quoteId: qA2.body.id });
+  assert.equal(noAccept.status, 409);
+  assert.match(noAccept.body.detail, /choose another quote/);
+  assert.equal((await decide({ type: "REINSTATE", note: "Complaint settled" })).status, 200);
+
   assert.equal((await call("POST", `/v1/quote-requests/${requestId}/accept`, "customer", owner, { quoteId: qA.body.id })).status, 409, "a replaced version cannot be accepted");
   const accepted = await call("POST", `/v1/quote-requests/${requestId}/accept`, "customer", owner, { quoteId: qA2.body.id });
   assert.equal(accepted.status, 201);

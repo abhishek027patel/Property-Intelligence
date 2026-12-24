@@ -3,7 +3,7 @@ import { Linking, View, Text } from "react-native";
 import { useAuth } from "./auth";
 import { useCall } from "./api";
 import type { ApiError } from "./api-core";
-import { checkInBody, fetchAppConfig, type AppConfig } from "./device";
+import { checkInBody, fetchAppConfig, forgetInstallation, type AppConfig } from "./device";
 import { kit } from "./config";
 import { registerForPush, useOpenFromNotification, type NotificationRoute, type PushStatus } from "./push";
 import { color, space, type } from "./theme";
@@ -84,7 +84,10 @@ export function SessionGate({ children, notificationRoute = noRoute, onReady, on
         }
       } catch (e) {
         const err = e as ApiError;
-        if (err.code === "device-removed") await auth.signOut("This phone was removed from your account. Sign in again to use it.");
+        if (err.code === "device-removed") {
+          await forgetInstallation();
+          await auth.signOut("This phone was removed from your account. Sign in again to use it.");
+        }
         else if (live) setProblem(err.message);
       }
     })();

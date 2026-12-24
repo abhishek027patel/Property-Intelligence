@@ -4,7 +4,7 @@ import { formatDateTime } from "@pi/domain/format";
 import { useCall, useResource } from "./api";
 import type { ApiError } from "./api-core";
 import { useAuth } from "./auth";
-import { installationId } from "./device";
+import { forgetInstallation, installationId } from "./device";
 import { color, space, type } from "./theme";
 import { Banner, Button } from "./ui";
 
@@ -33,7 +33,10 @@ export function DevicesSection() {
         onPress: () =>
           void call(`/v1/me/devices/${encodeURIComponent(d.id)}`, { method: "DELETE" })
             .then(async () => {
-              if (self) await auth.signOut("This phone was removed from your account.");
+              if (self) {
+                await forgetInstallation();
+                await auth.signOut("This phone was removed from your account.");
+              }
               else {
                 setMessage({ tone: "ok", text: `${d.name} removed.` });
                 await devices.reload();

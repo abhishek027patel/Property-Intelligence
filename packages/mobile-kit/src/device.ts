@@ -21,6 +21,15 @@ export async function installationId(): Promise<string> {
   return id;
 }
 
+/**
+ * This phone was removed from the account. The old id stays refused for good, so the next sign-in starts as a new
+ * installation, and must ask for the password again: a lost phone may still be signed in in its browser.
+ */
+export async function forgetInstallation(): Promise<void> {
+  await secure.set(KEYS.fresh, "1");
+  await secure.remove(KEYS.installation);
+}
+
 /** What the API needs for a check-in (POST /v1/me/devices); the notification token is added by the caller. */
 export async function checkInBody() {
   return {

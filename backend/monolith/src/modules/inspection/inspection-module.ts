@@ -23,7 +23,7 @@ const itemResultSchema = z.object({
   coverageReason: text(2000),
   severity: severity.nullable(),
   observation: text(4000),
-  photoEvidenceIds: z.array(z.string().max(100)).max(20),
+  photoEvidenceIds: z.array(z.string().max(100)).max(20).transform((ids) => [...new Set(ids)]),
   measurement: text(40),
   noEvidenceReason: text(1000),
 });
@@ -65,6 +65,8 @@ export function inspectionRouter(deps: {
   checklistFor: (jobId: string) => Promise<ChecklistItem[]>;
   opsJobs: AggregateStore<OpsJob>;
   inspectors: AggregateStore<InspectorProfile>;
+  /** The job's files that arrived and passed their checks, with the checklist item each belongs to. */
+  storedPhotos: (jobId: string) => Promise<Map<string, string>>;
 }) {
   const router = Router();
   const inspector = requirePermission("inspector_app.use", "jobs.view");
@@ -129,6 +131,13 @@ export function inspectionRouter(deps: {
         ...check.roomIssues.flatMap(({ room, problems }) => problems.map((m) => ({ field: `rooms.${room.id}`, code: "invalid", message: m }))),
       ]);
     }
+    // Evidence is a stored file, not a number an app sends: each photo must have arrived, for this job and this item.
+    const photos = await deps.storedPhotos(jobId);
+    const missing = checklist.flatMap((item) => {
+      const lost = (stored.data.results[item.id]?.photoEvidenceIds ?? []).filter((e) => photos.get(e) !== item.id).length;
+      return lost ? [{ field: `results.${item.id}`, code: "photo-not-stored", message: `${item.label}: ${lost === 1 ? "a photo is" : `${lost} photos are`} not on the server. Remove ${lost === 1 ? "it" : "them"} and take ${lost === 1 ? "it" : "them"} again.` }] : [];
+    });
+    if (missing.length) throw new ProblemError(422, "photo-not-stored", "Some photos are missing", missing.map((m) => m.message).join(" "), missing);
     const actor = res.locals.actor as Actor;
     const now = new Date().toISOString();
     const job = await deps.opsJobs.get(jobId);

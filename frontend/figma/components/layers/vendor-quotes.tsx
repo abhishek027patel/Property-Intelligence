@@ -85,7 +85,8 @@ function QuoteCard({ q, estimate, onAccept }: { q: CustomerQuote; estimate: Cust
       {q.notes && <p className="acct-muted">{q.notes}</p>}
       <States s={q.vendorStates} />
       {q.status === "ACCEPTED" && <p className="acct-ok">You accepted this quote.</p>}
-      {onAccept && q.status === "SUBMITTED" && <button type="button" className="acct-button" onClick={onAccept}>Accept this quote</button>}
+      {onAccept && q.status === "SUBMITTED" && !q.vendorStates?.platformApproved.yes && <p className="acct-muted">This vendor cannot take on work through us right now.</p>}
+      {onAccept && q.status === "SUBMITTED" && q.vendorStates?.platformApproved.yes && <button type="button" className="acct-button" onClick={onAccept}>Accept this quote</button>}
     </article>
   );
 }
