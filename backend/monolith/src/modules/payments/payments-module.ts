@@ -55,27 +55,34 @@ const recordSchema = z.object({
   note: z.string().max(1000).default(""),
 });
 
+/** Most rows the payment screens get at once. */
+const SHOWN = 500;
+
 export function paymentsRouter(deps: { payments: AggregateStore<PaymentRecord>; jobs: AggregateStore<OpsJob>; gateway?: PaymentGateway }) {
   const router = Router();
 
   router.get("/v1/admin/payments", requirePermission("payments.record", "refunds.complete", "audit.view"), async (req, res) => {
     const jobId = typeof req.query.jobId === "string" ? req.query.jobId : null;
-    const all = (jobId ? await deps.payments.find({ jobId }) : await deps.payments.list()).map((p) => p.data);
+    const all = (jobId ? await deps.payments.find({ jobId }) : await deps.payments.search({ words: [], fields: [], newestBy: "recordedAt", limit: SHOWN })).map((p) => p.data);
     res.json(all.sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)));
   });
 
-  /** Reconciliation view: what each job should have received and what is recorded against it. */
+  /**
+   * Reconciliation view: what each job should have received and what is recorded against it. Every job is checked;
+   * those that do not match come first, then the newest, at most 500 in all (X-Total-Count says how many there are).
+   */
   router.get("/v1/admin/payments/reconciliation", requirePermission("payments.record", "audit.view"), async (_req, res) => {
-    const [jobs, payments] = await Promise.all([deps.jobs.list(), deps.payments.list()]);
+    const [jobs, payments] = await Promise.all([findEvery(deps.jobs, {}), findEvery(deps.payments, {})]);
     const byJob = new Map<string, PaymentRecord[]>();
     for (const { data: p } of payments) byJob.set(p.jobId, [...(byJob.get(p.jobId) ?? []), p]);
-    res.json(
-      jobs.map(({ data: j }) => {
+    jobs.sort((a, b) => b.data.requestedAt.localeCompare(a.data.requestedAt));
+    const rows = jobs.map(({ data: j }) => {
         const mine = byJob.get(j.id) ?? [];
         const b = balance(mine);
         return { jobId: j.id, priceInr: j.priceInr, payment: j.payment, receivedInr: b.receivedInr, refundedInr: b.refundedInr, records: mine.length, matches: matchesRecords(j, b), review: j.paymentReview?.reason ?? null };
-      }),
-    );
+      });
+    res.setHeader("x-total-count", String(rows.length));
+    res.json([...rows.filter((r) => !r.matches || r.review), ...rows.filter((r) => r.matches && !r.review)].slice(0, SHOWN));
   });
 
   router.post("/v1/admin/payments", async (req, res) => {

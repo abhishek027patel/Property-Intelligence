@@ -3,7 +3,8 @@
 Every change writes an event in the same database transaction (`platform.outbox`, one table per business area). Each copy of the API looks for events once a second and claims them first, so one copy sends each message.
 
 - **Failed:** tried again after 10 seconds, then with growing waits of up to an hour, 12 times in about three hours. Handlers that already did their part are remembered (`handled`) and not run again.
-- **Set aside:** after the 12th failure the event gets `failed_at`, and the alert `EventSetAside` fires. Other events carry on.
+- **Delivered:** the record is kept for 90 days, then deleted (once an hour, up to 5,000 per area).
+- **Set aside:** after the 12th failure the event gets `failed_at`, and the alert `EventSetAside` fires. Other events carry on. It is kept until someone deals with it.
 - **A copy that stops halfway:** its claim ends after five minutes and another copy takes over. If it stopped between sending a message and noting it, that one message goes out twice.
 - **A message the e-mail, WhatsApp or push service refused** is logged (`notification failed`, `push failed`) and not tried again: a service that did not answer may still have sent it.
 

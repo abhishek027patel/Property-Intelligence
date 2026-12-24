@@ -304,7 +304,7 @@ export function vendorsRouter(deps: Deps) {
   async function customerRequestView(request: QuoteRequest) {
     const now = new Date().toISOString();
     const quotes = (await findEvery(deps.quotes, { requestId: request.id })).map((q) => q.data).filter((q) => q.status !== "WITHDRAWN");
-    const vendors = new Map((await Promise.all([...new Set(quotes.map((q) => q.vendorId))].map((id) => deps.vendors.get(id)))).filter((v) => v !== null).map((v) => [v.id, v.data]));
+    const vendors = new Map((await deps.vendors.getMany([...new Set(quotes.map((q) => q.vendorId))])).map((v) => [v.id, v.data]));
     const states = new Map(await Promise.all([...vendors.values()].map(async (v) => [v.id, vendorStates(v, await completionsOf(v.id), todayInIndia())] as const)));
     return {
       ...request,

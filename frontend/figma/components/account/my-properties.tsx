@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { MissingDocument } from "@pi/domain/property";
 import { attentionItems, dashboardGroups, nextAction } from "@pi/domain/customer-views";
 import type { JobStatus, PaymentStatus } from "@pi/domain/operations";
 import { formatInr } from "@pi/domain/trust";
@@ -79,19 +78,11 @@ export default function MyProperties() {
     }
   };
 
-  const [missing, setMissing] = useState<Record<string, MissingDocument[]>>({});
-
   useEffect(() => {
     if (!CUSTOMER_ACCOUNTS || !signedIn) return;
     customerApi
       .myProperties()
-      .then((list) => {
-        setRows(list);
-        // Documents still usually needed, per property. A property whose list fails to load is left out, not guessed.
-        void Promise.allSettled(list.map((p) => customerApi.documents(p.id).then((d) => [p.id, d.missing] as const))).then((results) => {
-          setMissing(Object.fromEntries(results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []))));
-        });
-      })
+      .then(setRows)
       .catch((e: unknown) => setError(errorText(e)));
   }, [signedIn]);
 
@@ -163,15 +154,15 @@ export default function MyProperties() {
           </section>
         )}
         {rows && rows.length > 0 && (
-          <Dashboard rows={rows} missing={missing} paying={paying} onPay={(id) => void pay(id)} />
+          <Dashboard rows={rows} paying={paying} onPay={(id) => void pay(id)} />
         )}
       </main>
     </div>
   );
 }
 
-function Dashboard({ rows, missing, paying, onPay }: { rows: MyProperty[]; missing: Record<string, MissingDocument[]>; paying: string | null; onPay: (jobId: string) => void }) {
-  const attention = attentionItems(rows, missing);
+function Dashboard({ rows, paying, onPay }: { rows: MyProperty[]; paying: string | null; onPay: (jobId: string) => void }) {
+  const attention = attentionItems(rows, Object.fromEntries(rows.map((r) => [r.id, r.missingDocuments ?? []])));
   const groups = dashboardGroups(rows);
   const sections: { key: string; title: string; items: MyProperty[] }[] = [
     { key: "progress", title: "In progress", items: groups.inProgress },

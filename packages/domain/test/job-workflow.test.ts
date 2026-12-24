@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apply, availableActions, qaComplete } from "../src/job-workflow.ts";
+import { apply, availableActions, qaComplete, waitingFor } from "../src/job-workflow.ts";
 import type { OpsJob } from "../src/operations.ts";
 
 const NOW = "2026-01-10T09:00:00+05:30";
@@ -92,4 +92,13 @@ test("cancelling a paid job creates a pending refund", () => {
 
 test("cannot cancel once the inspection has started", () => {
   assert.equal(apply(job({ status: "IN_PROGRESS", payment: "PAID" }), { type: "CANCEL", reason: "x" }, "ops", NOW).ok, false);
+});
+
+test("a job says who acts next, and only a finished one has nothing left to do", () => {
+  const open = ["REQUESTED", "SCHEDULED", "IN_PROGRESS", "SUBMITTED", "QA_REVIEW", "APPROVED"] as const;
+  for (const status of open) assert.match(waitingFor(job({ status, payment: "PAID" })) ?? "", /^Waiting for/, status);
+  assert.match(waitingFor(job({ status: "SUBMITTED", payment: "PAID" })) ?? "", /QA/);
+  assert.match(waitingFor(job({ status: "CANCELLED", payment: "REFUND_PENDING" })) ?? "", /refund/);
+  assert.equal(waitingFor(job({ status: "DELIVERED", payment: "PAID" })), null);
+  assert.equal(waitingFor(job({ status: "CANCELLED", payment: "REFUNDED" })), null);
 });

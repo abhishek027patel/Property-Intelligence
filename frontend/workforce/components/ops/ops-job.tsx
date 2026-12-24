@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { OpsJob, QaDecision } from "@pi/domain/operations";
 import { paymentLabel, statusLabel } from "@pi/domain/operations";
 import { useOpsJob } from "@/lib/operations/ops-store";
-import { availableActions, qaComplete, type Action } from "@pi/domain/job-workflow";
+import { availableActions, qaComplete, waitingFor, type Action } from "@pi/domain/job-workflow";
 import { jobActionPermission } from "@pi/domain/access";
 import { formatInr } from "@pi/domain/trust";
 import { amountDue, balance, exactInr } from "@pi/domain/payments";
@@ -92,7 +92,7 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
         <div className="ops-main">
           <section className="ops-panel">
             <h2>Next steps</h2>
-            {actions.length === 0 && <p className="ops-muted">No actions — this job is closed.</p>}
+            {actions.length === 0 && <p className="ops-muted">{waitingFor(job) ?? `Nothing left to do: this job is ${statusLabel[job.status].toLowerCase()}.`}</p>}
             <div className="ops-actions">
               {!usingApi && actions.includes("MARK_PAID") && (
                 <button type="button" className="ops-button" disabled={busy} onClick={() => void run({ type: "MARK_PAID" }, "Payment recorded.")}>

@@ -23,9 +23,10 @@ export default function CustomersSearch() {
     <main className="ops-page">
       <header className="ops-head"><div><p className="ops-kicker">CUSTOMERS & PROPERTIES</p><h1>Properties</h1></div></header>
       <label className="ops-field" style={{ maxWidth: 520 }}><span>Search</span><input className="ops-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Property ID, address, city or customer name" /></label>
+      {data && data.length === 200 && <p className="ops-muted">The newest 200 are shown. Search to find older ones.</p>}
       {error && <p className="ops-message ops-message--bad" role="alert">{error}</p>}
       <TableScroll label="Customers"><table className="ops-table">
-        <thead><tr><th>Property</th><th>Customer</th><th>Address / listing</th><th>Jobs</th><th>Possible duplicates</th><th>Added</th></tr></thead>
+        <thead><tr><th>Property</th><th>Customer</th><th>Address / listing</th><th>Jobs</th><th>Same customer’s duplicates</th><th>Added</th></tr></thead>
         <tbody>
           {data?.length === 0 && <tr><td colSpan={6} className="ops-muted">No properties match.</td></tr>}
           {data?.map((p) => (

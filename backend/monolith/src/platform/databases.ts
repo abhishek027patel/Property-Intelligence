@@ -41,6 +41,9 @@ export class MultiOutbox implements Outbox {
   async claim(): Promise<never> {
     throw new Error("Claim events from each outbox in `parts`");
   }
+  async clearDelivered(olderThanDays: number) {
+    await Promise.all(this.parts.map((o) => o.clearDelivered(olderThanDays)));
+  }
   async markFailed(...args: Parameters<Outbox["markFailed"]>) {
     await Promise.all(this.parts.map((o) => o.markFailed(...args)));
   }

@@ -30,7 +30,7 @@ export type MyPrivacy = {
   needsAcceptance: boolean;
   deletionRequest: DeletionRequest | null;
 };
-export type MyProperty = PropertySummary & { createdAt: string; reportAvailable: boolean; jobs: CustomerJob[] };
+export type MyProperty = PropertySummary & { createdAt: string; reportAvailable: boolean; jobs: CustomerJob[]; /** Documents still usually needed. */ missingDocuments?: MissingDocument[] };
 
 export type IntakeInput = {
   sourceMode: "url" | "address" | "id";

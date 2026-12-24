@@ -4,6 +4,9 @@ import type { ClaimedEvent, Outbox } from "./store.ts";
 
 /** Few enough that a claim cannot run out while a slow provider holds up a batch (each call gives up within 15 s). */
 const BATCH = 10;
+/** How long records of delivered events are kept (decided 25 Dec 2026). Events set aside are kept until someone deals with them. */
+export const KEEP_DELIVERED_DAYS = 90;
+const CLEAR_EVERY_MS = 60 * 60 * 1000;
 const LEASE_SECONDS = 5 * 60;
 /** With the waits below, an event is tried for about three hours before it is set aside. */
 export const MAX_ATTEMPTS = 12;
@@ -23,6 +26,7 @@ export class OutboxRelay {
   private running = new Map<Outbox, Promise<number>>();
   private stopping = false;
   private lastWarning = 0;
+  private lastClear = new Map<Outbox, number>();
 
   constructor(outboxes: Outbox | Outbox[], bus: EventBus) {
     this.outboxes = Array.isArray(outboxes) ? outboxes : [outboxes];
@@ -48,6 +52,10 @@ export class OutboxRelay {
         const batch = await outbox.claim(BATCH, LEASE_SECONDS);
         if (batch.length === 0) break;
         for (const claimed of batch) if (await this.deliver(outbox, claimed)) delivered++;
+      }
+      if (!this.stopping && Date.now() - (this.lastClear.get(outbox) ?? 0) > CLEAR_EVERY_MS) {
+        this.lastClear.set(outbox, Date.now());
+        await outbox.clearDelivered(KEEP_DELIVERED_DAYS);
       }
     } catch (error) {
       if (Date.now() - this.lastWarning > 60_000) {

@@ -3,13 +3,13 @@ import { z } from "zod";
 import type { StoredDocument } from "../../domain/documents.ts";
 import type { OpsJob } from "../../domain/operations.ts";
 import type { PropertyWorkspace } from "../../domain/property.ts";
-import { duplicateCandidates, mergeProblem, searchProperties, type PropertyRecordView } from "../../domain/property-records.ts";
+import { duplicateCandidates, duplicateSearch, mergeProblem, type PropertyRecordView } from "../../domain/property-records.ts";
 import type { SupportCase } from "../../domain/support.ts";
 import { param, parse, requirePermission } from "../../http/middleware.ts";
 import { notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
-import { findEvery, type AggregateStore } from "../../platform/store.ts";
+import { findEvery, MAX_PAGE, type AggregateStore } from "../../platform/store.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 
 /** Customers & properties (SSOT 140.4): search, one property's full record, duplicate detection and merge. */
@@ -30,26 +30,27 @@ export function propertiesAdminRouter(deps: Deps) {
   const router = Router();
   const canView = requirePermission("customers.view");
 
-  async function customerNames(): Promise<Record<string, string>> {
-    const names: Record<string, string> = {};
-    for (const j of await deps.jobs.list()) if (j.data.customerId) names[j.data.customerId] = j.data.customerName;
-    return names;
-  }
-
+  /** The newest 200 that match. The search runs in the database; only the page's own jobs and customers are read. */
   router.get("/v1/admin/properties", canView, async (req, res) => {
-    const q = typeof req.query.q === "string" ? req.query.q.slice(0, 120) : "";
-    const [properties, jobs, names] = await Promise.all([deps.properties.list(), deps.jobs.list(), customerNames()]);
-    const all = properties.map((p) => view(p.data));
+    const words = (typeof req.query.q === "string" ? req.query.q.slice(0, 120) : "").split(/\s+/).filter(Boolean).slice(0, 8);
+    // Customer names live with the bookings: whose name holds each word?
+    const named = await Promise.all(words.map(async (w) => (await deps.jobs.search({ words: [w], fields: ["customerName"], newestBy: "requestedAt", limit: MAX_PAGE })).flatMap((j) => j.data.customerId ?? [])));
+    const found = (await deps.properties.search({ words, fields: ["id", "title", "location", "source"], orIn: { field: "createdBy", values: named.map((ids) => [...new Set(ids)]) }, newestBy: "createdAt", limit: 200 })).map((p) => view(p.data));
+    const customers = [...new Set(found.map((p) => p.createdBy))];
+    const [jobs, customerJobs, theirs] = await Promise.all([deps.jobs.findIn("propertyId", found.map((p) => p.id)), deps.jobs.findIn("customerId", customers), deps.properties.findIn("createdBy", customers)]);
+    const jobCount = new Map<string, number>();
+    for (const { data: j } of jobs) jobCount.set(j.propertyId, (jobCount.get(j.propertyId) ?? 0) + 1);
+    const names = new Map(customerJobs.map(({ data: j }) => [j.customerId, j.customerName]));
+    const byCustomer = new Map<string, PropertyRecordView[]>();
+    for (const { data } of theirs) byCustomer.set(data.createdBy, [...(byCustomer.get(data.createdBy) ?? []), view(data)]);
     res.json(
-      searchProperties(all, q, names)
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .slice(0, 200)
-        .map((p) => ({
-          ...p,
-          customerName: names[p.createdBy] ?? null,
-          jobs: jobs.filter((j) => j.data.propertyId === p.id).length,
-          possibleDuplicates: p.mergedInto ? 0 : duplicateCandidates(p, all).length,
-        })),
+      found.map((p) => ({
+        ...p,
+        customerName: names.get(p.createdBy) ?? null,
+        jobs: jobCount.get(p.id) ?? 0,
+        // The same customer's, which staff can merge. Likenesses with other customers' records are on the property's page.
+        possibleDuplicates: p.mergedInto ? 0 : duplicateCandidates(p, byCustomer.get(p.createdBy) ?? []).length,
+      })),
     );
   });
 
@@ -57,16 +58,16 @@ export function propertiesAdminRouter(deps: Deps) {
     const id = param(req, "propertyId");
     const stored = await deps.properties.get(id);
     if (!stored) throw notFound(`Property ${id}`);
-    // This property's rows only; duplicate candidates are other records in the same city.
-    const [sameCity, jobs, docs, cases, workspace, customerJobs] = await Promise.all([
-      deps.properties.findText("location", stored.data.location),
+    // This property's rows only, and the records that share enough words with it to be a duplicate.
+    const [alike, jobs, docs, cases, workspace, customerJobs] = await Promise.all([
+      deps.properties.search({ ...duplicateSearch(stored.data.source), fields: ["source"], newestBy: "createdAt", limit: MAX_PAGE }),
       deps.jobs.find({ propertyId: id }),
       deps.documents.find({ propertyId: id, stored: true }),
       deps.cases.find({ propertyId: id }),
       deps.workspaces.get(id),
       deps.jobs.find({ customerId: stored.data.createdBy }, { limit: 1 }),
     ]);
-    const all = [...sameCity.map((p) => view(p.data)), ...(sameCity.some((p) => p.id === id) ? [] : [view(stored.data)])];
+    const all = alike.map((p) => view(p.data));
     res.json({
       property: stored.data,
       customerName: customerJobs[0]?.data.customerName ?? null,
@@ -74,7 +75,7 @@ export function propertiesAdminRouter(deps: Deps) {
       jobs: jobs.map((j) => j.data),
       documents: docs.map((d) => d.data),
       cases: cases.map((c) => c.data),
-      duplicates: duplicateCandidates(view(stored.data), all).map((d) => ({ ...d, property: all.find((p) => p.id === d.id) })),
+      duplicates: duplicateCandidates(view(stored.data), all).slice(0, 20).map((d) => ({ ...d, property: all.find((p) => p.id === d.id) })),
     });
   });
 
