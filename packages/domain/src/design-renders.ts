@@ -11,7 +11,7 @@ import { TIMES, type TimeOfDay } from "./design-lights.ts";
 export const RENDER_STATES = ["QUEUED", "RENDERING", "READY", "FAILED", "DELETED"] as const;
 export type RenderState = (typeof RENDER_STATES)[number];
 /** Part of what makes an image the same: raise it when the worker's pictures would look different. */
-export const RENDER_LOOK = "1";
+export const RENDER_LOOK = "2";
 export const RENDER_SIZE = { width: 1600, height: 900 } as const;
 export const RENDER_LABEL = "Conceptual image";
 /** Tries for one image; how long a worker may keep it; how long it may wait to be started. */

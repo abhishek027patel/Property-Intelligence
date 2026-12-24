@@ -17,6 +17,9 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import detail  # noqa: E402 - Blender does not look for modules beside its script
+
 folder = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else sys.argv[1]
 S = json.loads(sys.stdin.buffer.readline())
 DOTS = {p["name"]: (p["size"], sys.stdin.buffer.read(p["bytes"])) for p in S["pictures"]}
@@ -290,7 +293,9 @@ GLOW = {"DAY": 2.0, "EVENING": 9.0, "NIGHT": 6.0}[TIME]
 HOME = Matrix.Identity(4)
 for k, b in enumerate(S["shell"]):
     block(slimmer(b, k % 24), HOME, b["hidden"])
+NEAR = []
 for i in S["items"]:
+    had = set(bpy.data.objects) if i["near"] else set()
     base = Matrix.Translation(way((i["x"], i["up"], i["z"]))) @ Matrix.Rotation(i["turn"], 4, "Z")
     drawn = False
     if i["model"] and os.path.exists(os.path.join(folder, f"{i['model']['productId']}.glb")):
@@ -299,9 +304,24 @@ for i in S["items"]:
             drawn = True
         except Exception as e:  # noqa: BLE001 - the plain shape is shown instead, as in the 3D view
             print("model not used:", type(e).__name__)
+    how = i["detail"]
+    maker = detail.Maker(base)
+    if how:
+        # As for a block: not in the way of a camera that stands inside it.
+        q = base.inverted() @ EYE
+        maker.hide = abs(q.x) < how["w"] / 2 + 0.06 and abs(q.y) < how["d"] / 2 + 0.06 and q.z < how["h"] + 0.06
+    if not drawn and how and how["type"] in detail.KINDS:
+        detail.KINDS[how["type"]](maker, how)
+        drawn = True
     if not drawn:
         for k, b in enumerate(i["blocks"]):
             block(slimmer(b, k), base)
+    for a in i["decor"]:
+        detail.DECOR[a["kind"]](detail.Maker(base @ Matrix.Translation((a["x"], a["y"], a["z"])), maker.hide), a)
+    if i["near"]:
+        NEAR += [o for o in bpy.data.objects if o not in had]
+for a in S["decor"]:
+    detail.DECOR[a["kind"]](detail.Maker(Matrix.Translation(way((a["x"], a["up"], a["z"]))) @ Matrix.Rotation(a["turn"], 4, "Z")), a)
 for s in S["sheets"]:
     at, u, v, n = (Vector(s[k]) for k in ("at", "u", "v", "n"))
     points = [at, at + u * s["w"], at + u * s["w"] + v * s["h"], at + v * s["h"]]
@@ -318,7 +338,9 @@ if S["covered"]:
     p.inputs["Base Color"].default_value = linear("#7E8E78")
     p.inputs["Roughness"].default_value = 1
     tree.links.new(p.outputs[0], out.inputs["Surface"])
-    place("ground", [(-400, -0.35, -400), (400, -0.35, -400), (400, -0.35, 400), (-400, -0.35, 400)], [(3, 2, 1, 0)], (), m, HOME)
+    # From inside, the view through a window is the photo of the sky below.
+    ob = place("ground", [(-400, -0.35, -400), (400, -0.35, -400), (400, -0.35, 400), (-400, -0.35, 400)], [(3, 2, 1, 0)], (), m, HOME)
+    ob.visible_camera = ob.visible_glossy = not S["inside"]
 
 # ---------- Light ----------
 sun = bpy.data.lights.new("sun", "SUN")
@@ -375,7 +397,14 @@ tree.links.new(plain.outputs[0], mix.inputs[2])
 if not S["covered"]:
     tree.links.new(path.outputs["Is Camera Ray"], mix.inputs[0])
 else:
-    mix.inputs[0].default_value = 0
+    # What you see through a window is a photo of open country (Poly Haven, CC0). The light in the room stays that of the sky.
+    view = node(tree, "ShaderNodeTexEnvironment", image=bpy.data.images.load(os.path.join(detail.HERE, "models", "park.exr")))
+    dusk = node(tree, "ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY")
+    dusk.inputs["Factor"].default_value = 1
+    dusk.inputs[7].default_value = {"DAY": (1, 1, 1, 1), "EVENING": (0.42, 0.56, 1, 1), "NIGHT": (0.25, 0.4, 1, 1)}[TIME]
+    tree.links.new(view.outputs[0], dusk.inputs[6])
+    tree.links.new(dusk.outputs[2], plain.inputs["Color"])
+    tree.links.new(path.outputs["Is Camera Ray"], mix.inputs[0])
 tree.links.new(mix.outputs[0], out.inputs["Surface"])
 
 # ---------- Camera ----------
@@ -410,7 +439,7 @@ c.use_denoising, c.denoiser = True, "OPENIMAGEDENOISE"
 c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transparent_max_bounces = 10, 6, 4, 16
 c.sample_clamp_indirect = 6
 c.caustics_reflective = c.caustics_refractive = False
-c.use_adaptive_sampling, c.adaptive_threshold = True, 0.02
+c.use_adaptive_sampling, c.adaptive_threshold = True, 0.025
 r.use_persistent_data = True
 scene.view_settings.view_transform = "Standard"
 
@@ -430,11 +459,21 @@ middle = float(np.percentile(light, 55)) if len(light) else 0.1
 # In the film, not in the picture's look, so the words on it stay as bright as they are.
 c.film_exposure = max(0.02, min(250, goal / max(1e-4, middle)))
 print("exposure:", round(c.film_exposure, 3))
+if S["covered"]:
+    # Bright outside, but still to be seen, as in a photo made from two exposures.
+    seen = np.empty(len(view.image.pixels), dtype=np.float32)
+    view.image.pixels.foreach_get(seen)
+    seen = seen.reshape(view.image.size[1], view.image.size[0], -1)[view.image.size[1] // 3 :, :, :3]
+    plain.inputs["Strength"].default_value = {"DAY": 1.15, "EVENING": 0.3, "NIGHT": 0.03}[TIME] / max(1e-4, float(np.nanmedian(seen)) * c.film_exposure)
 
 r.resolution_x, r.resolution_y = S["size"]
 c.samples = S["samples"]
 scene.view_settings.view_transform = "AgX"
 scene.view_settings.look = "AgX - Medium High Contrast"
+if S["inside"] and TIME == "DAY":
+    # The sky is blue light: a camera set to daylight in a room takes that out.
+    scene.view_settings.use_white_balance = True
+    scene.view_settings.white_balance_temperature = 6900
 r.image_settings.file_format, r.image_settings.quality = "JPEG", 92
 for k in [k for k in dir(r) if k.startswith("use_stamp_")]:
     setattr(r, k, False)
@@ -444,3 +483,34 @@ r.stamp_note_text, r.stamp_font_size = S["label"], max(12, S["size"][1] // 45)
 r.stamp_foreground, r.stamp_background = (1, 1, 1, 1), (0, 0, 0, 0.7)
 r.filepath = os.path.join(folder, "out.jpg")
 bpy.ops.render.render(write_still=True)
+
+if S["layers"] and NEAR:
+    # The pieces in front apart: first their outline, then the same picture without them. layers.py puts the room behind them into the first picture.
+    shown = {o for o in NEAR if o.visible_camera}
+    seen, usual = {o: o.is_holdout for o in bpy.data.objects}, (c.samples, c.max_bounces, r.use_stamp)
+    for o in bpy.data.objects:
+        o.is_holdout = o not in shown
+    r.film_transparent, r.use_stamp = True, False
+    c.samples, c.use_denoising, c.max_bounces = 32, False, 0
+    r.image_settings.file_format, r.image_settings.color_mode = "PNG", "RGBA"
+    r.filepath = os.path.join(folder, "near.png")
+    bpy.ops.render.render(write_still=True)
+    mask = bpy.data.images.load(r.filepath)
+    dots = np.empty(len(mask.pixels), dtype=np.float32)
+    mask.pixels.foreach_get(dots)
+    ys, xs = np.nonzero(dots.reshape(mask.size[1], mask.size[0], 4)[:, :, 3] > 0.002)
+    for o, was in seen.items():
+        o.is_holdout = was
+    for o in shown:
+        o.hide_render = True
+    r.film_transparent, c.use_denoising = False, True
+    c.samples, c.max_bounces, r.use_stamp = usual
+    # Only where the pieces were: the rest is the picture above.
+    r.use_border, r.use_crop_to_border = True, False
+    pad = 0.01
+    r.border_min_x, r.border_max_x = max(0, xs.min() / mask.size[0] - pad), min(1, xs.max() / mask.size[0] + pad)
+    r.border_min_y, r.border_max_y = max(0, ys.min() / mask.size[1] - pad), min(1, ys.max() / mask.size[1] + pad)
+    r.film_transparent = False
+    r.image_settings.file_format = "PNG"
+    r.filepath = os.path.join(folder, "back.png")
+    bpy.ops.render.render(write_still=True)

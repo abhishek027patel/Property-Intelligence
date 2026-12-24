@@ -72,8 +72,39 @@ function openingZones(data: DesignData, windows: boolean) {
     });
 }
 
+/** What a piece belongs with. */
+export const GOES_WITH: Partial<Record<ItemType, readonly ItemType[]>> = {
+  CHAIR: ["DINING_TABLE", "DESK"], NIGHTSTAND: ["BED_KING", "BED_QUEEN", "BED_SINGLE"], COFFEE_TABLE: ["SOFA"], RUG: ["SOFA", "BED_KING", "BED_QUEEN", "BED_SINGLE"],
+};
 /**
- * The first place in the room where the item fits: back to a wall, clear of doors, with nobody's door space blocked;
+ * Where people put these: chairs around a table, bedside tables on both sides of the bed, a coffee table and a rug in front
+ * of the sofa. Best first; findSpot() still checks each of them.
+ */
+function besidePartner(others: readonly DesignItem[], item: DesignItem): DesignItem[] {
+  const out: DesignItem[] = [];
+  for (const type of GOES_WITH[item.type] ?? []) for (const p of others.filter((i) => i.type === type)) {
+    /** By the partner's own directions: across its width from its middle, and forward from its back. The turn is the piece's, seen from the partner. */
+    const put = (across: number, forward: number, turn: Rotation) => {
+      const f = footprint(p), rotation = ((p.rotation + turn) % 360) as Rotation, g = footprint({ ...item, rotation }), mid = { x: f.x + f.w / 2, y: f.y + f.h / 2 }, on = forward - p.depth / 2;
+      const [dx, dy] = p.rotation === 0 ? [across, on] : p.rotation === 180 ? [-across, -on] : p.rotation === 90 ? [-on, across] : [on, -across];
+      out.push({ ...item, rotation, x: Math.round(mid.x + dx - g.w / 2), y: Math.round(mid.y + dy - g.h / 2) });
+    };
+    const W = p.width, D = p.depth, w = item.width, d = item.depth;
+    if (item.type === "NIGHTSTAND") for (const s of [-1, 1]) put(s * (W / 2 + w / 2 + 40), d / 2, 0);
+    else if (item.type === "COFFEE_TABLE") put(0, D + 400 + d / 2, 0);
+    else if (item.type === "RUG") put(0, type === "SOFA" ? D - 150 + d / 2 : D, 0);
+    else if (type === "DESK") put(0, D + d / 2 + 20, 180);
+    else {
+      const n = Math.max(1, Math.floor(W / 600));
+      for (let k = 0; k < n; k++) for (const front of [true, false]) put(((k + 0.5) / n - 0.5) * W, front ? D + d / 2 + 10 : -d / 2 - 10, front ? 180 : 0);
+      for (const s of [-1, 1]) put(s * (W / 2 + d / 2 + 10), D / 2, s < 0 ? 270 : 90);
+    }
+  }
+  return out;
+}
+
+/**
+ * The first place in the room where the item fits: beside what it belongs with, or back to a wall, clear of doors, with nobody's door space blocked;
  * then the same with door space or a covered window ignored. `avoid` is a place not to choose again; `wall` keeps to one wall.
  */
 export function findSpot(data: DesignData, room: DesignRoom, item: DesignItem, opts: { avoid?: { x: number; y: number }; wall?: Wall | null } = {}): DesignItem | null {
@@ -112,6 +143,12 @@ export function findSpot(data: DesignData, room: DesignRoom, item: DesignItem, o
       else add(270, room.x, room.y + s);
     }
   }
+  const inside = (z: { x: number; y: number; w: number; h: number }) => z.x >= room.x && z.y >= room.y && z.x + z.w <= room.x + room.width && z.y + z.h <= room.y + room.depth;
+  if (!wall) for (const c of besidePartner(others, item)) {
+    const f = footprint(c), check = checkDesign(local(c), { base: data });
+    if ((avoid && Math.abs(c.x - avoid.x) < 100 && Math.abs(c.y - avoid.y) < 100) || !inside(f) || (!overlay && doors.some((z) => f.x < z.x + z.w && z.x < f.x + f.w && f.y < z.y + z.h && z.y < f.y + f.h))) continue;
+    if (!check.errors.length && check.warnings.filter((w) => w.code === "front-clearance").length <= blockedBefore) return c;
+  }
   let fallback: DesignItem | null = null;
   for (const c of candidates) {
     if (avoid && Math.abs(c.x - avoid.x) < 600 && Math.abs(c.y - avoid.y) < 600) continue;
@@ -123,7 +160,7 @@ export function findSpot(data: DesignData, room: DesignRoom, item: DesignItem, o
     if (check.warnings.filter((w) => w.code === "front-clearance").length <= blockedBefore) {
       // Room to stand in front, even for items with no doors of their own (a sofa facing a wall 10 cm away is no use).
       const z = frontZone(c, 500);
-      const free = overlay || (z.x >= room.x && z.y >= room.y && z.x + z.w <= room.x + room.width && z.y + z.h <= room.y + room.depth);
+      const free = overlay || inside(z);
       if (free && !windows.some(on)) return c;
     }
     fallback ??= c;

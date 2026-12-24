@@ -5,6 +5,7 @@
   "description": "A saved design (@pi/domain/design) shown in 3D: walls, floors and furniture worked out as plain numbers (./scene), and a React component that draws them with three.js (./view). It never keeps its own copy of the design.",
   "exports": {
     "./scene": "./src/scene.ts",
+    "./walls": "./src/walls.ts",
     "./patterns": "./src/patterns.ts",
     "./view": "./src/view-3d.tsx"
   },

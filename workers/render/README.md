@@ -4,7 +4,7 @@ Makes the photo-quality images of the Design Studio (`docs/product/studio-3d-pla
 
 1. It asks the API for work: `POST /v1/render-jobs/claim`. Nothing can call the worker, so it can stand on any machine, such as a rented one with a graphics card.
 2. `src/scene-file.ts` builds the scene with the code the 3D view uses (`@pi/design-3d/scene` and `/patterns`), so furniture, finishes, lights and the sun are the same.
-3. `scene.py` has Blender (Cycles) draw it and writes “Conceptual image” on it. It sets the brightness from a small test picture first.
+3. `scene.py` has Blender (Cycles) draw it and writes “Conceptual image” on it. `detail.py` makes the furniture, appliances and plants as they look in a photo, in the size and colours of the design; `src/detail.ts` decides how each is made and which small decoration is added (curtains, books, lamps). A kind that `detail.py` does not know is drawn from the plain shapes of the 3D view. It sets the brightness from a small test picture first.
 4. The image goes to the API. The plan is handed to Blender directly and never written to disk.
 
 The worker never learns whose home it is: the API sends sizes, kinds and looks, without the customer, the design's name or any name that was typed.
@@ -39,6 +39,15 @@ RENDER_PROGRAM=python3 pnpm --filter @pi/render-worker sample /tmp/out LIVING EV
 
 When a change makes the pictures look different, raise `RENDER_LOOK` in `packages/domain/src/design-renders.ts`: old images are then not taken for new ones.
 
+## The start page's pictures
+
+```sh
+RENDER_PROGRAM=python3 pnpm --filter @pi/render-worker start-page /tmp/pictures 40     # SMALL=1 for a quick look
+python3 workers/render/layers.py /tmp/pictures frontend/studio/public/story            # needs Pillow
+```
+
 ## Licence
 
-Blender is GPL. `scene.py` uses its Python interface, so that one file is GPL-2.0-or-later. It runs as its own program and shares no code with the rest of the platform.
+The plants, vases and the sky in `models/` are CC0 (`models/README.md`). Furniture and appliances are our own shapes, not copies of products.
+
+Blender is GPL. `scene.py` and `detail.py` use its Python interface, so those two files are GPL-2.0-or-later. They run as their own program and share no code with the rest of the platform.
