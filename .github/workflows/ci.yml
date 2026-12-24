@@ -454,11 +454,23 @@ jobs:
       - name: Render kustomize overlays and validate against the Kubernetes schemas
         run: |
           for f in devops/kubernetes/overlays/local/*.env.example; do cp "$f" "${f%.example}"; done
-          for dir in base overlays/local overlays/production; do
+          # Production as it will be with the Studio open, so that the switch works on the day it is needed.
+          cp -r devops/kubernetes/overlays/production devops/kubernetes/overlays/production-studio
+          sed -i 's|^# components:|components:|; s|^#   - ../../components/studio|  - ../../components/studio|' devops/kubernetes/overlays/production-studio/kustomization.yaml
+          for dir in base overlays/local overlays/production overlays/production-studio; do
             echo "== $dir"
             kubectl kustomize "devops/kubernetes/$dir" > "/tmp/k8s-${dir//\//-}.yaml"
             docker run --rm -i ghcr.io/yannh/kubeconform:v0.6.7-alpine -strict -summary - < "/tmp/k8s-${dir//\//-}.yaml"
           done
+          # Everything has its namespace; the Studio is closed in production and opened by its component.
+          ruby -ryaml -e '
+            docs = ->(f) { YAML.load_stream(File.read("/tmp/k8s-overlays-#{f}.yaml")).compact }
+            closed, open = docs["production"], docs["production-studio"]
+            [closed, open].each { |all| all.each { |d| abort("no namespace: #{d["kind"]} #{d["metadata"]["name"]}") unless d["kind"] == "Namespace" || d["metadata"]["namespace"] == "property-intelligence" } }
+            config = ->(all) { all.find { |d| d["kind"] == "ConfigMap" && d["metadata"]["name"] == "pi-api-config" }["data"] }
+            abort("the Studio is open") if config[closed]["STUDIO_ENABLED"] || closed.any? { |d| d["metadata"]["name"] =~ /studio|render/ }
+            abort("the Studio is not opened") unless config[open]["STUDIO_ENABLED"] == "true" && config[open]["CORS_ORIGINS"].include?("https://studio.example.com")
+            puts "#{closed.size} objects; with the Studio #{open.size}"'
 
   # One check for the whole run: passes when every job that was needed passed (skipped = not needed). Make this the
   # required check in the repository ruleset, so merging waits for whatever this change needed.

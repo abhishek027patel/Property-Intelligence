@@ -1,0 +1,35 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: frontend-studio }
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: frontend-studio } }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-studio-to-api }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: backend-api }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app.kubernetes.io/name, operator: In, values: [frontend-studio, render-worker] }
+      ports:
+        - { port: 8080, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-studio-to-customer-keycloak }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: keycloak-customers }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: frontend-studio }
+      ports:
+        - { port: 8080, protocol: TCP }

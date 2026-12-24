@@ -1,0 +1,24 @@
+# Opens the Design Studio (README.md, "Opening the Studio"). Not part of any overlay until the owner decides so.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - frontend-studio.yaml
+  - render-worker.yaml
+  - policies.yaml
+  - ingress.yaml
+patches:
+  # The API's switch, and the Studio's address among those a browser may call from.
+  - target: { kind: ConfigMap, name: pi-api-config }
+    patch: |-
+      - op: add
+        path: /data/STUDIO_ENABLED
+        value: "true"
+      - op: replace
+        path: /data/CORS_ORIGINS
+        value: https://app.example.com,https://staff.example.com,https://partners.example.com,https://studio.example.com
+  # The image worker's token, from its own secret.
+  - target: { kind: Deployment, name: backend-api }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value: { secretRef: { name: pi-render-secrets } }

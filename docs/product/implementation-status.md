@@ -833,3 +833,12 @@ Not done: if text search gets slow far above 100,000 properties, add a trigram i
 👤 At deployment: check one upload with the storage provider you choose (the size is signed). In the bucket, also add a rule that deletes unfinished multipart uploads after 7 days.
 
 Not done: 3D files that staff started to upload for the catalogue and did not finish have no record, so they are not cleaned up.
+
+## 63. Fixes from the application audit, step 5, part 3: the Studio can be deployed — 25 Dec 2026
+
+- ✅ **Kubernetes setup for the Design Studio and its image worker** (`devops/kubernetes/components/studio`): website, worker, address, network rules, 12 MB for photos and finished images only. Still closed: no overlay uses it until the owner uncomments two lines. CI renders production both ways and checks that the Studio is closed in one and open in the other.
+- ✅ **Production files have their namespace.** Addresses, backup and automatic scaling would have landed in the `default` namespace, away from the apps they belong to.
+
+👤 To open the Studio: `devops/kubernetes/README.md`, “Opening the Studio”.
+
+Not done: tried on a real cluster (there is none yet), with a 9 MB photo.
