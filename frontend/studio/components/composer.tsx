@@ -1,6 +1,7 @@
 "use client";
 
 import type { FormEvent, ReactNode, Ref } from "react";
+import { useVoice } from "./voice";
 
 type Props = {
   value: string; onChange: (v: string) => void; onSubmit: (e: FormEvent) => void; busy: boolean; label: string; placeholder: string; button: string;
@@ -13,9 +14,11 @@ type Props = {
 
 /** The message box on both screens. Enter sends, Shift+Enter makes a new line; not while an input method is composing. */
 export default function Composer({ value, onChange, onSubmit, busy, label, placeholder, button, maxLength, big = false, ref, onPhoto, photo }: Props) {
+  const voice = useVoice(value, onChange, maxLength);
   return (
-    <form className={big ? "st-composer big" : "st-composer"} onSubmit={onSubmit}>
+    <form className={big ? "st-composer big" : "st-composer"} onSubmit={(e) => { voice.cancel(); onSubmit(e); }}>
       {photo}
+      {voice.panel}
       {onPhoto && (
         <label className="st-attach">
           <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onPhoto(f); }} />
@@ -33,7 +36,10 @@ export default function Composer({ value, onChange, onSubmit, busy, label, place
           }
         }}
       />
-      <button type="submit" className="st-button" disabled={busy || (!value.trim() && !photo)}>{button}</button>
+      <div className="st-send">
+        {voice.button}
+        <button type="submit" className="st-button" disabled={busy || (!value.trim() && !photo)}>{button}</button>
+      </div>
     </form>
   );
 }

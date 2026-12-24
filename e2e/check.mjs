@@ -195,6 +195,52 @@ for (const path of target.pages) {
   }
 }
 
+// Speaking a message (Studio), with a stand-in for the browser's speech service: consent first, words in the box, nothing sent.
+if (app === "studio") {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } }), where = "voice";
+  const expect = (ok, what) => { if (!ok) fail(where, what); };
+  await page.addInitScript(() => {
+    window.__voice = { live: null, starts: 0 };
+    class Fake {
+      static available() { return Promise.resolve("unavailable"); }
+      start() { window.__voice.live = this; window.__voice.starts++; }
+      stop() { window.__voice.live = null; this.onend?.(); }
+      abort() { window.__voice.live = null; this.onend?.(); }
+    }
+    window.SpeechRecognition = window.webkitSpeechRecognition = Fake;
+  });
+  const hear = (...parts) => page.evaluate((p) => window.__voice.live?.onresult({ results: p.map((transcript) => [{ transcript }]) }), parts);
+  const listening = () => page.evaluate(() => Boolean(window.__voice.live));
+  const response = await page.goto(base, { waitUntil: "networkidle" });
+  expect(/microphone=\(self\)/.test(response.headers()["permissions-policy"] ?? ""), "the page may not use the microphone");
+  const mic = page.locator(".st-mic"), box = page.locator("textarea").first();
+  await mic.click();
+  expect(!(await listening()), "listens before the customer agreed");
+  await page.screenshot({ path: `${outDir}voice-consent.jpg`, type: "jpeg", quality: 70 });
+  await page.getByRole("button", { name: "I agree, start listening" }).click();
+  expect(await listening(), "does not listen after the customer agreed");
+  await hear("a calm two");
+  await hear("a calm two BHK in light oak");
+  await page.waitForTimeout(100);
+  expect((await box.inputValue()) === "A calm 2BHK in light oak", `wrong text: ${await box.inputValue()}`);
+  expect((await mic.getAttribute("aria-pressed")) === "true", "the button does not show that it listens");
+  await page.screenshot({ path: `${outDir}voice-listening.jpg`, type: "jpeg", quality: 70 });
+  await page.keyboard.press("Escape");
+  expect(!(await listening()) && page.url() === new URL(base).href, "Escape does not stop it, or the message was sent");
+  await mic.click();
+  await page.waitForTimeout(100);
+  expect(await listening(), "asks for agreement again");
+  await box.press("End");
+  await box.pressSequentially("!");
+  await page.waitForTimeout(100);
+  expect(!(await listening()), "goes on listening while someone types");
+  await mic.click();
+  await page.waitForTimeout(100);
+  await page.evaluate(() => { const v = window.__voice.live; v.onerror({ error: "not-allowed" }); v.onend(); });
+  expect(await page.getByText("The microphone is blocked").isVisible(), "does not say that the microphone is blocked");
+  await page.close();
+}
+
 // Reduced motion: the home page shows everything without animation (no element left transparent).
 {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
