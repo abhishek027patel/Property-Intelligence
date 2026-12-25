@@ -60,6 +60,19 @@ Every service writes events to its own **outbox table in the same transaction** 
 Events follow the envelope in SSOT 101 and the names in `docs/architecture/bounded-contexts.md`.
 No service calls another synchronously in a chain (SSOT 48).
 
+## When something does not answer (SSOT 74, A.42)
+
+| Where | Time limit | Circuit breaker |
+|---|---|---|
+| Gateway → services | 5 s to connect, 75 s without a sign of life | YARP's passive health check: ten requests in a minute, half without an answer, then 30 s pause; one JSON problem for the caller |
+| inspection-service → Razorpay | 20 s | `payments/CircuitBreaker.java` |
+| evidence-, document-service → file storage | 30 s | `breaker.py` |
+| ai-service → AI provider | 60 s | `breaker.py` |
+| document-service → other services | 20 s | `breaker.py`, one per service |
+| Gateway → Keycloak's admin API | 10 s | none: only staff pages wait for it |
+
+The breakers follow `backend/monolith/src/platform/circuit-breaker.ts`: five failures in a minute, then 30 s pause, then one call tries it. The Kong option has the same time limits but no breaker; run YARP in production.
+
 ## Shared rules
 
 The job workflow (`inspection-service/.../Workflow.java`) is a direct port of
@@ -81,10 +94,10 @@ The job workflow (`inspection-service/.../Workflow.java`) is a direct port of
 
 | Service | Command |
 |---|---|
-| property-service, inspection-service | `mvn -B test` |
+| property-service, inspection-service | `mvn -B test`; with `STARTUP_TEST=true` and `DATABASE_URL` (an empty database) also a start on real PostgreSQL |
 | document-service | `pip install -r requirements.txt && python manage.py test` |
 | evidence-service, ai-service | `pip install -r requirements-dev.txt && pytest` |
 | notification-service | `pnpm --filter @pi/notification-service test` |
-| gateway | `dotnet build` |
+| gateway | `dotnet test ../gateway-tests` |
 
 CI (`.github/workflows/ci.yml`) runs all of these and builds every image.

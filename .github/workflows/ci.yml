@@ -405,6 +405,8 @@ jobs:
           cmp backend/monolith/src/fixtures/sample-workspace.json backend/microservices/property-service/src/main/resources/sample-workspace.json
           cmp backend/monolith/src/fixtures/sample-inspection.json backend/microservices/inspection-service/src/main/resources/sample-inspection.json
           cmp backend/microservices/evidence-service/app/storage.py backend/microservices/document-service/documents/storage.py
+          cmp backend/microservices/evidence-service/app/breaker.py backend/microservices/document-service/documents/breaker.py
+          cmp backend/microservices/evidence-service/app/breaker.py backend/microservices/ai-service/app/breaker.py
           cmp backend/microservices/evidence-service/app/actor.py backend/microservices/ai-service/app/actor.py
           cmp backend/microservices/evidence-service/app/internal.py backend/microservices/ai-service/app/internal.py
           cmp backend/microservices/evidence-service/app/audit.py backend/microservices/document-service/documents/audit.py

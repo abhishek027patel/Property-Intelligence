@@ -7,6 +7,7 @@ import urllib.request
 from collections.abc import Callable
 from urllib.parse import quote
 
+from .breaker import CircuitBreaker, CircuitOpen, unwell
 from .llm import Completion, LLMProvider, Message, NotConfiguredProvider
 
 PROVIDERS = ("openai", "anthropic", "gemini", "openai-compatible")
@@ -19,7 +20,8 @@ class ProviderError(Exception):
     """Provider failed. The message never contains the API key or the provider's raw response."""
 
     def __init__(self, provider: str, status: int):
-        reason = {401: "rejected the credentials (check LLM_API_KEY)", 403: "rejected the credentials (check LLM_API_KEY)", 429: "is rate limiting requests"}.get(status, f"returned an error ({status})")
+        reason = {401: "rejected the credentials (check LLM_API_KEY)", 403: "rejected the credentials (check LLM_API_KEY)", 429: "is rate limiting requests",
+                  503: "is not answering; try again in a minute"}.get(status, f"returned an error ({status})")
         super().__init__(f"{provider} {reason}")
         self.status = status
 
@@ -35,6 +37,21 @@ def http_transport(url: str, headers: dict[str, str], body: dict, timeout: float
         return e.code, {}
     except (urllib.error.URLError, TimeoutError):
         return 504, {}
+
+
+# One per process: provider_from_env() builds the adapter anew for each request.
+BREAKER = CircuitBreaker("AI model")
+
+
+def guarded(transport: Transport, breaker: CircuitBreaker = BREAKER) -> Transport:
+    """While the provider is paused nobody waits for it: the answer is 503 at once."""
+    def call(url: str, headers: dict[str, str], body: dict, timeout: float) -> tuple[int, dict]:
+        try:
+            return breaker.run(lambda: transport(url, headers, body, timeout), failed=lambda r: unwell(r[0]))
+        except CircuitOpen:
+            return 503, {}
+
+    return call
 
 
 def _split(messages: list[Message]) -> tuple[str, list[Message]]:
@@ -103,7 +120,8 @@ class GeminiProvider:
                           input_tokens=usage.get("promptTokenCount", 0), output_tokens=usage.get("candidatesTokenCount", 0), latency_ms=int((time.monotonic() - start) * 1000))
 
 
-def provider_from_env(transport: Transport = http_transport) -> LLMProvider:
+def provider_from_env(transport: Transport | None = None) -> LLMProvider:
+    transport = transport or guarded(http_transport)
     name = os.environ.get("LLM_PROVIDER") or ""
     key, base = os.environ.get("LLM_API_KEY") or None, os.environ.get("LLM_BASE_URL") or None
     if not name:

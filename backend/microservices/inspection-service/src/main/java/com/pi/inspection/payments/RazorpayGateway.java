@@ -35,6 +35,7 @@ public class RazorpayGateway implements PaymentGateway {
   private final String baseUrl;
   private final HttpClient http;
   private final ObjectMapper mapper;
+  private final CircuitBreaker breaker = new CircuitBreaker();
 
   public RazorpayGateway(String keyId, String keySecret, String webhookSecret, String baseUrl, HttpClient http, ObjectMapper mapper) {
     this.keyId = keyId;
@@ -55,17 +56,23 @@ public class RazorpayGateway implements PaymentGateway {
     body.putObject("notify").put("sms", false).put("email", false);
     body.put("reminder_enable", false).put("expire_by", Instant.now().getEpochSecond() + 7 * 24 * 3600)
         .put("callback_url", in.callbackUrl()).put("callback_method", "get");
+    Long ticket = breaker.enter();
+    if (ticket == null) throw new GatewayError(504, "payment-provider-unreachable", "Payment provider did not respond", null);
     HttpResponse<String> res;
+    boolean failed = true;
     try {
       res = http.send(HttpRequest.newBuilder(URI.create(baseUrl + "/v1/payment_links")).timeout(Duration.ofSeconds(20))
           .header("content-type", "application/json")
           .header("authorization", "Basic " + Base64.getEncoder().encodeToString((keyId + ":" + keySecret).getBytes(StandardCharsets.UTF_8)))
           .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))).build(), HttpResponse.BodyHandlers.ofString());
+      failed = res.statusCode() >= 500 || res.statusCode() == 429;
     } catch (IOException e) {
       throw new GatewayError(504, "payment-provider-unreachable", "Payment provider did not respond", null);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new GatewayError(504, "payment-provider-unreachable", "Payment provider did not respond", null);
+    } finally {
+      breaker.done(ticket, failed);
     }
     if (res.statusCode() / 100 != 2) {
       throw new GatewayError(502, "payment-provider-error", "Payment provider error",

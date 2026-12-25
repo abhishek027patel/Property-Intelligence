@@ -25,6 +25,8 @@ from pathlib import Path
 from typing import BinaryIO, Protocol
 from urllib.parse import quote, urlencode, urlparse
 
+from .breaker import CircuitBreaker, CircuitOpen, unwell
+
 SLOT_SECONDS = 15 * 60
 CHUNK = 64 * 1024
 # Same as the monolith (local-storage.ts): ASCII only.
@@ -194,6 +196,10 @@ def _enc(value: str) -> str:
     return quote(value, safe="-_.~")
 
 
+# One per process: storage_from_env() may build the adapter anew for each request.
+BREAKER = CircuitBreaker("File storage")
+
+
 class S3Storage:
     """S3 pre-signed URLs with AWS Signature V4 (standard library only, no SDK)."""
 
@@ -201,11 +207,11 @@ class S3Storage:
 
     def __init__(self, bucket: str, region: str, access_key_id: str, secret_access_key: str,
                  endpoint: str | None = None, force_path_style: bool = False,
-                 now: Callable[[], datetime] = lambda: datetime.now(UTC)):
+                 now: Callable[[], datetime] = lambda: datetime.now(UTC), breaker: CircuitBreaker = BREAKER):
         self.bucket, self.region = bucket, region
         self.access_key_id, self.secret_access_key = access_key_id, secret_access_key
         self.endpoint = urlparse(endpoint or f"https://s3.{region}.amazonaws.com")
-        self.force_path_style, self.now = force_path_style, now
+        self.force_path_style, self.now, self.breaker = force_path_style, now, breaker
 
     def presign(self, method: str, object_key: str, expires: int, headers: dict[str, str] | None = None) -> str:
         if not _valid_key(object_key):
@@ -246,7 +252,10 @@ class S3Storage:
         # The URL is built here from the configured endpoint (http or https), never from user input.
         request = urllib.request.Request(self.presign(method, object_key, 60), method=method)  # noqa: S310
         try:
-            return urllib.request.urlopen(request, timeout=30)  # noqa: S310
+            return self.breaker.run(lambda: urllib.request.urlopen(request, timeout=30),  # noqa: S310
+                                    counts=lambda e: not isinstance(e, urllib.error.HTTPError) or unwell(e.code))
+        except CircuitOpen as e:
+            raise StorageError("File storage did not respond") from e
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
