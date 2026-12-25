@@ -55,6 +55,14 @@ groups:
 
   - name: api
     rules:
+      - alert: ServicePaused
+        expr: max by (service) (pi_service_paused) == 1
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.service }} is not answering"
+          description: "The API has stopped calling it for now and tries again every half minute. See docs/operations/events.md."
+
       - alert: ApiServerErrors
         expr: sum(rate(pi_http_server_errors_total[5m])) / clamp_min(sum(rate(http_server_duration_milliseconds_count[5m])), 1) > 0.02
         for: 10m

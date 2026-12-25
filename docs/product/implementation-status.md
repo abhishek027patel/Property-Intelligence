@@ -867,3 +867,15 @@ Decided by the owner on 25 Dec 2026 (audit ISS-021): someone says what is wrong 
 👤 At deployment: two more WhatsApp templates to have approved by Meta, `pi_report_corrected` and `pi_correction_declined`.
 
 Not done: reporting a mistake from the customer's phone app and the v0 site (both show the corrections). QA may decide on a request they made themselves; it is recorded who did both.
+
+## 66. Circuit breakers, and the plan for the microservices — 25 Dec 2026
+
+SSOT 74 and A.42. Step 1 of `docs/architecture/microservices-plan.md`.
+
+- ✅ **An outside service that keeps failing is paused** for 30 seconds, then tried with one call: AI, file storage, online payment, e-mail, WhatsApp, phone notifications, staff accounts, the virus check and the sign-in keys (5 seconds). People get an answer at once instead of waiting up to a minute.
+- ✅ **Nothing becomes untrue**: a file that was not checked is never "clean", a payment link that was not made is an error.
+- ✅ **Messages are not lost while a provider is paused**: they are sent later, per channel, so nobody gets the e-mail twice because WhatsApp was down.
+- ✅ **Visible**: "Not answering" on the Integrations page, the metric `pi.service.paused` and an alert.
+- ✅ Decided: the microservices are completed; the Studio becomes its own service in TypeScript (ADR-006).
+
+Not done: breakers in the microservices and their gateway (step 2); a separate limit on how many slow AI calls may run at once (bulkhead).

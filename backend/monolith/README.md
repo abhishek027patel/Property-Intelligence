@@ -94,4 +94,6 @@ Structured JSON logs with correlation and trace ids. With `OTEL_EXPORTER_OTLP_EN
 
 ## Adding an integration
 
+Every adapter gets its `fetch` from `createIntegrations`, which puts a circuit breaker around it (`src/platform/circuit-breaker.ts`): add the service's name to `Service` and pass `http("…")`.
+
 Write an adapter next to the "not configured" one in `src/platform/`, select it in `createIntegrations`, and read keys only from the environment or a secrets manager.

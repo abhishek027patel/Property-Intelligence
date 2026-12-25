@@ -1,5 +1,6 @@
 import type { Readable } from "node:stream";
 import type { Config } from "../config.ts";
+import { CircuitBreaker, guardedFetch } from "./circuit-breaker.ts";
 import { notConfigured } from "../http/problem.ts";
 import { LocalDiskStorage } from "./local-storage.ts";
 import { S3Storage } from "./s3-storage.ts";
@@ -183,7 +184,11 @@ export type Integrations = {
   staff?: StaffDirectory;
   /** Push to the mobile apps; optional for the same reason. */
   push?: PushSender;
+  /** One per connected service, by the name the Integrations page uses. */
+  breakers?: Partial<Record<Service, CircuitBreaker>>;
 };
+
+export type Service = "File storage" | "AI model" | "Online payment" | "Email" | "WhatsApp" | "Phone notifications" | "Staff accounts" | "Virus check";
 
 export function createIntegrations(config: Config): Integrations {
   if (config.objectStorage.provider === "local" && !config.objectStorage.signingKey && process.env.NODE_ENV !== "test") {
@@ -191,48 +196,54 @@ export function createIntegrations(config: Config): Integrations {
   }
   const m = config.malware ?? { provider: null, host: "", port: 0 };
   if (!m.provider && config.objectStorage.provider !== "none" && process.env.NODE_ENV !== "test") console.warn(JSON.stringify({ level: "warn", msg: "MALWARE_SCANNER not set: uploaded documents are not checked for viruses, and photos in the Design Studio are refused" }));
+  const breakers: Partial<Record<Service, CircuitBreaker>> = {};
+  const breaker = (service: Service) => (breakers[service] ??= new CircuitBreaker(service));
+  const http = (service: Service) => guardedFetch(breaker(service));
   return {
-    scanner: m.provider === "clamav" ? new ClamAvScanner({ host: m.host, port: m.port }) : new NoScanner(m.provider ?? "not-configured"),
+    breakers,
+    scanner: m.provider === "clamav" ? new ClamAvScanner({ host: m.host, port: m.port }, breaker("Virus check")) : new NoScanner(m.provider ?? "not-configured"),
     llm:
       config.llm.provider && config.llm.model
-        ? createLlmProvider(config.llm.provider, { model: config.llm.model, apiKey: config.llm.apiKey, baseUrl: config.llm.baseUrl })
+        ? createLlmProvider(config.llm.provider, { model: config.llm.model, apiKey: config.llm.apiKey, baseUrl: config.llm.baseUrl, fetch: http("AI model") })
         : new NotConfiguredLlm(),
-    storage: createStorage(config),
-    payments: createPayments(config),
-    notifier: createNotifier(config),
-    staff: createStaffDirectory(config),
-    push: config.push?.provider === "expo" ? new ExpoPushSender({ accessToken: config.push.accessToken }) : new LogPushSender(),
+    storage: createStorage(config, http),
+    payments: createPayments(config, http),
+    notifier: createNotifier(config, http),
+    staff: createStaffDirectory(config, http),
+    push: config.push?.provider === "expo" ? new ExpoPushSender({ accessToken: config.push.accessToken, fetch: http("Phone notifications") }) : new LogPushSender(),
   };
 }
 
-function createStaffDirectory(config: Config): StaffDirectory {
+type Http = (service: Service) => typeof fetch;
+
+function createStaffDirectory(config: Config, http: Http): StaffDirectory {
   const s = config.staffAdmin;
-  return s?.baseUrl && s.clientSecret ? new KeycloakStaffDirectory({ baseUrl: s.baseUrl, realm: s.realm, clientId: s.clientId, clientSecret: s.clientSecret }) : new NotConfiguredStaffDirectory();
+  return s?.baseUrl && s.clientSecret ? new KeycloakStaffDirectory({ baseUrl: s.baseUrl, realm: s.realm, clientId: s.clientId, clientSecret: s.clientSecret }, http("Staff accounts")) : new NotConfiguredStaffDirectory();
 }
 
-function createStorage(config: Config): ObjectStorage {
+function createStorage(config: Config, http: Http): ObjectStorage {
   const o = config.objectStorage;
   if (o.provider === "local") return new LocalDiskStorage({ root: o.localDir, publicBaseUrl: o.publicBaseUrl, signingKey: o.signingKey });
   if (o.provider === "s3" && o.bucket && o.region && o.accessKeyId && o.secretAccessKey) {
-    return new S3Storage({ bucket: o.bucket, region: o.region, accessKeyId: o.accessKeyId, secretAccessKey: o.secretAccessKey, endpoint: o.endpoint, forcePathStyle: o.forcePathStyle });
+    return new S3Storage({ bucket: o.bucket, region: o.region, accessKeyId: o.accessKeyId, secretAccessKey: o.secretAccessKey, endpoint: o.endpoint, forcePathStyle: o.forcePathStyle, fetch: http("File storage") });
   }
   return new NotConfiguredStorage();
 }
 
-function createPayments(config: Config): PaymentGateway {
+function createPayments(config: Config, http: Http): PaymentGateway {
   const p = config.paymentGateway;
   if (p.provider === "razorpay" && p.keyId && p.keySecret && p.webhookSecret) {
-    return new RazorpayGateway({ keyId: p.keyId, keySecret: p.keySecret, webhookSecret: p.webhookSecret });
+    return new RazorpayGateway({ keyId: p.keyId, keySecret: p.keySecret, webhookSecret: p.webhookSecret, fetch: http("Online payment") });
   }
   return new NotConfiguredPayments();
 }
 
-function createNotifier(config: Config): Notifier {
+function createNotifier(config: Config, http: Http): Notifier {
   const n = config.notifications;
   const targets: Notifier[] = [];
-  if (n.email.provider && n.email.apiKey && n.email.from) targets.push(new EmailNotifier(n.email.provider, { apiKey: n.email.apiKey, from: n.email.from }));
+  if (n.email.provider && n.email.apiKey && n.email.from) targets.push(new EmailNotifier(n.email.provider, { apiKey: n.email.apiKey, from: n.email.from, fetch: http("Email") }));
   if (n.whatsapp.provider === "whatsapp-cloud" && n.whatsapp.token && n.whatsapp.phoneNumberId) {
-    targets.push(new WhatsAppCloudNotifier({ token: n.whatsapp.token, phoneNumberId: n.whatsapp.phoneNumberId, apiVersion: n.whatsapp.apiVersion ?? undefined, language: n.whatsapp.language ?? undefined }));
+    targets.push(new WhatsAppCloudNotifier({ token: n.whatsapp.token, phoneNumberId: n.whatsapp.phoneNumberId, apiVersion: n.whatsapp.apiVersion ?? undefined, language: n.whatsapp.language ?? undefined, fetch: http("WhatsApp") }));
   }
   return targets.length ? new MultiNotifier(targets) : new LogNotifier();
 }

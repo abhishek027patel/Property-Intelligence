@@ -8,7 +8,7 @@ import type { Config } from "../../config.ts";
 import { parse, requirePermission, type Actor } from "../../http/middleware.ts";
 import { ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
-import type { Integrations } from "../../platform/integrations.ts";
+import type { Integrations, Service } from "../../platform/integrations.ts";
 import { findEvery, type AggregateStore } from "../../platform/store.ts";
 import type { PaymentRecord } from "../payments/payments-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
@@ -150,6 +150,9 @@ export function managementRouter(deps: Deps) {
   router.get("/v1/admin/integrations", requirePermission("integrations.view"), async (_req, res) => {
     const c = deps.config;
     const i = deps.integrations;
+    // `pausedUntil`: this copy of the API is not calling the service for now, because it keeps failing.
+    const pausedUntil = (area: string) => i.breakers?.[area as Service]?.pausedUntil ?? null;
+    const push = c.push?.provider ?? null, scanner = i.scanner?.provider ?? "not-configured";
     res.json([
       { area: "Sign-in", provider: c.authMode === "oidc" ? "Keycloak (OIDC)" : c.authMode, configured: c.authMode === "oidc", detail: c.authMode === "oidc" ? [c.oidc.staffIssuer ? "staff realm" : null, c.oidc.customerIssuer ? "customer realm" : null].filter(Boolean).join(", ") : "Development headers — not for real users" },
       { area: "Database", provider: c.storage, configured: c.storage === "postgres", detail: c.storage === "postgres" ? "PostgreSQL" : "In memory — data is lost on restart" },
@@ -159,7 +162,10 @@ export function managementRouter(deps: Deps) {
       { area: "Email", provider: c.notifications.email.provider ?? "none", configured: c.notifications.email.provider !== null, detail: c.notifications.email.provider ? `From ${c.notifications.email.from}` : "Messages are logged, not sent" },
       { area: "WhatsApp", provider: c.notifications.whatsapp.provider ?? "none", configured: c.notifications.whatsapp.provider !== null, detail: c.notifications.whatsapp.provider ? "Approved templates, opt-in customers only" : "Not sent" },
       { area: "Event broker", provider: c.eventBroker.brokers ? "Kafka" : "in-process", configured: true, detail: c.eventBroker.brokers ? "Transactional outbox → Kafka" : "Transactional outbox, in-process delivery" },
-    ]);
+      { area: "Phone notifications", provider: push ?? "none", configured: push !== null, detail: push ? "Through Expo to Android and iPhone" : "Logged, not sent" },
+      { area: "Staff accounts", provider: i.staff?.configured ? "Keycloak" : "none", configured: i.staff?.configured ?? false, detail: i.staff?.configured ? "Invited and changed on the Staff page" : "Managed in Keycloak itself" },
+      { area: "Virus check", provider: scanner, configured: scanner === "clamav", detail: scanner === "clamav" ? "Every uploaded file is checked before use" : "Uploads are not checked for viruses" },
+    ].map((row) => ({ ...row, pausedUntil: pausedUntil(row.area) })));
   });
 
   return router;

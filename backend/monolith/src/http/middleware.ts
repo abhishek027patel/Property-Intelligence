@@ -5,7 +5,8 @@ import { ZodError, type ZodType } from "zod";
 import { ProblemError } from "./problem.ts";
 import type { Config } from "../config.ts";
 import { can, isStaff, knownRoles, type Permission, type Role } from "../domain/access.ts";
-import { IdentityUnavailable, OidcVerifier, TokenError } from "../modules/identity/oidc.ts";
+import { fetchKeys, IdentityUnavailable, OidcVerifier, TokenError } from "../modules/identity/oidc.ts";
+import { CircuitBreaker, guardedFetch } from "../platform/circuit-breaker.ts";
 import { currentTraceId, recordServerError } from "../platform/metrics.ts";
 
 /** Every request gets a correlation id (SSOT 41, 100); echoed back and logged. */
@@ -114,13 +115,16 @@ export function authenticate(config: Config, verifiers: { staff: OidcVerifier | 
   };
 }
 
+/** A short pause: while the sign-in service is down nobody new gets in, so it is asked again quickly. */
+const signIn = (realm: string) => guardedFetch(new CircuitBreaker(`Sign-in (${realm})`, { pauseMs: 5_000 }), fetchKeys);
+
 function buildVerifiers(config: Config) {
   const { staffIssuer, customerIssuer, partnerIssuer, audience, internalBaseUrl, staffInternalBaseUrl, customerInternalBaseUrl, partnerInternalBaseUrl } = config.oidc;
   return {
     // Each audience's own Keycloak (ADR-005): staff tokens are only ever checked against the staff instance.
-    staff: staffIssuer ? new OidcVerifier({ issuer: staffIssuer, audience, internalBaseUrl: staffInternalBaseUrl ?? internalBaseUrl }) : null,
-    customer: customerIssuer ? new OidcVerifier({ issuer: customerIssuer, audience, internalBaseUrl: customerInternalBaseUrl ?? internalBaseUrl }) : null,
-    partner: partnerIssuer ? new OidcVerifier({ issuer: partnerIssuer, audience, internalBaseUrl: partnerInternalBaseUrl ?? internalBaseUrl }) : null,
+    staff: staffIssuer ? new OidcVerifier({ issuer: staffIssuer, audience, internalBaseUrl: staffInternalBaseUrl ?? internalBaseUrl, fetcher: signIn("staff") }) : null,
+    customer: customerIssuer ? new OidcVerifier({ issuer: customerIssuer, audience, internalBaseUrl: customerInternalBaseUrl ?? internalBaseUrl, fetcher: signIn("customers") }) : null,
+    partner: partnerIssuer ? new OidcVerifier({ issuer: partnerIssuer, audience, internalBaseUrl: partnerInternalBaseUrl ?? internalBaseUrl, fetcher: signIn("partners") }) : null,
   };
 }
 

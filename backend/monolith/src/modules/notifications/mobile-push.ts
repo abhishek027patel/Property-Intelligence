@@ -1,6 +1,7 @@
 import type { Device } from "../../domain/mobile.ts";
 import type { InspectorProfile } from "../../domain/inspectors.ts";
 import type { OpsJob } from "../../domain/operations.ts";
+import { canSendLater } from "../../platform/notifiers.ts";
 import type { EventBus } from "../../platform/events.ts";
 import type { PushMessage, PushSender } from "../../platform/push.ts";
 import type { AggregateStore } from "../../platform/store.ts";
@@ -10,7 +11,7 @@ import type { AggregateStore } from "../../platform/store.ts";
  *
  * Inspectors: tells the assigned inspector's phones about their jobs (SSOT 34, 141.5 #2). The message says which property and
  * when, never who the customer is: push messages pass through Apple's, Google's and Expo's servers.
- * A failed push never blocks the workflow.
+ * A failed push never blocks the workflow; one the push service certainly did not take is sent later.
  */
 type Kind = "assigned" | "returned" | "cancelled";
 
@@ -48,6 +49,7 @@ export function registerInspectorPush(
         // Tokens the push service reports as dead (app removed from that phone) are cleared.
         await sendTo(push, deps.devices, devices, inspectorMessage(job, kind));
       } catch (error) {
+        if (canSendLater(error)) throw error;
         console.error(JSON.stringify({ level: "error", msg: "push failed", eventType, jobId: job.id, error: String(error) }));
       }
     });
@@ -87,6 +89,7 @@ export function registerCustomerPush(bus: EventBus, push: PushSender, deps: { jo
       try {
         await sendTo(push, deps.devices, await deps.devices.find({ userId: job.customerId, app: "customer", status: "ACTIVE" }), customerMessage(job, kind));
       } catch (error) {
+        if (canSendLater(error)) throw error;
         console.error(JSON.stringify({ level: "error", msg: "push failed", eventType, jobId: job.id, error: String(error) }));
       }
     });

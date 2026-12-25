@@ -50,7 +50,7 @@ export class IdentityUnavailable extends Error {}
 const RETRY_MS = 30_000;
 const MAX_STALE_MS = 24 * 60 * 60 * 1000;
 /** A sign-in service that accepts the connection and never answers must not hold requests. */
-const fetchKeys: Fetcher = (url) => fetch(url, { signal: AbortSignal.timeout(5_000) });
+export const fetchKeys: typeof fetch = (url) => fetch(url, { signal: AbortSignal.timeout(5_000) });
 
 /** Fetches and caches one issuer's signing keys. Refreshes on an unknown key id, at most once a minute. */
 export class JwksCache {

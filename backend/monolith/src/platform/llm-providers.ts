@@ -1,4 +1,5 @@
 import { ProblemError } from "../http/problem.ts";
+import { CircuitOpenError } from "./circuit-breaker.ts";
 import type { LlmAttachment, LlmMessage, LlmProvider, LlmRequest, LlmResponse } from "./integrations.ts";
 
 /**
@@ -34,7 +35,8 @@ async function post(f: Fetch, provider: string, url: string, headers: Record<str
   let res: Response;
   try {
     res = await f(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
-  } catch {
+  } catch (error) {
+    if (error instanceof CircuitOpenError) throw new ProblemError(503, "ai-provider-paused", "The AI service is not answering", "It keeps failing, so it is not asked for a moment. Everything else works; try again in a minute.");
     throw new ProblemError(504, "ai-provider-unreachable", "AI provider did not respond", `${provider}: no response within ${Math.round(timeoutMs / 1000)} s.`);
   }
   if (!res.ok) throw providerError(provider, res.status);
