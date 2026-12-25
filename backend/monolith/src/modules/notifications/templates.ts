@@ -4,7 +4,7 @@
  * below lists the body parameters in order, so the approved template text must use {{1}}, {{2}}… the same way.
  */
 
-export type TemplateName = "inspection-scheduled" | "report-ready" | "inspection-cancelled" | "refund-completed" | "payment-received";
+export type TemplateName = "inspection-scheduled" | "report-ready" | "inspection-cancelled" | "refund-completed" | "payment-received" | "report-corrected" | "correction-declined";
 
 export type MessageContext = { jobId: string; propertyTitle: string; city: string; customerName: string; scheduledAt: string | null; reportUrl: string; accountUrl: string };
 
@@ -32,6 +32,20 @@ export function renderMessage(template: TemplateName, c: MessageContext): Render
         subject: `Your Property Health Report is ready: ${property}`,
         text: `${greeting}\n\nYour Property Health Report for ${property} (${c.jobId}) is ready. It shows what was assessed, what was found with its evidence, likely cost ranges and what remains unknown.\n\nOpen it here: ${c.reportUrl}\n\nThe report is decision support, not a certificate of structural safety or title.\n\n${sign}`,
         whatsappTemplate: "pi_report_ready",
+        whatsappParams: [property, c.reportUrl],
+      };
+    case "report-corrected":
+      return {
+        subject: `Your Property Health Report was corrected: ${property}`,
+        text: `${greeting}\n\nWe corrected your Property Health Report for ${property} (${c.jobId}). The report says at the top what changed. Please use this version from now on.\n\nOpen it here: ${c.reportUrl}\n\n${sign}`,
+        whatsappTemplate: "pi_report_corrected",
+        whatsappParams: [property, c.reportUrl],
+      };
+    case "correction-declined":
+      return {
+        subject: `About the mistake you reported: ${property}`,
+        text: `${greeting}\n\nThank you for telling us about a possible mistake in your report for ${property} (${c.jobId}). Our quality team checked it and did not change the report. You can read why at the end of the report.\n\nOpen it here: ${c.reportUrl}\n\nIf you do not agree, reply through Support in your account: ${c.accountUrl}\n\n${sign}`,
+        whatsappTemplate: "pi_correction_declined",
         whatsappParams: [property, c.reportUrl],
       };
     case "inspection-cancelled":

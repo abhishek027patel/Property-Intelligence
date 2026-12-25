@@ -12,6 +12,8 @@ import { amountDue, balance, exactInr } from "@pi/domain/payments";
 import { formatDateTime } from "@pi/domain/format";
 import { useStaffRole } from "@/lib/auth/roles";
 import { customerReportUrl } from "@/lib/config";
+import { CORRECTABLE } from "@pi/domain/report-corrections";
+import CorrectionsPanel from "@/components/corrections/corrections-panel";
 import { useReport } from "@/lib/reports/report-store";
 import { reportProblems } from "@pi/domain/report";
 import { useInspectors, type InspectorRow } from "@/lib/inspectors/inspectors-store";
@@ -32,7 +34,7 @@ const decisionText: Record<QaDecision, string> = {
 export default function OpsJobView({ jobId }: { jobId: string }) {
   const { jobs, job, dispatch, updateNotes, ready, error } = useOpsJob(jobId);
   const { name, can } = useStaffRole();
-  const { report } = useReport(jobId);
+  const { report, corrections, reload: reloadReport } = useReport(jobId);
   const { inspectors } = useInspectors(jobs);
   const { items: evidence, replace: replaceEvidence } = useJobEvidence(jobId);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
@@ -186,6 +188,7 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
         </div>
 
         <aside className="ops-side">
+          {usingApi && report && CORRECTABLE.includes(job.status) && <CorrectionsPanel jobId={job.id} report={report} corrections={corrections} onChanged={() => void reloadReport()} />}
           <section className="ops-panel">
             <h2>Job</h2>
             <dl className="ops-facts">

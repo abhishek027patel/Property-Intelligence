@@ -359,3 +359,22 @@ to { opacity:1; transform:none }
 /* Documents: the timeline moves under the cards before they run out of room (tablet widths). */
 .document-intelligence-grid > *, .document-cards > article { min-width: 0 }
 @media (max-width: 1000px) { .document-intelligence-grid { grid-template-columns: 1fr } }
+
+/* Corrections to the report: what changed, and the owner's own reports of a mistake */
+.report-corrected { display: grid; gap: 8px; margin: 28px 2.6vw 0; padding: 16px 18px; border: 1px solid var(--cyan) }
+.report-corrected p { margin: 0; font-size: 14px; line-height: 1.6 }
+.report-corrected b { margin-right: 6px; color: var(--cyan) }
+.report-mistake { display: grid; gap: 14px; max-width: 640px; margin: 40px clamp(16px, 3vw, 30px); padding-top: 28px; border-top: 1px solid var(--line) }
+.report-mistake h2 { margin: 0; font-size: 20px; letter-spacing: -.02em }
+.report-mistake p { margin: 0; color: var(--text); font-size: 14px; line-height: 1.6 }
+.report-mistake form { display: grid; gap: 14px }
+.report-mistake label { display: grid; gap: 6px; color: var(--text); font-size: 14px }
+.report-mistake select, .report-mistake textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line-2, #2a2a2a); background: #0a0a0a; color: #fff; font: inherit }
+.report-mistake button { justify-self: start; min-height: 44px; padding: 0 18px; border: 1px solid var(--line-2, #2a2a2a); background: #111; color: #fff; font-size: 14px; cursor: pointer }
+.report-mistake button[type="submit"] { margin-right: 10px; background: #fff; color: #000 }
+.report-mistake ul { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none }
+.report-mistake li { display: grid; gap: 4px; padding: 14px; border: 1px solid var(--line) }
+.report-mistake li strong { font-size: 14px }
+.report-mistake small { color: var(--muted); font-size: 12px }
+.report-mistake .report-mistake__error { color: #fca5a5 }
+.report-mistake .report-mistake__sent { color: #86efac }

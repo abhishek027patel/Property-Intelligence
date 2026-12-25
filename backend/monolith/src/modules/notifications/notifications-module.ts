@@ -13,6 +13,8 @@ const TEMPLATES: Record<string, TemplateName> = {
   PaymentCaptured: "payment-received",
   InspectionScheduled: "inspection-scheduled",
   ReportDelivered: "report-ready",
+  ReportCorrected: "report-corrected",
+  ReportCorrectionDeclined: "correction-declined",
   InspectionCancelled: "inspection-cancelled",
   RefundCompleted: "refund-completed",
 };

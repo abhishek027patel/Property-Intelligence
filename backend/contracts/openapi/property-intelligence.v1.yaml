@@ -535,6 +535,17 @@ paths:
         "412": { description: Someone else saved first, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "428": { description: If-Match missing, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
 
+  /v1/admin/report-corrections:
+    get: { tags: [Workforce], summary: "Mistakes reported in approved reports, newest first; state=waiting gives those not closed yet (jobs.view)", operationId: listReportCorrections, parameters: [], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/reports/{jobId}/corrections:
+    post: { tags: [Workforce], summary: "Report a mistake in an approved report: about, wrong, suggestion (jobs.view)", operationId: reportMistakeAsStaff, parameters: [{ name: jobId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "201": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/reports/{jobId}/corrections/{correctionId}/decision:
+    post: { tags: [Workforce], summary: "QA accepts or rejects a reported mistake (reports.approve). A rejection needs a note, which the person who reported it sees. Accepting opens a copy of the report for editing; the approved report does not change", operationId: decideReportCorrection, parameters: [{ name: jobId, in: path, required: true, schema: { type: string } }, { name: correctionId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/reports/{jobId}/corrected:
+    post: { tags: [Workforce], summary: "QA publishes the corrected copy as the report, with a note for the customer (reports.approve). Earlier versions are kept", operationId: publishCorrectedReport, parameters: [{ name: jobId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/properties/{propertyId}/report/corrections:
+    get: { tags: [Workforce], summary: "The owner's own reported mistakes and the answers", operationId: listMyReportCorrections, parameters: [{ name: propertyId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+    post: { tags: [Workforce], summary: "The owner reports a mistake in the delivered report: about, wrong, suggestion", operationId: reportMistake, parameters: [{ name: propertyId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "201": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/reports/{jobId}/versions/{version}:
     get:
       tags: [Workforce]

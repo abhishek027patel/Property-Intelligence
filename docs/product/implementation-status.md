@@ -852,3 +852,18 @@ Not done: tried on a real cluster (there is none yet), with a 9 MB photo.
 Run it: `DATABASE_URL=… node journeys/run.mjs` in `e2e/`, with an empty database.
 
 Not done: a vendor's journey from quote to finished project (tested through the API only), and the phone apps.
+
+## 65. Correcting an approved report — 25 Dec 2026
+
+Decided by the owner on 25 Dec 2026 (audit ISS-021): someone says what is wrong and what they suggest, QA accepts or rejects it, and the platform admin sees all of it.
+
+- ✅ **Reporting a mistake**: the owner at the end of their report, staff on the job page. Both say which part, what is wrong and what they suggest.
+- ✅ **A message pops up in the staff app** for QA (Accept, Reject, Later) and for the platform admin (to watch, no buttons to decide). The page **Report corrections** keeps every request, QA's decision and the reason; the audit log has each step.
+- ✅ **Rejected**: QA must say why; the person who reported it reads the reason, and a customer gets an e-mail (WhatsApp if they chose it).
+- ✅ **Accepted**: QA corrects a copy while the customer keeps seeing the approved report. The usual checks apply, and QA writes what changed. The corrected report shows that note at the top, in the PDF and in the Passport; the customer is told by e-mail and on their phone. The old version is kept.
+- ✅ A report with a mistake waiting cannot be delivered. A report that a newer inspection has replaced cannot be corrected.
+- ✅ Requests are part of the customer's data export and of account deletion. No database change: they are kept with the report.
+
+👤 At deployment: two more WhatsApp templates to have approved by Meta, `pi_report_corrected` and `pi_correction_declined`.
+
+Not done: reporting a mistake from the customer's phone app and the v0 site (both show the corrections). QA may decide on a request they made themselves; it is recorded who did both.

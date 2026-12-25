@@ -3,6 +3,7 @@ import { OpenEvidenceButton } from "@/components/workspace/evidence-context";
 import type { Finding, HealthReport, ReviewStatus } from "@pi/domain/property";
 import { confidenceLabel, coverageLabel, formatInrRange, issueLabel, verificationLabel } from "@pi/domain/trust";
 import CoverageRing from "./coverage-ring";
+import ReportMistake from "./report-mistake";
 
 function SectionTitle({ index, title, note }: { index: string; title: string; note?: string }) {
   return (
@@ -44,9 +45,14 @@ function formatLongDate(iso: string): string {
 }
 
 /** Property Health Report — digital report view (SSOT Phase 5), from the approved Figma workspace. */
-export default function ReportView({ report, isSample }: { report: HealthReport; isSample: boolean }) {
+export default function ReportView({ report, isSample, propertyId }: { report: HealthReport; isSample: boolean; propertyId: string }) {
   return (
     <>
+      {report.corrections?.length ? (
+        <section className="report-corrected" aria-label="Corrections to this report">
+          {[...report.corrections].reverse().map((c) => <p key={c.at}><b>Corrected {formatLongDate(c.at)}</b> {c.text}</p>)}
+        </section>
+      ) : null}
       <section className="report-cover">
         <div className="report-cover__copy">
           <Eyebrow>Property Health Report / {formatLongDate(report.issuedAt)}</Eyebrow>
@@ -225,6 +231,7 @@ export default function ReportView({ report, isSample }: { report: HealthReport;
         <span>REPORT BASIS</span>
         <p>{report.basis}</p>
       </footer>
+      {!isSample && <ReportMistake propertyId={propertyId} findings={report.findings} />}
     </>
   );
 }

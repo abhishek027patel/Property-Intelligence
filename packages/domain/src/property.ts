@@ -1,3 +1,4 @@
+import type { ReportCorrectionNote } from "./report-corrections.ts";
 import type { CustomerDocumentSummary } from "./ai-document-review.ts";
 import type {
   AssessmentCoverage,
@@ -94,6 +95,8 @@ export type HealthReport = {
   findings: Finding[];
   actions: RecommendedAction[];
   basis: string;
+  /** Set when the report was corrected after it was first issued, oldest first. */
+  corrections?: ReportCorrectionNote[];
 };
 
 export type PropertyWorkspace = {
