@@ -37,6 +37,8 @@ export function reportDocument(ws: PropertyWorkspace, generatedAt: string): Repo
 
   if (ws.isSample) blocks.push({ kind: "notice", text: "SAMPLE DATA. This is an illustrative report for a sample property, not a real inspection." });
 
+  for (const c of r.corrections ?? []) blocks.push({ kind: "notice", text: `Corrected ${longDate(c.at)}: ${c.text}` });
+
   blocks.push({
     kind: "facts",
     rows: [

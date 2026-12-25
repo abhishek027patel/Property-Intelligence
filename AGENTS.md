@@ -34,6 +34,7 @@ This repository implements an AI-powered Property Intelligence Platform, initial
 
 ## Non-negotiable product semantics
 - Property is the central object.
+- An approved report is never edited in place: a mistake is reported, QA accepts or rejects it, and a corrected version is published with a note (`packages/domain/src/report-corrections.ts`).
 - Important claims must be traceable to evidence.
 - Trust is three separate dimensions (`packages/domain/src/trust.ts`): assessment coverage, verification level, issue lifecycle. Never merge them into one status or one score.
 - AI-detected is not professionally verified. Not assessed is not passed.

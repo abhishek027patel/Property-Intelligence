@@ -1,6 +1,8 @@
 import { pageParams, setNextCursor } from "../../http/paging.ts";
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
+import { ownCorrectionView, type ReportCorrection } from "../../domain/report-corrections.ts";
+import type { ReportRecord } from "../reports/reports-module.ts";
 import type { StoredDecisionInputs } from "../decision/decision-module.ts";
 import { deleteDesignImages } from "../design/design-images-module.ts";
 import { deleteDesignRenders } from "../design/design-renders-module.ts";
@@ -63,6 +65,8 @@ export type PrivacyDeps = {
   /** Passport links (recipient names) and correction requests. */
   passportShares?: AggregateStore<PassportShare>;
   passportCorrections?: AggregateStore<PassportCorrection>;
+  /** Reports hold the mistakes a customer reported in them. */
+  reports?: AggregateStore<ReportRecord>;
   /** Design Studio designs and their versions (floor plans: security-sensitive, SSOT 137.13). */
   designs?: AggregateStore<Design>;
   designVersions?: AggregateStore<DesignVersion>;
@@ -100,6 +104,8 @@ export function privacyRouter(deps: PrivacyDeps) {
   const ownPropertyIds = async (customerId: string) => (await findEvery(deps.properties, { createdBy: customerId })).map((p) => p.id);
   /** Uploaded documents of the customer's properties. */
   const ownDocuments = async (propertyIds: string[]) => (await Promise.all(propertyIds.map((propertyId) => findEvery(deps.documents, { propertyId })))).flat();
+
+  const ownReports = async (customerId: string) => (deps.reports ? deps.reports.getMany((await findEvery(deps.jobs, { customerId })).map((j) => j.id)) : []);
 
   async function planFor(customerId: string) {
     const propertyIds = await ownPropertyIds(customerId);
@@ -197,6 +203,7 @@ export function privacyRouter(deps: PrivacyDeps) {
       devices: deps.devices ? (await findEvery(deps.devices, { userId: actor.id })).map((d) => deviceView(d.data)) : [],
       passportLinks: deps.passportShares ? (await findEvery(deps.passportShares, { ownerId: actor.id })).filter((x) => x.data.status === "LIVE").map((x) => ownerShareView(x.data, new Date().toISOString())) : [],
       passportCorrections: deps.passportCorrections ? (await findEvery(deps.passportCorrections, { ownerId: actor.id })).map((x) => x.data) : [],
+      reportCorrections: (await ownReports(actor.id)).flatMap((r) => r.data.corrections ?? []).filter((c) => c.from === "CUSTOMER" && c.byId === actor.id).map((c) => ({ jobId: c.jobId, ...ownCorrectionView(c) })),
       designs: deps.designs && deps.designVersions ? await exportDesigns({ designs: deps.designs, versions: deps.designVersions }, actor.id) : [],
       designPhotos: deps.designImages ? (await findEvery(deps.designImages, { ownerId: actor.id, state: "ACTIVE" })).map((i) => ({ designId: i.data.designId, ...shownImage(i.data), agreedAt: i.data.consent.at })) : [],
       designImagesMade: deps.designRenders ? (await findEvery(deps.designRenders, { ownerId: actor.id, state: "READY" })).map((r) => ({ designId: r.data.designId, ...shownRender(r.data) })) : [],
@@ -262,6 +269,11 @@ export function privacyRouter(deps: PrivacyDeps) {
       if (d.data.objectKey === "") continue;
       await deps.storage.delete(d.data.objectKey);
       await deps.documents.save(d.id, eraseDocument(d.data), d.version);
+    }
+    // Before the jobs, which say whose reports they are. What was decided stays with the report; the customer's words do not.
+    for (const r of await ownReports(customerId)) {
+      const mine = (c: ReportCorrection) => c.from === "CUSTOMER" && c.byId === customerId;
+      if (r.data.corrections?.some(mine)) await deps.reports?.save(r.id, { ...r.data, corrections: r.data.corrections.map((c) => (mine(c) ? { ...c, byId: pseudonym(id), byName: "Deleted customer", wrong: "", suggestion: "" } : c)) }, r.version);
     }
     for (const j of await findEvery(deps.jobs, { customerId })) await deps.jobs.save(j.id, anonymiseJob(j.data, id), j.version);
     for (const c of await findEvery(deps.cases, { customerId })) await deps.cases.save(c.id, anonymiseCase(c.data, id), c.version);

@@ -18,6 +18,7 @@ const groups: { title: string; links: NavLink[] }[] = [
       { href: "/ops", label: "Jobs", permission: "jobs.view" },
       { href: "/schedule", label: "Schedule", permission: "jobs.view" },
       { href: "/reports", label: "Reports", permission: "jobs.view" },
+      { href: "/corrections", label: "Report corrections", permission: "jobs.view" },
       { href: "/documents", label: "Documents", permission: "documents.review" },
       { href: "/inspector", label: "Inspector app", permission: "inspector_app.use" },
     ],

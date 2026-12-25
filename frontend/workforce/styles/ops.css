@@ -264,3 +264,24 @@ button.ops-thumb { cursor: pointer; padding: 0; }
 .ops-table-scroll:focus-visible { outline: 2px solid var(--blue, #3b82f6); outline-offset: 2px; }
 .ops-table-scroll > .ops-table { min-width: 640px; }
 @media (max-width: 1100px) { .ops-actions { flex-wrap: wrap; } }
+
+/* Mistakes reported in approved reports */
+.ops-corrections { display: grid; gap: 12px; }
+.ops-correction { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); background: var(--s1); font-size: 14px; }
+.ops-correction header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ops-correction header a { color: var(--blue); }
+.ops-correction p { margin: 0; }
+.ops-correction dl { display: grid; gap: 8px; margin: 0; }
+.ops-correction dt { color: var(--muted); font-size: 12px; }
+.ops-correction dd { margin: 2px 0 0; overflow-wrap: anywhere; white-space: pre-line; line-height: 1.5; }
+.ops-correction form { display: grid; gap: 8px; }
+.ops-pill--muted { border-color: var(--line); color: var(--muted); }
+.ops-notice { position: fixed; right: 16px; bottom: 16px; z-index: 30; width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 90px); overflow-y: auto; }
+.ops-notice:has(h2) { border: 1px solid #f97316; background: var(--s2); }
+.ops-notice h2 { margin: 0; padding: 12px 14px 0; font-size: 15px; }
+.ops-notice .ops-correction { border: 0; background: none; }
+.ops-notice a { color: var(--blue); align-self: center; font-size: 14px; }
+@media print { .ops-notice { display: none; } }
+.ops-message form { display: grid; gap: 10px; justify-items: start; margin-top: 10px; }
+.ops-message form .ops-field { width: 100%; }
+.ops-message ul { margin: 0; padding-left: 18px; }

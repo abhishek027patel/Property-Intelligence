@@ -31,6 +31,7 @@ const people = {
     { id: "s-ops", name: "Operations", email: "ops@example.test", roles: ["operations"] },
     { id: "s-inspector", name: "Inspector", email: "inspector@example.test", roles: ["inspector"] },
     { id: "s-qa", name: "Quality", email: "qa@example.test", roles: ["qa"] },
+    { id: "s-admin", name: "Admin", email: "admin@example.test", roles: ["platform_admin"] },
   ],
 };
 
@@ -254,6 +255,66 @@ await journey("A buyer adds a property, books, and reads the report; QA sends th
     await see(asha, /40 cm above the floor/);
     await asha.goto(`${CUSTOMER}/properties/${propertyId}/evidence`);
     await asha.waitForFunction(() => [...document.images].some((i) => i.src.startsWith("blob:") && i.naturalWidth > 0));
+  });
+  const report = `${CUSTOMER}/properties/${propertyId}/report`;
+  const mistake = async (wrong, suggestion) => {
+    await asha.goto(report);
+    await asha.getByRole("button", { name: "Report a mistake" }).click();
+    await asha.getByLabel("Part of the report").selectOption("SUMMARY");
+    await asha.getByLabel("What is wrong?").fill(wrong);
+    await asha.getByLabel("What do you suggest?").fill(suggestion);
+    await asha.getByRole("button", { name: "Send", exact: true }).click();
+    await see(asha, "We have received it.");
+  };
+  const popup = (page) => page.locator(".ops-notice article");
+  await step("The buyer reports a mistake, and QA and the admin get a message with it", async () => {
+    await mistake("The summary says one area of damp; I also saw damp in the kitchen.", "Say that the kitchen was not checked for damp.");
+    await qa.goto(`${STAFF}/`);
+    await popup(qa).getByText("I also saw damp in the kitchen").waitFor();
+    await qa.screenshot({ path: join(out, "popup-qa.png") });
+    const admin = await person("Admin", STAFF);
+    await popup(admin).getByText("Say that the kitchen was not checked for damp.").waitFor();
+    same(await popup(admin).getByRole("button", { name: /Accept|Reject/ }).count(), 0, "Decisions offered to the admin");
+    await admin.goto(`${STAFF}/corrections`);
+    await see(admin, "I also saw damp in the kitchen");
+  });
+  await step("QA accepts it, corrects a copy and publishes it", async () => {
+    await popup(qa).getByRole("button", { name: "Accept" }).click();
+    await popup(qa).waitFor({ state: "detached" });
+    await qa.goto(`${STAFF}/reports/${jobId}`);
+    await see(qa, "You are correcting an approved report");
+    await qa.getByRole("textbox", { name: "Executive summary", exact: true }).fill("One area of damp was seen. The kitchen was not checked for damp.");
+    await qa.getByRole("button", { name: "Save draft" }).click();
+    await see(qa, "Saved as a new version.");
+    await asha.goto(report);
+    await see(asha, "Everything else on the checklist was assessed."); // still the approved one
+    await qa.screenshot({ path: join(out, "correcting.png") });
+    await qa.getByLabel(/What changed\?/).fill("The summary now says that the kitchen was not checked for damp.");
+    await qa.getByRole("button", { name: "Approve and publish the corrected report" }).click();
+    await see(qa, "The corrected report is published.");
+  });
+  await step("The buyer sees the corrected report and what changed", async () => {
+    await asha.goto(report);
+    await asha.locator(".report-corrected").getByText("The summary now says that the kitchen was not checked").waitFor();
+    await see(asha, "One area of damp was seen. The kitchen was not checked for damp.");
+    await see(asha, "The report was corrected");
+    await asha.screenshot({ path: join(out, "corrected.png") });
+  });
+  await step("QA rejects another one, and the buyer reads why", async () => {
+    await mistake("The report should say the flat is worth the price.", "Add that the price is fair for this area.");
+    await qa.goto(`${STAFF}/`);
+    await popup(qa).getByRole("button", { name: "Reject" }).click();
+    await popup(qa).getByRole("textbox").fill("The report describes the condition of the flat, not its price.");
+    await popup(qa).getByRole("button", { name: "Reject it" }).click();
+    await popup(qa).waitFor({ state: "detached" });
+    const admin = pages.get("Admin");
+    await admin.goto(`${STAFF}/corrections`);
+    await admin.getByRole("button", { name: /^All/ }).click();
+    await see(admin, /not its price/);
+    await admin.screenshot({ path: join(out, "admin-list.png"), fullPage: true });
+    await asha.goto(report);
+    await see(asha, "Our answer: The report describes the condition of the flat, not its price.");
+    await asha.locator(".report-mistake").screenshot({ path: join(out, "buyer-list.png") });
   });
 });
 

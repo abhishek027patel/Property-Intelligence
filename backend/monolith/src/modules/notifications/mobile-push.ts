@@ -56,14 +56,15 @@ export function registerInspectorPush(
 
 /* ---------------- Customers (SSOT 141.4: "inspection scheduled", "report ready") ---------------- */
 
-type CustomerKind = "scheduled" | "report-ready" | "cancelled";
+type CustomerKind = "scheduled" | "report-ready" | "report-corrected" | "cancelled";
 
-const CUSTOMER_EVENTS: Record<string, CustomerKind> = { InspectionScheduled: "scheduled", ReportDelivered: "report-ready", InspectionCancelled: "cancelled" };
+const CUSTOMER_EVENTS: Record<string, CustomerKind> = { InspectionScheduled: "scheduled", ReportDelivered: "report-ready", ReportCorrected: "report-corrected", InspectionCancelled: "cancelled" };
 
 /** The customer's own booking: property and time; the report itself is opened in the app after sign-in. */
 export function customerMessage(job: Pick<OpsJob, "propertyId" | "propertyTitle" | "scheduledAt">, kind: CustomerKind): Omit<PushMessage, "to"> {
   const data = { propertyId: job.propertyId, kind };
   if (kind === "report-ready") return { title: "Your report is ready", body: `${job.propertyTitle}: open it in the app.`, data };
+  if (kind === "report-corrected") return { title: "Your report was corrected", body: `${job.propertyTitle}: open it to see what changed.`, data };
   if (kind === "cancelled") return { title: "Inspection cancelled", body: `${job.propertyTitle}: see the app for what happens next.`, data };
   return { title: "Inspection scheduled", body: `${job.propertyTitle} · ${ist(job.scheduledAt)}`, data };
 }

@@ -5,6 +5,7 @@
  */
 import type { CostLine, EvidenceRecord, Finding, PassportEvent, PropertySummary, PropertyWorkspace, RecommendedAction, SystemAssessment } from "./property.ts";
 import { remediationRange, type ReportDraft } from "./report.ts";
+import type { ReportCorrectionNote } from "./report-corrections.ts";
 import type { ConfidenceBand, Confidence } from "./trust.ts";
 
 export type StoredEvidence = { id: string; checklistItemId: string; fileName: string; capturedAt: string; capturedBy: string; contentType?: string };
@@ -38,6 +39,8 @@ export function publishWorkspace(input: {
   evidence: StoredEvidence[];
   deliveredAt: string;
   inspectorLabel: string;
+  /** For a report corrected after delivery: what changed. The report keeps its date of issue. */
+  corrections?: ReportCorrectionNote[];
 }): PropertyWorkspace {
   const { draft, property, evidence, deliveredAt } = input;
   const total = remediationRange(draft);
@@ -101,17 +104,18 @@ export function publishWorkspace(input: {
   }));
 
   const day = deliveredAt.slice(0, 10);
+  const corrections = input.corrections ?? [];
   const passport: PassportEvent[] = [
     ...(draft.inspectedOn
       ? [{ id: `PE-${draft.jobId}-I`, date: draft.inspectedOn, title: "Pre-purchase inspection", kind: "Inspection" as const, verification: "INSPECTOR_OBSERVED" as const, provider: input.inspectorLabel, actualCost: null, documents: [], evidenceCount: evidence.length, warranty: null }]
       : []),
-    { id: `PE-${draft.jobId}-R`, date: day, title: "Property Health Report delivered", kind: "Report", verification: "INSPECTOR_OBSERVED", provider: "Property Intelligence", actualCost: null, documents: [], evidenceCount: evidence.length, warranty: null },
+    { id: `PE-${draft.jobId}-R`, date: day, title: "Property Health Report delivered", kind: "Report", verification: "INSPECTOR_OBSERVED", provider: "Property Intelligence", actualCost: null, documents: [], evidenceCount: evidence.length, warranty: null, ...(corrections.length ? { corrections: corrections.map((c) => ({ acceptedAt: c.at, text: c.text })) } : {}) },
   ];
 
   return {
     property,
     isSample: false,
-    lastUpdated: deliveredAt,
+    lastUpdated: corrections.at(-1)?.at ?? deliveredAt,
     report: {
       issuedAt: day,
       reviewerLabel: "Inspected on site · reviewed by QA",
@@ -134,6 +138,7 @@ export function publishWorkspace(input: {
       findings,
       actions,
       basis: draft.basis,
+      ...(corrections.length ? { corrections } : {}),
     },
     records: {
       evidence: evidenceRecords,

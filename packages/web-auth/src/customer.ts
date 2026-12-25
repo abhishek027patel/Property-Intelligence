@@ -2,6 +2,7 @@
  * The customer side of the Property Intelligence API, shared by the Figma and v0 frontends (AGENTS.md: share logic
  * through packages). Each app supplies its own configured client (base URL, sign-in token).
  */
+import type { OwnReportCorrection, ReportCorrectionInput } from "@pi/domain/report-corrections";
 import type { AssistantAnswer, MissingDocument, PropertyDocument, PropertySummary, PropertyWorkspace } from "@pi/domain/property";
 import type { JobStatus, OpsJob, PaymentStatus } from "@pi/domain/operations";
 import type { CaseKind, SupportCase } from "@pi/domain/support";
@@ -62,6 +63,10 @@ export function createCustomerApi(api: ApiCall) {
       (await api<PassportCorrection>(`/v1/properties/${encodeURIComponent(propertyId)}/passport/corrections`, { method: "POST", body: input })).data,
     withdrawPassportCorrection: async (propertyId: string, correctionId: string) =>
       (await api<PassportCorrection>(`/v1/properties/${encodeURIComponent(propertyId)}/passport/corrections/${encodeURIComponent(correctionId)}/withdraw`, { method: "POST", body: {} })).data,
+    /** Mistakes this customer reported in their report, with QA's answer. */
+    reportCorrections: async (propertyId: string) => (await api<OwnReportCorrection[]>(`/v1/properties/${encodeURIComponent(propertyId)}/report/corrections`)).data,
+    reportMistake: async (propertyId: string, input: ReportCorrectionInput) =>
+      (await api<OwnReportCorrection>(`/v1/properties/${encodeURIComponent(propertyId)}/report/corrections`, { method: "POST", body: input })).data,
     decision: async (propertyId: string) => (await api<DecisionView>(`/v1/properties/${encodeURIComponent(propertyId)}/decision`)).data,
     saveDecisionInputs: async (propertyId: string, inputs: DecisionInputs) =>
       (await api<DecisionView>(`/v1/properties/${encodeURIComponent(propertyId)}/decision/inputs`, { method: "PUT", body: inputs })).data,

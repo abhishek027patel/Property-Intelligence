@@ -272,17 +272,29 @@ export async function prepareDelivery(
   const [report, property] = await Promise.all([stores.reports.get(job.id), stores.properties.get(job.propertyId)]);
   if (!report) throw new ProblemError(422, "no-report", "No approved report to deliver", "Write and approve the report first.");
   if (!property) throw new ProblemError(422, "no-property", "The property record is missing");
-  const evidence = (await stores.evidence.find({ jobId: job.id, status: "STORED" })).map((e) => e.data);
-  const workspace = publishWorkspace({
-    draft: report.data.current,
-    property: { id: property.data.id, title: property.data.title, location: property.data.location, type: property.data.type },
-    evidence: evidence.map((e) => ({ id: e.id, checklistItemId: e.checklistItemId, fileName: e.fileName, capturedAt: e.storedAt ?? e.createdAt, capturedBy: e.createdBy, contentType: e.contentType })),
-    deliveredAt: new Date().toISOString(),
-    inspectorLabel: job.inspectorId ?? "Inspector",
-  });
+  if (report.data.correctionWaiting) throw new ProblemError(422, "correction-waiting", "A mistake was reported in this report", "QA decides on it and finishes the correction first.");
+  const workspace = await buildWorkspace(stores, job, report.data);
   return async () => {
     await stores.workspaces.save(job.propertyId, workspace, existing?.version ?? 0, [
       newEvent("WorkspacePublished", "reports", job.propertyId, { propertyId: job.propertyId, jobId: job.id, reportVersion: report.data.current.version }, null),
     ]);
   };
+}
+
+/** What the customer sees of a job: its approved report with the evidence behind it. */
+export async function buildWorkspace(stores: { properties: AggregateStore<PropertyRecord>; evidence: AggregateStore<EvidenceRecord> }, job: OpsJob, report: ReportRecord): Promise<PropertyWorkspace> {
+  const property = await stores.properties.get(job.propertyId);
+  if (!property) throw new ProblemError(422, "no-property", "The property record is missing");
+  // Corrected after delivery: the report keeps its date of issue. Corrected before it: the customer never saw the other one.
+  const delivered = job.audit.findLast((a) => a.action === "Report delivered to customer")?.at;
+  const corrections = delivered ? (report.corrected ?? []).filter((c) => c.at > delivered).map(({ at, version, text }) => ({ at, version, text })) : [];
+  const evidence = (await stores.evidence.find({ jobId: job.id, status: "STORED" })).map((e) => e.data);
+  return publishWorkspace({
+    draft: report.current,
+    property: { id: property.data.id, title: property.data.title, location: property.data.location, type: property.data.type },
+    evidence: evidence.map((e) => ({ id: e.id, checklistItemId: e.checklistItemId, fileName: e.fileName, capturedAt: e.storedAt ?? e.createdAt, capturedBy: e.createdBy, contentType: e.contentType })),
+    deliveredAt: delivered ?? new Date().toISOString(),
+    inspectorLabel: job.inspectorId ?? "Inspector",
+    corrections,
+  });
 }

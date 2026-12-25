@@ -4,6 +4,7 @@ import { CORRECTION_PROBLEM, type InspectionCorrection } from "../../domain/insp
 import { z } from "zod";
 import type { OpsJob } from "../../domain/operations.ts";
 import { emptyDraft, reportProblems, SYSTEMS, type DraftFinding, type ReportDraft } from "../../domain/report.ts";
+import { CORRECTABLE, type ReportCorrection, type ReportCorrectionNote } from "../../domain/report-corrections.ts";
 import type { Severity } from "../../domain/trust.ts";
 import { param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
 import { conflict, notFound, ProblemError } from "../../http/problem.ts";
@@ -18,7 +19,26 @@ import type { AggregateStore } from "../../platform/store.ts";
  */
 
 export type ReportVersion = { version: number; savedAt: string; savedBy: string; snapshot: ReportDraft };
-export type ReportRecord = { current: ReportDraft; versions: ReportVersion[] };
+export type ReportRecord = {
+  current: ReportDraft;
+  versions: ReportVersion[];
+  /** Mistakes reported after approval, oldest first (corrections-module.ts), and what the lists look for. */
+  corrections?: ReportCorrection[];
+  correctionWaiting?: boolean;
+  lastCorrectionAt?: string | null;
+  /** The copy QA corrects while `current` stays the approved report. */
+  revision?: { draft: ReportDraft; openedAt: string; openedBy: string };
+  /** Corrected versions published so far; `replaced` is the version before. */
+  corrected?: (ReportCorrectionNote & { by: string; replaced: number })[];
+};
+
+/** The latest 100 versions, and always every version that was approved. */
+function keep(versions: ReportVersion[], corrected: ReportRecord["corrected"], approved: number | null): ReportVersion[] {
+  const always = new Set([approved, ...(corrected ?? []).flatMap((c) => [c.version, c.replaced])]);
+  return versions.filter((v, i) => i >= versions.length - MAX_VERSIONS || always.has(v.version));
+}
+
+const draftOf = (r: ReportRecord): ReportDraft => r.revision?.draft ?? r.current;
 
 const MAX_VERSIONS = 100;
 export const EDITABLE: OpsJob["status"][] = ["SUBMITTED", "QA_REVIEW"];
@@ -62,6 +82,9 @@ function summary(id: string, r: ReportRecord) {
   return { jobId: id, version: r.current.version, updatedAt: r.current.updatedAt, updatedBy: r.current.updatedBy, openChecks: reportProblems(r.current).length };
 }
 
+/** For the editor: is a corrected copy being made, and of which approved version? */
+const corrections = (r: ReportRecord) => ({ revision: r.revision ? { openedAt: r.revision.openedAt, openedBy: r.revision.openedBy, approvedVersion: r.current.version } : null, corrections: r.corrections ?? [], corrected: r.corrected ?? [] });
+
 export function reportsRouter(deps: {
   reports: AggregateStore<ReportRecord>;
   jobs: AggregateStore<OpsJob>;
@@ -86,9 +109,10 @@ export function reportsRouter(deps: {
     if (!stored) throw notFound(`Report for ${param(req, "jobId")}`);
     res.setHeader("etag", `"${stored.version}"`);
     res.json({
-      report: stored.data.current,
-      problems: reportProblems(stored.data.current),
-      correction: (await deps.correction?.(stored.data.current)) ?? null,
+      report: draftOf(stored.data),
+      problems: reportProblems(draftOf(stored.data)),
+      correction: stored.data.revision ? null : ((await deps.correction?.(stored.data.current)) ?? null),
+      ...corrections(stored.data),
       versions: stored.data.versions.map(({ version, savedAt, savedBy }) => ({ version, savedAt, savedBy })),
     });
   });
@@ -132,14 +156,16 @@ export function reportsRouter(deps: {
     if (!ifMatch) throw new ProblemError(428, "if-match-required", "If-Match header is required", "Send the ETag of the report you edited.");
     const [stored, job] = await Promise.all([deps.reports.get(jobId), deps.jobs.get(jobId)]);
     if (!stored || !job) throw notFound(`Report for ${jobId}`);
-    if (!EDITABLE.includes(job.data.status)) throw conflict("This report is approved or the job is closed; it can no longer be edited.");
+    const { revision } = stored.data;
+    if (!(revision ? CORRECTABLE : EDITABLE).includes(job.data.status)) throw conflict("This report is approved. To change it, report the mistake and have QA accept it.");
+    const before = draftOf(stored.data);
     if (Number(ifMatch) !== stored.version) throw new ProblemError(412, "stale", "Someone else saved this report", "Reload to see their changes before saving.");
     const body = parse(editSchema, req.body);
     const actor = res.locals.actor as Actor;
     const now = new Date().toISOString();
-    const next: ReportDraft = { ...stored.data.current, ...body, version: stored.data.current.version + 1, updatedAt: now, updatedBy: actor.name };
-    const versions = [...stored.data.versions, { version: next.version, savedAt: now, savedBy: actor.name, snapshot: next }].slice(-MAX_VERSIONS);
-    const saved = await deps.reports.save(jobId, { current: next, versions }, stored.version, [
+    const next: ReportDraft = { ...before, ...body, version: Math.max(before.version, ...stored.data.versions.map((v) => v.version)) + 1, updatedAt: now, updatedBy: actor.name };
+    const versions = keep([...stored.data.versions, { version: next.version, savedAt: now, savedBy: actor.name, snapshot: next }], stored.data.corrected, revision ? stored.data.current.version : null);
+    const saved = await deps.reports.save(jobId, { ...stored.data, versions, ...(revision ? { revision: { ...revision, draft: next } } : { current: next }) }, stored.version, [
       newEvent("ReportDraftSaved", "reports", jobId, { jobId, version: next.version }, res.locals.correlationId),
     ]);
     const problems = reportProblems(next);
@@ -147,11 +173,11 @@ export function reportsRouter(deps: {
       action: `Report saved as version ${next.version}`,
       entityType: "report",
       entityId: jobId,
-      before: { version: stored.data.current.version, openChecks: reportProblems(stored.data.current).length },
+      before: { version: before.version, openChecks: reportProblems(before).length },
       after: { version: next.version, openChecks: problems.length },
     });
     res.setHeader("etag", `"${saved.version}"`);
-    res.json({ report: next, problems, versions: versions.map(({ version, savedAt, savedBy }) => ({ version, savedAt, savedBy })) });
+    res.json({ report: next, problems, ...corrections(saved.data), versions: versions.map(({ version, savedAt, savedBy }) => ({ version, savedAt, savedBy })) });
   });
 
   return router;

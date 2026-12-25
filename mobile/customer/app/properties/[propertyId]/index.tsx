@@ -87,6 +87,7 @@ export default function PropertyReport() {
         <Banner tone="info">The report appears here once the inspection is done and quality review has approved it. We will notify you.</Banner>
       ) : (
         <>
+          {r.corrections?.map((c) => <Banner key={c.at} tone="info">{`Corrected ${formatDate(c.at)}: ${c.text}`}</Banner>)}
           <View style={{ borderWidth: 1, borderColor: color.line2, backgroundColor: color.surface, padding: space.md, gap: space.sm }}>
             <Text style={type.kicker}>DECISION SIGNAL</Text>
             <Text style={type.heading}>{r.decisionSignal}</Text>

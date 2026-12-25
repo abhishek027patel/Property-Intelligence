@@ -14,6 +14,7 @@
     "./inspection-rules": "./src/inspection-rules.ts",
     "./job-workflow": "./src/job-workflow.ts",
     "./report": "./src/report.ts",
+    "./report-corrections": "./src/report-corrections.ts",
     "./access": "./src/access.ts",
     "./inspectors": "./src/inspectors.ts",
     "./metrics": "./src/metrics.ts",

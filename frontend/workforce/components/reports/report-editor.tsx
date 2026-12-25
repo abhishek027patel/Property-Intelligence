@@ -12,6 +12,7 @@ import { formatDateTime } from "@pi/domain/format";
 import { useStaffRole } from "@/lib/auth/roles";
 import { useOpsJob } from "@/lib/operations/ops-store";
 import { useReport } from "@/lib/reports/report-store";
+import PublishCorrection from "@/components/corrections/publish-correction";
 import AiDraftPanel from "@/components/reports/ai-draft-panel";
 import EstimateFromLibrary, { useCostLibrary } from "@/components/reports/estimate-from-library";
 import { TableScroll } from "@/components/shell/table-scroll";
@@ -32,7 +33,7 @@ function toNumber(value: string): number | null {
 /** Report authoring (SSOT 140.4): QA turns an inspection into the customer report. Saved in this browser for now. */
 export default function ReportEditor({ jobId }: { jobId: string }) {
   const { job, ready } = useOpsJob(jobId);
-  const { report, versions, save, correction, start, ready: reportReady, error: reportError, reload } = useReport(jobId);
+  const { report, versions, save, correction, revision, corrections, start, ready: reportReady, error: reportError, reload } = useReport(jobId);
   const { name, can } = useStaffRole();
   const library = useCostLibrary();
   const [draft, setDraft] = useState<ReportDraft | null>(report);
@@ -47,7 +48,8 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
   if (reportError) return <main className="ops-page"><p className="ops-message ops-message--bad" role="alert">{reportError}</p></main>;
   if (!job) return <main className="ops-page"><h1>Job not found</h1><Link href="/reports">← Reports</Link></main>;
 
-  const locked = job.status === "APPROVED" || job.status === "DELIVERED" || job.status === "CANCELLED" || !can("reports.edit");
+  const approved = job.status === "APPROVED" || job.status === "DELIVERED";
+  const locked = (approved && !revision) || job.status === "CANCELLED" || !can("reports.edit");
 
   if (!draft) {
     const startable = ["SUBMITTED", "QA_REVIEW"].includes(job.status) && can("reports.edit");
@@ -153,7 +155,10 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
           </div>
         </section>
       )}
-      {locked && <p className="ops-message ops-message--ok">{can("reports.edit") ? "This report is approved and locked. Changes need a new version (not built yet)." : "Read-only for your role."}</p>}
+      {revision && (
+        <PublishCorrection jobId={job.id} accepted={corrections.filter((c) => c.status === "ACCEPTED")} approvedVersion={revision.approvedVersion} version={draft.version} ready={saved && problems.length === 0} mayPublish={can("reports.approve")} onPublished={(text) => { setMessage({ tone: "ok", text }); void reload(); }} />
+      )}
+      {locked && <p className="ops-message ops-message--ok">{!can("reports.edit") ? "Read-only for your role." : approved ? <>This report is approved and locked. Found a mistake? <Link href={`/ops/jobs/${job.id}#corrections-title`}>Report it on the job page</Link>; once QA accepts it, the report opens here for correction.</> : "This job is closed."}</p>}
 
       <div className="ops-detail">
         <div className="ops-main">
@@ -259,11 +264,11 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
         </div>
 
         <aside className="ops-side">
-          {!locked && <AiDraftPanel jobId={job.id} draft={draft} onApply={update} onApplyFinding={setFinding} />}
+          {!locked && !revision && <AiDraftPanel jobId={job.id} draft={draft} onApply={update} onApplyFinding={setFinding} />}
           <section className="ops-panel">
             <h2>Ready to approve?</h2>
             {problems.length === 0 ? (
-              <p className="ops-message ops-message--ok">All checks pass. Approve it from the job page.</p>
+              <p className="ops-message ops-message--ok">{revision ? "All checks pass. Publish it above." : approved ? "Approved." : "All checks pass. Approve it from the job page."}</p>
             ) : (
               <ul className="ops-problems">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
             )}
