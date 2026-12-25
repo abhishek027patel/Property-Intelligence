@@ -84,6 +84,18 @@ public static class RequestLimits
             await next(ctx);
         });
 
+    /// <summary>The network's first address: 10.1.2.3/8 is written as often as 10.0.0.0/8, and .NET 10 accepts only the second.</summary>
+    private static IPAddress FirstOf(IPAddress address, int length)
+    {
+        var bytes = address.GetAddressBytes();
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            var kept = Math.Clamp(length - (i * 8), 0, 8);
+            bytes[i] = (byte)(bytes[i] & (0xFF << (8 - kept)));
+        }
+        return new IPAddress(bytes);
+    }
+
     /// <summary>
     /// TRUSTED_PROXIES: comma-separated networks whose X-Forwarded-For is believed (by default loopback and the private
     /// networks an ingress runs in); "none" when the gateway faces the internet directly.
@@ -92,7 +104,7 @@ public static class RequestLimits
     {
         options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
         options.ForwardLimit = null;
-        options.KnownNetworks.Clear();
+        options.KnownIPNetworks.Clear();
         options.KnownProxies.Clear();
         var value = string.IsNullOrWhiteSpace(setting) ? "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,fc00::/7,fe80::/10" : setting.Trim();
         if (value == "none") return;
@@ -101,7 +113,7 @@ public static class RequestLimits
             var slash = part.IndexOf('/', StringComparison.Ordinal);
             var address = IPAddress.Parse(slash < 0 ? part : part[..slash]);
             var length = slash < 0 ? (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128) : int.Parse(part[(slash + 1)..], System.Globalization.CultureInfo.InvariantCulture);
-            options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(address, length));
+            options.KnownIPNetworks.Add(new System.Net.IPNetwork(FirstOf(address, length), length));
         }
     }
 }

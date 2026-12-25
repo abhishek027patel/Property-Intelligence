@@ -151,11 +151,13 @@ public sealed class RequestLimitTests(LiveGateway gateway) : IClassFixture<LiveG
     {
         var options = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions();
         RequestLimits.TrustProxies(options, null);
-        Assert.Contains(options.KnownNetworks, n => n.Prefix.ToString() == "10.0.0.0" && n.PrefixLength == 8);
+        Assert.Contains(options.KnownIPNetworks, n => n.BaseAddress.ToString() == "10.0.0.0" && n.PrefixLength == 8);
         RequestLimits.TrustProxies(options, "none");
-        Assert.Empty(options.KnownNetworks);
+        Assert.Empty(options.KnownIPNetworks);
         Assert.Empty(options.KnownProxies);
         RequestLimits.TrustProxies(options, "203.0.113.7");
-        Assert.Equal(32, Assert.Single(options.KnownNetworks).PrefixLength);
+        Assert.Equal(32, Assert.Single(options.KnownIPNetworks).PrefixLength);
+        RequestLimits.TrustProxies(options, "10.1.2.3/12");
+        Assert.Equal("10.0.0.0/12", Assert.Single(options.KnownIPNetworks).ToString());
     }
 }
