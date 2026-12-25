@@ -31,14 +31,11 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 | `ReportPublished` | `propertyId`, `jobId`, `reportVersion`, `workspace` (the customer workspace exactly as the API returns it, built by `publishWorkspace`) | property-service (stores it as the property's workspace; never replaces the public sample), ai-service (the assistant answers from it) |
 | `PoliciesAccepted` | `customerId`, `termsVersion`, `privacyNoticeVersion`, `source` ("account"), `at` | backoffice privacy (records the consent and publishes `ConsentRecorded`) |
 
-### Buying decision and report corrections (services: `property.events` and `inspection.events`)
+### Buying decision (monolith: property area; services: `property.events`)
 
-| Event | Payload | Who uses it |
+| Event | Payload | Consumers |
 |---|---|---|
 | `DecisionInputsSaved` | `propertyId`, `comparables` (how many), `loan` (yes or no); never the figures | audit log |
-| `ReportCorrectionRequested`, `ReportCorrectionDecided` | `jobId`, `correctionId`, `from` or `decision`, or the published `version`; never what was written | audit log |
-| `ReportCorrectionDeclined` | `jobId`, `correctionId`, `decision` | notification-service (customer) |
-| `ReportCorrected` | `jobId`, `version`; followed by `ReportPublished` with the new workspace | notification-service (customer), property- and ai-service |
 
 ### Passport (monolith: passport area; services: `property.events`)
 
@@ -48,13 +45,13 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 | `PassportShared`, `PassportShareRevoked`, `PassportShareViewed` | `propertyId`, for a new link also `scope`, `includeDocuments`, `days` (never the recipient's name or the secret) | audit log |
 | `PassportCorrectionRequested`, `PassportCorrectionWithdrawn`, `PassportCorrectionDecided` | `propertyId`, `eventId` or `decision` (never the text) | audit log |
 
-### `report.events` (reports area of the monolith)
+### `report.events` (reports area of the monolith; services: `inspection.events`)
 
 | Event | Payload | Consumers |
 |---|---|---|
 | `ReportCorrectionRequested`, `ReportCorrectionDecided` | `jobId`, `correctionId`, `from` or `decision` (never the text) | audit log |
 | `ReportCorrectionDeclined` | `jobId`, `correctionId`, `decision` (a mistake the customer reported was rejected) | notifications (customer) |
-| `ReportCorrected` | `jobId`, `version` (a delivered report was corrected) | notifications and push (customer) |
+| `ReportCorrected` | `jobId`, `version` (a delivered report was corrected; the services also publish `ReportPublished` with the new workspace) | notifications and push (customer) |
 
 ### `evidence.events` (evidence-service)
 
