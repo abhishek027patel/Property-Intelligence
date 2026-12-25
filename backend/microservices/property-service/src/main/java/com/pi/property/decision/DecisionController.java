@@ -47,11 +47,12 @@ public class DecisionController {
     Workspace workspace = report(request, propertyId);
     if (workspace.isSample()) return ResponseEntity.ok(sample(mapper.readTree(workspace.getBody())));
     Figures f = decisions.known(propertyId).orElse(null);
-    return answer(f == null ? new View(null, null, decide(workspace, Inputs.NONE)) : new View(f.getInputs(), f.getUpdatedAt(), decide(workspace, f.getInputs())));
+    View view = f == null ? new View(null, null, decide(workspace, Inputs.NONE)) : new View(f.getInputs(), f.getUpdatedAt(), decide(workspace, f.getInputs()));
+    return ResponseEntity.ok().header("Cache-Control", "private, no-store").body(view);
   }
 
   @PutMapping("/v1/properties/{propertyId}/decision/inputs")
-  public ResponseEntity<View> save(@PathVariable String propertyId, @Valid @RequestBody Inputs inputs, HttpServletRequest request) {
+  public View save(@PathVariable String propertyId, @Valid @RequestBody Inputs inputs, HttpServletRequest request) {
     Workspace workspace = report(request, propertyId);
     if (workspace.isSample()) {
       throw new ApiProblem(HttpStatus.FORBIDDEN, "sample-property", "This is the sample property", "Figures cannot be saved on the sample property.");
@@ -67,7 +68,7 @@ public class DecisionController {
     Figures f = decisions.save(propertyId, Actor.from(request).id(), inputs);
     // Neither the event nor the audit log carries the figures themselves.
     AuditDetail.describe("Purchase figures saved by the owner", "property", propertyId, null, null);
-    return answer(new View(inputs, f.getUpdatedAt(), decide(workspace, inputs)));
+    return new View(inputs, f.getUpdatedAt(), decide(workspace, inputs));
   }
 
   private Workspace report(HttpServletRequest request, String propertyId) {
@@ -90,10 +91,6 @@ public class DecisionController {
       String day = workspace.path("report").path("issuedAt").asString();
       return new View(inputs, null, DecisionRules.decide(workspace, inputs, day, day + "T00:00:00Z"));
     }
-  }
-
-  private static ResponseEntity<View> answer(View view) {
-    return ResponseEntity.ok().header("Cache-Control", "private, no-store").body(view);
   }
 
   private static boolean isDate(String text) {
