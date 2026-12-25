@@ -14,6 +14,9 @@ public interface PaymentGateway {
 
   PaymentLink createPaymentLink(LinkRequest request);
 
+  /** The customer can no longer pay this link. A link that is already paid or closed is fine. */
+  void cancelPaymentLink(String linkId);
+
   /** Checks the provider's signature on the raw webhook body. */
   boolean verifyWebhook(byte[] rawBody, String signature);
 
@@ -25,8 +28,10 @@ public interface PaymentGateway {
     public String provider() { return "none"; }
 
     public PaymentLink createPaymentLink(LinkRequest request) {
-      throw new GatewayError(503, "not-configured", "Payment gateway is not configured", "Operations record payments manually until a provider is set.");
+      throw new GatewayError(503, "not-configured", "Payment gateway is not configured", "Payment gateway has no provider configured yet. See backend/monolith/README.md.");
     }
+
+    public void cancelPaymentLink(String linkId) {}
 
     public boolean verifyWebhook(byte[] rawBody, String signature) { return false; }
 

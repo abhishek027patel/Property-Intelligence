@@ -10,30 +10,34 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from urllib.parse import urlparse
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from . import kafka
 from .actor import Actor, current_actor
-from .db import AiPriceRow, AiRequest, PropertyOwner, WorkspaceView, feature_on, make_sessionmaker
-from .grounding import PROMPT_VERSION, SYSTEM_PROMPT, build_context, valid_citations
+from .ai_data import FEATURES
+from .ai_rules import Unusable, assistant_context, assistant_records, parse_answer
+from .db import (
+    AiPriceRow,
+    AiRequest,
+    PropertyOwner,
+    WorkspaceView,
+    feature_on,
+    get_session,
+    make_sessionmaker,
+    sessions,
+)
+from .help import ask, require_released
+from .help import router as help_router
 from .internal import internal_only, pseudonym
-from .llm import TIER_MODEL_ENV, LLMProvider, Message, ProviderNotConfigured, get_provider, route
+from .llm import TIER_MODEL_ENV, Completion, LLMProvider, Message, ProviderNotConfigured, get_provider
+from .problems import Problem, forbidden, not_found, problem, register
 from .providers import ProviderError
 from .usage import ai_usage
 
-__all__ = ["app", "make_sessionmaker"]
-_sessions: sessionmaker[Session] | None = None
-
-
-def sessions() -> sessionmaker[Session]:
-    global _sessions
-    if _sessions is None:
-        _sessions = make_sessionmaker(os.environ.get("DATABASE_URL", "sqlite:///./ai.db"))
-    return _sessions
+__all__ = ["app", "get_provider", "get_session", "make_sessionmaker"]
 
 
 @asynccontextmanager
@@ -48,34 +52,25 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="ai-service", version="0.2.0", lifespan=lifespan)
 
 
-def get_session():
-    with sessions()() as session:
-        yield session
-
-
-def problem(status: int, code: str, title: str, detail: str | None = None) -> JSONResponse:
-    body = {"type": f"https://docs.property-intelligence.local/problems/{code}", "title": title, "status": status}
-    if detail:
-        body["detail"] = detail
-    return JSONResponse(body, status_code=status, media_type="application/problem+json")
-
-
-@app.exception_handler(HTTPException)
-async def on_http(_request: Request, exc: HTTPException):
-    code = {401: "unauthenticated", 403: "forbidden", 404: "not-found"}.get(exc.status_code, "error")
-    return problem(exc.status_code, code, str(exc.detail))
+register(app)
+app.include_router(help_router)
 
 
 @app.exception_handler(ProviderError)
-async def provider_failed(_request: Request, exc: ProviderError):
-    status = 504 if exc.status == 504 else 502
-    return problem(status, "provider-error", "AI provider error", str(exc))
+async def provider_failed(request: Request, exc: ProviderError):
+    """The same words as the monolith's adapters. Never the key or the provider's own answer."""
+    if exc.status == 503:
+        return problem(request, 503, "ai-provider-paused", "The AI service is not answering",
+                       "It keeps failing, so it is not asked for a moment. Everything else works; try again in a minute.")
+    if exc.status == 504:
+        return problem(request, 504, "ai-provider-unreachable", "AI provider did not respond", str(exc))
+    return problem(request, 502, "ai-provider-error", "AI provider error", str(exc))
 
 
 @app.exception_handler(ProviderNotConfigured)
-async def not_configured(_request: Request, _exc: ProviderNotConfigured):
-    return problem(503, "not-configured", "AI model provider is not configured",
-                   "Set LLM_PROVIDER (openai, anthropic, gemini or openai-compatible), LLM_API_KEY and the LLM_MODEL_* tier models.")
+async def not_configured(request: Request, _exc: ProviderNotConfigured):
+    return problem(request, 503, "not-configured", "AI model provider is not configured",
+                   "Set LLM_PROVIDER (openai, anthropic, gemini or openai-compatible), LLM_API_KEY and LLM_MODEL. See backend/microservices/README.md.")
 
 
 class AssistantRequest(BaseModel):
@@ -95,75 +90,41 @@ def can_see(session: Session, actor: Actor, workspace: WorkspaceView) -> bool:
     return owner is not None and owner.created_by == actor.id
 
 
-def records_of(workspace: dict) -> list[dict]:
-    """This property's citable records only (SSOT 27): findings (with their cost lines), documents and evidence."""
-    report, records = workspace.get("report", {}), workspace.get("records", {})
-    costs = {line.get("findingId"): line for line in records.get("costs", {}).get("lines", [])}
-    out = []
-    for f in report.get("findings", []):
-        text = f"{f.get('summary', '')} [{f.get('severity')}, {f.get('verification')}, {f.get('issue')}]"
-        if f.get("id") in costs:
-            line = costs[f["id"]]
-            text += f" Estimate ₹{line['range']['min']}–₹{line['range']['max']} ({line.get('source')})."
-        out.append({"id": f["id"], "title": f.get("title", ""), "text": text})
-    out += [{"id": d["id"], "title": d.get("type", ""), "text": f"Document status: {d.get('status')}"} for d in records.get("documents", [])]
-    out += [{"id": e["id"], "title": e.get("caption", ""), "text": e.get("location", "")} for e in records.get("evidence", [])]
-    return out
-
-
 @app.post("/v1/properties/{property_id}/assistant")
 def assistant(property_id: str, body: AssistantRequest, actor: Actor = Depends(current_actor), session: Session = Depends(get_session),
               provider: LLMProvider = Depends(get_provider)):
     if not feature_on(session, "assistant"):
-        return problem(503, "feature-off", "AI assistant is switched off", "The assistant is not available right now.")
+        raise Problem(503, "feature-off", "AI assistant is switched off", "The assistant is not available right now.")
     stored = session.get(WorkspaceView, property_id)
     # Same rule as the report itself: other customers' properties are not found (SSOT 57).
     if stored is None or not can_see(session, actor, stored):
-        return problem(404, "not-found", "Not found", f"Property {property_id} was not found.")
+        raise not_found(f"Property {property_id}")
     workspace = stored.body
-    rule = route("assistant")
     question = body.question.strip()
 
     prepared = next((a for a in workspace.get("records", {}).get("assistant", []) if a["question"].lower() == question.lower()), None)
     if prepared and stored.is_sample:
-        session.add(AiRequest(feature="assistant", provider="sample", model=None, prompt_version=PROMPT_VERSION, latency_ms=0, status="sample",
+        session.add(AiRequest(feature="assistant", provider="sample", model=None, prompt_version=FEATURES["assistant"]["prompt_version"], latency_ms=0, status="sample",
                               property_id=property_id))
         session.commit()
         return {**prepared, "isSample": True}
 
-    records = records_of(workspace)
-    log = AiRequest(feature="assistant", provider=provider.name, model=rule["model"], prompt_version=PROMPT_VERSION, status="error", property_id=property_id)
-    try:
-        prop, confidence = workspace.get("property", {}), workspace.get("report", {}).get("confidence", {})
-        header = f"Property {prop.get('id')}: {prop.get('title')}, {prop.get('location')}.\nReport confidence: {confidence.get('band')} ({confidence.get('basis')})."
-        messages = [Message("system", SYSTEM_PROMPT),
-                    Message("user", f"Records:\n{header}\n{build_context(records, question)}\n\nQuestion: {question}")]
+    # An AI answer reaches customers only after its evaluation passed for exactly this prompt (SSOT 28).
+    require_released("assistant")
+    records = assistant_records(workspace)
+
+    def answer(completion: Completion) -> dict:
+        shared = {"question": question, "needsProfessionalReview": True, "isSample": False}
         try:
-            if provider.name != "not-configured" and not rule["model"]:
-                raise ProviderNotConfigured(f"Set {TIER_MODEL_ENV[rule['tier']]} for the {rule['tier']} tier")
-            completion = provider.complete(rule["model"] or "", messages, rule["max_output_tokens"])
-        except ProviderNotConfigured:
-            log.status = "not-configured"
-            raise
-        log.status, log.model = "ok", completion.model
-        log.input_tokens, log.output_tokens, log.latency_ms = completion.input_tokens, completion.output_tokens, completion.latency_ms
-        cited, invented = valid_citations(completion.text, records)
-        titles = {r["id"]: r["title"] for r in records}
-        return {
-            "question": question,
-            "state": "PARTIAL_EVIDENCE" if cited and not invented else "REVIEW_REQUIRED",
-            "headline": completion.text.split("\n")[0][:160],
-            "body": completion.text,
-            "citations": [{"id": c, "label": titles.get(c, ""), **({"findingId": c} if c.startswith("F-") else {})} for c in cited],
-            "unverifiedCitations": invented,
-            # AI output is never marked as verified (SSOT 10): low confidence until a human reviews it.
-            "confidence": {"band": "LOW", "basis": "AI-generated answer; citations not yet verified"},
-            "needsProfessionalReview": True,
-            "isSample": False,
-        }
-    finally:
-        session.add(log)
-        session.commit()
+            return {**shared, "state": "PARTIAL_EVIDENCE", **parse_answer(completion.text, records, question),
+                    "confidence": {"band": "LOW", "basis": "Written by AI from this property's records; not checked by a person"}}
+        except Unusable:  # what cannot be shown safely is not shown at all
+            return {**shared, "state": "INSUFFICIENT_DATA", "headline": "I cannot answer that reliably.", "citations": [],
+                    "body": "The records of this property do not give me a safe answer. Look at the report and its evidence, or ask our team.",
+                    "confidence": {"band": "LOW", "basis": "No reliable answer"}}
+
+    message = Message("user", f"Records:\n{assistant_context(records, question)}\n\nQuestion: {question}")
+    return ask(session, provider, "assistant", property_id, message, answer)
 
 
 def _iso(value: str | None) -> str | None:
@@ -184,7 +145,7 @@ def _iso(value: str | None) -> str | None:
 def admin_ai_usage(start: str | None = Query(default=None, alias="from"), end: str | None = Query(default=None, alias="to"),
                    actor: Actor = Depends(current_actor), session: Session = Depends(get_session)):
     if not (actor.can("settings.manage") or actor.can("integrations.view")):
-        return problem(403, "forbidden", "Not allowed for this role", "Needs settings.manage.")
+        raise forbidden("settings.manage", "integrations.view")
     calls = [{"feature": r.feature, "provider": r.provider, "model": r.model, "inputTokens": r.input_tokens, "outputTokens": r.output_tokens,
               "latencyMs": r.latency_ms, "status": r.status, "at": _iso(r.created_at.isoformat())} for r in session.scalars(select(AiRequest))]
     prices = [{"provider": p.provider, "model": p.model, "inputPerMillionInr": p.input_per_million_inr, "outputPerMillionInr": p.output_per_million_inr}
@@ -219,7 +180,7 @@ def integrations():
     name = os.environ.get("LLM_PROVIDER") or ""
     if not name:
         return [{"area": "AI model", "provider": "none", "configured": False, "detail": "Assistant answers prepared sample questions only"}]
-    models = ", ".join(m for m in (os.environ.get(v) for v in TIER_MODEL_ENV.values()) if m) or "?"
+    models = ", ".join(m for m in dict.fromkeys(os.environ.get(v) for v in ("LLM_MODEL", *TIER_MODEL_ENV.values())) if m) or "?"
     base = os.environ.get("LLM_BASE_URL")
     host = f" at {urlparse(base).hostname}" if base else ""
     return [{"area": "AI model", "provider": name, "configured": True, "detail": f"Model {models}{host}"}]

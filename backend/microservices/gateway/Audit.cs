@@ -16,7 +16,8 @@ public sealed record AuditRecord(
     string Id, string At, string ActorId, string ActorName, string Action, string EntityType, string EntityId,
     JsonElement? Before, JsonElement? After, string? CorrelationId);
 
-public sealed record AuditDetail(string Action, string EntityType, string EntityId, JsonElement? Before, JsonElement? After);
+public sealed record AuditDetail(string Action, string EntityType, string EntityId, JsonElement? Before, JsonElement? After,
+    string? ActorId = null, string? ActorName = null);
 
 public sealed record AuditQuery(string? ActorId, string? EntityType, string? EntityId, string? Text, string? From, string? To, int Limit)
 {
@@ -83,12 +84,24 @@ public static class Audit
             var entityType = Str("entityType");
             var entityId = Str("entityId");
             if (action is null || entityType is null || entityId is null) return null;
-            return new AuditDetail(action, entityType, entityId, Json("before"), Json("after"));
+            return new AuditDetail(action, entityType, entityId, Json("before"), Json("after"), Str("actorId"), Str("actorName"));
         }
         catch (Exception e) when (e is FormatException or JsonException or ArgumentException)
         {
             return null;
         }
+    }
+
+    private static AuditRecord Record(HttpContext ctx, AuditDetail? detail)
+    {
+        var path = ctx.Request.Path.Value ?? "";
+        var actorId = ctx.Request.Headers["X-Actor-Id"].ToString();
+        var actorName = ctx.Request.Headers["X-Actor-Name"].ToString();
+        return new AuditRecord(
+            Guid.NewGuid().ToString(), Format(DateTimeOffset.UtcNow),
+            actorId.Length > 0 ? actorId : detail?.ActorId ?? "anonymous", actorName.Length > 0 ? actorName : actorId.Length > 0 ? actorId : detail?.ActorName ?? "anonymous",
+            detail?.Action ?? $"{ctx.Request.Method} {path}", detail?.EntityType ?? "request", detail?.EntityId ?? path,
+            detail?.Before, detail?.After, ctx.Request.Headers["X-Correlation-Id"].ToString() is { Length: > 0 } c ? c : null);
     }
 
     /// <summary>Records every successful POST/PUT/PATCH/DELETE (the monolith's auditWrites), after the identity check.</summary>
@@ -98,28 +111,30 @@ public static class Audit
             var method = ctx.Request.Method;
             var write = HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method);
             AuditDetail? fromService = null;
-            ctx.Response.OnStarting(() =>
+            // Never let a service's detail reach the browser, whatever the request.
+            void TakeDetail()
             {
-                // Never let a service's detail reach the browser, whatever the request.
-                if (ctx.Response.Headers.TryGetValue(DetailHeader, out var raw))
-                {
-                    fromService = DecodeDetail(raw.ToString());
-                    ctx.Response.Headers.Remove(DetailHeader);
-                }
-                return Task.CompletedTask;
+                if (!ctx.Response.Headers.TryGetValue(DetailHeader, out var raw)) return;
+                fromService = DecodeDetail(raw.ToString());
+                ctx.Response.Headers.Remove(DetailHeader);
+            }
+            ctx.Response.OnStarting(async () =>
+            {
+                TakeDetail();
+                // Staff looked at a customer's papers (auditRead in the monolith): written before anything is shown. When
+                // it cannot be written this throws, and the caller gets an error instead of the papers.
+                if (!write && fromService is not null && ctx.Response.StatusCode < 400) await log.Append(Record(ctx, fromService));
             });
             await next(ctx);
+            if (write && !ctx.Response.HasStarted) TakeDetail(); // an answer without a body starts only after this
             if (!write || ctx.Response.StatusCode >= 400 || ctx.Response.Headers.ContainsKey("Idempotent-Replay")) return;
             var path = ctx.Request.Path.Value ?? "";
             if (!path.StartsWith("/v1/", StringComparison.Ordinal)) return;
             var detail = ctx.Items[DetailItem] as AuditDetail ?? fromService;
-            var actorId = ctx.Request.Headers["X-Actor-Id"].ToString();
-            var actorName = ctx.Request.Headers["X-Actor-Name"].ToString();
-            var record = new AuditRecord(
-                Guid.NewGuid().ToString(), Format(DateTimeOffset.UtcNow),
-                actorId.Length > 0 ? actorId : "anonymous", actorName.Length > 0 ? actorName : actorId.Length > 0 ? actorId : "anonymous",
-                detail?.Action ?? $"{method} {path}", detail?.EntityType ?? "request", detail?.EntityId ?? path,
-                detail?.Before, detail?.After, ctx.Request.Headers["X-Correlation-Id"].ToString() is { Length: > 0 } c ? c : null);
+            // Signed uploads and the payment provider's calls have no signed-in person. They are written down when the
+            // service says what happened and in whose name (the payment gateway), as in the monolith.
+            if (detail is null && ctx.Request.Headers["X-Actor-Id"].ToString().Length == 0) return;
+            var record = Record(ctx, detail);
             try
             {
                 await log.Append(record);

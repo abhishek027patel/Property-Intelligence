@@ -1,0 +1,5179 @@
+{
+ "workspaces": {
+  "sample": {
+   "isSample": true,
+   "report": {
+    "issuedAt": "2026-01-24",
+    "reviewerLabel": "Sample reviewer · details appear here",
+    "confidence": {
+     "band": "MEDIUM",
+     "basis": "64 evidence items across 6 sources; moisture source and electrical load still need confirmation."
+    },
+    "decisionSignal": "Proceed with three conditions.",
+    "systems": [
+     {
+      "system": "Structure",
+      "coverage": "ASSESSED",
+      "issueCount": 0,
+      "note": "No structural concern observed in assessed areas",
+      "tone": "good"
+     },
+     {
+      "system": "Electrical",
+      "coverage": "ASSESSED",
+      "issueCount": 1,
+      "note": "Load distribution needs an electrician's check",
+      "tone": "warn"
+     },
+     {
+      "system": "Plumbing",
+      "coverage": "ASSESSED",
+      "issueCount": 1,
+      "note": "Moisture source not yet confirmed",
+      "tone": "blue"
+     },
+     {
+      "system": "Interior",
+      "coverage": "ASSESSED",
+      "issueCount": 0,
+      "note": "Minor finish wear observed",
+      "tone": "good"
+     },
+     {
+      "system": "Exterior",
+      "coverage": "ASSESSED",
+      "issueCount": 1,
+      "note": "Balcony sealant maintenance due",
+      "tone": "good"
+     },
+     {
+      "system": "Documents",
+      "coverage": "LIMITED",
+      "issueCount": 2,
+      "note": "Completion certificate not provided",
+      "tone": "blue"
+     }
+    ],
+    "findings": [
+     {
+      "id": "F-014",
+      "title": "Possible moisture intrusion",
+      "severity": "MEDIUM",
+      "estimate": {
+       "min": 18000,
+       "max": 34000
+      },
+      "professionalReview": "REQUIRED"
+     },
+     {
+      "id": "F-009",
+      "title": "Distribution board labelling incomplete",
+      "severity": "MEDIUM",
+      "estimate": {
+       "min": 3000,
+       "max": 7000
+      },
+      "professionalReview": "COMPLETED"
+     },
+     {
+      "id": "F-021",
+      "title": "Balcony sealant deterioration",
+      "severity": "LOW",
+      "estimate": {
+       "min": 8000,
+       "max": 12000
+      },
+      "professionalReview": "NOT_REQUIRED"
+     }
+    ],
+    "actions": [
+     {
+      "order": 1,
+      "title": "Moisture specialist review",
+      "timing": "Before commitment",
+      "type": "Professional opinion"
+     },
+     {
+      "order": 2,
+      "title": "Electrical load validation",
+      "timing": "Before occupancy",
+      "type": "Recommendation"
+     },
+     {
+      "order": 3,
+      "title": "Completion certificate review",
+      "timing": "During legal review",
+      "type": "Professional opinion"
+     },
+     {
+      "order": 4,
+      "title": "Balcony sealant maintenance",
+      "timing": "Within 6 months",
+      "type": "Platform estimate"
+     }
+    ]
+   },
+   "records": {
+    "missingDocuments": [
+     {
+      "type": "Full completion / occupancy certificate",
+      "why": "Confirms the building was completed as approved."
+     },
+     {
+      "type": "Society NOC for transfer",
+      "why": "Usually needed before registration in a housing society."
+     },
+     {
+      "type": "Encumbrance certificate",
+      "why": "Your lawyer uses it to check for registered charges. We do not interpret it."
+     }
+    ],
+    "costs": {
+     "estimateDate": "2026-01-24",
+     "lines": [
+      {
+       "label": "Moisture investigation and repair",
+       "range": {
+        "min": 18000,
+        "max": 34000
+       },
+       "source": "PLATFORM_ESTIMATE",
+       "findingId": "F-014",
+       "timing": "Before commitment"
+      },
+      {
+       "label": "Electrical panel labelling and load check",
+       "range": {
+        "min": 3000,
+        "max": 7000
+       },
+       "source": "PLATFORM_ESTIMATE",
+       "findingId": "F-009",
+       "timing": "Before occupancy"
+      },
+      {
+       "label": "Balcony sealant replacement",
+       "range": {
+        "min": 8000,
+        "max": 12000
+       },
+       "source": "PLATFORM_ESTIMATE",
+       "findingId": "F-021",
+       "timing": "Within 6 months"
+      }
+     ],
+     "ownership": [
+      {
+       "label": "Purchase price (asking)",
+       "range": {
+        "min": 11800000,
+        "max": 11800000
+       },
+       "horizon": "CASH_NOW",
+       "basis": "Seller's asking price, before negotiation"
+      },
+      {
+       "label": "Stamp duty and registration",
+       "range": {
+        "min": 900000,
+        "max": 1100000
+       },
+       "horizon": "CASH_NOW",
+       "basis": "Sample figure. Rates vary by state and buyer — confirm with your lawyer"
+      },
+      {
+       "label": "Legal and due diligence",
+       "range": {
+        "min": 25000,
+        "max": 50000
+       },
+       "horizon": "CASH_NOW",
+       "basis": "Typical lawyer fees for document review"
+      },
+      {
+       "label": "Brokerage",
+       "range": {
+        "min": 0,
+        "max": 120000
+       },
+       "horizon": "CASH_NOW",
+       "basis": "Only if a broker is involved"
+      },
+      {
+       "label": "Immediate repairs",
+       "range": {
+        "min": 29000,
+        "max": 53000
+       },
+       "horizon": "CASH_NOW",
+       "basis": "Sum of the three open findings"
+      },
+      {
+       "label": "Society maintenance",
+       "range": {
+        "min": 360000,
+        "max": 480000
+       },
+       "horizon": "FIVE_YEAR",
+       "basis": "Sample monthly charge × 60 months"
+      },
+      {
+       "label": "Home insurance",
+       "range": {
+        "min": 25000,
+        "max": 50000
+       },
+       "horizon": "FIVE_YEAR",
+       "basis": "Structure and contents cover, indicative"
+      },
+      {
+       "label": "Preventive maintenance",
+       "range": {
+        "min": 100000,
+        "max": 200000
+       },
+       "horizon": "FIVE_YEAR",
+       "basis": "Painting, sealants, plumbing upkeep"
+      },
+      {
+       "label": "Kitchen renovation",
+       "range": {
+        "min": 320000,
+        "max": 480000
+       },
+       "horizon": "FIVE_YEAR",
+       "basis": "Only if you choose to renovate (see Transform)",
+       "optional": true
+      }
+     ],
+     "excluded": [
+      "Loan interest and processing fees (depend on your loan)",
+      "Furniture and moving",
+      "Concealed conditions found later",
+      "GST on services"
+     ],
+     "negotiation": {
+      "askingPrice": 11800000,
+      "remediation": {
+       "min": 29000,
+       "max": 53000
+      },
+      "comparableCount": 6,
+      "comparableRange": {
+       "min": 11000000,
+       "max": 11600000
+      },
+      "indicativeRange": {
+       "min": 11200000,
+       "max": 11500000
+      },
+      "confidence": {
+       "band": "MEDIUM",
+       "basis": "6 sample comparable transactions; condition evidence is moderate"
+      },
+      "discussionPoints": [
+       "Ask the seller to investigate and fix the north-wall moisture before agreement, or adjust the price.",
+       "Request electrical panel labelling and a load check before possession.",
+       "Ask for the full completion certificate before paying a token amount."
+      ]
+     }
+    }
+   }
+  },
+  "real": {
+   "isSample": false,
+   "report": {
+    "issuedAt": "2026-01-24",
+    "reviewerLabel": "Sample reviewer · details appear here",
+    "confidence": {
+     "band": "MEDIUM",
+     "basis": "64 evidence items across 6 sources; moisture source and electrical load still need confirmation."
+    },
+    "decisionSignal": "Proceed with three conditions.",
+    "systems": [
+     {
+      "system": "Structure",
+      "coverage": "ASSESSED",
+      "issueCount": 0,
+      "note": "No structural concern observed in assessed areas",
+      "tone": "good"
+     },
+     {
+      "system": "Electrical",
+      "coverage": "ASSESSED",
+      "issueCount": 1,
+      "note": "Load distribution needs an electrician's check",
+      "tone": "warn"
+     },
+     {
+      "system": "Plumbing",
+      "coverage": "ASSESSED",
+      "issueCount": 1,
+      "note": "Moisture source not yet confirmed",
+      "tone": "blue"
+     },
+     {
+      "system": "Interior",
+      "coverage": "ASSESSED",
+      "issueCount": 0,
+      "note": "Minor finish wear observed",
+      "tone": "good"
+     },
+     {
+      "system": "Exterior",
+      "coverage": "ASSESSED",
+      "issueCount": 1,
+      "note": "Balcony sealant maintenance due",
+      "tone": "good"
+     },
+     {
+      "system": "Documents",
+      "coverage": "LIMITED",
+      "issueCount": 2,
+      "note": "Completion certificate not provided",
+      "tone": "blue"
+     }
+    ],
+    "findings": [
+     {
+      "id": "F-014",
+      "title": "Possible moisture intrusion",
+      "severity": "MEDIUM",
+      "estimate": {
+       "min": 18000,
+       "max": 34000
+      },
+      "professionalReview": "REQUIRED"
+     },
+     {
+      "id": "F-009",
+      "title": "Distribution board labelling incomplete",
+      "severity": "MEDIUM",
+      "estimate": {
+       "min": 3000,
+       "max": 7000
+      },
+      "professionalReview": "COMPLETED"
+     },
+     {
+      "id": "F-021",
+      "title": "Balcony sealant deterioration",
+      "severity": "LOW",
+      "estimate": {
+       "min": 8000,
+       "max": 12000
+      },
+      "professionalReview": "NOT_REQUIRED"
+     }
+    ],
+    "actions": [
+     {
+      "order": 1,
+      "title": "Moisture specialist review",
+      "timing": "Before commitment",
+      "type": "Professional opinion"
+     },
+     {
+      "order": 2,
+      "title": "Electrical load validation",
+      "timing": "Before occupancy",
+      "type": "Recommendation"
+     },
+     {
+      "order": 3,
+      "title": "Completion certificate review",
+      "timing": "During legal review",
+      "type": "Professional opinion"
+     },
+     {
+      "order": 4,
+      "title": "Balcony sealant maintenance",
+      "timing": "Within 6 months",
+      "type": "Platform estimate"
+     }
+    ]
+   },
+   "records": {
+    "missingDocuments": [
+     {
+      "type": "Full completion / occupancy certificate",
+      "why": "Confirms the building was completed as approved."
+     },
+     {
+      "type": "Society NOC for transfer",
+      "why": "Usually needed before registration in a housing society."
+     },
+     {
+      "type": "Encumbrance certificate",
+      "why": "Your lawyer uses it to check for registered charges. We do not interpret it."
+     }
+    ],
+    "costs": {
+     "estimateDate": "2026-01-24",
+     "lines": [
+      {
+       "label": "Moisture investigation and repair",
+       "range": {
+        "min": 18000,
+        "max": 34000
+       },
+       "source": "PLATFORM_ESTIMATE",
+       "findingId": "F-014",
+       "timing": "Before commitment"
+      },
+      {
+       "label": "Electrical panel labelling and load check",
+       "range": {
+        "min": 3000,
+        "max": 7000
+       },
+       "source": "PLATFORM_ESTIMATE",
+       "findingId": "F-009",
+       "timing": "Before occupancy"
+      },
+      {
+       "label": "Balcony sealant replacement",
+       "range": {
+        "min": 8000,
+        "max": 12000
+       },
+       "source": "PLATFORM_ESTIMATE",
+       "findingId": "F-021",
+       "timing": "Within 6 months"
+      }
+     ],
+     "ownership": [],
+     "excluded": [
+      "Loan interest and processing fees (depend on your loan)",
+      "Furniture and moving",
+      "Concealed conditions found later",
+      "GST on services"
+     ],
+     "negotiation": {
+      "askingPrice": null,
+      "remediation": {
+       "min": 29000,
+       "max": 53000
+      },
+      "comparableCount": null,
+      "comparableRange": null,
+      "indicativeRange": null,
+      "confidence": {
+       "band": "MEDIUM",
+       "basis": "6 sample comparable transactions; condition evidence is moderate"
+      },
+      "discussionPoints": [
+       "Ask the seller to investigate and fix the north-wall moisture before agreement, or adjust the price.",
+       "Request electrical panel labelling and a load check before possession.",
+       "Ask for the full completion certificate before paying a token amount."
+      ]
+     }
+    }
+   }
+  },
+  "quotes": {
+   "isSample": false,
+   "report": {
+    "issuedAt": "2026-01-24",
+    "reviewerLabel": "Sample reviewer · details appear here",
+    "confidence": {
+     "band": "HIGH",
+     "basis": "6 of 6 systems fully assessed"
+    },
+    "decisionSignal": "Proceed with three conditions.",
+    "systems": [],
+    "findings": [
+     {
+      "id": "F-1",
+      "title": "Possible moisture intrusion",
+      "severity": "LOW",
+      "estimate": null,
+      "professionalReview": "NOT_REQUIRED"
+     }
+    ],
+    "actions": []
+   },
+   "records": {
+    "missingDocuments": [
+     {
+      "type": "Full completion / occupancy certificate",
+      "why": "Confirms the building was completed as approved."
+     }
+    ],
+    "costs": {
+     "estimateDate": "2026-01-24",
+     "lines": [
+      {
+       "label": "Repaint",
+       "range": {
+        "min": 9600,
+        "max": 19500
+       },
+       "source": "PLATFORM_ESTIMATE",
+       "timing": "Within 5 years",
+       "findingId": "F-1"
+      },
+      {
+       "label": "Repaint",
+       "range": {
+        "min": 12000,
+        "max": 12000
+       },
+       "source": "ACCEPTED_QUOTE",
+       "timing": "Within 5 years",
+       "findingId": "F-1"
+      },
+      {
+       "label": "Repaint",
+       "range": {
+        "min": 1,
+        "max": 2
+       },
+       "source": "VENDOR_QUOTE",
+       "timing": "Within 5 years",
+       "findingId": "F-1"
+      },
+      {
+       "label": "Repaint",
+       "range": {
+        "min": 9600,
+        "max": 19500
+       },
+       "source": "ACTUAL_COST",
+       "timing": "Before occupancy"
+      }
+     ],
+     "ownership": [],
+     "excluded": [
+      "Loan interest and processing fees (depend on your loan)",
+      "Furniture and moving",
+      "Concealed conditions found later",
+      "GST on services"
+     ],
+     "negotiation": {
+      "askingPrice": null,
+      "remediation": {
+       "min": 29000,
+       "max": 53000
+      },
+      "comparableCount": null,
+      "comparableRange": null,
+      "indicativeRange": null,
+      "confidence": {
+       "band": "MEDIUM",
+       "basis": "6 sample comparable transactions; condition evidence is moderate"
+      },
+      "discussionPoints": [
+       "Ask the seller to investigate and fix the north-wall moisture before agreement, or adjust the price.",
+       "Request electrical panel labelling and a load check before possession.",
+       "Ask for the full completion certificate before paying a token amount."
+      ]
+     }
+    }
+   }
+  },
+  "empty": {
+   "isSample": false,
+   "report": {
+    "issuedAt": "2026-01-24",
+    "reviewerLabel": "Sample reviewer · details appear here",
+    "confidence": {
+     "band": "MEDIUM",
+     "basis": "64 evidence items across 6 sources; moisture source and electrical load still need confirmation."
+    },
+    "decisionSignal": "Proceed with three conditions.",
+    "systems": [],
+    "findings": [],
+    "actions": []
+   },
+   "records": {
+    "missingDocuments": [],
+    "costs": {
+     "estimateDate": "2026-01-24",
+     "lines": [],
+     "ownership": [],
+     "excluded": [
+      "Loan interest and processing fees (depend on your loan)",
+      "Furniture and moving",
+      "Concealed conditions found later",
+      "GST on services"
+     ],
+     "negotiation": {
+      "askingPrice": null,
+      "remediation": {
+       "min": 29000,
+       "max": 53000
+      },
+      "comparableCount": null,
+      "comparableRange": null,
+      "indicativeRange": null,
+      "confidence": {
+       "band": "MEDIUM",
+       "basis": "6 sample comparable transactions; condition evidence is moderate"
+      },
+      "discussionPoints": [
+       "Ask the seller to investigate and fix the north-wall moisture before agreement, or adjust the price.",
+       "Request electrical panel labelling and a load check before possession.",
+       "Ask for the full completion certificate before paying a token amount."
+      ]
+     }
+    }
+   }
+  }
+ },
+ "cases": [
+  {
+   "name": "nothing entered",
+   "workspace": "real",
+   "inputs": {
+    "askingPrice": null,
+    "agreedPrice": null,
+    "areaSqft": null,
+    "stampDutyPercent": null,
+    "registrationInr": null,
+    "brokeragePercent": null,
+    "legalFeesInr": null,
+    "societyChargesInr": null,
+    "interiors": null,
+    "furniture": null,
+    "loan": null,
+    "insurancePerYearInr": null,
+    "maintenancePerMonthInr": null,
+    "comparables": []
+   },
+   "today": "2026-12-20",
+   "computedAt": "2026-12-20T10:00:00.000Z",
+   "decision": {
+    "price": null,
+    "priceBasis": null,
+    "lines": [
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 29000,
+       "max": 53000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "3 items from the report: F-014, F-009, F-021. An estimate is not a quote.",
+      "kind": "ESTIMATE",
+      "source": "PLATFORM_ESTIMATE"
+     }
+    ],
+    "cashNow": null,
+    "fiveYearRunning": {
+     "min": 0,
+     "max": 0
+    },
+    "fiveYearTotal": null,
+    "ownFundsNow": null,
+    "excluded": [
+     "Loan interest (no loan entered)",
+     "GST on services",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": null,
+     "remediation": {
+      "min": 29000,
+      "max": 53000
+     },
+     "comparableCount": 0,
+     "sizeAdjusted": false,
+     "discussionPoints": [
+      "Possible moisture intrusion (F-014): estimated ₹18k–₹34k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Distribution board labelling incomplete (F-009): estimated ₹3k–₹7k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved.",
+      "Ask for the society noc for transfer before paying a token amount. Usually needed before registration in a housing society.",
+      "Ask for the encumbrance certificate before paying a token amount. Your lawyer uses it to check for registered charges. We do not interpret it."
+     ],
+     "status": "NEED_PRICE",
+     "comparableRange": null,
+     "indicativeRange": null,
+     "formula": "Comparable sale prices (lowest to highest), minus the estimated repairs; never above the asking price. Not adjusted for size, floor or age.",
+     "confidence": {
+      "band": "LOW",
+      "basis": "No asking price entered"
+     }
+    },
+    "risks": [
+     {
+      "text": "Possible moisture intrusion: needs a qualified professional's opinion before you rely on it.",
+      "kind": "PROFESSIONAL_OPINION",
+      "findingId": "F-014"
+     },
+     {
+      "text": "3 documents that are usually needed have not been received. Document review is not a title guarantee.",
+      "kind": "FACT"
+     }
+    ],
+    "unknowns": [
+     "The price: add the asking price to see what the property will cost in total.",
+     "Stamp duty: the rate depends on your state and on you; your lawyer can confirm it.",
+     "Registration charges.",
+     "Legal and due-diligence fees.",
+     "Society transfer charges and deposits.",
+     "Home insurance.",
+     "Monthly society maintenance.",
+     "Full completion / occupancy certificate not received yet.",
+     "Society NOC for transfer not received yet.",
+     "Encumbrance certificate not received yet.",
+     "Conditions hidden behind walls, floors or furniture that could not be seen during the inspection."
+    ],
+    "nextActions": [
+     {
+      "text": "Moisture specialist review (Before commitment).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Electrical load validation (Before occupancy).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Completion certificate review (During legal review).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Arrange the professional reviews the report asks for before committing.",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Ask your lawyer for the stamp duty and registration that apply to you.",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Ask the seller for: Full completion / occupancy certificate, Society NOC for transfer, Encumbrance certificate.",
+      "kind": "RECOMMENDATION"
+     }
+    ],
+    "confidence": {
+     "band": "LOW",
+     "basis": "Report confidence medium (64 evidence items across 6 sources; moisture source and electrical load still need confirmation.); 0 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+    },
+    "record": {
+     "decision": "Add the price to see what this property will cost in total.",
+     "why": [
+      "Report signal: Proceed with three conditions.",
+      "Possible moisture intrusion: needs a qualified professional's opinion before you rely on it.",
+      "3 documents that are usually needed have not been received. Document review is not a title guarantee."
+     ],
+     "evidence": [
+      "F-014",
+      "F-009",
+      "F-021"
+     ],
+     "inputs": [],
+     "assumptions": [
+      "Five-year figures use today's amounts, without inflation or rate changes."
+     ],
+     "confidence": {
+      "band": "LOW",
+      "basis": "Report confidence medium (64 evidence items across 6 sources; moisture source and electrical load still need confirmation.); 0 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+     },
+     "rulesVersion": "decision-rules-2026-12-20",
+     "humanReview": "The report was sample reviewer · details appear here. The totals and the negotiation view are calculated by rules (decision-rules-2026-12-20), not reviewed by a person.",
+     "computedAt": "2026-12-20T10:00:00.000Z"
+    }
+   },
+   "costs": {
+    "estimateDate": "2026-01-24",
+    "lines": [
+     {
+      "label": "Moisture investigation and repair",
+      "range": {
+       "min": 18000,
+       "max": 34000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-014",
+      "timing": "Before commitment"
+     },
+     {
+      "label": "Electrical panel labelling and load check",
+      "range": {
+       "min": 3000,
+       "max": 7000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-009",
+      "timing": "Before occupancy"
+     },
+     {
+      "label": "Balcony sealant replacement",
+      "range": {
+       "min": 8000,
+       "max": 12000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-021",
+      "timing": "Within 6 months"
+     }
+    ],
+    "ownership": [
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 29000,
+       "max": 53000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "3 items from the report: F-014, F-009, F-021. An estimate is not a quote."
+     }
+    ],
+    "excluded": [
+     "Loan interest and processing fees (depend on your loan)",
+     "Furniture and moving",
+     "Concealed conditions found later",
+     "GST on services",
+     "Loan interest (no loan entered)",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": null,
+     "remediation": {
+      "min": 29000,
+      "max": 53000
+     },
+     "comparableCount": null,
+     "comparableRange": null,
+     "indicativeRange": null,
+     "confidence": {
+      "band": "LOW",
+      "basis": "No asking price entered"
+     },
+     "discussionPoints": [
+      "Possible moisture intrusion (F-014): estimated ₹18k–₹34k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Distribution board labelling incomplete (F-009): estimated ₹3k–₹7k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved.",
+      "Ask for the society noc for transfer before paying a token amount. Usually needed before registration in a housing society.",
+      "Ask for the encumbrance certificate before paying a token amount. Your lawyer uses it to check for registered charges. We do not interpret it."
+     ]
+    }
+   }
+  },
+  {
+   "name": "everything entered",
+   "workspace": "real",
+   "inputs": {
+    "askingPrice": 11800000,
+    "agreedPrice": null,
+    "areaSqft": 1250,
+    "stampDutyPercent": 6,
+    "registrationInr": 30000,
+    "brokeragePercent": 1,
+    "legalFeesInr": 40000,
+    "societyChargesInr": 50000,
+    "interiors": {
+     "min": 320000,
+     "max": 480000
+    },
+    "furniture": {
+     "min": 1.5,
+     "max": 2.25
+    },
+    "loan": {
+     "amountInr": 9000000,
+     "annualRatePercent": 8.75,
+     "years": 20
+    },
+    "insurancePerYearInr": 8000,
+    "maintenancePerMonthInr": 6500,
+    "comparables": [
+     {
+      "price": 11000000,
+      "areaSqft": 1200,
+      "date": "2025-08-14",
+      "source": "Sample: registered sale, same society"
+     },
+     {
+      "price": 11600000,
+      "areaSqft": 1300,
+      "date": "2025-06-02",
+      "source": "Sample: registered sale, next building"
+     },
+     {
+      "price": 11350000,
+      "areaSqft": 1240,
+      "date": "2025-10-21",
+      "source": "Sample: broker-reported sale"
+     }
+    ]
+   },
+   "today": "2026-12-20",
+   "computedAt": "2026-12-20T10:00:00.000Z",
+   "decision": {
+    "price": 11800000,
+    "priceBasis": "ASKING",
+    "lines": [
+     {
+      "label": "Purchase price (asking)",
+      "range": {
+       "min": 11800000,
+       "max": 11800000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The seller's asking price, before negotiation",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 708000,
+       "max": 708000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "6% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer.",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Brokerage",
+      "range": {
+       "min": 118000,
+       "max": 118000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1% of the price, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 29000,
+       "max": 53000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "3 items from the report: F-014, F-009, F-021. An estimate is not a quote.",
+      "kind": "ESTIMATE",
+      "source": "PLATFORM_ESTIMATE"
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Furniture",
+      "range": {
+       "min": 1.5,
+       "max": 2.25
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Loan interest (first five years)",
+      "range": {
+       "min": 3729822,
+       "max": 3729822
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹90L at 8.75% for 20 years: about ₹80k a month. Your lender's figures, fees and rate changes may differ.",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     }
+    ],
+    "cashNow": {
+     "min": 12775000,
+     "max": 12799000
+    },
+    "fiveYearRunning": {
+     "min": 4159822,
+     "max": 4159822
+    },
+    "fiveYearTotal": {
+     "min": 16934822,
+     "max": 16958822
+    },
+    "ownFundsNow": {
+     "min": 3775000,
+     "max": 3799000
+    },
+    "excluded": [
+     "Interiors (optional)",
+     "Furniture (optional)",
+     "Loan processing fees",
+     "GST on services",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 11800000,
+     "remediation": {
+      "min": 29000,
+      "max": 53000
+     },
+     "comparableCount": 3,
+     "sizeAdjusted": true,
+     "discussionPoints": [
+      "Possible moisture intrusion (F-014): estimated ₹18k–₹34k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Distribution board labelling incomplete (F-009): estimated ₹3k–₹7k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved.",
+      "Ask for the society noc for transfer before paying a token amount. Usually needed before registration in a housing society.",
+      "Ask for the encumbrance certificate before paying a token amount. Your lawyer uses it to check for registered charges. We do not interpret it."
+     ],
+     "status": "AVAILABLE",
+     "comparableRange": {
+      "min": 11153846,
+      "max": 11458333
+     },
+     "indicativeRange": {
+      "min": 11100846,
+      "max": 11429333
+     },
+     "formula": "Comparable price per square foot (lowest to highest) × your area, then minus the estimated repairs; never above the asking price.",
+     "confidence": {
+      "band": "LOW",
+      "basis": "3 comparable sales as you entered them (not checked by us); compared per square foot; some older than 12 months; report confidence medium"
+     }
+    },
+    "risks": [
+     {
+      "text": "Possible moisture intrusion: needs a qualified professional's opinion before you rely on it.",
+      "kind": "PROFESSIONAL_OPINION",
+      "findingId": "F-014"
+     },
+     {
+      "text": "3 documents that are usually needed have not been received. Document review is not a title guarantee.",
+      "kind": "FACT"
+     }
+    ],
+    "unknowns": [
+     "Full completion / occupancy certificate not received yet.",
+     "Society NOC for transfer not received yet.",
+     "Encumbrance certificate not received yet.",
+     "Conditions hidden behind walls, floors or furniture that could not be seen during the inspection."
+    ],
+    "nextActions": [
+     {
+      "text": "Moisture specialist review (Before commitment).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Electrical load validation (Before occupancy).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Completion certificate review (During legal review).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Arrange the professional reviews the report asks for before committing.",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Ask the seller for: Full completion / occupancy certificate, Society NOC for transfer, Encumbrance certificate.",
+      "kind": "RECOMMENDATION"
+     }
+    ],
+    "confidence": {
+     "band": "MEDIUM",
+     "basis": "Report confidence medium (64 evidence items across 6 sources; moisture source and electrical load still need confirmation.); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+    },
+    "record": {
+     "decision": "At the asking price of ₹1.18Cr, expect about ₹1.28Cr–₹1.28Cr before and soon after moving in, and ₹1.69Cr–₹1.7Cr over five years.",
+     "why": [
+      "Report signal: Proceed with three conditions.",
+      "Possible moisture intrusion: needs a qualified professional's opinion before you rely on it.",
+      "3 documents that are usually needed have not been received. Document review is not a title guarantee."
+     ],
+     "evidence": [
+      "F-014",
+      "F-009",
+      "F-021"
+     ],
+     "inputs": [
+      {
+       "label": "Asking price",
+       "value": "₹1.18Cr",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Stamp duty rate",
+       "value": "6%",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Brokerage",
+       "value": "1%",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Loan",
+       "value": "₹90L at 8.75% for 20 years",
+       "source": "YOU_PROVIDED"
+      }
+     ],
+     "assumptions": [
+      "Loan interest assumes a fixed rate, equal monthly instalments and no prepayment; processing fees are not included.",
+      "Five-year figures use today's amounts, without inflation or rate changes."
+     ],
+     "confidence": {
+      "band": "MEDIUM",
+      "basis": "Report confidence medium (64 evidence items across 6 sources; moisture source and electrical load still need confirmation.); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+     },
+     "rulesVersion": "decision-rules-2026-12-20",
+     "humanReview": "The report was sample reviewer · details appear here. The totals and the negotiation view are calculated by rules (decision-rules-2026-12-20), not reviewed by a person.",
+     "computedAt": "2026-12-20T10:00:00.000Z"
+    }
+   },
+   "costs": {
+    "estimateDate": "2026-01-24",
+    "lines": [
+     {
+      "label": "Moisture investigation and repair",
+      "range": {
+       "min": 18000,
+       "max": 34000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-014",
+      "timing": "Before commitment"
+     },
+     {
+      "label": "Electrical panel labelling and load check",
+      "range": {
+       "min": 3000,
+       "max": 7000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-009",
+      "timing": "Before occupancy"
+     },
+     {
+      "label": "Balcony sealant replacement",
+      "range": {
+       "min": 8000,
+       "max": 12000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-021",
+      "timing": "Within 6 months"
+     }
+    ],
+    "ownership": [
+     {
+      "label": "Purchase price (asking)",
+      "range": {
+       "min": 11800000,
+       "max": 11800000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The seller's asking price, before negotiation"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 708000,
+       "max": 708000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "6% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer."
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Brokerage",
+      "range": {
+       "min": 118000,
+       "max": 118000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1% of the price, as you entered it"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 29000,
+       "max": 53000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "3 items from the report: F-014, F-009, F-021. An estimate is not a quote."
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Furniture",
+      "range": {
+       "min": 1.5,
+       "max": 2.25
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Loan interest (first five years)",
+      "range": {
+       "min": 3729822,
+       "max": 3729822
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹90L at 8.75% for 20 years: about ₹80k a month. Your lender's figures, fees and rate changes may differ."
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it"
+     }
+    ],
+    "excluded": [
+     "Loan interest and processing fees (depend on your loan)",
+     "Furniture and moving",
+     "Concealed conditions found later",
+     "GST on services",
+     "Interiors (optional)",
+     "Furniture (optional)",
+     "Loan processing fees",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 11800000,
+     "remediation": {
+      "min": 29000,
+      "max": 53000
+     },
+     "comparableCount": 3,
+     "comparableRange": {
+      "min": 11153846,
+      "max": 11458333
+     },
+     "indicativeRange": {
+      "min": 11100846,
+      "max": 11429333
+     },
+     "confidence": {
+      "band": "LOW",
+      "basis": "3 comparable sales as you entered them (not checked by us); compared per square foot; some older than 12 months; report confidence medium"
+     },
+     "discussionPoints": [
+      "Possible moisture intrusion (F-014): estimated ₹18k–₹34k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Distribution board labelling incomplete (F-009): estimated ₹3k–₹7k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved.",
+      "Ask for the society noc for transfer before paying a token amount. Usually needed before registration in a housing society.",
+      "Ask for the encumbrance certificate before paying a token amount. Your lawyer uses it to check for registered charges. We do not interpret it."
+     ]
+    }
+   }
+  },
+  {
+   "name": "an agreed price, no loan, sales without a size",
+   "workspace": "real",
+   "inputs": {
+    "askingPrice": 11800000,
+    "agreedPrice": 11250000,
+    "areaSqft": 1250,
+    "stampDutyPercent": 6,
+    "registrationInr": 30000,
+    "brokeragePercent": null,
+    "legalFeesInr": 40000,
+    "societyChargesInr": 50000,
+    "interiors": {
+     "min": 320000,
+     "max": 480000
+    },
+    "furniture": {
+     "min": 1.5,
+     "max": 2.25
+    },
+    "loan": null,
+    "insurancePerYearInr": 8000,
+    "maintenancePerMonthInr": 6500,
+    "comparables": [
+     {
+      "price": 5000000,
+      "areaSqft": null,
+      "date": "2024-01-31",
+      "source": "Broker"
+     },
+     {
+      "price": 5000000,
+      "areaSqft": null,
+      "date": "2024-01-31",
+      "source": "Broker"
+     },
+     {
+      "price": 5100000,
+      "areaSqft": null,
+      "date": "2024-01-31",
+      "source": "Broker"
+     }
+    ]
+   },
+   "today": "2026-12-20",
+   "computedAt": "2026-12-20T10:00:00.000Z",
+   "decision": {
+    "price": 11250000,
+    "priceBasis": "AGREED",
+    "lines": [
+     {
+      "label": "Purchase price (agreed)",
+      "range": {
+       "min": 11250000,
+       "max": 11250000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The price you agreed with the seller",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 675000,
+       "max": 675000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "6% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer.",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 29000,
+       "max": 53000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "3 items from the report: F-014, F-009, F-021. An estimate is not a quote.",
+      "kind": "ESTIMATE",
+      "source": "PLATFORM_ESTIMATE"
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Furniture",
+      "range": {
+       "min": 1.5,
+       "max": 2.25
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     }
+    ],
+    "cashNow": {
+     "min": 12074000,
+     "max": 12098000
+    },
+    "fiveYearRunning": {
+     "min": 430000,
+     "max": 430000
+    },
+    "fiveYearTotal": {
+     "min": 12504000,
+     "max": 12528000
+    },
+    "ownFundsNow": null,
+    "excluded": [
+     "Interiors (optional)",
+     "Furniture (optional)",
+     "Loan interest (no loan entered)",
+     "GST on services",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 11800000,
+     "remediation": {
+      "min": 29000,
+      "max": 53000
+     },
+     "comparableCount": 3,
+     "sizeAdjusted": false,
+     "discussionPoints": [
+      "Possible moisture intrusion (F-014): estimated ₹18k–₹34k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Distribution board labelling incomplete (F-009): estimated ₹3k–₹7k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved.",
+      "Ask for the society noc for transfer before paying a token amount. Usually needed before registration in a housing society.",
+      "Ask for the encumbrance certificate before paying a token amount. Your lawyer uses it to check for registered charges. We do not interpret it."
+     ],
+     "status": "AVAILABLE",
+     "comparableRange": {
+      "min": 5000000,
+      "max": 5100000
+     },
+     "indicativeRange": {
+      "min": 4947000,
+      "max": 5071000
+     },
+     "formula": "Comparable sale prices (lowest to highest), minus the estimated repairs; never above the asking price. Not adjusted for size, floor or age.",
+     "confidence": {
+      "band": "LOW",
+      "basis": "3 comparable sales as you entered them (not checked by us); not adjusted for size; some older than 12 months; report confidence medium"
+     }
+    },
+    "risks": [
+     {
+      "text": "Possible moisture intrusion: needs a qualified professional's opinion before you rely on it.",
+      "kind": "PROFESSIONAL_OPINION",
+      "findingId": "F-014"
+     },
+     {
+      "text": "3 documents that are usually needed have not been received. Document review is not a title guarantee.",
+      "kind": "FACT"
+     }
+    ],
+    "unknowns": [
+     "Full completion / occupancy certificate not received yet.",
+     "Society NOC for transfer not received yet.",
+     "Encumbrance certificate not received yet.",
+     "Conditions hidden behind walls, floors or furniture that could not be seen during the inspection."
+    ],
+    "nextActions": [
+     {
+      "text": "Moisture specialist review (Before commitment).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Electrical load validation (Before occupancy).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Completion certificate review (During legal review).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Arrange the professional reviews the report asks for before committing.",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Ask the seller for: Full completion / occupancy certificate, Society NOC for transfer, Encumbrance certificate.",
+      "kind": "RECOMMENDATION"
+     }
+    ],
+    "confidence": {
+     "band": "MEDIUM",
+     "basis": "Report confidence medium (64 evidence items across 6 sources; moisture source and electrical load still need confirmation.); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+    },
+    "record": {
+     "decision": "At the agreed price of ₹1.13Cr, expect about ₹1.21Cr–₹1.21Cr before and soon after moving in, and ₹1.25Cr–₹1.25Cr over five years.",
+     "why": [
+      "Report signal: Proceed with three conditions.",
+      "Possible moisture intrusion: needs a qualified professional's opinion before you rely on it.",
+      "3 documents that are usually needed have not been received. Document review is not a title guarantee."
+     ],
+     "evidence": [
+      "F-014",
+      "F-009",
+      "F-021"
+     ],
+     "inputs": [
+      {
+       "label": "Agreed price",
+       "value": "₹1.13Cr",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Stamp duty rate",
+       "value": "6%",
+       "source": "YOU_PROVIDED"
+      }
+     ],
+     "assumptions": [
+      "Five-year figures use today's amounts, without inflation or rate changes."
+     ],
+     "confidence": {
+      "band": "MEDIUM",
+      "basis": "Report confidence medium (64 evidence items across 6 sources; moisture source and electrical load still need confirmation.); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+     },
+     "rulesVersion": "decision-rules-2026-12-20",
+     "humanReview": "The report was sample reviewer · details appear here. The totals and the negotiation view are calculated by rules (decision-rules-2026-12-20), not reviewed by a person.",
+     "computedAt": "2026-12-20T10:00:00.000Z"
+    }
+   },
+   "costs": {
+    "estimateDate": "2026-01-24",
+    "lines": [
+     {
+      "label": "Moisture investigation and repair",
+      "range": {
+       "min": 18000,
+       "max": 34000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-014",
+      "timing": "Before commitment"
+     },
+     {
+      "label": "Electrical panel labelling and load check",
+      "range": {
+       "min": 3000,
+       "max": 7000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-009",
+      "timing": "Before occupancy"
+     },
+     {
+      "label": "Balcony sealant replacement",
+      "range": {
+       "min": 8000,
+       "max": 12000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-021",
+      "timing": "Within 6 months"
+     }
+    ],
+    "ownership": [
+     {
+      "label": "Purchase price (agreed)",
+      "range": {
+       "min": 11250000,
+       "max": 11250000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The price you agreed with the seller"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 675000,
+       "max": 675000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "6% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer."
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 29000,
+       "max": 53000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "3 items from the report: F-014, F-009, F-021. An estimate is not a quote."
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Furniture",
+      "range": {
+       "min": 1.5,
+       "max": 2.25
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it"
+     }
+    ],
+    "excluded": [
+     "Loan interest and processing fees (depend on your loan)",
+     "Furniture and moving",
+     "Concealed conditions found later",
+     "GST on services",
+     "Interiors (optional)",
+     "Furniture (optional)",
+     "Loan interest (no loan entered)",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 11800000,
+     "remediation": {
+      "min": 29000,
+      "max": 53000
+     },
+     "comparableCount": 3,
+     "comparableRange": {
+      "min": 5000000,
+      "max": 5100000
+     },
+     "indicativeRange": {
+      "min": 4947000,
+      "max": 5071000
+     },
+     "confidence": {
+      "band": "LOW",
+      "basis": "3 comparable sales as you entered them (not checked by us); not adjusted for size; some older than 12 months; report confidence medium"
+     },
+     "discussionPoints": [
+      "Possible moisture intrusion (F-014): estimated ₹18k–₹34k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Distribution board labelling incomplete (F-009): estimated ₹3k–₹7k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved.",
+      "Ask for the society noc for transfer before paying a token amount. Usually needed before registration in a housing society.",
+      "Ask for the encumbrance certificate before paying a token amount. Your lawyer uses it to check for registered charges. We do not interpret it."
+     ]
+    }
+   }
+  },
+  {
+   "name": "asking far above the sales",
+   "workspace": "real",
+   "inputs": {
+    "askingPrice": 99900000,
+    "agreedPrice": null,
+    "areaSqft": 1250,
+    "stampDutyPercent": 6,
+    "registrationInr": 30000,
+    "brokeragePercent": 1,
+    "legalFeesInr": 40000,
+    "societyChargesInr": 50000,
+    "interiors": {
+     "min": 320000,
+     "max": 480000
+    },
+    "furniture": {
+     "min": 1.5,
+     "max": 2.25
+    },
+    "loan": {
+     "amountInr": 9000000,
+     "annualRatePercent": 8.75,
+     "years": 20
+    },
+    "insurancePerYearInr": 8000,
+    "maintenancePerMonthInr": 6500,
+    "comparables": [
+     {
+      "price": 11000000,
+      "areaSqft": 1200,
+      "date": "2025-08-14",
+      "source": "Sample: registered sale, same society"
+     },
+     {
+      "price": 11600000,
+      "areaSqft": 1300,
+      "date": "2025-06-02",
+      "source": "Sample: registered sale, next building"
+     },
+     {
+      "price": 11350000,
+      "areaSqft": 1240,
+      "date": "2025-10-21",
+      "source": "Sample: broker-reported sale"
+     }
+    ]
+   },
+   "today": "2026-12-20",
+   "computedAt": "2026-12-20T10:00:00.000Z",
+   "decision": {
+    "price": 99900000,
+    "priceBasis": "ASKING",
+    "lines": [
+     {
+      "label": "Purchase price (asking)",
+      "range": {
+       "min": 99900000,
+       "max": 99900000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The seller's asking price, before negotiation",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 5994000,
+       "max": 5994000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "6% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer.",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Brokerage",
+      "range": {
+       "min": 999000,
+       "max": 999000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1% of the price, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 29000,
+       "max": 53000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "3 items from the report: F-014, F-009, F-021. An estimate is not a quote.",
+      "kind": "ESTIMATE",
+      "source": "PLATFORM_ESTIMATE"
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Furniture",
+      "range": {
+       "min": 1.5,
+       "max": 2.25
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Loan interest (first five years)",
+      "range": {
+       "min": 3729822,
+       "max": 3729822
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹90L at 8.75% for 20 years: about ₹80k a month. Your lender's figures, fees and rate changes may differ.",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     }
+    ],
+    "cashNow": {
+     "min": 107042000,
+     "max": 107066000
+    },
+    "fiveYearRunning": {
+     "min": 4159822,
+     "max": 4159822
+    },
+    "fiveYearTotal": {
+     "min": 111201822,
+     "max": 111225822
+    },
+    "ownFundsNow": {
+     "min": 98042000,
+     "max": 98066000
+    },
+    "excluded": [
+     "Interiors (optional)",
+     "Furniture (optional)",
+     "Loan processing fees",
+     "GST on services",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 99900000,
+     "remediation": {
+      "min": 29000,
+      "max": 53000
+     },
+     "comparableCount": 3,
+     "sizeAdjusted": true,
+     "discussionPoints": [
+      "Possible moisture intrusion (F-014): estimated ₹18k–₹34k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Distribution board labelling incomplete (F-009): estimated ₹3k–₹7k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved.",
+      "Ask for the society noc for transfer before paying a token amount. Usually needed before registration in a housing society.",
+      "Ask for the encumbrance certificate before paying a token amount. Your lawyer uses it to check for registered charges. We do not interpret it."
+     ],
+     "status": "AVAILABLE",
+     "comparableRange": {
+      "min": 11153846,
+      "max": 11458333
+     },
+     "indicativeRange": {
+      "min": 11100846,
+      "max": 11429333
+     },
+     "formula": "Comparable price per square foot (lowest to highest) × your area, then minus the estimated repairs; never above the asking price.",
+     "confidence": {
+      "band": "LOW",
+      "basis": "3 comparable sales as you entered them (not checked by us); compared per square foot; some older than 12 months; report confidence medium"
+     }
+    },
+    "risks": [
+     {
+      "text": "Possible moisture intrusion: needs a qualified professional's opinion before you rely on it.",
+      "kind": "PROFESSIONAL_OPINION",
+      "findingId": "F-014"
+     },
+     {
+      "text": "3 documents that are usually needed have not been received. Document review is not a title guarantee.",
+      "kind": "FACT"
+     }
+    ],
+    "unknowns": [
+     "Full completion / occupancy certificate not received yet.",
+     "Society NOC for transfer not received yet.",
+     "Encumbrance certificate not received yet.",
+     "Conditions hidden behind walls, floors or furniture that could not be seen during the inspection."
+    ],
+    "nextActions": [
+     {
+      "text": "Moisture specialist review (Before commitment).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Electrical load validation (Before occupancy).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Completion certificate review (During legal review).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Arrange the professional reviews the report asks for before committing.",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Ask the seller for: Full completion / occupancy certificate, Society NOC for transfer, Encumbrance certificate.",
+      "kind": "RECOMMENDATION"
+     }
+    ],
+    "confidence": {
+     "band": "MEDIUM",
+     "basis": "Report confidence medium (64 evidence items across 6 sources; moisture source and electrical load still need confirmation.); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+    },
+    "record": {
+     "decision": "At the asking price of ₹9.99Cr, expect about ₹10.7Cr–₹10.71Cr before and soon after moving in, and ₹11.12Cr–₹11.12Cr over five years.",
+     "why": [
+      "Report signal: Proceed with three conditions.",
+      "Possible moisture intrusion: needs a qualified professional's opinion before you rely on it.",
+      "3 documents that are usually needed have not been received. Document review is not a title guarantee."
+     ],
+     "evidence": [
+      "F-014",
+      "F-009",
+      "F-021"
+     ],
+     "inputs": [
+      {
+       "label": "Asking price",
+       "value": "₹9.99Cr",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Stamp duty rate",
+       "value": "6%",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Brokerage",
+       "value": "1%",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Loan",
+       "value": "₹90L at 8.75% for 20 years",
+       "source": "YOU_PROVIDED"
+      }
+     ],
+     "assumptions": [
+      "Loan interest assumes a fixed rate, equal monthly instalments and no prepayment; processing fees are not included.",
+      "Five-year figures use today's amounts, without inflation or rate changes."
+     ],
+     "confidence": {
+      "band": "MEDIUM",
+      "basis": "Report confidence medium (64 evidence items across 6 sources; moisture source and electrical load still need confirmation.); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+     },
+     "rulesVersion": "decision-rules-2026-12-20",
+     "humanReview": "The report was sample reviewer · details appear here. The totals and the negotiation view are calculated by rules (decision-rules-2026-12-20), not reviewed by a person.",
+     "computedAt": "2026-12-20T10:00:00.000Z"
+    }
+   },
+   "costs": {
+    "estimateDate": "2026-01-24",
+    "lines": [
+     {
+      "label": "Moisture investigation and repair",
+      "range": {
+       "min": 18000,
+       "max": 34000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-014",
+      "timing": "Before commitment"
+     },
+     {
+      "label": "Electrical panel labelling and load check",
+      "range": {
+       "min": 3000,
+       "max": 7000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-009",
+      "timing": "Before occupancy"
+     },
+     {
+      "label": "Balcony sealant replacement",
+      "range": {
+       "min": 8000,
+       "max": 12000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-021",
+      "timing": "Within 6 months"
+     }
+    ],
+    "ownership": [
+     {
+      "label": "Purchase price (asking)",
+      "range": {
+       "min": 99900000,
+       "max": 99900000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The seller's asking price, before negotiation"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 5994000,
+       "max": 5994000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "6% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer."
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Brokerage",
+      "range": {
+       "min": 999000,
+       "max": 999000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1% of the price, as you entered it"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 29000,
+       "max": 53000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "3 items from the report: F-014, F-009, F-021. An estimate is not a quote."
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Furniture",
+      "range": {
+       "min": 1.5,
+       "max": 2.25
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Loan interest (first five years)",
+      "range": {
+       "min": 3729822,
+       "max": 3729822
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹90L at 8.75% for 20 years: about ₹80k a month. Your lender's figures, fees and rate changes may differ."
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it"
+     }
+    ],
+    "excluded": [
+     "Loan interest and processing fees (depend on your loan)",
+     "Furniture and moving",
+     "Concealed conditions found later",
+     "GST on services",
+     "Interiors (optional)",
+     "Furniture (optional)",
+     "Loan processing fees",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 99900000,
+     "remediation": {
+      "min": 29000,
+      "max": 53000
+     },
+     "comparableCount": 3,
+     "comparableRange": {
+      "min": 11153846,
+      "max": 11458333
+     },
+     "indicativeRange": {
+      "min": 11100846,
+      "max": 11429333
+     },
+     "confidence": {
+      "band": "LOW",
+      "basis": "3 comparable sales as you entered them (not checked by us); compared per square foot; some older than 12 months; report confidence medium"
+     },
+     "discussionPoints": [
+      "Possible moisture intrusion (F-014): estimated ₹18k–₹34k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Distribution board labelling incomplete (F-009): estimated ₹3k–₹7k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved.",
+      "Ask for the society noc for transfer before paying a token amount. Usually needed before registration in a housing society.",
+      "Ask for the encumbrance certificate before paying a token amount. Your lawyer uses it to check for registered charges. We do not interpret it."
+     ]
+    }
+   }
+  },
+  {
+   "name": "asking below what the sales leave",
+   "workspace": "empty",
+   "inputs": {
+    "askingPrice": 1000,
+    "agreedPrice": null,
+    "areaSqft": 1250,
+    "stampDutyPercent": 6,
+    "registrationInr": 30000,
+    "brokeragePercent": 1,
+    "legalFeesInr": 40000,
+    "societyChargesInr": 50000,
+    "interiors": {
+     "min": 320000,
+     "max": 480000
+    },
+    "furniture": {
+     "min": 1.5,
+     "max": 2.25
+    },
+    "loan": null,
+    "insurancePerYearInr": 8000,
+    "maintenancePerMonthInr": 6500,
+    "comparables": [
+     {
+      "price": 11000000,
+      "areaSqft": 1200,
+      "date": "2025-08-14",
+      "source": "Sample: registered sale, same society"
+     },
+     {
+      "price": 11600000,
+      "areaSqft": 1300,
+      "date": "2025-06-02",
+      "source": "Sample: registered sale, next building"
+     },
+     {
+      "price": 11350000,
+      "areaSqft": 1240,
+      "date": "2025-10-21",
+      "source": "Sample: broker-reported sale"
+     }
+    ]
+   },
+   "today": "2026-12-20",
+   "computedAt": "2026-12-20T10:00:00.000Z",
+   "decision": {
+    "price": 1000,
+    "priceBasis": "ASKING",
+    "lines": [
+     {
+      "label": "Purchase price (asking)",
+      "range": {
+       "min": 1000,
+       "max": 1000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The seller's asking price, before negotiation",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 60,
+       "max": 60
+      },
+      "horizon": "CASH_NOW",
+      "basis": "6% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer.",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Brokerage",
+      "range": {
+       "min": 10,
+       "max": 10
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1% of the price, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Furniture",
+      "range": {
+       "min": 1.5,
+       "max": 2.25
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     }
+    ],
+    "cashNow": {
+     "min": 121070,
+     "max": 121070
+    },
+    "fiveYearRunning": {
+     "min": 430000,
+     "max": 430000
+    },
+    "fiveYearTotal": {
+     "min": 551070,
+     "max": 551070
+    },
+    "ownFundsNow": null,
+    "excluded": [
+     "Interiors (optional)",
+     "Furniture (optional)",
+     "Loan interest (no loan entered)",
+     "GST on services",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 1000,
+     "remediation": {
+      "min": 0,
+      "max": 0
+     },
+     "comparableCount": 3,
+     "sizeAdjusted": true,
+     "discussionPoints": [],
+     "status": "PRICE_AT_OR_BELOW_RANGE",
+     "comparableRange": {
+      "min": 11153846,
+      "max": 11458333
+     },
+     "indicativeRange": null,
+     "formula": "Comparable price per square foot (lowest to highest) × your area, then minus the estimated repairs; never above the asking price.",
+     "confidence": {
+      "band": "LOW",
+      "basis": "3 comparable sales as you entered them (not checked by us); compared per square foot; some older than 12 months; report confidence medium"
+     }
+    },
+    "risks": [],
+    "unknowns": [
+     "Conditions hidden behind walls, floors or furniture that could not be seen during the inspection."
+    ],
+    "nextActions": [],
+    "confidence": {
+     "band": "MEDIUM",
+     "basis": "Report confidence medium (64 evidence items across 6 sources; moisture source and electrical load still need confirmation.); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+    },
+    "record": {
+     "decision": "At the asking price of ₹1k, expect about ₹1.2L before and soon after moving in, and ₹5.5L over five years.",
+     "why": [
+      "Report signal: Proceed with three conditions."
+     ],
+     "evidence": [],
+     "inputs": [
+      {
+       "label": "Asking price",
+       "value": "₹1k",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Stamp duty rate",
+       "value": "6%",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Brokerage",
+       "value": "1%",
+       "source": "YOU_PROVIDED"
+      }
+     ],
+     "assumptions": [
+      "Five-year figures use today's amounts, without inflation or rate changes."
+     ],
+     "confidence": {
+      "band": "MEDIUM",
+      "basis": "Report confidence medium (64 evidence items across 6 sources; moisture source and electrical load still need confirmation.); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+     },
+     "rulesVersion": "decision-rules-2026-12-20",
+     "humanReview": "The report was sample reviewer · details appear here. The totals and the negotiation view are calculated by rules (decision-rules-2026-12-20), not reviewed by a person.",
+     "computedAt": "2026-12-20T10:00:00.000Z"
+    }
+   },
+   "costs": {
+    "estimateDate": "2026-01-24",
+    "lines": [],
+    "ownership": [
+     {
+      "label": "Purchase price (asking)",
+      "range": {
+       "min": 1000,
+       "max": 1000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The seller's asking price, before negotiation"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 60,
+       "max": 60
+      },
+      "horizon": "CASH_NOW",
+      "basis": "6% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer."
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Brokerage",
+      "range": {
+       "min": 10,
+       "max": 10
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1% of the price, as you entered it"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Furniture",
+      "range": {
+       "min": 1.5,
+       "max": 2.25
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it"
+     }
+    ],
+    "excluded": [
+     "Loan interest and processing fees (depend on your loan)",
+     "Furniture and moving",
+     "Concealed conditions found later",
+     "GST on services",
+     "Interiors (optional)",
+     "Furniture (optional)",
+     "Loan interest (no loan entered)",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 1000,
+     "remediation": {
+      "min": 0,
+      "max": 0
+     },
+     "comparableCount": 3,
+     "comparableRange": {
+      "min": 11153846,
+      "max": 11458333
+     },
+     "indicativeRange": null,
+     "confidence": {
+      "band": "LOW",
+      "basis": "3 comparable sales as you entered them (not checked by us); compared per square foot; some older than 12 months; report confidence medium"
+     },
+     "discussionPoints": [
+      "Ask the seller to investigate and fix the north-wall moisture before agreement, or adjust the price.",
+      "Request electrical panel labelling and a load check before possession.",
+      "Ask for the full completion certificate before paying a token amount."
+     ]
+    }
+   }
+  },
+  {
+   "name": "two sales",
+   "workspace": "quotes",
+   "inputs": {
+    "askingPrice": 11800000,
+    "agreedPrice": null,
+    "areaSqft": 1250,
+    "stampDutyPercent": 6,
+    "registrationInr": 30000,
+    "brokeragePercent": 1,
+    "legalFeesInr": 40000,
+    "societyChargesInr": 50000,
+    "interiors": {
+     "min": 320000,
+     "max": 480000
+    },
+    "furniture": {
+     "min": 1.5,
+     "max": 2.25
+    },
+    "loan": {
+     "amountInr": 9000000,
+     "annualRatePercent": 8.75,
+     "years": 20
+    },
+    "insurancePerYearInr": 8000,
+    "maintenancePerMonthInr": 6500,
+    "comparables": [
+     {
+      "price": 11000000,
+      "areaSqft": 1200,
+      "date": "2025-08-14",
+      "source": "Sample: registered sale, same society"
+     },
+     {
+      "price": 11600000,
+      "areaSqft": 1300,
+      "date": "2025-06-02",
+      "source": "Sample: registered sale, next building"
+     }
+    ]
+   },
+   "today": "2026-12-20",
+   "computedAt": "2026-12-20T10:00:00.000Z",
+   "decision": {
+    "price": 11800000,
+    "priceBasis": "ASKING",
+    "lines": [
+     {
+      "label": "Purchase price (asking)",
+      "range": {
+       "min": 11800000,
+       "max": 11800000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The seller's asking price, before negotiation",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 708000,
+       "max": 708000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "6% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer.",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Brokerage",
+      "range": {
+       "min": 118000,
+       "max": 118000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1% of the price, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 9600,
+       "max": 19500
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1 item from the report: Repaint. An estimate is not a quote.",
+      "kind": "FACT",
+      "source": "ACTUAL_COST"
+     },
+     {
+      "label": "Repairs within five years",
+      "range": {
+       "min": 12000,
+       "max": 12000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "1 item from the report: F-1. An estimate is not a quote.",
+      "kind": "FACT",
+      "source": "ACCEPTED_QUOTE"
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Furniture",
+      "range": {
+       "min": 1.5,
+       "max": 2.25
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Loan interest (first five years)",
+      "range": {
+       "min": 3729822,
+       "max": 3729822
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹90L at 8.75% for 20 years: about ₹80k a month. Your lender's figures, fees and rate changes may differ.",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     }
+    ],
+    "cashNow": {
+     "min": 12755600,
+     "max": 12765500
+    },
+    "fiveYearRunning": {
+     "min": 4171822,
+     "max": 4171822
+    },
+    "fiveYearTotal": {
+     "min": 16927422,
+     "max": 16937322
+    },
+    "ownFundsNow": {
+     "min": 3755600,
+     "max": 3765500
+    },
+    "excluded": [
+     "Interiors (optional)",
+     "Furniture (optional)",
+     "Loan processing fees",
+     "GST on services",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 11800000,
+     "remediation": {
+      "min": 21600,
+      "max": 31500
+     },
+     "comparableCount": 2,
+     "sizeAdjusted": true,
+     "discussionPoints": [
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved."
+     ],
+     "status": "NEED_COMPARABLES",
+     "comparableRange": null,
+     "indicativeRange": null,
+     "formula": "Comparable price per square foot (lowest to highest) × your area, then minus the estimated repairs; never above the asking price.",
+     "confidence": {
+      "band": "LOW",
+      "basis": "2 comparable sales entered; at least 3 are needed for a range"
+     }
+    },
+    "risks": [
+     {
+      "text": "1 document that is usually needed has not been received. Document review is not a title guarantee.",
+      "kind": "FACT"
+     }
+    ],
+    "unknowns": [
+     "Full completion / occupancy certificate not received yet.",
+     "Conditions hidden behind walls, floors or furniture that could not be seen during the inspection.",
+     "Comparable sales: 2 of the 3 needed for a negotiation range."
+    ],
+    "nextActions": [
+     {
+      "text": "Ask the seller for: Full completion / occupancy certificate.",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Add at least 3 recent comparable sales (registry extracts or a broker) to see an indicative negotiation range.",
+      "kind": "RECOMMENDATION"
+     }
+    ],
+    "confidence": {
+     "band": "HIGH",
+     "basis": "Report confidence high (6 of 6 systems fully assessed); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+    },
+    "record": {
+     "decision": "At the asking price of ₹1.18Cr, expect about ₹1.28Cr–₹1.28Cr before and soon after moving in, and ₹1.69Cr–₹1.69Cr over five years.",
+     "why": [
+      "Report signal: Proceed with three conditions.",
+      "1 document that is usually needed has not been received. Document review is not a title guarantee."
+     ],
+     "evidence": [
+      "F-1"
+     ],
+     "inputs": [
+      {
+       "label": "Asking price",
+       "value": "₹1.18Cr",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Stamp duty rate",
+       "value": "6%",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Brokerage",
+       "value": "1%",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Loan",
+       "value": "₹90L at 8.75% for 20 years",
+       "source": "YOU_PROVIDED"
+      }
+     ],
+     "assumptions": [
+      "Loan interest assumes a fixed rate, equal monthly instalments and no prepayment; processing fees are not included.",
+      "Five-year figures use today's amounts, without inflation or rate changes."
+     ],
+     "confidence": {
+      "band": "HIGH",
+      "basis": "Report confidence high (6 of 6 systems fully assessed); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+     },
+     "rulesVersion": "decision-rules-2026-12-20",
+     "humanReview": "The report was sample reviewer · details appear here. The totals and the negotiation view are calculated by rules (decision-rules-2026-12-20), not reviewed by a person.",
+     "computedAt": "2026-12-20T10:00:00.000Z"
+    }
+   },
+   "costs": {
+    "estimateDate": "2026-01-24",
+    "lines": [
+     {
+      "label": "Repaint",
+      "range": {
+       "min": 9600,
+       "max": 19500
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "timing": "Within 5 years",
+      "findingId": "F-1"
+     },
+     {
+      "label": "Repaint",
+      "range": {
+       "min": 12000,
+       "max": 12000
+      },
+      "source": "ACCEPTED_QUOTE",
+      "timing": "Within 5 years",
+      "findingId": "F-1"
+     },
+     {
+      "label": "Repaint",
+      "range": {
+       "min": 1,
+       "max": 2
+      },
+      "source": "VENDOR_QUOTE",
+      "timing": "Within 5 years",
+      "findingId": "F-1"
+     },
+     {
+      "label": "Repaint",
+      "range": {
+       "min": 9600,
+       "max": 19500
+      },
+      "source": "ACTUAL_COST",
+      "timing": "Before occupancy"
+     }
+    ],
+    "ownership": [
+     {
+      "label": "Purchase price (asking)",
+      "range": {
+       "min": 11800000,
+       "max": 11800000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The seller's asking price, before negotiation"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 708000,
+       "max": 708000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "6% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer."
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Brokerage",
+      "range": {
+       "min": 118000,
+       "max": 118000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1% of the price, as you entered it"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 9600,
+       "max": 19500
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1 item from the report: Repaint. An estimate is not a quote."
+     },
+     {
+      "label": "Repairs within five years",
+      "range": {
+       "min": 12000,
+       "max": 12000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "1 item from the report: F-1. An estimate is not a quote."
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Furniture",
+      "range": {
+       "min": 1.5,
+       "max": 2.25
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Loan interest (first five years)",
+      "range": {
+       "min": 3729822,
+       "max": 3729822
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹90L at 8.75% for 20 years: about ₹80k a month. Your lender's figures, fees and rate changes may differ."
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it"
+     }
+    ],
+    "excluded": [
+     "Loan interest and processing fees (depend on your loan)",
+     "Furniture and moving",
+     "Concealed conditions found later",
+     "GST on services",
+     "Interiors (optional)",
+     "Furniture (optional)",
+     "Loan processing fees",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 11800000,
+     "remediation": {
+      "min": 21600,
+      "max": 31500
+     },
+     "comparableCount": 2,
+     "comparableRange": null,
+     "indicativeRange": null,
+     "confidence": {
+      "band": "LOW",
+      "basis": "2 comparable sales entered; at least 3 are needed for a range"
+     },
+     "discussionPoints": [
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved."
+     ]
+    }
+   }
+  },
+  {
+   "name": "one sale, quotes and actual costs",
+   "workspace": "quotes",
+   "inputs": {
+    "askingPrice": 11800000,
+    "agreedPrice": null,
+    "areaSqft": 1250,
+    "stampDutyPercent": 5.55,
+    "registrationInr": 30000,
+    "brokeragePercent": 1,
+    "legalFeesInr": 40000,
+    "societyChargesInr": 50000,
+    "interiors": {
+     "min": 320000,
+     "max": 480000
+    },
+    "furniture": {
+     "min": 1.5,
+     "max": 2.25
+    },
+    "loan": {
+     "amountInr": 9000000,
+     "annualRatePercent": 8.75,
+     "years": 20
+    },
+    "insurancePerYearInr": 8000,
+    "maintenancePerMonthInr": 6500,
+    "comparables": [
+     {
+      "price": 5000000,
+      "areaSqft": null,
+      "date": "2024-01-31",
+      "source": "Broker"
+     }
+    ]
+   },
+   "today": "2026-12-20",
+   "computedAt": "2026-12-20T10:00:00.000Z",
+   "decision": {
+    "price": 11800000,
+    "priceBasis": "ASKING",
+    "lines": [
+     {
+      "label": "Purchase price (asking)",
+      "range": {
+       "min": 11800000,
+       "max": 11800000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The seller's asking price, before negotiation",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 654900,
+       "max": 654900
+      },
+      "horizon": "CASH_NOW",
+      "basis": "5.55% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer.",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Brokerage",
+      "range": {
+       "min": 118000,
+       "max": 118000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1% of the price, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 9600,
+       "max": 19500
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1 item from the report: Repaint. An estimate is not a quote.",
+      "kind": "FACT",
+      "source": "ACTUAL_COST"
+     },
+     {
+      "label": "Repairs within five years",
+      "range": {
+       "min": 12000,
+       "max": 12000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "1 item from the report: F-1. An estimate is not a quote.",
+      "kind": "FACT",
+      "source": "ACCEPTED_QUOTE"
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Furniture",
+      "range": {
+       "min": 1.5,
+       "max": 2.25
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Loan interest (first five years)",
+      "range": {
+       "min": 3729822,
+       "max": 3729822
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹90L at 8.75% for 20 years: about ₹80k a month. Your lender's figures, fees and rate changes may differ.",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     }
+    ],
+    "cashNow": {
+     "min": 12702500,
+     "max": 12712400
+    },
+    "fiveYearRunning": {
+     "min": 4171822,
+     "max": 4171822
+    },
+    "fiveYearTotal": {
+     "min": 16874322,
+     "max": 16884222
+    },
+    "ownFundsNow": {
+     "min": 3702500,
+     "max": 3712400
+    },
+    "excluded": [
+     "Interiors (optional)",
+     "Furniture (optional)",
+     "Loan processing fees",
+     "GST on services",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 11800000,
+     "remediation": {
+      "min": 21600,
+      "max": 31500
+     },
+     "comparableCount": 1,
+     "sizeAdjusted": false,
+     "discussionPoints": [
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved."
+     ],
+     "status": "NEED_COMPARABLES",
+     "comparableRange": null,
+     "indicativeRange": null,
+     "formula": "Comparable sale prices (lowest to highest), minus the estimated repairs; never above the asking price. Not adjusted for size, floor or age.",
+     "confidence": {
+      "band": "LOW",
+      "basis": "1 comparable sale entered; at least 3 are needed for a range"
+     }
+    },
+    "risks": [
+     {
+      "text": "1 document that is usually needed has not been received. Document review is not a title guarantee.",
+      "kind": "FACT"
+     }
+    ],
+    "unknowns": [
+     "Full completion / occupancy certificate not received yet.",
+     "Conditions hidden behind walls, floors or furniture that could not be seen during the inspection.",
+     "Comparable sales: 1 of the 3 needed for a negotiation range."
+    ],
+    "nextActions": [
+     {
+      "text": "Ask the seller for: Full completion / occupancy certificate.",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Add at least 3 recent comparable sales (registry extracts or a broker) to see an indicative negotiation range.",
+      "kind": "RECOMMENDATION"
+     }
+    ],
+    "confidence": {
+     "band": "HIGH",
+     "basis": "Report confidence high (6 of 6 systems fully assessed); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+    },
+    "record": {
+     "decision": "At the asking price of ₹1.18Cr, expect about ₹1.27Cr–₹1.27Cr before and soon after moving in, and ₹1.69Cr–₹1.69Cr over five years.",
+     "why": [
+      "Report signal: Proceed with three conditions.",
+      "1 document that is usually needed has not been received. Document review is not a title guarantee."
+     ],
+     "evidence": [
+      "F-1"
+     ],
+     "inputs": [
+      {
+       "label": "Asking price",
+       "value": "₹1.18Cr",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Stamp duty rate",
+       "value": "5.55%",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Brokerage",
+       "value": "1%",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Loan",
+       "value": "₹90L at 8.75% for 20 years",
+       "source": "YOU_PROVIDED"
+      }
+     ],
+     "assumptions": [
+      "Loan interest assumes a fixed rate, equal monthly instalments and no prepayment; processing fees are not included.",
+      "Five-year figures use today's amounts, without inflation or rate changes."
+     ],
+     "confidence": {
+      "band": "HIGH",
+      "basis": "Report confidence high (6 of 6 systems fully assessed); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+     },
+     "rulesVersion": "decision-rules-2026-12-20",
+     "humanReview": "The report was sample reviewer · details appear here. The totals and the negotiation view are calculated by rules (decision-rules-2026-12-20), not reviewed by a person.",
+     "computedAt": "2026-12-20T10:00:00.000Z"
+    }
+   },
+   "costs": {
+    "estimateDate": "2026-01-24",
+    "lines": [
+     {
+      "label": "Repaint",
+      "range": {
+       "min": 9600,
+       "max": 19500
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "timing": "Within 5 years",
+      "findingId": "F-1"
+     },
+     {
+      "label": "Repaint",
+      "range": {
+       "min": 12000,
+       "max": 12000
+      },
+      "source": "ACCEPTED_QUOTE",
+      "timing": "Within 5 years",
+      "findingId": "F-1"
+     },
+     {
+      "label": "Repaint",
+      "range": {
+       "min": 1,
+       "max": 2
+      },
+      "source": "VENDOR_QUOTE",
+      "timing": "Within 5 years",
+      "findingId": "F-1"
+     },
+     {
+      "label": "Repaint",
+      "range": {
+       "min": 9600,
+       "max": 19500
+      },
+      "source": "ACTUAL_COST",
+      "timing": "Before occupancy"
+     }
+    ],
+    "ownership": [
+     {
+      "label": "Purchase price (asking)",
+      "range": {
+       "min": 11800000,
+       "max": 11800000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The seller's asking price, before negotiation"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 654900,
+       "max": 654900
+      },
+      "horizon": "CASH_NOW",
+      "basis": "5.55% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer."
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Brokerage",
+      "range": {
+       "min": 118000,
+       "max": 118000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1% of the price, as you entered it"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 9600,
+       "max": 19500
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1 item from the report: Repaint. An estimate is not a quote."
+     },
+     {
+      "label": "Repairs within five years",
+      "range": {
+       "min": 12000,
+       "max": 12000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "1 item from the report: F-1. An estimate is not a quote."
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Furniture",
+      "range": {
+       "min": 1.5,
+       "max": 2.25
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Loan interest (first five years)",
+      "range": {
+       "min": 3729822,
+       "max": 3729822
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹90L at 8.75% for 20 years: about ₹80k a month. Your lender's figures, fees and rate changes may differ."
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it"
+     }
+    ],
+    "excluded": [
+     "Loan interest and processing fees (depend on your loan)",
+     "Furniture and moving",
+     "Concealed conditions found later",
+     "GST on services",
+     "Interiors (optional)",
+     "Furniture (optional)",
+     "Loan processing fees",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 11800000,
+     "remediation": {
+      "min": 21600,
+      "max": 31500
+     },
+     "comparableCount": 1,
+     "comparableRange": null,
+     "indicativeRange": null,
+     "confidence": {
+      "band": "LOW",
+      "basis": "1 comparable sale entered; at least 3 are needed for a range"
+     },
+     "discussionPoints": [
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved."
+     ]
+    }
+   }
+  },
+  {
+   "name": "only the agreed price",
+   "workspace": "quotes",
+   "inputs": {
+    "askingPrice": null,
+    "agreedPrice": 7654321.5,
+    "areaSqft": null,
+    "stampDutyPercent": null,
+    "registrationInr": null,
+    "brokeragePercent": null,
+    "legalFeesInr": null,
+    "societyChargesInr": null,
+    "interiors": null,
+    "furniture": null,
+    "loan": null,
+    "insurancePerYearInr": null,
+    "maintenancePerMonthInr": null,
+    "comparables": []
+   },
+   "today": "2026-12-20",
+   "computedAt": "2026-12-20T10:00:00.000Z",
+   "decision": {
+    "price": 7654321.5,
+    "priceBasis": "AGREED",
+    "lines": [
+     {
+      "label": "Purchase price (agreed)",
+      "range": {
+       "min": 7654322,
+       "max": 7654322
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The price you agreed with the seller",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 9600,
+       "max": 19500
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1 item from the report: Repaint. An estimate is not a quote.",
+      "kind": "FACT",
+      "source": "ACTUAL_COST"
+     },
+     {
+      "label": "Repairs within five years",
+      "range": {
+       "min": 12000,
+       "max": 12000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "1 item from the report: F-1. An estimate is not a quote.",
+      "kind": "FACT",
+      "source": "ACCEPTED_QUOTE"
+     }
+    ],
+    "cashNow": {
+     "min": 7663922,
+     "max": 7673822
+    },
+    "fiveYearRunning": {
+     "min": 12000,
+     "max": 12000
+    },
+    "fiveYearTotal": {
+     "min": 7675922,
+     "max": 7685822
+    },
+    "ownFundsNow": null,
+    "excluded": [
+     "Loan interest (no loan entered)",
+     "GST on services",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": null,
+     "remediation": {
+      "min": 21600,
+      "max": 31500
+     },
+     "comparableCount": 0,
+     "sizeAdjusted": false,
+     "discussionPoints": [
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved."
+     ],
+     "status": "NEED_PRICE",
+     "comparableRange": null,
+     "indicativeRange": null,
+     "formula": "Comparable sale prices (lowest to highest), minus the estimated repairs; never above the asking price. Not adjusted for size, floor or age.",
+     "confidence": {
+      "band": "LOW",
+      "basis": "No asking price entered"
+     }
+    },
+    "risks": [
+     {
+      "text": "1 document that is usually needed has not been received. Document review is not a title guarantee.",
+      "kind": "FACT"
+     }
+    ],
+    "unknowns": [
+     "Stamp duty: the rate depends on your state and on you; your lawyer can confirm it.",
+     "Registration charges.",
+     "Legal and due-diligence fees.",
+     "Society transfer charges and deposits.",
+     "Home insurance.",
+     "Monthly society maintenance.",
+     "Full completion / occupancy certificate not received yet.",
+     "Conditions hidden behind walls, floors or furniture that could not be seen during the inspection."
+    ],
+    "nextActions": [
+     {
+      "text": "Ask your lawyer for the stamp duty and registration that apply to you.",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Ask the seller for: Full completion / occupancy certificate.",
+      "kind": "RECOMMENDATION"
+     }
+    ],
+    "confidence": {
+     "band": "MEDIUM",
+     "basis": "Report confidence high (6 of 6 systems fully assessed); 1 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+    },
+    "record": {
+     "decision": "At the agreed price of ₹76.5L, expect about ₹76.6L–₹76.7L before and soon after moving in, and ₹76.8L–₹76.9L over five years.",
+     "why": [
+      "Report signal: Proceed with three conditions.",
+      "1 document that is usually needed has not been received. Document review is not a title guarantee."
+     ],
+     "evidence": [
+      "F-1"
+     ],
+     "inputs": [
+      {
+       "label": "Agreed price",
+       "value": "₹76.5L",
+       "source": "YOU_PROVIDED"
+      }
+     ],
+     "assumptions": [
+      "Five-year figures use today's amounts, without inflation or rate changes."
+     ],
+     "confidence": {
+      "band": "MEDIUM",
+      "basis": "Report confidence high (6 of 6 systems fully assessed); 1 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+     },
+     "rulesVersion": "decision-rules-2026-12-20",
+     "humanReview": "The report was sample reviewer · details appear here. The totals and the negotiation view are calculated by rules (decision-rules-2026-12-20), not reviewed by a person.",
+     "computedAt": "2026-12-20T10:00:00.000Z"
+    }
+   },
+   "costs": {
+    "estimateDate": "2026-01-24",
+    "lines": [
+     {
+      "label": "Repaint",
+      "range": {
+       "min": 9600,
+       "max": 19500
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "timing": "Within 5 years",
+      "findingId": "F-1"
+     },
+     {
+      "label": "Repaint",
+      "range": {
+       "min": 12000,
+       "max": 12000
+      },
+      "source": "ACCEPTED_QUOTE",
+      "timing": "Within 5 years",
+      "findingId": "F-1"
+     },
+     {
+      "label": "Repaint",
+      "range": {
+       "min": 1,
+       "max": 2
+      },
+      "source": "VENDOR_QUOTE",
+      "timing": "Within 5 years",
+      "findingId": "F-1"
+     },
+     {
+      "label": "Repaint",
+      "range": {
+       "min": 9600,
+       "max": 19500
+      },
+      "source": "ACTUAL_COST",
+      "timing": "Before occupancy"
+     }
+    ],
+    "ownership": [
+     {
+      "label": "Purchase price (agreed)",
+      "range": {
+       "min": 7654322,
+       "max": 7654322
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The price you agreed with the seller"
+     },
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 9600,
+       "max": 19500
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1 item from the report: Repaint. An estimate is not a quote."
+     },
+     {
+      "label": "Repairs within five years",
+      "range": {
+       "min": 12000,
+       "max": 12000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "1 item from the report: F-1. An estimate is not a quote."
+     }
+    ],
+    "excluded": [
+     "Loan interest and processing fees (depend on your loan)",
+     "Furniture and moving",
+     "Concealed conditions found later",
+     "GST on services",
+     "Loan interest (no loan entered)",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": null,
+     "remediation": {
+      "min": 21600,
+      "max": 31500
+     },
+     "comparableCount": null,
+     "comparableRange": null,
+     "indicativeRange": null,
+     "confidence": {
+      "band": "LOW",
+      "basis": "No asking price entered"
+     },
+     "discussionPoints": [
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved."
+     ]
+    }
+   }
+  },
+  {
+   "name": "a loan without interest, for one year",
+   "workspace": "empty",
+   "inputs": {
+    "askingPrice": 11800000,
+    "agreedPrice": null,
+    "areaSqft": 1250,
+    "stampDutyPercent": 6,
+    "registrationInr": 30000,
+    "brokeragePercent": 1,
+    "legalFeesInr": 40000,
+    "societyChargesInr": 50000,
+    "interiors": {
+     "min": 320000,
+     "max": 480000
+    },
+    "furniture": {
+     "min": 1.5,
+     "max": 2.25
+    },
+    "loan": {
+     "amountInr": 1000001,
+     "annualRatePercent": 0,
+     "years": 1
+    },
+    "insurancePerYearInr": 8000,
+    "maintenancePerMonthInr": 6500,
+    "comparables": [
+     {
+      "price": 11000000,
+      "areaSqft": 1200,
+      "date": "2025-08-14",
+      "source": "Sample: registered sale, same society"
+     },
+     {
+      "price": 11600000,
+      "areaSqft": 1300,
+      "date": "2025-06-02",
+      "source": "Sample: registered sale, next building"
+     },
+     {
+      "price": 11350000,
+      "areaSqft": 1240,
+      "date": "2025-10-21",
+      "source": "Sample: broker-reported sale"
+     }
+    ]
+   },
+   "today": "2026-12-20",
+   "computedAt": "2026-12-20T10:00:00.000Z",
+   "decision": {
+    "price": 11800000,
+    "priceBasis": "ASKING",
+    "lines": [
+     {
+      "label": "Purchase price (asking)",
+      "range": {
+       "min": 11800000,
+       "max": 11800000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The seller's asking price, before negotiation",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 708000,
+       "max": 708000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "6% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer.",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Brokerage",
+      "range": {
+       "min": 118000,
+       "max": 118000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1% of the price, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Furniture",
+      "range": {
+       "min": 1.5,
+       "max": 2.25
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Loan interest (first five years)",
+      "range": {
+       "min": 0,
+       "max": 0
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹10L at 0% for 1 years: about ₹83k a month. Your lender's figures, fees and rate changes may differ.",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     }
+    ],
+    "cashNow": {
+     "min": 12746000,
+     "max": 12746000
+    },
+    "fiveYearRunning": {
+     "min": 430000,
+     "max": 430000
+    },
+    "fiveYearTotal": {
+     "min": 13176000,
+     "max": 13176000
+    },
+    "ownFundsNow": {
+     "min": 11745999,
+     "max": 11745999
+    },
+    "excluded": [
+     "Interiors (optional)",
+     "Furniture (optional)",
+     "Loan processing fees",
+     "GST on services",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 11800000,
+     "remediation": {
+      "min": 0,
+      "max": 0
+     },
+     "comparableCount": 3,
+     "sizeAdjusted": true,
+     "discussionPoints": [],
+     "status": "AVAILABLE",
+     "comparableRange": {
+      "min": 11153846,
+      "max": 11458333
+     },
+     "indicativeRange": {
+      "min": 11153846,
+      "max": 11458333
+     },
+     "formula": "Comparable price per square foot (lowest to highest) × your area, then minus the estimated repairs; never above the asking price.",
+     "confidence": {
+      "band": "LOW",
+      "basis": "3 comparable sales as you entered them (not checked by us); compared per square foot; some older than 12 months; report confidence medium"
+     }
+    },
+    "risks": [],
+    "unknowns": [
+     "Conditions hidden behind walls, floors or furniture that could not be seen during the inspection."
+    ],
+    "nextActions": [],
+    "confidence": {
+     "band": "MEDIUM",
+     "basis": "Report confidence medium (64 evidence items across 6 sources; moisture source and electrical load still need confirmation.); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+    },
+    "record": {
+     "decision": "At the asking price of ₹1.18Cr, expect about ₹1.27Cr before and soon after moving in, and ₹1.32Cr over five years.",
+     "why": [
+      "Report signal: Proceed with three conditions."
+     ],
+     "evidence": [],
+     "inputs": [
+      {
+       "label": "Asking price",
+       "value": "₹1.18Cr",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Stamp duty rate",
+       "value": "6%",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Brokerage",
+       "value": "1%",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Loan",
+       "value": "₹10L at 0% for 1 years",
+       "source": "YOU_PROVIDED"
+      }
+     ],
+     "assumptions": [
+      "Loan interest assumes a fixed rate, equal monthly instalments and no prepayment; processing fees are not included.",
+      "Five-year figures use today's amounts, without inflation or rate changes."
+     ],
+     "confidence": {
+      "band": "MEDIUM",
+      "basis": "Report confidence medium (64 evidence items across 6 sources; moisture source and electrical load still need confirmation.); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+     },
+     "rulesVersion": "decision-rules-2026-12-20",
+     "humanReview": "The report was sample reviewer · details appear here. The totals and the negotiation view are calculated by rules (decision-rules-2026-12-20), not reviewed by a person.",
+     "computedAt": "2026-12-20T10:00:00.000Z"
+    }
+   },
+   "costs": {
+    "estimateDate": "2026-01-24",
+    "lines": [],
+    "ownership": [
+     {
+      "label": "Purchase price (asking)",
+      "range": {
+       "min": 11800000,
+       "max": 11800000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The seller's asking price, before negotiation"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 708000,
+       "max": 708000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "6% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer."
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Brokerage",
+      "range": {
+       "min": 118000,
+       "max": 118000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1% of the price, as you entered it"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Furniture",
+      "range": {
+       "min": 1.5,
+       "max": 2.25
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Loan interest (first five years)",
+      "range": {
+       "min": 0,
+       "max": 0
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹10L at 0% for 1 years: about ₹83k a month. Your lender's figures, fees and rate changes may differ."
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it"
+     }
+    ],
+    "excluded": [
+     "Loan interest and processing fees (depend on your loan)",
+     "Furniture and moving",
+     "Concealed conditions found later",
+     "GST on services",
+     "Interiors (optional)",
+     "Furniture (optional)",
+     "Loan processing fees",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 11800000,
+     "remediation": {
+      "min": 0,
+      "max": 0
+     },
+     "comparableCount": 3,
+     "comparableRange": {
+      "min": 11153846,
+      "max": 11458333
+     },
+     "indicativeRange": {
+      "min": 11153846,
+      "max": 11458333
+     },
+     "confidence": {
+      "band": "LOW",
+      "basis": "3 comparable sales as you entered them (not checked by us); compared per square foot; some older than 12 months; report confidence medium"
+     },
+     "discussionPoints": [
+      "Ask the seller to investigate and fix the north-wall moisture before agreement, or adjust the price.",
+      "Request electrical panel labelling and a load check before possession.",
+      "Ask for the full completion certificate before paying a token amount."
+     ]
+    }
+   }
+  },
+  {
+   "name": "the sample property",
+   "workspace": "sample",
+   "inputs": {
+    "askingPrice": 11800000,
+    "agreedPrice": null,
+    "areaSqft": 1250,
+    "stampDutyPercent": 6,
+    "registrationInr": 30000,
+    "brokeragePercent": 1,
+    "legalFeesInr": 40000,
+    "societyChargesInr": 50000,
+    "interiors": {
+     "min": 320000,
+     "max": 480000
+    },
+    "furniture": null,
+    "loan": {
+     "amountInr": 9000000,
+     "annualRatePercent": 8.75,
+     "years": 20
+    },
+    "insurancePerYearInr": 8000,
+    "maintenancePerMonthInr": 6500,
+    "comparables": [
+     {
+      "price": 11000000,
+      "areaSqft": 1200,
+      "date": "2025-08-14",
+      "source": "Sample: registered sale, same society"
+     },
+     {
+      "price": 11600000,
+      "areaSqft": 1300,
+      "date": "2025-06-02",
+      "source": "Sample: registered sale, next building"
+     },
+     {
+      "price": 11350000,
+      "areaSqft": 1240,
+      "date": "2025-10-21",
+      "source": "Sample: broker-reported sale"
+     }
+    ]
+   },
+   "today": "2026-01-24",
+   "computedAt": "2026-01-24T00:00:00Z",
+   "decision": {
+    "price": 11800000,
+    "priceBasis": "ASKING",
+    "lines": [
+     {
+      "label": "Purchase price (asking)",
+      "range": {
+       "min": 11800000,
+       "max": 11800000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The seller's asking price, before negotiation",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 708000,
+       "max": 708000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "6% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer.",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Brokerage",
+      "range": {
+       "min": 118000,
+       "max": 118000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1% of the price, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it",
+      "kind": "FACT",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 29000,
+       "max": 53000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "3 items from the report: F-014, F-009, F-021. An estimate is not a quote.",
+      "kind": "ESTIMATE",
+      "source": "PLATFORM_ESTIMATE"
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true,
+      "kind": "ESTIMATE",
+      "source": "YOU_PROVIDED"
+     },
+     {
+      "label": "Loan interest (first five years)",
+      "range": {
+       "min": 3729822,
+       "max": 3729822
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹90L at 8.75% for 20 years: about ₹80k a month. Your lender's figures, fees and rate changes may differ.",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it",
+      "kind": "ESTIMATE",
+      "source": "CALCULATED"
+     }
+    ],
+    "cashNow": {
+     "min": 12775000,
+     "max": 12799000
+    },
+    "fiveYearRunning": {
+     "min": 4159822,
+     "max": 4159822
+    },
+    "fiveYearTotal": {
+     "min": 16934822,
+     "max": 16958822
+    },
+    "ownFundsNow": {
+     "min": 3775000,
+     "max": 3799000
+    },
+    "excluded": [
+     "Interiors (optional)",
+     "Loan processing fees",
+     "GST on services",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 11800000,
+     "remediation": {
+      "min": 29000,
+      "max": 53000
+     },
+     "comparableCount": 3,
+     "sizeAdjusted": true,
+     "discussionPoints": [
+      "Possible moisture intrusion (F-014): estimated ₹18k–₹34k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Distribution board labelling incomplete (F-009): estimated ₹3k–₹7k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved.",
+      "Ask for the society noc for transfer before paying a token amount. Usually needed before registration in a housing society.",
+      "Ask for the encumbrance certificate before paying a token amount. Your lawyer uses it to check for registered charges. We do not interpret it."
+     ],
+     "status": "AVAILABLE",
+     "comparableRange": {
+      "min": 11153846,
+      "max": 11458333
+     },
+     "indicativeRange": {
+      "min": 11100846,
+      "max": 11429333
+     },
+     "formula": "Comparable price per square foot (lowest to highest) × your area, then minus the estimated repairs; never above the asking price.",
+     "confidence": {
+      "band": "MEDIUM",
+      "basis": "3 comparable sales as you entered them (not checked by us); compared per square foot; all within 12 months; report confidence medium"
+     }
+    },
+    "risks": [
+     {
+      "text": "Possible moisture intrusion: needs a qualified professional's opinion before you rely on it.",
+      "kind": "PROFESSIONAL_OPINION",
+      "findingId": "F-014"
+     },
+     {
+      "text": "3 documents that are usually needed have not been received. Document review is not a title guarantee.",
+      "kind": "FACT"
+     }
+    ],
+    "unknowns": [
+     "Full completion / occupancy certificate not received yet.",
+     "Society NOC for transfer not received yet.",
+     "Encumbrance certificate not received yet.",
+     "Conditions hidden behind walls, floors or furniture that could not be seen during the inspection."
+    ],
+    "nextActions": [
+     {
+      "text": "Moisture specialist review (Before commitment).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Electrical load validation (Before occupancy).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Completion certificate review (During legal review).",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Arrange the professional reviews the report asks for before committing.",
+      "kind": "RECOMMENDATION"
+     },
+     {
+      "text": "Ask the seller for: Full completion / occupancy certificate, Society NOC for transfer, Encumbrance certificate.",
+      "kind": "RECOMMENDATION"
+     }
+    ],
+    "confidence": {
+     "band": "MEDIUM",
+     "basis": "Report confidence medium (64 evidence items across 6 sources; moisture source and electrical load still need confirmation.); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+    },
+    "record": {
+     "decision": "At the asking price of ₹1.18Cr, expect about ₹1.28Cr–₹1.28Cr before and soon after moving in, and ₹1.69Cr–₹1.7Cr over five years.",
+     "why": [
+      "Report signal: Proceed with three conditions.",
+      "Possible moisture intrusion: needs a qualified professional's opinion before you rely on it.",
+      "3 documents that are usually needed have not been received. Document review is not a title guarantee."
+     ],
+     "evidence": [
+      "F-014",
+      "F-009",
+      "F-021"
+     ],
+     "inputs": [
+      {
+       "label": "Asking price",
+       "value": "₹1.18Cr",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Stamp duty rate",
+       "value": "6%",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Brokerage",
+       "value": "1%",
+       "source": "YOU_PROVIDED"
+      },
+      {
+       "label": "Loan",
+       "value": "₹90L at 8.75% for 20 years",
+       "source": "YOU_PROVIDED"
+      }
+     ],
+     "assumptions": [
+      "Loan interest assumes a fixed rate, equal monthly instalments and no prepayment; processing fees are not included.",
+      "Five-year figures use today's amounts, without inflation or rate changes."
+     ],
+     "confidence": {
+      "band": "MEDIUM",
+      "basis": "Report confidence medium (64 evidence items across 6 sources; moisture source and electrical load still need confirmation.); 4 of 4 key purchase figures entered (price, stamp duty, registration, maintenance)"
+     },
+     "rulesVersion": "decision-rules-2026-12-20",
+     "humanReview": "The report was sample reviewer · details appear here. The totals and the negotiation view are calculated by rules (decision-rules-2026-12-20), not reviewed by a person.",
+     "computedAt": "2026-01-24T00:00:00Z"
+    }
+   },
+   "costs": {
+    "estimateDate": "2026-01-24",
+    "lines": [
+     {
+      "label": "Moisture investigation and repair",
+      "range": {
+       "min": 18000,
+       "max": 34000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-014",
+      "timing": "Before commitment"
+     },
+     {
+      "label": "Electrical panel labelling and load check",
+      "range": {
+       "min": 3000,
+       "max": 7000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-009",
+      "timing": "Before occupancy"
+     },
+     {
+      "label": "Balcony sealant replacement",
+      "range": {
+       "min": 8000,
+       "max": 12000
+      },
+      "source": "PLATFORM_ESTIMATE",
+      "findingId": "F-021",
+      "timing": "Within 6 months"
+     }
+    ],
+    "ownership": [
+     {
+      "label": "Purchase price (asking)",
+      "range": {
+       "min": 11800000,
+       "max": 11800000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "The seller's asking price, before negotiation"
+     },
+     {
+      "label": "Stamp duty",
+      "range": {
+       "min": 708000,
+       "max": 708000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "6% of the price, as you entered it. Rates differ by state and buyer; confirm with your lawyer."
+     },
+     {
+      "label": "Registration",
+      "range": {
+       "min": 30000,
+       "max": 30000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Brokerage",
+      "range": {
+       "min": 118000,
+       "max": 118000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "1% of the price, as you entered it"
+     },
+     {
+      "label": "Legal and due diligence",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Society transfer charges and deposits",
+      "range": {
+       "min": 50000,
+       "max": 50000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "As you entered it"
+     },
+     {
+      "label": "Repairs in the first six months",
+      "range": {
+       "min": 29000,
+       "max": 53000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "3 items from the report: F-014, F-009, F-021. An estimate is not a quote."
+     },
+     {
+      "label": "Interiors",
+      "range": {
+       "min": 320000,
+       "max": 480000
+      },
+      "horizon": "CASH_NOW",
+      "basis": "Your budget. Optional, so not in the totals.",
+      "optional": true
+     },
+     {
+      "label": "Loan interest (first five years)",
+      "range": {
+       "min": 3729822,
+       "max": 3729822
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹90L at 8.75% for 20 years: about ₹80k a month. Your lender's figures, fees and rate changes may differ."
+     },
+     {
+      "label": "Home insurance",
+      "range": {
+       "min": 40000,
+       "max": 40000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹8k a year × 5, as you entered it"
+     },
+     {
+      "label": "Society maintenance",
+      "range": {
+       "min": 390000,
+       "max": 390000
+      },
+      "horizon": "FIVE_YEAR",
+      "basis": "₹7k a month × 60 months, as you entered it"
+     }
+    ],
+    "excluded": [
+     "Loan interest and processing fees (depend on your loan)",
+     "Furniture and moving",
+     "Concealed conditions found later",
+     "GST on services",
+     "Interiors (optional)",
+     "Loan processing fees",
+     "Moving and furnishing not entered above"
+    ],
+    "negotiation": {
+     "askingPrice": 11800000,
+     "remediation": {
+      "min": 29000,
+      "max": 53000
+     },
+     "comparableCount": 3,
+     "comparableRange": {
+      "min": 11153846,
+      "max": 11458333
+     },
+     "indicativeRange": {
+      "min": 11100846,
+      "max": 11429333
+     },
+     "confidence": {
+      "band": "MEDIUM",
+      "basis": "3 comparable sales as you entered them (not checked by us); compared per square foot; all within 12 months; report confidence medium"
+     },
+     "discussionPoints": [
+      "Possible moisture intrusion (F-014): estimated ₹18k–₹34k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Distribution board labelling incomplete (F-009): estimated ₹3k–₹7k to put right. Ask the seller to fix it before the agreement, or to reflect it in the price.",
+      "Ask for the full completion / occupancy certificate before paying a token amount. Confirms the building was completed as approved.",
+      "Ask for the society noc for transfer before paying a token amount. Usually needed before registration in a housing society.",
+      "Ask for the encumbrance certificate before paying a token amount. Your lawyer uses it to check for registered charges. We do not interpret it."
+     ]
+    }
+   }
+  }
+ ],
+ "problems": [
+  {
+   "name": "fine",
+   "inputs": {
+    "askingPrice": 11800000,
+    "agreedPrice": null,
+    "areaSqft": 1250,
+    "stampDutyPercent": 6,
+    "registrationInr": 30000,
+    "brokeragePercent": 1,
+    "legalFeesInr": 40000,
+    "societyChargesInr": 50000,
+    "interiors": {
+     "min": 320000,
+     "max": 480000
+    },
+    "furniture": {
+     "min": 1.5,
+     "max": 2.25
+    },
+    "loan": {
+     "amountInr": 9000000,
+     "annualRatePercent": 8.75,
+     "years": 20
+    },
+    "insurancePerYearInr": 8000,
+    "maintenancePerMonthInr": 6500,
+    "comparables": [
+     {
+      "price": 11000000,
+      "areaSqft": 1200,
+      "date": "2025-08-14",
+      "source": "Sample: registered sale, same society"
+     },
+     {
+      "price": 11600000,
+      "areaSqft": 1300,
+      "date": "2025-06-02",
+      "source": "Sample: registered sale, next building"
+     },
+     {
+      "price": 11350000,
+      "areaSqft": 1240,
+      "date": "2025-10-21",
+      "source": "Sample: broker-reported sale"
+     }
+    ]
+   },
+   "expected": []
+  },
+  {
+   "name": "a price of nothing",
+   "inputs": {
+    "askingPrice": 0,
+    "agreedPrice": 0,
+    "areaSqft": 1250,
+    "stampDutyPercent": 6,
+    "registrationInr": 30000,
+    "brokeragePercent": 1,
+    "legalFeesInr": 40000,
+    "societyChargesInr": 50000,
+    "interiors": {
+     "min": 320000,
+     "max": 480000
+    },
+    "furniture": {
+     "min": 1.5,
+     "max": 2.25
+    },
+    "loan": {
+     "amountInr": 9000000,
+     "annualRatePercent": 8.75,
+     "years": 20
+    },
+    "insurancePerYearInr": 8000,
+    "maintenancePerMonthInr": 6500,
+    "comparables": [
+     {
+      "price": 11000000,
+      "areaSqft": 1200,
+      "date": "2025-08-14",
+      "source": "Sample: registered sale, same society"
+     },
+     {
+      "price": 11600000,
+      "areaSqft": 1300,
+      "date": "2025-06-02",
+      "source": "Sample: registered sale, next building"
+     },
+     {
+      "price": 11350000,
+      "areaSqft": 1240,
+      "date": "2025-10-21",
+      "source": "Sample: broker-reported sale"
+     }
+    ]
+   },
+   "expected": [
+    "The asking price must be a positive amount in rupees.",
+    "The agreed price must be a positive amount in rupees.",
+    "The loan cannot be more than the price."
+   ]
+  },
+  {
+   "name": "ranges the wrong way round",
+   "inputs": {
+    "askingPrice": 11800000,
+    "agreedPrice": null,
+    "areaSqft": 1250,
+    "stampDutyPercent": 6,
+    "registrationInr": 30000,
+    "brokeragePercent": 1,
+    "legalFeesInr": 40000,
+    "societyChargesInr": 50000,
+    "interiors": {
+     "min": 2,
+     "max": 1
+    },
+    "furniture": {
+     "min": 9,
+     "max": 8
+    },
+    "loan": {
+     "amountInr": 9000000,
+     "annualRatePercent": 8.75,
+     "years": 20
+    },
+    "insurancePerYearInr": 8000,
+    "maintenancePerMonthInr": 6500,
+    "comparables": [
+     {
+      "price": 11000000,
+      "areaSqft": 1200,
+      "date": "2025-08-14",
+      "source": "Sample: registered sale, same society"
+     },
+     {
+      "price": 11600000,
+      "areaSqft": 1300,
+      "date": "2025-06-02",
+      "source": "Sample: registered sale, next building"
+     },
+     {
+      "price": 11350000,
+      "areaSqft": 1240,
+      "date": "2025-10-21",
+      "source": "Sample: broker-reported sale"
+     }
+    ]
+   },
+   "expected": [
+    "Interiors must be a range with the lower amount first.",
+    "Furniture must be a range with the lower amount first."
+   ]
+  },
+  {
+   "name": "a loan above the price",
+   "inputs": {
+    "askingPrice": 11800000,
+    "agreedPrice": null,
+    "areaSqft": 1250,
+    "stampDutyPercent": 6,
+    "registrationInr": 30000,
+    "brokeragePercent": 1,
+    "legalFeesInr": 40000,
+    "societyChargesInr": 50000,
+    "interiors": {
+     "min": 320000,
+     "max": 480000
+    },
+    "furniture": {
+     "min": 1.5,
+     "max": 2.25
+    },
+    "loan": {
+     "amountInr": 11800001,
+     "annualRatePercent": 8.75,
+     "years": 20
+    },
+    "insurancePerYearInr": 8000,
+    "maintenancePerMonthInr": 6500,
+    "comparables": [
+     {
+      "price": 11000000,
+      "areaSqft": 1200,
+      "date": "2025-08-14",
+      "source": "Sample: registered sale, same society"
+     },
+     {
+      "price": 11600000,
+      "areaSqft": 1300,
+      "date": "2025-06-02",
+      "source": "Sample: registered sale, next building"
+     },
+     {
+      "price": 11350000,
+      "areaSqft": 1240,
+      "date": "2025-10-21",
+      "source": "Sample: broker-reported sale"
+     }
+    ]
+   },
+   "expected": [
+    "The loan cannot be more than the price."
+   ]
+  },
+  {
+   "name": "a sale in the future",
+   "inputs": {
+    "askingPrice": 11800000,
+    "agreedPrice": null,
+    "areaSqft": 1250,
+    "stampDutyPercent": 6,
+    "registrationInr": 30000,
+    "brokeragePercent": 1,
+    "legalFeesInr": 40000,
+    "societyChargesInr": 50000,
+    "interiors": {
+     "min": 320000,
+     "max": 480000
+    },
+    "furniture": {
+     "min": 1.5,
+     "max": 2.25
+    },
+    "loan": {
+     "amountInr": 9000000,
+     "annualRatePercent": 8.75,
+     "years": 20
+    },
+    "insurancePerYearInr": 8000,
+    "maintenancePerMonthInr": 6500,
+    "comparables": [
+     {
+      "price": 5000000,
+      "areaSqft": null,
+      "date": "2024-01-31",
+      "source": "Broker"
+     },
+     {
+      "price": 5000000,
+      "areaSqft": null,
+      "date": "2026-12-21",
+      "source": "Broker"
+     }
+    ]
+   },
+   "expected": [
+    "Comparable 2: the sale date must be a real date, not in the future."
+   ]
+  },
+  {
+   "name": "too much of everything",
+   "inputs": {
+    "askingPrice": 1000000000000,
+    "agreedPrice": null,
+    "areaSqft": 1000000,
+    "stampDutyPercent": 6,
+    "registrationInr": 1000000000000,
+    "brokeragePercent": 1,
+    "legalFeesInr": 1000000000000,
+    "societyChargesInr": 1000000000000,
+    "interiors": {
+     "min": 320000,
+     "max": 480000
+    },
+    "furniture": {
+     "min": 1.5,
+     "max": 2.25
+    },
+    "loan": {
+     "amountInr": 9000000,
+     "annualRatePercent": 8.75,
+     "years": 20
+    },
+    "insurancePerYearInr": 1000000000000,
+    "maintenancePerMonthInr": 1000000000000,
+    "comparables": [
+     {
+      "price": 1000000000000,
+      "areaSqft": 1000000,
+      "date": "2024-01-31",
+      "source": "Broker"
+     }
+    ]
+   },
+   "expected": [
+    "The asking price must be a positive amount in rupees.",
+    "The area must be a positive number of square feet.",
+    "Registration must be zero or a positive amount in rupees.",
+    "Legal fees must be zero or a positive amount in rupees.",
+    "Society charges must be zero or a positive amount in rupees.",
+    "Insurance must be zero or a positive amount in rupees.",
+    "Maintenance must be zero or a positive amount in rupees.",
+    "Comparable 1: the price must be a positive amount in rupees.",
+    "Comparable 1: the area must be a positive number of square feet."
+   ]
+  }
+ ]
+}

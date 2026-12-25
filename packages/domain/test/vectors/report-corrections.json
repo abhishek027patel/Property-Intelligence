@@ -1,0 +1,212 @@
+{
+ "problems": [
+  {
+   "name": "fine",
+   "input": {
+    "about": "F-1",
+    "wrong": "The crack is in the hall.",
+    "suggestion": "Say hall, not bedroom."
+   },
+   "waiting": 0,
+   "expected": []
+  },
+  {
+   "name": "about the costs",
+   "input": {
+    "about": "COSTS",
+    "wrong": "The crack is in the hall.",
+    "suggestion": "Say hall, not bedroom."
+   },
+   "waiting": 9,
+   "expected": []
+  },
+  {
+   "name": "an unknown part",
+   "input": {
+    "about": "F-9",
+    "wrong": "The crack is in the hall.",
+    "suggestion": "Say hall, not bedroom."
+   },
+   "waiting": 0,
+   "expected": [
+    "Choose which part of the report it is about."
+   ]
+  },
+  {
+   "name": "too short",
+   "input": {
+    "about": "F-1",
+    "wrong": "  no       ",
+    "suggestion": ""
+   },
+   "waiting": 0,
+   "expected": [
+    "Say what is wrong (at least 10 characters).",
+    "Say what you suggest (at least 10 characters)."
+   ]
+  },
+  {
+   "name": "too long",
+   "input": {
+    "about": "F-1",
+    "wrong": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "suggestion": "Say hall, not bedroom."
+   },
+   "waiting": 0,
+   "expected": [
+    "Keep each answer under 1000 characters."
+   ]
+  },
+  {
+   "name": "ten waiting",
+   "input": {
+    "about": "F-1",
+    "wrong": "The crack is in the hall.",
+    "suggestion": "Say hall, not bedroom."
+   },
+   "waiting": 10,
+   "expected": [
+    "Several corrections for this report are waiting already. QA looks at those first."
+   ]
+  }
+ ],
+ "decision": [
+  {
+   "name": "OPEN to ACCEPTED",
+   "status": "OPEN",
+   "decision": "ACCEPTED",
+   "note": "",
+   "expected": null
+  },
+  {
+   "name": "OPEN to ACCEPTED with a reason",
+   "status": "OPEN",
+   "decision": "ACCEPTED",
+   "note": "The photo shows it.",
+   "expected": null
+  },
+  {
+   "name": "OPEN to REJECTED",
+   "status": "OPEN",
+   "decision": "REJECTED",
+   "note": "",
+   "expected": "Say why it is rejected (at least 10 characters). Whoever reported it sees this."
+  },
+  {
+   "name": "OPEN to REJECTED with a reason",
+   "status": "OPEN",
+   "decision": "REJECTED",
+   "note": "The photo shows it.",
+   "expected": null
+  },
+  {
+   "name": "ACCEPTED to ACCEPTED",
+   "status": "ACCEPTED",
+   "decision": "ACCEPTED",
+   "note": "",
+   "expected": "This request is already accepted."
+  },
+  {
+   "name": "ACCEPTED to ACCEPTED with a reason",
+   "status": "ACCEPTED",
+   "decision": "ACCEPTED",
+   "note": "The photo shows it.",
+   "expected": "This request is already accepted."
+  },
+  {
+   "name": "ACCEPTED to REJECTED",
+   "status": "ACCEPTED",
+   "decision": "REJECTED",
+   "note": "",
+   "expected": "Say why it is rejected (at least 10 characters). Whoever reported it sees this."
+  },
+  {
+   "name": "ACCEPTED to REJECTED with a reason",
+   "status": "ACCEPTED",
+   "decision": "REJECTED",
+   "note": "The photo shows it.",
+   "expected": null
+  },
+  {
+   "name": "REJECTED to ACCEPTED",
+   "status": "REJECTED",
+   "decision": "ACCEPTED",
+   "note": "",
+   "expected": "This request is already closed."
+  },
+  {
+   "name": "REJECTED to ACCEPTED with a reason",
+   "status": "REJECTED",
+   "decision": "ACCEPTED",
+   "note": "The photo shows it.",
+   "expected": "This request is already closed."
+  },
+  {
+   "name": "REJECTED to REJECTED",
+   "status": "REJECTED",
+   "decision": "REJECTED",
+   "note": "",
+   "expected": "This request is already closed."
+  },
+  {
+   "name": "REJECTED to REJECTED with a reason",
+   "status": "REJECTED",
+   "decision": "REJECTED",
+   "note": "The photo shows it.",
+   "expected": "This request is already closed."
+  },
+  {
+   "name": "PUBLISHED to ACCEPTED",
+   "status": "PUBLISHED",
+   "decision": "ACCEPTED",
+   "note": "",
+   "expected": "This request is already closed."
+  },
+  {
+   "name": "PUBLISHED to ACCEPTED with a reason",
+   "status": "PUBLISHED",
+   "decision": "ACCEPTED",
+   "note": "The photo shows it.",
+   "expected": "This request is already closed."
+  },
+  {
+   "name": "PUBLISHED to REJECTED",
+   "status": "PUBLISHED",
+   "decision": "REJECTED",
+   "note": "",
+   "expected": "This request is already closed."
+  },
+  {
+   "name": "PUBLISHED to REJECTED with a reason",
+   "status": "PUBLISHED",
+   "decision": "REJECTED",
+   "note": "The photo shows it.",
+   "expected": "This request is already closed."
+  }
+ ],
+ "publish": [
+  {
+   "name": "nothing changed, no note",
+   "version": 1,
+   "note": " ",
+   "expected": [
+    "Nothing is changed yet: correct the report and save it first.",
+    "Tell the customer what changed (at least 10 characters)."
+   ]
+  },
+  {
+   "name": "changed, no note",
+   "version": 2,
+   "note": "short",
+   "expected": [
+    "Tell the customer what changed (at least 10 characters)."
+   ]
+  },
+  {
+   "name": "ready",
+   "version": 2,
+   "note": "The room was wrong.",
+   "expected": []
+  }
+ ]
+}

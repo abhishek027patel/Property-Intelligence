@@ -1,7 +1,7 @@
 # Kong gateway option
 
 An alternative to the YARP gateway (`../gateway`) for the microservices stack, with the same routes and checks:
-correlation id, 120 requests/minute per IP, 1 MB body limit, `Idempotency-Key` on POST/PUT, and the
+correlation id, 600 requests/minute per IP, time limits, 1 MB body limit, `Idempotency-Key` on POST/PUT, and the
 development `X-Actor-Role` check. Configuration is one declarative file (`kong.yml`, DB-less), so there is no
 Kong database to run.
 

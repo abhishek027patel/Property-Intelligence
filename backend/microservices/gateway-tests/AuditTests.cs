@@ -132,6 +132,11 @@ public sealed class RecorderTests
             return Results.BadRequest();
         });
         app.MapPost("/v1/plain", () => Results.NoContent());
+        app.MapPost("/v1/paid", (HttpContext ctx) =>
+        {
+            ctx.Response.Headers[Audit.DetailHeader] = Base64Url("{\"action\":\"Payment received online\",\"entityType\":\"job\",\"entityId\":\"JOB-1\",\"actorId\":\"razorpay-webhook\",\"actorName\":\"Payment gateway\"}");
+            return Results.Ok();
+        });
         app.MapGet("/v1/read", () => Results.Ok());
         await app.StartAsync();
         var client = app.GetTestClient();
@@ -143,16 +148,21 @@ public sealed class RecorderTests
         Assert.False(res.Headers.Contains(Audit.DetailHeader));
         var failed = await client.PostAsync("/v1/fails", null);
         Assert.False(failed.Headers.Contains(Audit.DetailHeader));
-        await client.PostAsync("/v1/plain", null);
+        var plainRequest = new HttpRequestMessage(HttpMethod.Post, "/v1/plain");
+        plainRequest.Headers.Add("X-Actor-Id", "adm-2");
+        await client.SendAsync(plainRequest);
         await client.GetAsync("/v1/read");
+        // Without a signed-in person: nothing is written, unless the service says in whose name (the payment gateway).
+        await client.PostAsync("/v1/plain", null);
+        await client.PostAsync("/v1/paid", null);
 
         IReadOnlyList<AuditRecord> rows = [];
-        for (var i = 0; i < 40 && rows.Count < 2; i++)
+        for (var i = 0; i < 40 && rows.Count < 3; i++)
         {
             rows = await log.Query(AuditQuery.Parse(_ => null));
             await Task.Delay(50);
         }
-        Assert.Equal(2, rows.Count);
+        Assert.Equal(3, rows.Count);
         var settings = Assert.Single(rows, r => r.EntityType == "settings");
         Assert.Equal("Platform settings changed", settings.Action);
         Assert.Equal("adm-1", settings.ActorId);
@@ -160,7 +170,10 @@ public sealed class RecorderTests
         Assert.Equal(1, settings.After?.GetProperty("x").GetInt32());
         var plain = Assert.Single(rows, r => r.EntityType == "request");
         Assert.Equal("POST /v1/plain", plain.Action);
-        Assert.Equal("anonymous", plain.ActorId);
+        Assert.Equal("adm-2", plain.ActorId);
+        var paid = Assert.Single(rows, r => r.EntityType == "job");
+        Assert.Equal("razorpay-webhook", paid.ActorId);
+        Assert.Equal("Payment gateway", paid.ActorName);
     }
 
     [Theory]

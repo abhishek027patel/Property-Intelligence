@@ -119,7 +119,7 @@ export function privacyRouter(deps: PrivacyDeps) {
     const withDevices = devices
       ? { ...plan, erase: [...plan.erase, `${devices} phone${devices === 1 ? "" : "s"} or tablet${devices === 1 ? "" : "s"} you signed in on: name, app version and notification token.`], counts: { ...plan.counts, devicesErased: devices } }
       : plan;
-    const figures = deps.decisionInputs ? (await findEvery(deps.decisionInputs, { ownerId: customerId })).filter((f) => f.data.status === "ACTIVE").length : 0;
+    const figures = deps.decisionInputs ? (await findEvery(deps.decisionInputs, { ownerId: customerId })).filter((f) => f.data.status === "ACTIVE" && f.data.inputs).length : 0;
     const figuresPlan = figures
       ? { ...withDevices, erase: [...withDevices.erase, `Purchase figures you entered for ${figures} propert${figures === 1 ? "y" : "ies"} (price, costs, loan, comparable sales).`], counts: { ...withDevices.counts, decisionInputsErased: figures } }
       : withDevices;
@@ -207,7 +207,7 @@ export function privacyRouter(deps: PrivacyDeps) {
       designs: deps.designs && deps.designVersions ? await exportDesigns({ designs: deps.designs, versions: deps.designVersions }, actor.id) : [],
       designPhotos: deps.designImages ? (await findEvery(deps.designImages, { ownerId: actor.id, state: "ACTIVE" })).map((i) => ({ designId: i.data.designId, ...shownImage(i.data), agreedAt: i.data.consent.at })) : [],
       designImagesMade: deps.designRenders ? (await findEvery(deps.designRenders, { ownerId: actor.id, state: "READY" })).map((r) => ({ designId: r.data.designId, ...shownRender(r.data) })) : [],
-      purchaseFigures: deps.decisionInputs ? (await findEvery(deps.decisionInputs, { ownerId: actor.id })).filter((f) => f.data.status === "ACTIVE").map(({ data: { propertyId, inputs, updatedAt } }) => ({ propertyId, inputs, updatedAt })) : [],
+      purchaseFigures: deps.decisionInputs ? (await findEvery(deps.decisionInputs, { ownerId: actor.id })).filter((f) => f.data.status === "ACTIVE" && f.data.inputs).map(({ data: { propertyId, inputs, updatedAt } }) => ({ propertyId, inputs, updatedAt })) : [],
     });
   });
 
@@ -302,7 +302,7 @@ export function privacyRouter(deps: PrivacyDeps) {
     if (deps.designs && deps.designVersions) await eraseDesigns({ designs: deps.designs, versions: deps.designVersions }, customerId, pseudonym(id));
     if (deps.devices) {
       for (const d of await findEvery(deps.devices, { userId: customerId })) {
-        await deps.devices.save(d.id, { ...d.data, userId: pseudonym(id), installationId: d.id, name: "Deleted device", pushToken: null, status: "REMOVED", removedAt: d.data.removedAt ?? new Date().toISOString(), removedBy: d.data.removedBy ?? "privacy" }, d.version);
+        await deps.devices.save(d.id, { ...d.data, userId: pseudonym(id), installationId: d.id, name: "Deleted device", pushToken: null, status: "REMOVED", removedAt: d.data.removedAt ?? new Date().toISOString(), removedBy: d.data.removedBy && d.data.removedBy !== customerId ? d.data.removedBy : "privacy" }, d.version);
       }
     }
     if (deps.quoteRequests) {

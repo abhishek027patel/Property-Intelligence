@@ -3,11 +3,13 @@ package com.pi.property.api;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.pi.property.audit.AuditDetail;
+import com.pi.property.decision.DecisionService;
 import com.pi.property.domain.Property;
 import com.pi.property.domain.PropertyRecords;
 import com.pi.property.domain.PropertyRepository;
 import com.pi.property.outbox.OutboxEvent;
 import com.pi.property.outbox.OutboxRepository;
+import com.pi.property.passport.PassportService;
 import com.pi.property.readmodel.CaseView;
 import com.pi.property.readmodel.CaseViewRepository;
 import com.pi.property.readmodel.DocumentView;
@@ -25,17 +27,15 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Customers and properties for staff (SSOT 140.4): search, one property's full record, duplicates and merge. */
 @RestController
@@ -46,10 +46,14 @@ public class AdminPropertyController {
   private final CaseViewRepository cases;
   private final WorkspaceRepository workspaces;
   private final OutboxRepository outbox;
+  private final PassportService passport;
+  private final DecisionService decisions;
   private final ObjectMapper mapper;
 
   public AdminPropertyController(PropertyRepository properties, JobViewRepository jobs, DocumentViewRepository documents, CaseViewRepository cases,
-      WorkspaceRepository workspaces, OutboxRepository outbox, ObjectMapper mapper) {
+      WorkspaceRepository workspaces, OutboxRepository outbox, PassportService passport, DecisionService decisions, ObjectMapper mapper) {
+    this.decisions = decisions;
+    this.passport = passport;
     this.properties = properties;
     this.jobs = jobs;
     this.documents = documents;
@@ -75,7 +79,8 @@ public class AdminPropertyController {
 
   public record MergeRequest(@NotBlank @Size(max = 40) String into) {}
 
-  public record MergeResult(String merged, String into, int jobsMoved) {}
+  /** {@code moved}: how many of each kind came along. Kinds that no service keeps yet (microservices-plan.md) are 0. */
+  public record MergeResult(String merged, String into, int jobsMoved, Map<String, Integer> moved) {}
 
   @GetMapping("/v1/admin/properties")
   public List<ListItem> list(@RequestParam(required = false) String q, HttpServletRequest request) {
@@ -83,10 +88,12 @@ public class AdminPropertyController {
     List<Property> stored = properties.findAllByOrderByCreatedAtDesc();
     List<PropertyRecords.View> all = stored.stream().map(PropertyRecords.View::of).toList();
     Map<String, String> names = names(stored);
+    // The same customer's, which staff can merge. Likenesses with other customers' records are on the property's page.
+    Map<String, List<PropertyRecords.View>> sameOwner = all.stream().collect(Collectors.groupingBy(PropertyRecords.View::createdBy));
     String query = q == null ? "" : q.substring(0, Math.min(q.length(), 120));
     return PropertyRecords.search(all, query, names).stream().limit(200).map(p -> new ListItem(p.id(), p.title(), p.location(), p.source(),
         p.createdBy(), p.createdAt(), p.mergedInto(), names.get(p.createdBy()), jobs.countByPropertyId(p.id()),
-        p.mergedInto() != null ? 0 : PropertyRecords.duplicateCandidates(p, all).size())).toList();
+        p.mergedInto() != null ? 0 : PropertyRecords.duplicateCandidates(p, sameOwner.get(p.createdBy())).size())).toList();
   }
 
   @GetMapping("/v1/admin/properties/{id}")
@@ -95,8 +102,9 @@ public class AdminPropertyController {
     Property property = find(id);
     List<Property> stored = properties.findAllByOrderByCreatedAtDesc();
     List<PropertyRecords.View> all = stored.stream().map(PropertyRecords.View::of).toList();
-    List<Duplicate> duplicates = PropertyRecords.duplicateCandidates(PropertyRecords.View.of(property), all).stream()
+    List<Duplicate> duplicates = PropertyRecords.duplicateCandidates(PropertyRecords.View.of(property), all).stream().limit(20)
         .map(c -> new Duplicate(c.id(), c.score(), all.stream().filter(v -> v.id().equals(c.id())).findFirst().orElse(null))).toList();
+    AuditDetail.describe("Customer's property record opened", "property", id, null, null);
     return new Detail(property, names(stored).get(property.getCreatedBy()), workspaces.existsById(id),
         jobs.findByPropertyIdOrderByRequestedAtDesc(id).stream().map(j -> new JobRow(j.getJobId(), j.getProduct(), j.getStatus(), j.getPayment(), j.getRequestedAt())).toList(),
         documents.findByPropertyId(id).stream().map(d -> new DocumentRow(d.getId(), d.getType(), d.getStatus(), d.getReviewer())).toList(),
@@ -113,12 +121,12 @@ public class AdminPropertyController {
   public MergeResult merge(@PathVariable String id, @Valid @RequestBody MergeRequest body, HttpServletRequest request) {
     Actor.from(request).require("properties.merge");
     Property from = find(id);
-    Property into = properties.findById(body.into()).orElseThrow(() -> notFound("Property"));
+    Property into = properties.findById(body.into()).orElseThrow(() -> ApiProblem.notFound("Property"));
     String problem = PropertyRecords.mergeProblem(PropertyRecords.View.of(from), PropertyRecords.View.of(into));
     if (problem == null && workspaces.existsById(id)) {
       problem = "The duplicate already has a delivered report. Keep that record instead, or merge the other way.";
     }
-    if (problem != null) throw new CannotMerge(problem);
+    if (problem != null) throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "cannot-merge", "Cannot merge these properties", problem);
     List<JobView> moved = jobs.findByPropertyIdOrderByRequestedAtDesc(id);
     moved.forEach(j -> j.moveTo(into.getId()));
     jobs.saveAll(moved);
@@ -128,6 +136,13 @@ public class AdminPropertyController {
     List<CaseView> movedCases = cases.findByPropertyId(id);
     movedCases.forEach(c -> c.moveTo(into.getId()));
     cases.saveAll(movedCases);
+    Map<String, Integer> counts = new LinkedHashMap<>();
+    counts.put("jobs", moved.size());
+    counts.put("cases", movedCases.size());
+    counts.put("documents", docs.size());
+    counts.putAll(passport.move(id, into.getId()));
+    for (String later : List.of("quoteRequests", "projects", "designs")) counts.put(later, 0);
+    counts.put("purchaseFigures", decisions.move(id, into.getId()));
     from.mergeInto(into.getId());
     properties.save(from);
     Map<String, Object> payload = new LinkedHashMap<>();
@@ -140,8 +155,8 @@ public class AdminPropertyController {
       throw new IllegalStateException(e);
     }
     AuditDetail.describe("Property merged into " + into.getId(), "property", id, AuditDetail.fields("mergedInto", null),
-        AuditDetail.fields("mergedInto", into.getId(), "jobsMoved", moved.size()));
-    return new MergeResult(id, into.getId(), moved.size());
+        AuditDetail.fields("mergedInto", into.getId(), "moved", counts));
+    return new MergeResult(id, into.getId(), moved.size(), counts);
   }
 
   /** Customer names as given at intake (the monolith takes them from bookings; same Keycloak name). */
@@ -152,24 +167,6 @@ public class AdminPropertyController {
   }
 
   private Property find(String id) {
-    return properties.findById(id).orElseThrow(() -> notFound("Property " + id));
-  }
-
-  private static ResponseStatusException notFound(String what) {
-    return new ResponseStatusException(HttpStatus.NOT_FOUND, what + " was not found.");
-  }
-
-  static class CannotMerge extends RuntimeException {
-    CannotMerge(String reason) {
-      super(reason);
-    }
-  }
-
-  @ExceptionHandler(CannotMerge.class)
-  public ProblemDetail cannotMerge(CannotMerge e) {
-    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
-    problem.setType(java.net.URI.create("https://docs.property-intelligence.local/problems/cannot-merge"));
-    problem.setTitle("Cannot merge these properties");
-    return problem;
+    return properties.findById(id).orElseThrow(() -> ApiProblem.notFound("Property " + id));
   }
 }

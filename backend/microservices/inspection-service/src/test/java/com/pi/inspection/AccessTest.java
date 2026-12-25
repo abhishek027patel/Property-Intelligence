@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.pi.inspection.api.ApiProblem;
 import com.pi.inspection.api.JobController;
 import com.pi.inspection.api.JobService;
 import com.pi.inspection.domain.InspectionJob;
@@ -38,6 +39,8 @@ class AccessTest {
       return 200;
     } catch (ResponseStatusException e) {
       return e.getStatusCode().value();
+    } catch (ApiProblem e) {
+      return e.status().value();
     }
   }
 
@@ -62,7 +65,9 @@ class AccessTest {
     assertThat(status(() -> controller.act("JOB-1", new JobAction.Approve(), as("o1", "operations")))).isEqualTo(403);
     assertThat(status(() -> controller.act("JOB-1", new JobAction.Cancel("x"), as("c1", "customer")))).isEqualTo(403);
     verify(service, never()).apply(anyString(), any(), anyString());
-    assertThat(status(() -> controller.act("JOB-1", new JobAction.MarkPaid(), as("o1", "operations")))).isEqualTo(200);
+    assertThat(status(() -> controller.act("JOB-1", new JobAction.MarkPaid(), as("o1", "operations")))).as("money needs its record").isEqualTo(422);
+    verify(service, never()).apply(anyString(), any(), anyString());
+    assertThat(status(() -> controller.act("JOB-1", new JobAction.Cancel("x"), as("o1", "operations")))).isEqualTo(200);
   }
 
   @Test

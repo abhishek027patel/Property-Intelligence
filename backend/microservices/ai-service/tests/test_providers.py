@@ -1,6 +1,14 @@
 import pytest
-from app.llm import Message, NotConfiguredProvider
-from app.providers import AnthropicProvider, GeminiProvider, OpenAICompatibleProvider, ProviderError, provider_from_env
+from app.breaker import CircuitBreaker
+from app.llm import Attachment, Message, NotConfiguredProvider
+from app.providers import (
+    AnthropicProvider,
+    GeminiProvider,
+    OpenAICompatibleProvider,
+    ProviderError,
+    guarded,
+    provider_from_env,
+)
 
 MESSAGES = [Message("system", "Use only the records."), Message("user", "Is there damp?")]
 
@@ -65,3 +73,31 @@ def test_provider_from_env(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "something-else")
     with pytest.raises(RuntimeError, match="must be one of"):
         provider_from_env()
+
+
+def test_a_provider_that_keeps_failing_is_not_asked_for_a_while():
+    t, calls = recorder({}, 500)
+    provider = OpenAICompatibleProvider("openai", "k", None, guarded(t, CircuitBreaker("AI model")))
+    for _ in range(7):
+        with pytest.raises(ProviderError) as err:
+            provider.complete("m", MESSAGES, 10)
+    assert len(calls) == 5 and err.value.status == 503 and "try again" in str(err.value)
+    t, calls = recorder({}, 401)
+    wrong_key = OpenAICompatibleProvider("openai", "k", None, guarded(t, CircuitBreaker("AI model")))
+    for _ in range(7):
+        with pytest.raises(ProviderError):
+            wrong_key.complete("m", MESSAGES, 10)
+    assert len(calls) == 7  # a refusal is an answer
+
+
+def test_files_in_each_providers_own_format():
+    pdf, png = Attachment("application/pdf", "UERG", "deed.pdf"), Attachment("image/png", "UE5H", "wall.png")
+    ask = [Message("user", "Read it", (pdf, png))]
+    t, calls = recorder({})
+    OpenAICompatibleProvider("openai", "k", None, t).complete("m", ask, 10)
+    AnthropicProvider("k", transport=t).complete("m", ask, 10)
+    GeminiProvider("k", transport=t).complete("m", ask, 10)
+    openai, anthropic = (calls[i]["body"]["messages"][0]["content"] for i in (0, 1))
+    assert openai == [{"type": "file", "file": {"filename": "deed.pdf", "file_data": "data:application/pdf;base64,UERG"}}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,UE5H"}}, {"type": "text", "text": "Read it"}]
+    assert [c["type"] for c in anthropic] == ["document", "image", "text"] and anthropic[1]["source"] == {"type": "base64", "media_type": "image/png", "data": "UE5H"}
+    assert calls[2]["body"]["contents"][0]["parts"] == [{"inlineData": {"mimeType": "application/pdf", "data": "UERG"}}, {"inlineData": {"mimeType": "image/png", "data": "UE5H"}}, {"text": "Read it"}]

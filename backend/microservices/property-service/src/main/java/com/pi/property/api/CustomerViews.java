@@ -1,6 +1,7 @@
 package com.pi.property.api;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.pi.property.domain.ExpectedDocuments;
 import com.pi.property.domain.Property;
 import com.pi.property.readmodel.JobView;
 import java.time.OffsetDateTime;
@@ -23,7 +24,7 @@ public final class CustomerViews {
 
   /** GET /v1/me/properties item. */
   public record MyProperty(String id, String title, String location, String type, OffsetDateTime createdAt, boolean reportAvailable,
-      List<CustomerJob> jobs) {}
+      List<ExpectedDocuments.Expected> missingDocuments, List<CustomerJob> jobs) {}
 
   /** GET /v1/properties/{id}: the record without who created it or when consent was given. */
   public record PropertyDetail(String id, String title, String location, String type, String source, String sourceMode, String intent,

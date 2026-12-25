@@ -36,7 +36,7 @@ public class AnalyticsPartController {
   public Map<String, Object> part(@RequestHeader(value = "X-Internal-Token", required = false) String given) {
     token.check(given);
     List<Map<String, Object>> jobRows = jobs.findAllByOrderByRequestedAtDesc().stream().map(AnalyticsPartController::row).toList();
-    List<Map<String, Object>> paymentRows = payments.findAllByOrderByRecordedAtDesc().stream().map(p -> Map.<String, Object>of(
+    List<Map<String, Object>> paymentRows = payments.findAll().stream().map(p -> Map.<String, Object>of(
         "jobId", p.getJobId(), "kind", p.getKind(), "amountInr", p.getAmountInr(), "recordedAt", ISO_UTC.format(p.getRecordedAt()))).toList();
     return Map.of("jobs", jobRows, "payments", paymentRows);
   }

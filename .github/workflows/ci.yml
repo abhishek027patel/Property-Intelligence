@@ -32,6 +32,7 @@ jobs:
       node: ${{ steps.pick.outputs.node }}
       dotnet: ${{ steps.pick.outputs.dotnet }}
       kong: ${{ steps.pick.outputs.kong }}
+      compare: ${{ steps.pick.outputs.compare }}
       identity: ${{ steps.pick.outputs.identity }}
       kubernetes: ${{ steps.pick.outputs.kubernetes }}
     steps:
@@ -389,6 +390,30 @@ jobs:
       - run: dotnet build backend/microservices/gateway/Gateway.csproj -c Release
       - run: dotnet test backend/microservices/gateway-tests/GatewayTests.csproj -c Release
 
+  compare:
+    name: Monolith and microservices compared
+    needs: changes
+    if: needs.changes.outputs.compare == 'true'
+    runs-on: ubuntu-latest
+    env: { COMPOSE_FILE: "backend/microservices/docker-compose.yml:backend/microservices/compare/compose.yml", COMPOSE_PATH_SEPARATOR: ":" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Start the services, their event broker and the monolith
+        run: |
+          node backend/microservices/compare/operations.mjs gateway > backend/microservices/compare/appsettings.json
+          docker compose up --build -d --quiet-pull 2>&1 | tail -40
+      - name: The same requests to both
+        run: node backend/microservices/compare/compare.mjs
+      - name: Every difference
+        if: always()
+        run: cat backend/microservices/compare/results/differences.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: What the services logged
+        if: failure()
+        run: docker compose ps -a; docker compose logs --no-color --tail 60 | cut -c1-400
+
   gateway-kong:
     name: Gateway · Kong option
     needs: changes
@@ -405,12 +430,17 @@ jobs:
           cmp backend/monolith/src/fixtures/sample-workspace.json backend/microservices/property-service/src/main/resources/sample-workspace.json
           cmp backend/monolith/src/fixtures/sample-inspection.json backend/microservices/inspection-service/src/main/resources/sample-inspection.json
           cmp backend/microservices/evidence-service/app/storage.py backend/microservices/document-service/documents/storage.py
+          cmp backend/microservices/evidence-service/app/breaker.py backend/microservices/document-service/documents/breaker.py
+          cmp backend/microservices/evidence-service/app/breaker.py backend/microservices/ai-service/app/breaker.py
+          cmp backend/microservices/evidence-service/app/uploads.py backend/microservices/document-service/documents/uploads.py
+          cmp backend/microservices/evidence-service/app/internal_client.py backend/microservices/document-service/documents/internal_client.py
+          cmp backend/microservices/evidence-service/app/problems.py backend/microservices/ai-service/app/problems.py
           cmp backend/microservices/evidence-service/app/actor.py backend/microservices/ai-service/app/actor.py
           cmp backend/microservices/evidence-service/app/internal.py backend/microservices/ai-service/app/internal.py
           cmp backend/microservices/evidence-service/app/audit.py backend/microservices/document-service/documents/audit.py
           cmp backend/monolith/src/fixtures/sample-workspace.json backend/microservices/ai-service/app/sample-workspace.json
           node backend/microservices/scripts/gen-access.mjs
-          git diff --exit-code -- backend/microservices/property-service/src/main/java/com/pi/property/security backend/microservices/inspection-service/src/main/java/com/pi/inspection/security backend/microservices/evidence-service/app/access.py backend/microservices/document-service/documents/access.py backend/microservices/document-service/documents/domain_data.py backend/microservices/ai-service/app/access.py backend/microservices/property-service/src/main/java/com/pi/property/domain/ExpectedDocuments.java backend/microservices/gateway/Access.cs backend/microservices/gateway/RateLimits.cs
+          git diff --exit-code -- backend/microservices/property-service/src/main/java/com/pi/property/security backend/microservices/inspection-service/src/main/java/com/pi/inspection/security backend/microservices/evidence-service/app/access.py backend/microservices/document-service/documents/access.py backend/microservices/document-service/documents/domain_data.py backend/microservices/ai-service/app/access.py backend/microservices/ai-service/app/ai_data.py backend/microservices/property-service/src/main/java/com/pi/property/domain/ExpectedDocuments.java backend/microservices/gateway/Access.cs backend/microservices/gateway/RateLimits.cs
       - name: Microservice parity (no route may 404 or split data between the monolith and a service)
         run: node backend/microservices/scripts/parity.mjs --markdown >> "$GITHUB_STEP_SUMMARY"
       - name: Parse the declarative config
@@ -521,7 +551,7 @@ jobs:
   result:
     name: CI result
     runs-on: ubuntu-latest
-    needs: [changes, frontend, mobile, packages, render-worker, backend-monolith, journeys, ms-java, ms-python, ms-node, ms-dotnet, gateway-kong, docker, identity, kubernetes]
+    needs: [changes, frontend, mobile, packages, render-worker, backend-monolith, journeys, ms-java, ms-python, ms-node, ms-dotnet, compare, gateway-kong, docker, identity, kubernetes]
     if: always()
     steps:
       - name: Every needed job passed

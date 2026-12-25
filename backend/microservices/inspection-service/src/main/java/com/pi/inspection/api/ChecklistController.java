@@ -182,7 +182,7 @@ public class ChecklistController {
   private Map<String, Object> view(ChecklistRecord r) {
     Map<String, Object> out = withoutItems(r.getBody());
     out.put("items", r.getBody().items());
-    out.put("recordVersion", r.getRecordVersion());
+    out.put("recordVersion", r.getRecordVersion() + 1);
     return out;
   }
 
@@ -194,9 +194,7 @@ public class ChecklistController {
   }
 
   private static void requireView(Actor actor) {
-    if (!actor.can("checklists.manage") && !actor.can("checklists.approve") && !actor.can("jobs.view")) {
-      throw new ApiProblem(HttpStatus.FORBIDDEN, "forbidden", "Not allowed for this role", "Needs checklists.manage.");
-    }
+    actor.requireAny("checklists.manage", "checklists.approve", "jobs.view");
   }
 
   private ChecklistRecord load(String id) {

@@ -2,10 +2,13 @@ package com.pi.inspection.domain;
 
 import com.pi.inspection.domain.ReportDraft.DraftFinding;
 import com.pi.inspection.domain.ReportDraft.DraftSystem;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Report rules (packages/domain/src/report.ts and reportFindingsFromInspection in inspection-handoff.ts). Checked against
@@ -87,9 +90,30 @@ public final class ReportRules {
       String basis = photos > 0 ? "Inspector observation with " + photos + " photo(s)"
           : !r.noEvidenceReason().isEmpty() ? "Inspector observation; no photo: " + r.noEvidenceReason() : "";
       out.add(new DraftFinding("F-" + item.id(), item.label(), item.category(), "", r.observation(), r.severity(), "MEDIUM", basis,
-          "INSPECTOR_OBSERVED", false, null, null, "", "NOT_REQUIRED"));
+          "INSPECTOR_OBSERVED", false, null, null, null, "", "NOT_REQUIRED"));
     }
     return out;
+  }
+
+  /** A finding whose checklist item no longer has an issue. */
+  public record Gone(String id, String title) {}
+
+  /** How a corrected inspection differs from a report draft written before it (InspectionCorrection in inspection-handoff.ts). */
+  public record Correction(String submittedAt, List<DraftFinding> added, List<Gone> removed) {}
+
+  public static final String CORRECTION_PROBLEM =
+      "The inspection was corrected after this report was last saved. Check the report against it, then save it.";
+
+  /** Null when the report was saved after the latest submission. */
+  public static Correction correction(ReportDraft report, InspectionDraft inspection, List<Checklist.Item> checklist) {
+    if (inspection.submittedAt() == null
+        || !OffsetDateTime.parse(inspection.submittedAt()).isAfter(OffsetDateTime.parse(report.updatedAt()))) return null;
+    List<DraftFinding> now = findingsFromInspection(inspection, checklist);
+    Set<String> written = report.findings().stream().map(DraftFinding::id).collect(Collectors.toSet());
+    Set<String> recorded = now.stream().map(DraftFinding::id).collect(Collectors.toSet());
+    Set<String> fromChecklist = checklist.stream().map(c -> "F-" + c.id()).collect(Collectors.toSet());
+    return new Correction(inspection.submittedAt(), now.stream().filter(f -> !written.contains(f.id())).toList(),
+        report.findings().stream().filter(f -> fromChecklist.contains(f.id()) && !recorded.contains(f.id())).map(f -> new Gone(f.id(), f.title())).toList());
   }
 
   private static boolean blank(String s) {

@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication;
 using Gateway;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
+using Yarp.ReverseProxy.Health;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -15,13 +16,23 @@ var authMode = config["AUTH_MODE"] ?? "dev-header";
 string[] staffRoles = ["operations", "qa", "inspector_lead", "inspector", "platform_admin", "security_admin"];
 string[] devRoles = [.. staffRoles, "customer", "system"];
 
-builder.Services.AddReverseProxy().LoadFromConfig(config.GetSection("ReverseProxy"));
+// Circuit breaker (SSOT 74; settings per service in appsettings.json, written by gen-gateways): ten requests within a
+// minute, half of them without an answer, and the service is not asked for 30 seconds.
+builder.Services.AddReverseProxy().LoadFromConfig(config.GetSection("ReverseProxy"))
+    .ConfigureHttpClient((_, handler) => handler.ConnectTimeout = TimeSpan.FromSeconds(5));
+builder.Services.Configure<TransportFailureRateHealthPolicyOptions>(o =>
+{
+    o.DetectionWindowSize = TimeSpan.FromSeconds(60);
+    o.MinimalTotalCountThreshold = 10;
+    o.DefaultFailureRateLimit = 0.5;
+});
 
 // Platform group (/v1/me, the audit log): served here once routes.json makes it live (gen-gateways writes Platform:Live).
 // Until then the monolith serves them and records the writes itself, so the gateway does neither.
 var platformLive = config.GetValue<bool>("Platform:Live");
 var auditDb = config["AUDIT_DATABASE_URL"];
-IAuditLog auditLog = string.IsNullOrWhiteSpace(auditDb) ? new MemoryAuditLog() : new PgAuditLog(NpgsqlDataSource.Create(auditDb));
+var platformDb = string.IsNullOrWhiteSpace(auditDb) ? null : NpgsqlDataSource.Create(auditDb);
+IAuditLog auditLog = platformDb is null ? new MemoryAuditLog() : new PgAuditLog(platformDb);
 
 // Staff accounts (Admin · Staff): Keycloak's admin API with the pi-staff-admin client; not connected without its secret
 // (STAFF_ADMIN_CLIENT_SECRET, copied from Keycloak; never in the repository). The same settings as the monolith.
@@ -32,12 +43,17 @@ var staffIssuerBase = realmsAt > 0 ? staffIssuerUrl[..realmsAt] : null;
 var staffIssuerRealm = realmsAt > 0 ? staffIssuerUrl[(realmsAt + "/realms/".Length)..] : null;
 var staffAdminUrl = (config["STAFF_ADMIN_KEYCLOAK_URL"] ?? config["OIDC_INTERNAL_URL"] ?? staffIssuerBase)?.TrimEnd('/');
 var staffAdminSecret = config["STAFF_ADMIN_CLIENT_SECRET"];
-builder.Services.AddHttpClient("keycloak-admin");
+builder.Services.AddHttpClient("keycloak-admin", c => c.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<IStaffDirectory>(sp => !string.IsNullOrWhiteSpace(staffAdminUrl) && !string.IsNullOrWhiteSpace(staffAdminSecret)
     ? new KeycloakStaffDirectory(sp.GetRequiredService<IHttpClientFactory>().CreateClient("keycloak-admin"), staffAdminUrl,
         config["STAFF_ADMIN_REALM"] ?? (string.IsNullOrEmpty(staffIssuerRealm) ? "pi-staff" : staffIssuerRealm), config["STAFF_ADMIN_CLIENT_ID"] ?? "pi-staff-admin", staffAdminSecret)
     : new NotConfiguredStaffDirectory());
-builder.Services.AddProblemDetails();
+// Every problem the gateway writes itself has the same fields as the services' and the monolith's.
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c =>
+{
+    c.ProblemDetails.Extensions.Remove("traceId");
+    c.ProblemDetails.Extensions["correlationId"] = c.HttpContext.Request.Headers["X-Correlation-Id"].ToString();
+});
 // The real client address from X-Forwarded-For, believed only from trusted proxies (RequestLimits.TrustProxies).
 builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o => RequestLimits.TrustProxies(o, config["TRUSTED_PROXIES"]));
 var requestCounter = new FixedWindowCounter();
@@ -77,11 +93,31 @@ if (authMode == "oidc")
 
 var app = builder.Build();
 app.UseForwardedHeaders();
+IIdempotencyStore idempotency = platformDb is null ? new MemoryIdempotencyStore() : new PgIdempotencyStore(platformDb, app.Logger);
 if (platformLive)
 {
+    if (idempotency is PgIdempotencyStore keys) await keys.Migrate();
     if (auditLog is PgAuditLog pg) await pg.Migrate();
     else app.Logger.LogWarning("AUDIT_DATABASE_URL is not set: the audit log is kept in memory and lost on restart");
 }
+
+// The same security headers as the monolith (http/middleware.ts); an answer may set its own Cache-Control.
+app.Use(async (HttpContext ctx, RequestDelegate next) =>
+{
+    ctx.Response.OnStarting(() =>
+    {
+        var h = ctx.Response.Headers;
+        h.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+        h.StrictTransportSecurity = "max-age=63072000; includeSubDomains";
+        h.XContentTypeOptions = "nosniff";
+        h.XFrameOptions = "DENY";
+        h["Referrer-Policy"] = "no-referrer";
+        h["Cross-Origin-Resource-Policy"] = "same-site";
+        if (string.IsNullOrEmpty(h.CacheControl)) h.CacheControl = "no-store";
+        return Task.CompletedTask;
+    });
+    await next(ctx);
+});
 
 // Correlation id on every request (SSOT 41).
 app.Use(async (HttpContext ctx, RequestDelegate next) =>
@@ -93,13 +129,15 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
     ctx.Response.Headers["X-Correlation-Id"] = id;
     await next(ctx);
 });
-app.UseAddressLimits(requestCounter);
+var limited = config["RATE_LIMITS"] != "off"; // off only for tests: people stay limited in every environment
+if (limited) app.UseAddressLimits(requestCounter);
 
 app.MapGet("/healthz", () => Results.Json(new { status = "ok" }));
 
-// Operations authenticated by something other than a user token (contract: security: []):
-// the Razorpay webhook (HMAC signature on the body), local-storage uploads (signed URL) and the public site settings.
-var publicPaths = new Regex(@"^/v1/(payments/webhooks/[a-z]+|storage/objects/.+|site)$", RegexOptions.Compiled);
+// Operations without a user token (contract: security: []; scripts/parity.mjs compares the two): the Razorpay webhook (HMAC
+// signature on the body), local-storage uploads (signed URL), shared Passport links (the secret in the address), the image
+// worker (its own token), and what everyone may read or report: site settings, app versions, page errors.
+var publicPaths = new Regex(@"^/v1/(payments/webhooks/[a-z]+|storage/objects/.+|shared/passport/[^/]+|render-jobs/.+|client-errors|app-config|site)$", RegexOptions.Compiled);
 
 app.Use(async (HttpContext ctx, RequestDelegate next) =>
 {
@@ -118,7 +156,7 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
         if (string.IsNullOrEmpty(role)) role = "customer";
         if (role.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Any(r => !devRoles.Contains(r)))
         {
-            await Results.Problem(statusCode: 401, title: "Unknown role").ExecuteAsync(ctx);
+            await Results.Problem(statusCode: 401, title: "Unknown role", type: Problems + "unauthenticated").ExecuteAsync(ctx);
             return;
         }
         ctx.Request.Headers["X-Actor-Role"] = role;
@@ -128,14 +166,14 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
     {
         if (!ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
         {
-            await Results.Problem(statusCode: 401, title: "Sign in required").ExecuteAsync(ctx);
+            await Results.Problem(statusCode: 401, title: "Sign in required", type: Problems + "unauthenticated").ExecuteAsync(ctx);
             return;
         }
         var staff = await ctx.AuthenticateAsync("staff");
         var result = staff.Succeeded ? staff : await ctx.AuthenticateAsync("customers");
         if (!result.Succeeded || result.Principal is null)
         {
-            await Results.Problem(statusCode: 401, title: "Invalid or expired token").ExecuteAsync(ctx);
+            await Results.Problem(statusCode: 401, title: "Invalid or expired token", type: Problems + "unauthenticated").ExecuteAsync(ctx);
             return;
         }
         var p = result.Principal;
@@ -143,7 +181,7 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
         var roles = staff.Succeeded ? RealmRoles(p).Intersect(staffRoles).ToArray() : ["customer"];
         if (roles.Length == 0)
         {
-            await Results.Problem(statusCode: 403, title: "No platform role on this account").ExecuteAsync(ctx);
+            await Results.Problem(statusCode: 403, title: "No platform role on this account", type: Problems + "forbidden").ExecuteAsync(ctx);
             return;
         }
         ctx.Request.Headers["X-Actor-Role"] = string.Join(',', roles);
@@ -161,16 +199,17 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
     if ((HttpMethods.IsPost(ctx.Request.Method) || HttpMethods.IsPut(ctx.Request.Method))
         && string.IsNullOrEmpty(ctx.Request.Headers["Idempotency-Key"].ToString()))
     {
-        await Results.Problem(statusCode: 400, title: "Idempotency-Key header is required").ExecuteAsync(ctx);
+        await Results.Problem(statusCode: 400, title: "Idempotency-Key header is required", type: Problems + "idempotency-key-required").ExecuteAsync(ctx);
         return;
     }
     await next(ctx);
 });
-app.UseAccountLimits(requestCounter, publicPaths.IsMatch);
+if (limited) app.UseAccountLimits(requestCounter, publicPaths.IsMatch);
 
 if (platformLive)
 {
     app.UseAuditLog(auditLog, app.Logger);
+    app.UseIdempotency(idempotency);
 
     // Who am I (SSOT 140.8): the caller and their permissions, from the same table as every app.
     app.MapGet("/v1/me", (HttpContext ctx) =>
@@ -235,7 +274,7 @@ if (platformLive)
     app.MapPost("/v1/admin/staff", async (HttpContext ctx, IStaffDirectory staff, StaffInviteBody body) =>
     {
         if (!Access.Can(ActorRoles(ctx), "staff.manage")) return Forbidden("staff.manage");
-        if (body.Email is null || body.FirstName is null || body.Roles is null) return Invalid("email, firstName and roles are required.");
+        if (body.Email is null || body.FirstName is null || body.Roles is null) return Missing(("email", body.Email), ("firstName", body.FirstName), ("roles", body.Roles));
         var invite = new StaffInvite(body.Email.Trim(), body.FirstName.Trim(), (body.LastName ?? "").Trim(), body.Roles);
         return await StaffCall(async () =>
         {
@@ -254,7 +293,7 @@ if (platformLive)
     app.MapPut("/v1/admin/staff/{staffId}/roles", async (HttpContext ctx, IStaffDirectory staff, string staffId, StaffRolesBody body) =>
     {
         if (!Access.Can(ActorRoles(ctx), "staff.manage")) return Forbidden("staff.manage");
-        if (body.Roles is null) return Invalid("roles is required.");
+        if (body.Roles is null) return Missing(("roles", null));
         return await StaffCall(async () =>
         {
             var accounts = await staff.List();
@@ -272,7 +311,7 @@ if (platformLive)
     app.MapPut("/v1/admin/staff/{staffId}/enabled", async (HttpContext ctx, IStaffDirectory staff, string staffId, StaffEnabledBody body) =>
     {
         if (!Access.Can(ActorRoles(ctx), "staff.manage")) return Forbidden("staff.manage");
-        if (body.Enabled is not { } enabled) return Invalid("enabled is required.");
+        if (body.Enabled is not { } enabled) return Missing(("enabled", null));
         return await StaffCall(async () =>
         {
             var reason = StaffRules.EnabledChangeProblem(await staff.List(), ctx.Request.Headers["X-Actor-Id"].ToString(), staffId, enabled);
@@ -296,7 +335,20 @@ if (platformLive)
     });
 }
 
-app.MapReverseProxy();
+app.MapReverseProxy(proxy =>
+{
+    // A service that did not answer: a problem like every other error, instead of an empty page.
+    proxy.Use(async (ctx, next) =>
+    {
+        await next(ctx);
+        if (ctx.GetForwarderErrorFeature() is null || ctx.Response.HasStarted || ctx.RequestAborted.IsCancellationRequested) return;
+        await Results.Problem(statusCode: ctx.Response.StatusCode, title: "This part of the service is not answering", detail: "Try again in a minute.",
+            type: Problems + "service-unavailable").ExecuteAsync(ctx);
+    });
+    proxy.UseSessionAffinity();
+    proxy.UseLoadBalancing();
+    proxy.UsePassiveHealthChecks();
+});
 app.Run();
 
 /// <summary>Keycloak problems become plain answers: 503 when not connected, 502 when it refuses.</summary>
@@ -310,6 +362,10 @@ static async Task<IResult> StaffCall(Func<Task<IResult>> work)
     {
         return Results.Problem(statusCode: 503, title: "Staff accounts are not connected", detail: e.Message, type: Problems + "not-configured");
     }
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+    {
+        return Results.Problem(statusCode: 502, title: "The sign-in service did not answer", detail: "Try again in a moment.", type: Problems + "identity-provider");
+    }
     catch (StaffDirectoryException e)
     {
         return Results.Problem(statusCode: 502, title: "The sign-in service refused the change", detail: e.Message, type: Problems + "identity-provider");
@@ -318,7 +374,8 @@ static async Task<IResult> StaffCall(Func<Task<IResult>> work)
 
 static IResult Refused(string reason) => Results.Problem(statusCode: 409, title: "This change is not allowed", detail: reason, type: Problems + "staff-change-refused");
 
-static IResult Invalid(string detail) => Results.Problem(statusCode: 400, title: "The request is not valid", detail: detail, type: Problems + "validation");
+static IResult Missing(params (string Field, object? Value)[] fields) => Results.Problem(statusCode: 400, title: "Request is not valid", detail: "One or more fields are invalid.",
+    type: Problems + "validation", extensions: new Dictionary<string, object?> { ["errors"] = fields.Where(f => f.Value is null).Select(f => new { field = f.Field, code = "invalid_type", message = "This is required." }).ToArray() });
 
 static string[] ActorRoles(HttpContext ctx) =>
     ctx.Request.Headers["X-Actor-Role"].ToString().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);

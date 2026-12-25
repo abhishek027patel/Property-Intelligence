@@ -20,6 +20,9 @@ function walk(dir, pred, out = []) {
   return out;
 }
 
+/** Operations that the contract gives no sign-in (security: []). */
+const openOps = [];
+
 /** "GET /v1/x/{a}" for every contract operation. */
 function contractOps() {
   const ops = [];
@@ -31,6 +34,7 @@ function contractOps() {
     if (p) { current = p[1]; continue; }
     const m = /^ {4}([a-z]+):/.exec(line);
     if (current && m && METHODS.includes(m[1])) ops.push(`${m[1].toUpperCase()} ${current}`);
+    if (line.includes("security: []")) openOps.push(ops.at(-1));
   }
   return ops;
 }
@@ -121,6 +125,13 @@ for (const [name, g] of Object.entries(spec.groups)) {
   }
 }
 
+// The gateway must let through exactly what the contract leaves open, or a shared link asks for a sign-in (or worse, the reverse).
+const openPaths = new RegExp(/publicPaths = new Regex\(@"([^"]+)"/.exec(readFileSync(join(root, "gateway", "Program.cs"), "utf8"))[1]);
+for (const op of ops.filter((o) => o.includes(" /v1/"))) {
+  const open = openPaths.test(op.split(" ")[1].replace(/\{[^}]+\}/g, "x1").replace("/webhooks/x1", "/webhooks/razorpay"));
+  if (open !== openOps.includes(op)) errors.push(`${op}: the contract ${open ? "needs a sign-in, the gateway asks for none" : "is open, the gateway asks for a sign-in"}`);
+}
+
 const rows = [];
 for (const op of ops) {
   const [method, path] = op.split(" ");
@@ -146,6 +157,10 @@ const groups = Object.entries(spec.groups).map(([name, g]) => {
   const mine = rows.filter((r) => r.group === name);
   return { name, live: g.live, done: mine.filter((r) => r.done).length, total: mine.length };
 });
+if (process.argv.includes("--implemented")) {
+  console.log(JSON.stringify(rows.filter((r) => r.done).map((r) => r.op)));
+  process.exit(0);
+}
 if (process.argv.includes("--markdown")) {
   console.log(`| Group | Live | Implemented |\n|---|---|---|`);
   for (const g of groups) console.log(`| ${g.name} | ${g.live ? "yes" : "no"} | ${g.done} / ${g.total} |`);

@@ -31,7 +31,7 @@ class PrivacyTest {
   private final ConsentViewRepository consents = mock(ConsentViewRepository.class);
 
   private PrivacyController controller(String token) {
-    return new PrivacyController(jobs, payments, properties, consents, new InternalToken(token));
+    return new PrivacyController(jobs, payments, properties, consents, mock(com.pi.inspection.domain.ReportRecordRepository.class), new InternalToken(token));
   }
 
   @Test

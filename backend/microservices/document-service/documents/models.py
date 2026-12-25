@@ -21,6 +21,10 @@ class Document(models.Model):
     uploaded_at = models.DateTimeField()
     reviewer = models.CharField(max_length=120, null=True, blank=True)
     notes = models.JSONField(default=list)
+    # What the AI read in the document and what staff decided about it (AiDocumentReview in packages/domain).
+    ai_review = models.JSONField(null=True, blank=True)
+    # Never finished, so what had arrived was deleted (cleanup.py).
+    cleared_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["uploaded_at"]
@@ -32,6 +36,7 @@ class Document(models.Model):
             "sizeBytes": self.size_bytes, "sha256": self.sha256, "objectKey": self.object_key, "stored": self.stored, "status": self.status,
             "documentDate": self.document_date.isoformat() if self.document_date else None, "uploadedBy": self.uploaded_by,
             "uploadedAt": self.uploaded_at.isoformat(), "reviewer": self.reviewer, "notes": self.notes,
+            **({"aiReview": self.ai_review} if self.ai_review else {}),
         }
 
 
@@ -97,6 +102,14 @@ class DeletionRequest(models.Model):
 
 class PlatformSettingsRow(models.Model):
     """The platform settings (one row, id "platform"), versioned for If-Match (PlatformSettings in settings.ts)."""
+
+    id = models.CharField(max_length=20, primary_key=True)
+    version = models.IntegerField()
+    body = models.JSONField()
+
+
+class CostItem(models.Model):
+    """One rate in the cost library (CostItem in packages/domain/src/cost-library.ts), versioned for If-Match."""
 
     id = models.CharField(max_length=20, primary_key=True)
     version = models.IntegerField()

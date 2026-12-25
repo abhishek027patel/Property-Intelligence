@@ -288,7 +288,8 @@ export async function buildWorkspace(stores: { properties: AggregateStore<Proper
   // Corrected after delivery: the report keeps its date of issue. Corrected before it: the customer never saw the other one.
   const delivered = job.audit.findLast((a) => a.action === "Report delivered to customer")?.at;
   const corrections = delivered ? (report.corrected ?? []).filter((c) => c.at > delivered).map(({ at, version, text }) => ({ at, version, text })) : [];
-  const evidence = (await stores.evidence.find({ jobId: job.id, status: "STORED" })).map((e) => e.data);
+  // In the order the photos arrived; the store gives them by id, which is random.
+  const evidence = (await stores.evidence.find({ jobId: job.id, status: "STORED" })).map((e) => e.data).sort((a, b) => (a.storedAt ?? "").localeCompare(b.storedAt ?? "") || a.id.localeCompare(b.id));
   return publishWorkspace({
     draft: report.current,
     property: { id: property.data.id, title: property.data.title, location: property.data.location, type: property.data.type },

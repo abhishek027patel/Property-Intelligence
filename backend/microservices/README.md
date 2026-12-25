@@ -12,8 +12,8 @@ take over from monolith modules one at a time.
 | `inspection-service` | Spring Boot 4.2, Java 21 (SSOT 43) | 8082 | Job workflow, scheduling, QA, audit | Built (ops API); inspector drafts are in the monolith only |
 | `document-service` | Django 5 + DRF (SSOT 45) | 8083 | Documents, SSOT 21 statuses, missing-documents list | Built |
 | `evidence-service` | FastAPI (SSOT 46) | 8084 | Evidence metadata, upload slots, integrity check | Built |
-| `ai-service` | FastAPI (SSOT 46) | 8085 | Property assistant, model routing, citation grounding, AI request log | Built |
-| `notification-service` | Node.js + kafkajs (SSOT 47) | 8086 | Consumes events, sends notifications (payments live in inspection-service, beside the job) | Built |
+| `ai-service` | FastAPI (SSOT 46) | 8085 | Property assistant, AI help for staff (asked over `/internal/ai` by the service that owns the record), model routing, checks of every answer, AI request log | Built |
+| `notification-service` | Node.js + kafkajs (SSOT 47) | 8086 | Phone apps: supported versions and the devices people sign in on. Consumes events, sends notifications (payments live in inspection-service, beside the job) | Built |
 
 ## How requests are routed (strangler pattern)
 
@@ -52,39 +52,69 @@ Infrastructure: PostgreSQL 16 (one database per service, `infra/postgres/init.sq
 ```text
 client → gateway ──HTTP──► property / inspection / document / evidence / ai
 property, inspection ──outbox──► Redpanda ──► notification-service
-document, evidence ──outbox table (publishing not configured yet)
+document, evidence ──outbox──► Redpanda ──► the services that keep a copy
 ```
 
 Every service writes events to its own **outbox table in the same transaction** as the change
-(SSOT 50, A.30). The Spring services relay the outbox to Redpanda when `KAFKA_ENABLED=true`.
+(SSOT 50, A.30). Each service relays its outbox to Redpanda when `KAFKA_ENABLED=true`.
 Events follow the envelope in SSOT 101 and the names in `docs/architecture/bounded-contexts.md`.
 No service calls another synchronously in a chain (SSOT 48).
+
+## When something does not answer (SSOT 74, A.42)
+
+| Where | Time limit | Circuit breaker |
+|---|---|---|
+| Gateway → services | 5 s to connect, 75 s without a sign of life | YARP's passive health check: ten requests in a minute, half without an answer, then 30 s pause; one JSON problem for the caller |
+| inspection-service → Razorpay | 20 s | `payments/CircuitBreaker.java` |
+| evidence-, document-service → file storage | 30 s | `breaker.py` |
+| ai-service → AI provider | 60 s | `breaker.py` |
+| document-service → other services | 20 s | `breaker.py`, one per service |
+| Gateway → Keycloak's admin API | 10 s | none: only staff pages wait for it |
+
+The breakers follow `backend/monolith/src/platform/circuit-breaker.ts`: five failures in a minute, then 30 s pause, then one call tries it. The Kong option has the same time limits but no breaker; run YARP in production.
+
+## The same request twice
+
+The gateway keeps the answer to a write with an `Idempotency-Key` (`gateway/Idempotency.cs`, as in the monolith's `http/idempotency.ts`), so a repeat gets the first answer and does nothing. It uses the platform database, and memory without one.
+
+## The same as the monolith
+
+```bash
+node backend/microservices/compare/operations.mjs gateway > backend/microservices/compare/appsettings.json
+docker compose -f backend/microservices/docker-compose.yml -f backend/microservices/compare/compose.yml up --build -d
+node backend/microservices/compare/compare.mjs
+```
+
+It sends the same requests to both (`scenario.mjs`) and lists every difference in status, body and the headers our apps read, with the whole audit log at the end. CI runs it whenever either side changes. It fails on a difference that is not in `known-differences.json` with its reason, on one listed there that is gone, and on an operation that was never asked. When you change an operation or add one, change both sides and add its steps to the scenario.
+
+What it cannot show: what no step asks, how fast each side is, and real sign-in, payments, e-mail and AI models (none is connected there; `compare/model.mjs` stands in for a model and shows that both sides ask it exactly the same).
 
 ## Shared rules
 
 The job workflow (`inspection-service/.../Workflow.java`) is a direct port of
-`frontend/figma/lib/operations/workflow.ts`, with the same test cases in `WorkflowTest.java`.
+`packages/domain/src/job-workflow.ts`, with the same test cases in `WorkflowTest.java`.
 
 ## External services — not connected
 
 | Integration | Where | Configure with | Behaviour now |
 |---|---|---|---|
-| AI model | `ai-service/app/providers.py` (`LLMProvider`) | `LLM_PROVIDER` = openai · anthropic · gemini · openai-compatible (+ `LLM_BASE_URL`), `LLM_API_KEY`, `LLM_MODEL_SMALL/MID/ADVANCED` | Any provider; unset = **503** "AI model provider is not configured" (logged) |
+| AI model | `ai-service/app/providers.py` (`LLMProvider`) | `LLM_PROVIDER` = openai · anthropic · gemini · openai-compatible (+ `LLM_BASE_URL`), `LLM_API_KEY`, `LLM_MODEL` for every feature, or `LLM_MODEL_SMALL/MID/ADVANCED` per cost tier | Any provider; unset = **503** "AI model provider is not configured" (logged) |
 | Object storage | `evidence-service/app/storage.py` (`ObjectStorage`) | `OBJECT_STORAGE_PROVIDER=s3` + bucket, region, keys, optional endpoint | S3-compatible: cloud (AWS, R2, Spaces, B2, GCS interop) or MinIO on your own servers; unset = **503** |
 | Email / SMS / WhatsApp | `notification-service/src/notifications.ts` (`Sender`) | provider credentials | Logged, not sent |
 | Identity provider | `gateway/Program.cs` | `AUTH_MODE=oidc`, `OIDC_STAFF_ISSUER`, `OIDC_CUSTOMER_ISSUER`, `OIDC_AUDIENCE`, optional `OIDC_INTERNAL_URL` | The gateway verifies Keycloak tokens and passes the caller as `X-Actor-*` (client-sent values are discarded). `dev-header` is for development only. Services must only be reachable through the gateway. |
-| Internal calls (privacy, integrations status) | `document-service/documents/peers.py`, `*/InternalToken.java`, `*/app/internal.py` | `INTERNAL_TOKEN` (same secret in every service), `SERVICE_URLS` in document-service (`property=URL,inspection=URL,evidence=URL,ai=URL`) | Data export and account deletion call each service's `/internal/privacy/customers/{id}` directly; the admin integrations page asks inspection, evidence and ai-service for `/internal/integrations`. document-service also reads `AUTH_MODE` (and the `OIDC_*_ISSUER` values) only to show them; keep them the same as the gateway's. The gateways never route `/internal`; without the token the endpoints answer 503. |
-| Audit log | `gateway/Audit.cs` | `AUDIT_DATABASE_URL` (Npgsql connection string; in memory when unset, development only) | Used once the platform group is live. The gateway records every successful write. A service describes a write with the `X-Audit-Detail` response header: base64url JSON `{action, entityType, entityId, before, after}`, kept small. The gateway removes the header before the response leaves. |
-| Document/evidence → Kafka | outbox tables | — | Events stored, not published |
+| Internal calls (privacy, integrations status) | `document-service/documents/peers.py`, `*/InternalToken.java`, `*/app/internal.py` | `INTERNAL_TOKEN` (same secret in every service), `SERVICE_URLS` in document- and evidence-service, `AI_SERVICE_URL` in inspection-service (`property=URL,inspection=URL,evidence=URL,ai=URL`) | Data export and account deletion call each service's `/internal/privacy/customers/{id}` directly; the admin integrations page asks inspection, evidence and ai-service for `/internal/integrations`. document-service also reads `AUTH_MODE` (and the `OIDC_*_ISSUER` values) only to show them; keep them the same as the gateway's. The gateways never route `/internal`; without the token the endpoints answer 503. |
+| Audit log | `gateway/Audit.cs` | `AUDIT_DATABASE_URL` (Npgsql connection string; in memory when unset, development only) | Used once the platform group is live. The gateway records every successful write. A service describes a write with the `X-Audit-Detail` response header: base64url JSON `{action, entityType, entityId, before, after}`, kept small, with `actorId` and `actorName` when nobody is signed in (the payment provider). For a GET the detail is written before the answer leaves. The gateway removes the header before the response leaves. |
+| Virus check of uploads | `uploads.py` in evidence- and document-service (the same file) | `MALWARE_SCANNER=clamav`, `CLAMAV_HOST`, `CLAMAV_PORT` | Real kind, size and checksum are always checked; a file is used only from its checked copy. Unset = not checked for viruses, and the integrations page says so. A scan that did not finish is never "clean" |
 
 ## Tests
 
 | Service | Command |
 |---|---|
-| property-service, inspection-service | `mvn -B test` |
+| property-service, inspection-service | `mvn -B test`; with `STARTUP_TEST=true` and `DATABASE_URL` (an empty database) also a start on real PostgreSQL |
 | document-service | `pip install -r requirements.txt && python manage.py test` |
 | evidence-service, ai-service | `pip install -r requirements-dev.txt && pytest` |
 | notification-service | `pnpm --filter @pi/notification-service test` |
-| gateway | `dotnet build` |
+| gateway | `dotnet test ../gateway-tests` |
+| all together | `compare/compare.mjs`, see above |
 
 CI (`.github/workflows/ci.yml`) runs all of these and builds every image.

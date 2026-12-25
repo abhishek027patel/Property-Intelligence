@@ -52,7 +52,7 @@ services:
       - ./gateway-kong/kong.yml:/kong/kong.yml:ro
     ports: ["8000:8000"]
     extra_hosts: ["host.docker.internal:host-gateway"]
-    depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service]
+    depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service, notification-service]
 
   gateway:
     build: { context: gateway }
@@ -65,6 +65,7 @@ services:
       ReverseProxy__Clusters__documents__Destinations__d1__Address: http://document-service:8083
       ReverseProxy__Clusters__evidence__Destinations__d1__Address: http://evidence-service:8084
       ReverseProxy__Clusters__ai__Destinations__d1__Address: http://ai-service:8085
+      ReverseProxy__Clusters__notifications__Destinations__d1__Address: http://notification-service:8086
       # Strangler: every operation not yet in a service goes to backend/monolith, which implements the whole contract.
       # Run it beside this stack with PORT=8090 (the gateway already uses 8080).
       ReverseProxy__Clusters__monolith__Destinations__d1__Address: http://host.docker.internal:8090
@@ -90,6 +91,7 @@ services:
     build: { context: inspection-service }
     environment:
       DATABASE_URL: jdbc:postgresql://postgres:5432/inspection
+      AI_SERVICE_URL: http://ai-service:8085
       # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
       DATABASE_USER: pi
@@ -107,7 +109,7 @@ services:
       AUTH_MODE: dev-header
       # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
-      SERVICE_URLS: property=http://property-service:8081,inspection=http://inspection-service:8082,evidence=http://evidence-service:8084,ai=http://ai-service:8085
+      SERVICE_URLS: property=http://property-service:8081,inspection=http://inspection-service:8082,evidence=http://evidence-service:8084,ai=http://ai-service:8085,notifications=http://notification-service:8086
       <<: *db
       POSTGRES_HOST: postgres
       POSTGRES_DB: documents
@@ -127,6 +129,7 @@ services:
     build: { context: document-service }
     command: ["python", "manage.py", "kafka"]
     environment: *document-env
+    volumes: ["evidence-objects:/data/objects"]  # deletes unfinished documents
     depends_on:
       document-service: { condition: service_started }
       redpanda: { condition: service_healthy }
@@ -135,6 +138,8 @@ services:
     build: { context: evidence-service }
     environment:
       DATABASE_URL: postgresql+psycopg://pi:pi@postgres:5432/evidence
+      # AI photo checks: ai-service asks the model, inspection-service says what the photo should show.
+      SERVICE_URLS: inspection=http://inspection-service:8082,ai=http://ai-service:8085
       # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
       KAFKA_ENABLED: "true"
@@ -158,7 +163,7 @@ services:
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
       KAFKA_ENABLED: "true"
       KAFKA_BROKERS: redpanda:9092
-      # LLM_PROVIDER / LLM_API_KEY / LLM_MODEL_SMALL|MID|ADVANCED: not set — AI answers 503 until configured.
+      # LLM_PROVIDER / LLM_API_KEY / LLM_MODEL (or LLM_MODEL_SMALL|MID|ADVANCED): not set — AI answers 503 until configured.
     depends_on:
       postgres: { condition: service_healthy }
       redpanda: { condition: service_healthy }
@@ -166,9 +171,14 @@ services:
   notification-service:
     build: { context: ../.., dockerfile: backend/microservices/notification-service/Dockerfile }
     environment:
+      DATABASE_URL: postgresql://pi:pi@postgres:5432/notifications
+      # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
       KAFKA_BROKERS: redpanda:9092
       KAFKA_TOPICS: property.events,inspection.events
+      # MOBILE_INSPECTOR_* / MOBILE_CUSTOMER_*: MIN_VERSION, LATEST_VERSION, ANDROID_URL, IOS_URL. Defaults accept every version.
     depends_on:
+      postgres: { condition: service_healthy }
       redpanda: { condition: service_healthy }
 
 volumes:

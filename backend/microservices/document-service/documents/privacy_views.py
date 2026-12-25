@@ -5,6 +5,7 @@ The export and the deletion cover data held by other services: their parts come 
 deep and in parallel (peers.py). The deletion is safe to run again after a partial failure: what was already erased
 or anonymised no longer matches the customer, and the request stays RECEIVED until every step has succeeded.
 """
+import logging
 import uuid
 
 from django.db import transaction
@@ -20,7 +21,11 @@ from .audit import describe
 from .models import ConsentRecord, DeletionRequest, Document, JobView, OutboxEvent, PropertyView, SupportCase
 from .support_rules import customer_view
 from .support_views import now, require, require_customer
-from .views import Problem, handled, not_found, parsed
+from .views import Problem, handled, not_found, paged, parsed
+
+log = logging.getLogger("document-service")
+
+NOT_KEPT_YET = ("quoteRequests", "vendorProjects", "designs", "designPhotos", "designImagesMade")
 
 
 class ConsentBody(serializers.Serializer):
@@ -56,9 +61,10 @@ def record_consent(customer_id: str, purpose: str, granted: bool, source: str, a
 
 
 def peer_error(e: Exception) -> Problem:
+    log.warning("Privacy: %s", e)
     if isinstance(e, peers.NotConfigured):
-        return Problem(503, "not-configured", "Privacy is not fully configured", f"{e}. See backend/microservices/README.md.")
-    return Problem(502, "peer-error", "Another service did not answer", f"{e}. Nothing was changed; try again.")
+        return Problem(503, "not-configured", "Privacy is not fully configured", "The addresses of the other services or their shared token are not set. See backend/microservices/README.md.")
+    return Problem(502, "peer-error", "Another service did not answer", "One of the other services did not answer. Nothing was changed; try again.")
 
 
 # ---------- customer ----------
@@ -105,13 +111,18 @@ def my_data_export(request, actor: Actor):
         "exportedAt": stamp,
         "account": {"id": actor.id, "name": actor.name, "email": request.headers.get("X-Actor-Email") or None},
         "properties": prop.get("properties", []),
+        **{part: prop.get(part, []) for part in ("passportEntries", "passportLinks", "passportCorrections", "purchaseFigures")},
         "bookings": insp.get("bookings", []),
         "payments": insp.get("payments", []),
+        "reportCorrections": insp.get("reportCorrections", []),
+        "devices": parts.get("notifications", {}).get("devices", []),
         "supportCases": [customer_view(c.body) for c in SupportCase.objects.filter(customer_id=actor.id)],
         "documents": [{"id": d.id, "propertyId": d.property_id, "type": d.type, "fileName": d.file_name, "status": d.status, "uploadedAt": d.uploaded_at.isoformat()}
                       for d in Document.objects.filter(property_id__in=property_ids).exclude(object_key="")],
         "consents": consents_of(actor.id),
         "deletionRequests": [r.body for r in DeletionRequest.objects.filter(customer_id=actor.id)],
+        # No service keeps these yet (microservices-plan.md, steps 4 to 6): a part is filled in when its service comes.
+        **{part: [] for part in NOT_KEPT_YET},
     }
     response = JsonResponse(body)
     response["Content-Disposition"] = f'attachment; filename="my-data-{stamp[:10]}.json"'
@@ -125,7 +136,7 @@ def my_deletion_request(request, actor: Actor):
     body = parsed(DeletionBody, request.data)
     reason = rules.deletion_request_problem([r.body for r in DeletionRequest.objects.filter(customer_id=actor.id)], actor.id)
     if reason:
-        raise Problem(409, "conflict", "Conflict", reason)
+        raise Problem(409, "conflict", "Not allowed in the current state", reason)
     req = {"id": f"DEL-{uuid.uuid4().hex[:8].upper()}", "customerId": actor.id, "customerName": actor.name, "reason": body["reason"].strip(),
            "status": "RECEIVED", "requestedAt": now(), "closedAt": None, "closedBy": None, "outcome": None}
     with transaction.atomic():
@@ -164,6 +175,10 @@ def plan_for(customer_id: str) -> tuple[dict, set[str]]:
         "documents": [d.as_record() for d in Document.objects.filter(property_id__in=property_ids)],
         "propertyIds": sorted(property_ids),
         "consents": consents_of(customer_id),
+        "passportEntries": len(parts.get("property", {}).get("passportEntries", [])),
+        "devices": len(parts.get("notifications", {}).get("devices", [])),
+        "purchaseFigures": len(parts.get("property", {}).get("purchaseFigures", [])),
+        "passportLinks": len(parts.get("property", {}).get("passportLinks", [])),
     })
     return plan, property_ids
 
@@ -172,7 +187,8 @@ def plan_for(customer_id: str) -> tuple[dict, set[str]]:
 @handled
 def requests_list(request, actor: Actor):
     require(actor, "privacy.manage")
-    return Response(sorted((r.body for r in DeletionRequest.objects.all()), key=lambda r: r["requestedAt"], reverse=True))
+    rows, more = paged(request, DeletionRequest.objects.all())
+    return Response(sorted((r.body for r in rows), key=lambda r: r["requestedAt"], reverse=True), headers=more)
 
 
 def load(request_id: str) -> DeletionRequest:
@@ -197,7 +213,7 @@ def request_complete(request, actor: Actor, request_id: str):
     require(actor, "privacy.manage")
     row = load(request_id)
     if row.status != "RECEIVED":
-        raise Problem(409, "conflict", "Conflict", f"This request is already {row.status.lower()}.")
+        raise Problem(409, "conflict", "Not allowed in the current state", f"This request is already {row.status.lower()}.")
     customer_id = row.customer_id
     plan, property_ids = plan_for(customer_id)
     if plan["holds"]:
@@ -211,7 +227,7 @@ def request_complete(request, actor: Actor, request_id: str):
         storage.delete(doc.object_key)
         erased = rules.erase_document(doc.as_record())
         doc.file_name, doc.object_key, doc.stored, doc.sha256, doc.size_bytes = erased["fileName"], "", False, "", 0
-        doc.uploaded_by, doc.notes = erased["uploadedBy"], []
+        doc.uploaded_by, doc.notes, doc.ai_review = erased["uploadedBy"], [], None
         doc.save()
     # 2. The other services erase and unlink their own data and copies (idempotent).
     try:

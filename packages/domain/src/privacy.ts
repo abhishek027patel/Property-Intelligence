@@ -226,7 +226,9 @@ export function anonymiseCase(c: SupportCase, requestId: string): SupportCase {
 }
 
 export function eraseDocument(d: StoredDocument): StoredDocument {
-  return { ...d, fileName: "Erased at the customer's request", objectKey: "", stored: false, sha256: "", sizeBytes: 0, uploadedBy: "deleted", notes: [] };
+  // The AI's reading holds names, addresses and amounts from the paper itself: it goes with the file.
+  const { aiReview: _aiReview, ...rest } = d;
+  return { ...rest, fileName: "Erased at the customer's request", objectKey: "", stored: false, sha256: "", sizeBytes: 0, uploadedBy: "deleted", notes: [] };
 }
 
 export function deletionRequestProblem(existing: readonly DeletionRequest[], customerId: string): string | null {

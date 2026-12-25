@@ -1,5 +1,6 @@
 """ai-service data: the AI request log (SSOT 26) and local copies from other services' events (SSOT 48)."""
 import json
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -72,7 +73,8 @@ def make_sessionmaker(url: str) -> sessionmaker[Session]:
     Base.metadata.create_all(engine)
     sessions = sessionmaker(engine, expire_on_commit=False)
     with sessions() as session:
-        seed_sample(session)
+        if os.environ.get("SEED_SAMPLE_DATA", "true") == "true":  # not in production, as in the monolith
+            seed_sample(session)
     return sessions
 
 
@@ -82,6 +84,21 @@ class FeatureRow(Base):
     __tablename__ = "feature_switch"
     name: Mapped[str] = mapped_column(String(40), primary_key=True)
     enabled: Mapped[bool] = mapped_column(Boolean)
+
+
+_sessions: sessionmaker[Session] | None = None
+
+
+def sessions() -> sessionmaker[Session]:
+    global _sessions
+    if _sessions is None:
+        _sessions = make_sessionmaker(os.environ.get("DATABASE_URL", "sqlite:///./ai.db"))
+    return _sessions
+
+
+def get_session():
+    with sessions()() as session:
+        yield session
 
 
 def feature_on(session: Session, name: str) -> bool:
