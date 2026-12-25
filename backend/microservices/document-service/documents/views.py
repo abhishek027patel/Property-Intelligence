@@ -1,6 +1,7 @@
 """Property documents (SSOT 21, 140.4): the same API and rules as the monolith's documents module. Customers upload
 through signed links (the same storage as evidence) and see only their own properties' documents; staff with
 documents.review see all and move documents through the statuses. Review is not a title guarantee."""
+import logging
 import re
 import uuid
 
@@ -20,6 +21,8 @@ from .problems import field_errors, problem
 from .rules import STATUSES, missing_documents, status_change_problem, to_property_document
 from .storage import InvalidUpload, StorageError, StorageNotConfigured, storage_from_env
 from .uploads import UploadRefused, accept_upload, scanner_from_env
+
+log = logging.getLogger("document-service")
 
 
 class Problem(Exception):
@@ -56,7 +59,8 @@ def handled(view):
         except StorageNotConfigured:
             return problem(503, "storage-not-configured", "Object storage is not configured", request=request)
         except StorageError as e:
-            return problem(502, "storage-error", "File storage error", str(e), request=request)
+            log.warning("File storage: %s", e)
+            return problem(502, "storage-error", "File storage error", "File storage did not answer. Try again in a moment.", request=request)
         except InvalidUpload as e:
             return problem(e.status, e.code, e.title, request=request)
         except UploadRefused as e:

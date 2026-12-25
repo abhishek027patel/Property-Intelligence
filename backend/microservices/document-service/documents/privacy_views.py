@@ -5,6 +5,7 @@ The export and the deletion cover data held by other services: their parts come 
 deep and in parallel (peers.py). The deletion is safe to run again after a partial failure: what was already erased
 or anonymised no longer matches the customer, and the request stays RECEIVED until every step has succeeded.
 """
+import logging
 import uuid
 
 from django.db import transaction
@@ -21,6 +22,8 @@ from .models import ConsentRecord, DeletionRequest, Document, JobView, OutboxEve
 from .support_rules import customer_view
 from .support_views import now, require, require_customer
 from .views import Problem, handled, not_found, paged, parsed
+
+log = logging.getLogger("document-service")
 
 NOT_KEPT_YET = ("passportEntries", "quoteRequests", "vendorProjects", "devices", "passportLinks", "passportCorrections", "reportCorrections",
                 "designs", "designPhotos", "designImagesMade", "purchaseFigures")
@@ -59,9 +62,10 @@ def record_consent(customer_id: str, purpose: str, granted: bool, source: str, a
 
 
 def peer_error(e: Exception) -> Problem:
+    log.warning("Privacy: %s", e)
     if isinstance(e, peers.NotConfigured):
-        return Problem(503, "not-configured", "Privacy is not fully configured", f"{e}. See backend/microservices/README.md.")
-    return Problem(502, "peer-error", "Another service did not answer", f"{e}. Nothing was changed; try again.")
+        return Problem(503, "not-configured", "Privacy is not fully configured", "The addresses of the other services or their shared token are not set. See backend/microservices/README.md.")
+    return Problem(502, "peer-error", "Another service did not answer", "One of the other services did not answer. Nothing was changed; try again.")
 
 
 # ---------- customer ----------
