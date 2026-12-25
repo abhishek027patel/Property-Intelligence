@@ -6,7 +6,7 @@ take over from monolith modules one at a time.
 
 | Service | Technology (SSOT) | Port | Owns | Status |
 |---|---|---|---|---|
-| `gateway` | ASP.NET Core 8 + YARP (SSOT 44) | 8080 | Routing, correlation ids, rate limiting, idempotency-key check, Keycloak token verification | Built (default) |
+| `gateway` | ASP.NET Core 10 + YARP (SSOT 44) | 8080 | Routing, correlation ids, rate limiting, idempotency-key check, Keycloak token verification | Built (default) |
 | `gateway-kong` | Kong 3.9 open source, DB-less (option) | 8000 | Same routes and checks as `gateway`, declarative `kong.yml` | Built — profile `kong`, see [gateway-kong/README.md](gateway-kong/README.md) |
 | `property-service` | Spring Boot 4.2, Java 21 (SSOT 43) | 8081 | Property ID, intake | Built |
 | `inspection-service` | Spring Boot 4.2, Java 21 (SSOT 43) | 8082 | Job workflow, scheduling, QA, audit | Built (ops API); inspector drafts are in the monolith only |
