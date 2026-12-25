@@ -24,7 +24,7 @@ class ReportRulesTest {
   private static JsonNode load() {
     try {
       return MAPPER.readTree(Path.of("..", "..", "..", "packages", "domain", "test", "vectors", "report.json").toFile());
-    } catch (java.io.IOException e) {
+    } catch (tools.jackson.core.JacksonException e) {
       throw new IllegalStateException("Shared rule cases not found; run the tests from the service directory", e);
     }
   }

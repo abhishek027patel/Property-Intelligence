@@ -23,7 +23,7 @@ class PublishRulesTest {
   private static JsonNode read(Path path) {
     try {
       return MAPPER.readTree(path.toFile());
-    } catch (java.io.IOException e) {
+    } catch (tools.jackson.core.JacksonException e) {
       throw new IllegalStateException("Shared file not found; run the tests from the service directory", e);
     }
   }
