@@ -246,6 +246,7 @@ def admin_integrations(request, actor: Actor):
         {"area": "WhatsApp", "provider": "none", "configured": False, "detail": "Not sent"},
         {"area": "Event broker", "provider": "Kafka" if kafka else "outbox only", "configured": kafka,
          "detail": "Transactional outbox → Kafka" if kafka else "Events wait in the outbox until Kafka is enabled"},
+        {"area": "Phone notifications", "provider": "none", "configured": False, "detail": "Logged, not sent"},
         # Used by the gateway (staff accounts) and by this and the evidence service (uploads); set the same for all.
         {"area": "Staff accounts", "provider": "Keycloak" if staff else "none", "configured": staff,
          "detail": "Invited and changed on the Staff page" if staff else "Managed in Keycloak itself"},

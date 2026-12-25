@@ -196,7 +196,8 @@ public class ReportController {
   }
 
   private ResponseEntity<ReportView> withEtag(HttpStatus status, ReportRecord r, ReportRules.Correction correction) {
-    ReportView view = new ReportView(r.getCurrent(), ReportRules.reportProblems(r.getCurrent()), correction, null, List.of(), List.of(),
+    ReportView view = new ReportView(r.getCurrent(), ReportRules.reportProblems(r.getCurrent()), correction, null, status == HttpStatus.CREATED ? null : List.of(),
+        status == HttpStatus.CREATED ? null : List.of(),
         r.getVersions().stream().map(v -> new VersionInfo(v.version(), v.savedAt(), v.savedBy())).toList());
     return ResponseEntity.status(status).eTag("\"" + (r.getRecordVersion() + 1) + "\"").body(view);
   }

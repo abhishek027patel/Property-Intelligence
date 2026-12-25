@@ -57,6 +57,7 @@ const sorted = (v) => Array.isArray(v) ? v.map(sorted).sort((x, y) => (JSON.stri
 const show = (v) => { const s = JSON.stringify(v); return s === undefined ? "nothing" : s.length > 160 ? `${s.slice(0, Number(process.env.SHOW ?? 160))}…` : s; };
 function diff(a, b, path, out) {
   if (out.size > 40) return;
+  if (typeof a === "string" && typeof b === "string" && a !== b && a.includes("\r\n") && b.includes("\r\n")) return diff(a.split("\r\n"), b.split("\r\n"), path, out);
   if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) out.set(`${path}: number of entries`, `${a.length} → ${b.length}`);
     for (let i = 0; i < Math.min(a.length, b.length); i++) diff(a[i], b[i], `${path}[]`, out);
@@ -114,7 +115,7 @@ async function step(name, s) {
   let b = await send(sides[1], st), d;
   const remember = () => { for (const [r, side] of [[a, sides[0]], [b, sides[1]]]) for (const [k, p] of Object.entries(s.save ?? {})) { const v = p.startsWith("header:") ? r.headers[p.slice(7)] : pick(r.body, p); if (v !== undefined && v !== null) { side.vars[k] = v; if (typeof v === "string" && v.length > 5 && !v.includes("/") && !p.startsWith("header:")) side.names.set(v, k); } } };
   remember();
-  while ((d = withoutKnown(op, compare(s, a, b))).size && (JSON.stringify([...d]) === last || ((last = JSON.stringify([...d])), (until = Date.now() + PATIENCE_MS))) && Date.now() < until && Date.now() < stop && (method === "GET" ? true : a.status < 400 && b.status >= 400)) {
+  while ((d = withoutKnown(op, compare(s, a, b))).size && (JSON.stringify([...d]) === last || ((last = JSON.stringify([...d])), (until = Date.now() + PATIENCE_MS))) && Date.now() < until && Date.now() < stop && (method === "GET" || b.status >= 400)) {
     await new Promise((r) => setTimeout(r, 500));
     b = await send(sides[1], st);
     remember();

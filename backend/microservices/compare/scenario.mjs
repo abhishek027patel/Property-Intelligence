@@ -161,8 +161,11 @@ export async function scenario(step) {
   await step("POST /v1/evidence/{evWrong}/complete", { as: ravi, expect: 422, note: "another checksum" });
 
   const results = { ...Object.fromEntries(items.map((id) => [id, blank])), [items[0]]: { ...blank, severity: "MEDIUM", observation: "Hairline crack above the window", photoEvidenceIds: ["{ev}"] } };
-  const rooms = [{ id: "R1", name: "Bedroom", lengthM: 3.6, widthM: 3, heightM: 2.9, method: "MEASURED", notes: "" }];
-  await step("PUT /v1/inspector/jobs/{job}/draft", { as: ravi, body: draft(results, { rooms }), note: "complete, with a room" });
+  const rooms = [{ id: "R1", room: "Bedroom", lengthM: "3.6", widthM: "3", heightM: "2.9" }];
+  await step("PUT /v1/inspector/jobs/{job}/draft", { as: ravi, body: draft(results, { rooms }), expect: 200, note: "complete, with a room" });
+  await step("GET /v1/inspector/jobs/{job}/draft", { as: ravi, expect: 200, note: "with a room" });
+  await step("PUT /v1/inspector/jobs/{job}/draft", { as: ravi, body: draft({ ...results, [items[0]]: { ...results[items[0]], photoEvidenceIds: ["{ev}", "{evWrong}"] } }), expect: 200, note: "with a photo that was refused" });
+  await step("POST /v1/inspector/jobs/{job}/submit", { as: ravi, expect: 422, note: "with a photo that was refused" });
   await step("PUT /v1/inspector/jobs/{job}/draft", { as: ravi, body: draft(results), expect: 200, note: "complete" });
   await step("GET /v1/inspector/jobs/{job}/draft", { as: ravi, expect: 200, note: "complete" });
   await step("POST /v1/inspector/jobs/{job}/submit", { as: ravi, expect: 200 });
@@ -335,6 +338,7 @@ export async function scenario(step) {
   await step("GET /v1/admin/properties/{ppid}", { as: ops, expect: 200, note: "of a deleted customer" });
 
   /* ---- Numbers, staff and the log at the end ---- */
+  await new Promise((r) => setTimeout(r, 15_000)); // the monolith keeps these numbers for 15 seconds
   await step("GET /v1/admin/metrics", { as: ops, expect: 200, note: "at the end" });
   await step("GET /v1/admin/analytics?from=2020-01-01", { as: admin, expect: 200, anyOrder: true });
   await step("GET /v1/admin/analytics", { as: ravi, expect: 403 });

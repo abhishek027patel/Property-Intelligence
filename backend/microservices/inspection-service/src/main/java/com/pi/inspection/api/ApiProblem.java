@@ -19,6 +19,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.exc.InvalidTypeIdException;
 
 /** RFC 9457 problems with the same type URIs and words as the monolith (backend/monolith/src/http/problem.ts). */
 public class ApiProblem extends RuntimeException {
@@ -100,7 +101,7 @@ public class ApiProblem extends RuntimeException {
       }
       if (e instanceof HttpMessageNotReadableException unreadable) {
         // Readable JSON that does not fit the form, or no JSON at all.
-        if (unreadable.getCause() instanceof DatabindException wrong) return invalid(List.of(new FieldError(path(wrong), "invalid", "Not a valid value.")), request);
+        if (unreadable.getCause() instanceof DatabindException wrong) return invalid(List.of(new FieldError(wrong instanceof InvalidTypeIdException ? "type" : path(wrong), "invalid", "Not a valid value.")), request);
         if (unreadable.getCause() instanceof JacksonException) return problem(400, "invalid-json", "Body is not valid JSON", null, List.of(), request);
         return invalid(List.of(), request);
       }
