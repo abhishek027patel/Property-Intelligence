@@ -912,4 +912,4 @@ Step 4 of `docs/architecture/microservices-plan.md`. 100 of 192 operations are n
 - ✅ **Fixed for customers now**: a rounded amount lost its last zeros, so ₹99,600 was shown as "₹1k" and ₹19,500 as "₹2k" in reports and screens. The calculation behind it was right.
 - ✅ **Gateway**: shared links, app version checks, page error reports and the image worker no longer need a sign-in there. CI compares the gateway's open addresses with the contract.
 
-Not done in step 4: the buying decision (2), report corrections (5), AI help for staff (4), evidence parts and thumbnails (4), cost library (3), page error reports (1), phone apps (4) and the AI draft of a report (1).
+Not done in step 4: the buying decision (2), report corrections (6), AI help for staff (4), evidence parts and thumbnails (4), cost library (3), page error reports (1) and phone apps (4).
