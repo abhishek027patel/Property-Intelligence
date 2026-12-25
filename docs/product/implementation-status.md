@@ -952,3 +952,16 @@ Step 4 of `docs/architecture/microservices-plan.md` is complete: 124 of 192 oper
 - ✅ **Fixed in the monolith**: deleting a customer's documents left what the AI had read in them (names, addresses, amounts), and a phone the customer had removed kept their account id. AI help is not released, so no customer's data was affected by the first.
 
 Still off everywhere: AI help and the assistant, until each passes its evaluation with a chosen model. The services do not send e-mail, WhatsApp or phone notifications yet (they log them); that comes before the switch (step 7).
+
+## 73. Partners in the services — 26 Dec 2026
+
+Step 5 of `docs/architecture/microservices-plan.md` is complete: 153 of 192 operations are in a service. What is left is the Design Studio (39, step 6) and the preparation of the switch (step 7).
+
+- ✅ **Vendors, quote requests, quotes and projects** (29 operations) in document-service, in their own database (ADR-005): registration and the five separate states, checks by staff, leads without the customer or our estimate, quotes, acceptance, milestones, invoices, disputes, completion and warranty. The rules are held to the monolith's by `packages/domain/test/vectors/vendors.json`.
+- ✅ **Between services**: confirmed work joins the Passport through an event, once and as owner reported. A shared photo and the contact for an accepted quote are asked from the service that owns them. Merging two records of a home takes requests and projects along.
+- ✅ **Privacy**: the data export and account deletion include vendor work. An open project holds a deletion; after it, the vendor keeps the record without the customer's name and contact.
+- ✅ **Vendors' own sign-in** at the services' gateway: a token from the partners' Keycloak gives the vendor role and nothing else, whatever it claims.
+- ✅ **Fixed in the services**: a vendor manager could not sign in at the gateway, nor be given that role there.
+- ✅ **Fixed in the monolith**: work confirmed between midnight and 5:30 in the morning got a warranty and a Passport date of the day before (UTC instead of India).
+
+Quotes for designs (2 operations) come with the Studio in step 6. No message is sent to vendors or customers about quotes yet, on either side.

@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { STAFF_ROLES } from "../../../packages/domain/src/access.ts";
 import { DOCUMENT_FIELDS } from "../../../packages/domain/src/ai-document-review.ts";
 import { COST_UNITS, DESIGN_PARTS, designPartLabel, designUnits } from "../../../packages/domain/src/cost-library.ts";
 
@@ -192,6 +193,9 @@ public static class Access
     {
 ${grants.map(([role, perms]) => `        [${q(role)}] = [${perms.map(q).join(", ")}],`).join("\n")}
     };
+
+    /// <summary>Roles of the staff realm. A customer or a vendor never gets one of these, whatever a token claims.</summary>
+    public static readonly string[] StaffRoles = [${STAFF_ROLES.map(q).join(", ")}];
 
     /// <summary>permissionsFor in access.ts: every permission of the roles, once, in ordinal order.</summary>
     public static string[] PermissionsFor(IEnumerable<string> roles) =>

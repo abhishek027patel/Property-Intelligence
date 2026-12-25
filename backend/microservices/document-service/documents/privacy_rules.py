@@ -63,10 +63,13 @@ def deletion_plan(i: dict[str, Any]) -> dict[str, Any]:
     props = set(i["propertyIds"])
     documents = [d for d in i["documents"] if d["propertyId"] in props and d["objectKey"] != ""]
     consents = [c for c in i["consents"] if c["customerId"] == cid]
+    asked, projects = len(i.get("quoteRequests", [])), i.get("vendorProjects", [])
+    active = [p for p in projects if p["status"] in ("AGREED", "IN_PROGRESS", "COMPLETED", "DISPUTED")]  # the vendor is owed an outcome
     holds = [
         *(f"Job {j['id']} is still open ({j['status'].lower().replace('_', ' ')}{', refund pending' if j['payment'] == 'REFUND_PENDING' else ''}). Finish or cancel it first."
           for j in jobs if _open_job(j)),
         *(f"{'Dispute' if c['kind'] == 'DISPUTE' else 'Case'} {c['id']} is still open. Resolve it first." for c in cases if c["status"] not in ("RESOLVED", "CLOSED")),
+        *(f"Vendor project {p['id']} ({p['vendorName']}) is still {p['status'].lower().replace('_', ' ')}. Finish, confirm or cancel it first." for p in active),
     ]
     entries, links, figures = i.get("passportEntries", 0), i.get("passportLinks", 0), i.get("purchaseFigures", 0)
     devices = i.get("devices", 0)
@@ -85,6 +88,7 @@ def deletion_plan(i: dict[str, Any]) -> dict[str, Any]:
             f"{len(cases)} support case{_plural(len(cases), '', 's')}: customer name removed; messages kept as the record of the case",
             f"{len(props)} propert{_plural(len(props), 'y', 'ies')}: no longer linked to the account",
             f"{len(consents)} consent record{_plural(len(consents), '', 's')}: kept as proof of consent, no longer linked to the account",
+            *([f"{asked} quote request{_plural(asked, '', 's')} and {len(projects)} vendor project{_plural(len(projects), '', 's')}: your name and contact removed; the vendor's quotes, invoices and completion record kept for them"] if asked or projects else []),
         ],
         "retain": [
             {"what": "Payment and refund records (amount, date, method, reference)", "why": "Accounting and tax records. Retention period to be confirmed by counsel."},
@@ -95,7 +99,8 @@ def deletion_plan(i: dict[str, Any]) -> dict[str, Any]:
                    "consentsUnlinked": len(consents), **({"passportEntriesErased": entries} if entries else {}),
                    **({"devicesErased": devices} if devices else {}),
                    **({"decisionInputsErased": figures} if figures else {}),
-                   **({"passportLinksErased": links} if links else {})},
+                   **({"passportLinksErased": links} if links else {}),
+                   **({"vendorRecordsAnonymised": asked + len(projects)} if asked or projects else {})},
     }
 
 

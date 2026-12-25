@@ -93,6 +93,20 @@ public class PrivacyController {
     return Map.of("bookings", bookings, "payments", paid, "jobs", plan, "reportCorrections", corrections);
   }
 
+  public record Contact(String phone, String email) {}
+
+  /**
+   * For document-service, when a customer accepts a vendor's quote: the phone and e-mail they gave with the latest booking for
+   * this property. Nulls when they gave none.
+   */
+  @GetMapping("/internal/customers/{customerId}/properties/{propertyId}/contact")
+  public Contact contact(@PathVariable String customerId, @PathVariable String propertyId, @RequestHeader(value = "X-Internal-Token", required = false) String given) {
+    token.check(given);
+    List<InspectionJob> latest = jobs.findByCustomerIdOrderByRequestedAtAsc(customerId).reversed().stream().filter(j -> j.getPropertyId().equals(propertyId)).toList();
+    return new Contact(latest.stream().map(InspectionJob::getCustomerPhone).filter(p -> p != null && !p.isBlank()).findFirst().orElse(null),
+        latest.stream().map(InspectionJob::getCustomerEmail).filter(e -> e != null && !e.isBlank()).findFirst().orElse(null));
+  }
+
   /** Idempotent: a second call finds nothing linked to the customer any more. */
   @PostMapping("/internal/privacy/customers/{customerId}/erase")
   @Transactional

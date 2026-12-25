@@ -60,6 +60,20 @@ public class PassportService {
     return entries.save(row).body();
   }
 
+  /**
+   * Work by a vendor that the customer confirmed (VendorWorkConfirmed): the owner's report, with the vendor named. Nobody of
+   * ours checked it, so it never starts as verified. The event may come twice.
+   */
+  @Transactional
+  public void addVendorWork(JsonNode p, String propertyId) {
+    String id = p.path("entryId").asString();
+    if (entries.existsById(id)) return;
+    Entry entry = new Entry(id, propertyId, p.path("ownerId").asString(), p.path("createdAt").asString(), p.path("date").asString(), p.path("kind").asString(),
+        p.path("title").asString(), p.path("provider").asString(), p.hasNonNull("actualCost") ? p.get("actualCost").decimalValue() : null,
+        p.hasNonNull("warranty") ? p.get("warranty").asString() : null, List.of(), "OWNER_REPORTED", null, null, null, "ACTIVE");
+    save(new EntryRow(entry), entry, "PassportEntryAdded", Map.of("propertyId", propertyId, "kind", entry.kind(), "source", "vendor-project"));
+  }
+
   @Transactional
   public Share save(ShareRow row, Share next, String event, Map<String, Object> payload) {
     row.set(next);

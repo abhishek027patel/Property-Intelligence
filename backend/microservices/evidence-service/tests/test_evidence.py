@@ -145,6 +145,18 @@ def test_internal_privacy_erase_needs_the_token_and_unlinks_the_customer(env, mo
     assert client.get("/internal/privacy/customers/cust-1", headers=ok).json() == {}
 
 
+def test_only_other_services_learn_where_a_finished_photo_is(env, monkeypatch):
+    client, _ = env
+    monkeypatch.setenv("INTERNAL_TOKEN", "secret")
+    photo = upload(client)
+    url, ok = f"/internal/evidence/{photo}/file", {"X-Internal-Token": "secret"}
+    assert client.get(url, headers=ok).status_code == 404  # not checked yet
+    assert client.post(f"/v1/evidence/{photo}/complete", headers=INSPECTOR).status_code == 200
+    assert client.get(url, headers=QA).status_code == 403
+    assert client.get(url, headers=ok).json()["contentType"] == "image/jpeg"
+    assert client.get("/internal/evidence/EV-NONE/file", headers=ok).status_code == 404
+
+
 def test_internal_integrations_report_the_storage_provider(env, monkeypatch):
     client, _ = env
     monkeypatch.setenv("INTERNAL_TOKEN", "secret")

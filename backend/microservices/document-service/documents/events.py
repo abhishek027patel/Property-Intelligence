@@ -1,7 +1,9 @@
 """Publishing and local copies (backend/contracts/events/README.md). Copies carry current state, so replays are harmless."""
 from typing import Any
 
-from .models import Document, JobView, OutboxEvent, PropertyView, SupportCase
+from django.db import transaction
+
+from .models import Document, JobView, OutboxEvent, PropertyView, ReportFindings, SupportCase
 from .rules import to_property_document
 
 
@@ -20,12 +22,27 @@ def case_changed(case: dict[str, Any]) -> None:
         "stage": case["stage"]})
 
 
+def partners_follow_merge(old: str, kept: str) -> None:
+    """Quote requests and vendor projects go along too. They are in another database, and running this again changes nothing."""
+    from partners.models import Project, QuoteRequest
+    from partners.router import PARTNERS
+
+    with transaction.atomic(using=PARTNERS):
+        for row in [*QuoteRequest.objects.select_for_update().filter(property_id=old), *Project.objects.select_for_update().filter(property_id=old)]:
+            row.put({**row.body, "propertyId": kept})
+
+
 def apply(envelope: dict[str, Any]) -> None:
     payload = envelope.get("payload") or {}
     event_type = envelope.get("eventType")
     if event_type == "PropertyCreated" and payload.get("propertyId"):
         PropertyView.objects.update_or_create(id=payload["propertyId"], defaults={
-            "title": payload.get("title", ""), "location": payload.get("location", ""), "created_by": payload.get("createdBy", "")})
+            "title": payload.get("title", ""), "location": payload.get("location", ""), "created_by": payload.get("createdBy", ""),
+            "type": payload.get("type", "")})
+    elif event_type == "ReportPublished" and payload.get("propertyId"):
+        found = payload["workspace"]["report"]["findings"]
+        ReportFindings.objects.update_or_create(property_id=payload["propertyId"], defaults={"findings": [{
+            "id": f["id"], "evidence": [{"id": e["id"], "caption": e["caption"]} for e in f["evidence"]], "estimate": f.get("estimate"), "estimateBasis": f.get("estimateBasis")} for f in found]})
     elif event_type == "PropertiesMerged" and payload.get("from") and payload.get("into"):
         # Documents and cases follow the record that is kept (property-service checked both belong to one customer).
         for doc in Document.objects.filter(property_id=payload["from"]):
@@ -38,6 +55,7 @@ def apply(envelope: dict[str, Any]) -> None:
                 row.save(update_fields=["body"])
                 case_changed(row.body)
         JobView.objects.filter(property_id=payload["from"]).update(property_id=payload["into"])
+        partners_follow_merge(payload["from"], payload["into"])
     elif event_type == "PoliciesAccepted" and payload.get("customerId"):
         # Accepted while booking (inspection-service): recorded here as the consent of record.
         from .privacy_views import record_consent

@@ -13,8 +13,7 @@ using Yarp.ReverseProxy.Health;
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 var authMode = config["AUTH_MODE"] ?? "dev-header";
-string[] staffRoles = ["operations", "qa", "inspector_lead", "inspector", "platform_admin", "security_admin"];
-string[] devRoles = [.. staffRoles, "customer", "system"];
+string[] devRoles = [.. Access.StaffRoles, "customer", "vendor", "system"];
 
 // Circuit breaker (SSOT 74; settings per service in appsettings.json, written by gen-gateways): ten requests within a
 // minute, half of them without an answer, and the service is not asked for 30 seconds.
@@ -61,12 +60,15 @@ var requestCounter = new FixedWindowCounter();
 if (authMode == "oidc")
 {
     var audience = config["OIDC_AUDIENCE"] ?? "pi-api";
-    var internalUrl = config["OIDC_INTERNAL_URL"];
     var auth = builder.Services.AddAuthentication();
-    foreach (var (scheme, key) in new[] { ("staff", "OIDC_STAFF_ISSUER"), ("customers", "OIDC_CUSTOMER_ISSUER") })
+    foreach (var (scheme, key) in new[] { ("staff", "OIDC_STAFF_ISSUER"), ("customers", "OIDC_CUSTOMER_ISSUER"), ("partners", "OIDC_PARTNER_ISSUER") })
     {
         var issuer = config[key];
+        // Vendors sign in with their own Keycloak; a platform without them runs without it.
+        if (string.IsNullOrWhiteSpace(issuer) && scheme == "partners") continue;
         if (string.IsNullOrWhiteSpace(issuer)) throw new InvalidOperationException($"AUTH_MODE=oidc needs {key}");
+        // Each audience may have its own Keycloak (ADR-005), as in the monolith: OIDC_PARTNER_INTERNAL_URL and so on.
+        var internalUrl = config[key.Replace("_ISSUER", "_INTERNAL_URL")] is { Length: > 0 } own ? own : config["OIDC_INTERNAL_URL"];
         auth.AddJwtBearer(scheme, o =>
         {
             // Browsers see the public issuer; the gateway may fetch keys over the internal network (Keycloak backchannel).
@@ -171,14 +173,20 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
         }
         var staff = await ctx.AuthenticateAsync("staff");
         var result = staff.Succeeded ? staff : await ctx.AuthenticateAsync("customers");
+        var ownRole = "customer";
+        if (!result.Succeeded && !string.IsNullOrWhiteSpace(config["OIDC_PARTNER_ISSUER"]))
+        {
+            result = await ctx.AuthenticateAsync("partners");
+            ownRole = "vendor";
+        }
         if (!result.Succeeded || result.Principal is null)
         {
             await Results.Problem(statusCode: 401, title: "Invalid or expired token", type: Problems + "unauthenticated").ExecuteAsync(ctx);
             return;
         }
         var p = result.Principal;
-        // Staff realm: known realm roles only. Customer realm: always just "customer", whatever the token claims.
-        var roles = staff.Succeeded ? RealmRoles(p).Intersect(staffRoles).ToArray() : ["customer"];
+        // Staff realm: known realm roles only. The other realms: always just their own role, whatever the token claims.
+        var roles = staff.Succeeded ? RealmRoles(p).Intersect(Access.StaffRoles).ToArray() : [ownRole];
         if (roles.Length == 0)
         {
             await Results.Problem(statusCode: 403, title: "No platform role on this account", type: Problems + "forbidden").ExecuteAsync(ctx);

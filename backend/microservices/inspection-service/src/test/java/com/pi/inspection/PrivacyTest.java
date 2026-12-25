@@ -58,6 +58,21 @@ class PrivacyTest {
   }
 
   @Test
+  void theContactOfAnAcceptedQuoteComesFromTheLatestBookingThatHasOne() {
+    InspectionJob first = mock(InspectionJob.class), last = mock(InspectionJob.class), elsewhere = mock(InspectionJob.class);
+    when(first.getPropertyId()).thenReturn("P1");
+    when(first.getCustomerPhone()).thenReturn("+919800000001");
+    when(first.getCustomerEmail()).thenReturn("old@example.test");
+    when(last.getPropertyId()).thenReturn("P1");
+    when(last.getCustomerEmail()).thenReturn("new@example.test");
+    when(elsewhere.getPropertyId()).thenReturn("P2");
+    when(jobs.findByCustomerIdOrderByRequestedAtAsc("cust-1")).thenReturn(List.of(first, last, elsewhere));
+    assertThat(controller("secret").contact("cust-1", "P1", "secret")).isEqualTo(new PrivacyController.Contact("+919800000001", "new@example.test"));
+    assertThat(controller("secret").contact("cust-1", "P3", "secret")).isEqualTo(new PrivacyController.Contact(null, null));
+    assertThatThrownBy(() -> controller("secret").contact("cust-1", "P1", null)).isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
   void eraseAnonymisesBookingsAndUnlinksTheCopies() {
     InspectionJob job = mock(InspectionJob.class);
     PropertyView owned = mock(PropertyView.class);

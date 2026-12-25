@@ -486,6 +486,15 @@ def privacy_erase(customer_id: str, body: EraseRequest, session: Session = Depen
     return {"unlinked": len(rows)}
 
 
+@app.get("/internal/evidence/{evidence_id}/file", dependencies=[Depends(internal_only)])
+def stored_file(evidence_id: str, session: Session = Depends(get_session)):
+    """Where a finished photo is kept, for document-service: it shows a vendor the photos a customer chose to share."""
+    item = session.get(Evidence, evidence_id)
+    if item is None or item.status != "STORED":
+        raise not_found("Photo")
+    return {"objectKey": item.object_key, "contentType": item.content_type}
+
+
 @app.get("/internal/integrations", dependencies=[Depends(internal_only)])
 def integrations(storage: ObjectStorage = Depends(get_storage)):
     """What this service has connected, without any secret (document-service shows it to admins)."""

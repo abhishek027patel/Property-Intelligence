@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   acceptProblem,
@@ -19,10 +20,13 @@ import {
   vendorProfileProblems,
   vendorStates,
   type Project,
+  type ProjectAction,
+  type ProjectActor,
   type Quote,
   type QuoteInput,
   type QuoteRequest,
   type Vendor,
+  type VendorDecision,
   type VendorProfileInput,
 } from "../src/vendors.ts";
 
@@ -263,4 +267,26 @@ test("cancelling is only before work starts; disputes go to staff", () => {
   assert.match(projectActionProblem(disputed, { type: "RESOLVE_DISPUTE", outcome: "CONTINUE", note: "Vendor resumes on Monday" }, "customer", "2026-12-22") ?? "", /Not allowed/);
   const resumed = applyProjectAction(disputed, { type: "RESOLVE_DISPUTE", outcome: "CONTINUE", note: "Vendor resumes on Monday" }, "Ops", "2026-12-22T00:00:00Z", () => "x");
   assert.equal(resumed.status, "IN_PROGRESS");
+});
+
+/** Shared with document-service (Python): written by vectors/make-vendors.mjs. */
+const shared = JSON.parse(readFileSync(new URL("./vectors/vendors.json", import.meta.url), "utf8")) as {
+  today: string; people: Record<string, Vendor>; decisions: { vendor: string; decision: VendorDecision; problem: string | null }[]; projects: Project[]; tries: ProjectAction[]; problems: (string | null)[][][];
+  steps: { project: number; change?: Partial<Project>; action: ProjectAction; by: string; at: string; ids: string[]; after: Project }[];
+};
+test("the shared cases are up to date", () => {
+  for (const c of shared.decisions) assert.equal(vendorDecisionProblem(shared.people[c.vendor]!, c.decision, shared.today), c.problem);
+  const actors: ProjectActor[] = ["vendor", "customer", "staff"];
+  shared.projects.forEach((p, i) => shared.tries.forEach((a, j) => assert.deepEqual(actors.map((actor) => projectActionProblem(p, a, actor, shared.today)), shared.problems[i]![j])));
+  for (const c of shared.steps) {
+    const ids = [...c.ids];
+    assert.deepEqual(applyProjectAction({ ...shared.projects[c.project]!, ...c.change }, c.action, c.by, c.at, () => ids.shift() ?? ""), c.after);
+  }
+});
+
+test("a warranty starts on the day in India, also when it is still yesterday in UTC", () => {
+  const done: Project = { ...project, status: "COMPLETED" };
+  const p = applyProjectAction(done, { type: "CONFIRM_COMPLETION" }, "customer", "2026-12-25T20:30:00.000Z", () => "x");
+  assert.equal(p.warranty?.startsOn, "2026-12-26");
+  assert.equal(projectToPassportEvent(p).date, "2026-12-26");
 });

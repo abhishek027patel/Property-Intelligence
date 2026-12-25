@@ -10,6 +10,7 @@ import uuid
 
 from django.db import transaction
 from django.http import JsonResponse
+from partners import privacy as partners
 from rest_framework import serializers
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -25,7 +26,7 @@ from .views import Problem, handled, not_found, paged, parsed
 
 log = logging.getLogger("document-service")
 
-NOT_KEPT_YET = ("quoteRequests", "vendorProjects", "designs", "designPhotos", "designImagesMade")
+NOT_KEPT_YET = ("designs", "designPhotos", "designImagesMade")
 
 
 class ConsentBody(serializers.Serializer):
@@ -119,6 +120,7 @@ def my_data_export(request, actor: Actor):
         "supportCases": [customer_view(c.body) for c in SupportCase.objects.filter(customer_id=actor.id)],
         "documents": [{"id": d.id, "propertyId": d.property_id, "type": d.type, "fileName": d.file_name, "status": d.status, "uploadedAt": d.uploaded_at.isoformat()}
                       for d in Document.objects.filter(property_id__in=property_ids).exclude(object_key="")],
+        **partners.export(actor.id),
         "consents": consents_of(actor.id),
         "deletionRequests": [r.body for r in DeletionRequest.objects.filter(customer_id=actor.id)],
         # No service keeps these yet (microservices-plan.md, steps 4 to 6): a part is filled in when its service comes.
@@ -179,6 +181,7 @@ def plan_for(customer_id: str) -> tuple[dict, set[str]]:
         "devices": len(parts.get("notifications", {}).get("devices", [])),
         "purchaseFigures": len(parts.get("property", {}).get("purchaseFigures", [])),
         "passportLinks": len(parts.get("property", {}).get("passportLinks", [])),
+        **partners.export(customer_id),
     })
     return plan, property_ids
 
@@ -234,7 +237,9 @@ def request_complete(request, actor: Actor, request_id: str):
         peers.gather("POST", customer_id, "/erase", {"requestId": request_id})
     except (peers.NotConfigured, peers.PeerError) as e:
         raise peer_error(e) from e
-    # 3. This service's records, then the request, in one transaction.
+    # 3. What vendors keep: their quotes and invoices stay, without the customer (another database, safe to run again).
+    partners.erase(customer_id, pseudonym)
+    # 4. This service's records, then the request, in one transaction.
     with transaction.atomic():
         for case in SupportCase.objects.filter(customer_id=customer_id):
             case.body = rules.anonymise_case(case.body, request_id)

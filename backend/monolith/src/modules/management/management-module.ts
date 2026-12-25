@@ -154,7 +154,7 @@ export function managementRouter(deps: Deps) {
     const pausedUntil = (area: string) => i.breakers?.[area as Service]?.pausedUntil ?? null;
     const push = c.push?.provider ?? null, scanner = i.scanner?.provider ?? "not-configured";
     res.json([
-      { area: "Sign-in", provider: c.authMode === "oidc" ? "Keycloak (OIDC)" : c.authMode, configured: c.authMode === "oidc", detail: c.authMode === "oidc" ? [c.oidc.staffIssuer ? "staff realm" : null, c.oidc.customerIssuer ? "customer realm" : null].filter(Boolean).join(", ") : "Development headers — not for real users" },
+      { area: "Sign-in", provider: c.authMode === "oidc" ? "Keycloak (OIDC)" : c.authMode, configured: c.authMode === "oidc", detail: c.authMode === "oidc" ? [c.oidc.staffIssuer ? "staff realm" : null, c.oidc.customerIssuer ? "customer realm" : null, c.oidc.partnerIssuer ? "partner realm" : null].filter(Boolean).join(", ") : "Development headers — not for real users" },
       { area: "Database", provider: c.storage, configured: c.storage === "postgres", detail: c.storage === "postgres" ? "PostgreSQL" : "In memory — data is lost on restart" },
       { area: "File storage", provider: i.storage.provider, configured: i.storage.provider !== "none", detail: i.storage.provider === "local" ? "This server's disk — back it up" : i.storage.provider === "s3" ? `S3-compatible bucket ${c.objectStorage.bucket ?? ""}` : "Uploads disabled" },
       { area: "AI model", provider: c.llm.provider ?? "none", configured: c.llm.provider !== null, detail: c.llm.provider ? `Model ${c.llm.model ?? "?"}${c.llm.baseUrl ? ` at ${new URL(c.llm.baseUrl).host}` : ""}` : "Assistant answers prepared sample questions only" },

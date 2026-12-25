@@ -212,7 +212,7 @@ def _sign_in() -> dict:
     mode = os.environ.get("AUTH_MODE", "dev-header")
     if mode != "oidc":
         return {"area": "Sign-in", "provider": mode, "configured": False, "detail": "Development headers — not for real users"}
-    realms = [n for n, v in (("staff realm", "OIDC_STAFF_ISSUER"), ("customer realm", "OIDC_CUSTOMER_ISSUER")) if os.environ.get(v)]
+    realms = [n for n, v in (("staff realm", "OIDC_STAFF_ISSUER"), ("customer realm", "OIDC_CUSTOMER_ISSUER"), ("partner realm", "OIDC_PARTNER_ISSUER")) if os.environ.get(v)]
     return {"area": "Sign-in", "provider": "Keycloak (OIDC)", "configured": True, "detail": ", ".join(realms)}
 
 

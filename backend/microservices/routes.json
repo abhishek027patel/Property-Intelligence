@@ -19,7 +19,7 @@
     "configuration": {"live": false, "about": "Products, prices, policy versions and other settings", "reads": []},
     "analytics": {"live": false, "about": "Business analytics read models", "reads": ["core", "support", "documents"]},
     "platform": {"live": false, "about": "/v1/me and the audit log", "reads": ["core", "evidence", "documents", "assistant", "support", "privacy", "configuration", "analytics"]},
-    "partners": {"live": false, "about": "Vendors (SSOT 37, A.22): partner portal, quote requests, quotes, projects. To be owned by the Django services (A.22: Django + Spring Boot); not implemented there yet, so the monolith serves them", "reads": ["core", "evidence", "configuration"]},
+    "partners": {"live": false, "about": "Vendors (SSOT 37, A.22): partner portal, quote requests, quotes, projects. In document-service (Django) with their own database; confirmed work joins the Passport in property-service", "reads": ["core", "evidence", "configuration"]},
     "mobile": {"live": false, "about": "Mobile apps (SSOT 141.5): supported versions and the devices people sign in on, with their notification tokens. Owned by notification-service", "reads": []},
     "design": {"live": false, "about": "Design Studio, the AI Designer (SSOT 137): designs and their versions, off unless STUDIO_ENABLED=true. To become its own service in TypeScript (ADR-006), step 6 of docs/architecture/microservices-plan.md; the monolith serves them until then", "reads": ["core"]}
   },

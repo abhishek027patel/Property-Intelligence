@@ -582,9 +582,12 @@ function withWarranty(p: Project, today: string): Project {
   return { ...p, warranty: { months: p.warrantyMonths, terms: p.warrantyTerms, startsOn: today, endsOn: end.toISOString().slice(0, 10) } };
 }
 
+/** The date in India at this moment: work confirmed at 2 in the morning is confirmed that day, not the day before (UTC). */
+const dayInIndia = (at: string) => new Date(Date.parse(at) + 5.5 * 3_600_000).toISOString().slice(0, 10);
+
 /** Applies an action that `projectActionProblem` allowed. `newId` makes ids for milestones and invoices. */
 export function applyProjectAction(p: Project, action: ProjectAction, by: string, at: string, newId: () => string): Project {
-  const today = at.slice(0, 10);
+  const today = dayInIndia(at);
   const log = (q: Project, what: string): Project => ({ ...q, history: [...q.history, { at, by, action: what }] });
   switch (action.type) {
     case "SET_MILESTONES":
@@ -627,7 +630,7 @@ export function projectToPassportEvent(p: Project): PassportEvent {
   const confirmed = [...p.history].reverse().find((h) => h.action === "Completion confirmed" || h.action.startsWith("Dispute resolved (confirm"));
   return {
     id: `PP-${p.id}`,
-    date: (confirmed?.at ?? p.createdAt).slice(0, 10),
+    date: dayInIndia(confirmed?.at ?? p.createdAt),
     title: p.title,
     kind: p.category === "Interior works" || p.category === "Carpentry" ? "Renovation" : "Repair",
     // The owner confirmed the work and the vendor's completion photos are attached, but no staff member or inspector

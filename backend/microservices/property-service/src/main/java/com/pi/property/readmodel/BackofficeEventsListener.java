@@ -1,5 +1,8 @@
 package com.pi.property.readmodel;
 
+import com.pi.property.domain.Property;
+import com.pi.property.domain.PropertyRepository;
+import com.pi.property.passport.PassportService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
@@ -8,13 +11,16 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Keeps the documents and support cases shown on the staff property page, from document-service events
- * (backend/contracts/events/README.md). Each event carries the current state, so replays are harmless.
+ * Keeps the documents and support cases shown on the staff property page, and the vendors' confirmed work in the Passport,
+ * from document-service events (backend/contracts/events/README.md). Each event carries the current state, so replays are harmless.
  */
 @Component
 public class BackofficeEventsListener {
   private final DocumentViewRepository documents;
   private final CaseViewRepository cases;
+  private final PartnerViewRepository partners;
+  private final PropertyRepository properties;
+  private final PassportService passport;
   private final ObjectMapper mapper;
 
   private FeatureViewRepository features;
@@ -25,7 +31,11 @@ public class BackofficeEventsListener {
     this.features = features;
   }
 
-  public BackofficeEventsListener(DocumentViewRepository documents, CaseViewRepository cases, ObjectMapper mapper) {
+  public BackofficeEventsListener(DocumentViewRepository documents, CaseViewRepository cases, PartnerViewRepository partners,
+      PropertyRepository properties, PassportService passport, ObjectMapper mapper) {
+    this.partners = partners;
+    this.properties = properties;
+    this.passport = passport;
     this.documents = documents;
     this.cases = cases;
     this.mapper = mapper;
@@ -58,7 +68,20 @@ public class BackofficeEventsListener {
           this.features.save(new FeatureView("onlinePayments", features.get("onlinePayments").asBoolean(true)));
         }
       }
+      case "QuoteRequested" -> partnerRecord(p, "requestId", PartnerView.REQUEST);
+      case "VendorQuoteAccepted" -> partnerRecord(p, "projectId", PartnerView.PROJECT);
+      case "VendorWorkConfirmed" -> passport.addVendorWork(p, kept(p.path("propertyId").asString()));
       default -> { }
     }
+  }
+
+  private void partnerRecord(JsonNode p, String id, String kind) {
+    // A design without a property has nothing to move.
+    if (p.hasNonNull("propertyId")) partners.save(new PartnerView(p.path(id).asString(), kind, kept(p.get("propertyId").asString())));
+  }
+
+  /** Staff may have merged the property while the event was on its way. */
+  private String kept(String propertyId) {
+    return properties.findById(propertyId).map(Property::getMergedInto).orElse(propertyId);
   }
 }
