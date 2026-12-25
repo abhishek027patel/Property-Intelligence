@@ -48,6 +48,8 @@ class AccessTest {
       return 200;
     } catch (ResponseStatusException e) {
       return e.getStatusCode().value();
+    } catch (com.pi.property.api.ApiProblem e) {
+      return e.status().value();
     }
   }
 

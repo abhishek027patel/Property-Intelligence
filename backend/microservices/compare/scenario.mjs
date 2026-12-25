@@ -35,7 +35,7 @@ export async function scenario(step) {
   await step("POST /v1/properties", { as: asha, body: intake("Flat 4, Journey Heights, Vijay Nagar, Indore"), expect: 201, save: { pid: "id" } });
   await step("POST /v1/properties", { as: asha, body: intake("Flat 4, Journey Heights, Vijay Nagar, Indore"), expect: 409, note: "the same home again" });
   await step("POST /v1/properties", { as: other, body: intake("Flat 4, Journey Heights, Vijay Nagar, Indore"), expect: 201, save: { otherPid: "id" }, note: "another buyer of the same home" });
-  await step("POST /v1/properties", { as: ops, body: intake("Flat 4, Journey Heights, Vijay Nagar, Indore"), expect: 409, note: "staff add a home that is there" });
+  await step("POST /v1/properties", { as: ops, body: intake("Flat 4, Journey Heights, Vijay Nagar, Indore"), expect: 409, note: "staff add a home that is there (two buyers have it: either may be named)", loose: true });
   await step("POST /v1/properties", { as: asha, key: "compare-replay-00000001", body: intake("https://example.test/listing/abc", undefined, { sourceMode: "url", propertyType: "Villa" }), expect: 201, save: { villa: "id" } });
   await step("POST /v1/properties", { as: asha, key: "compare-replay-00000001", body: intake("https://example.test/listing/abc", undefined, { sourceMode: "url", propertyType: "Villa" }), expect: 201, note: "the same request again (a retry)", loose: true });
   await step("POST /v1/properties", { as: ravi, body: intake("A road"), expect: 403 });
