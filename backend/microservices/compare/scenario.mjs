@@ -241,6 +241,66 @@ export async function scenario(step) {
   await step("GET /v1/properties/{pid}/workspace", { as: asha, expect: 200, note: "with a reviewed document" });
   await step("GET /v1/admin/properties/{pid}", { as: ops, expect: 200, note: "with a job and a document" });
 
+  /* ---- The report as a PDF, and the Passport ---- */
+  await step("GET /v1/properties/PI-IND-2026-000184/report.pdf", { as: other, expect: 404, note: "the sample, which only a demo has" });
+  await step("GET /v1/properties/{pid}/report.pdf", { as: asha, expect: 200 });
+  await step("GET /v1/properties/{pid}/report.pdf", { as: qa, expect: 200, note: "staff" });
+  await step("GET /v1/properties/{pid}/report.pdf", { as: other, expect: 404 });
+  const repair = { date: "2026-03-10", kind: "Repair", title: " Balcony crack sealed ", provider: "Shree Civil Works", actualCost: 18500, warranty: "", documentIds: ["{doc}"] };
+  await step("POST /v1/properties/{pid}/passport/entries", { as: asha, body: repair, expect: 201, save: { entry: "id" } });
+  await step("POST /v1/properties/{pid}/passport/entries", { as: asha, body: { ...repair, date: "2026-04-02", kind: "Warranty", title: "Waterproofing", actualCost: null, warranty: "10 years, until April 2036", documentIds: [], provider: null }, expect: 201, save: { entry2: "id" }, note: "without a document" });
+  await step("POST /v1/properties/{pid}/passport/entries", { as: asha, body: { ...repair, date: "2099-01-01", title: "x", actualCost: -5, documentIds: ["DOC-NOPE"] }, expect: 422, note: "wrong in every way" });
+  await step("POST /v1/properties/{pid}/passport/entries", { as: asha, body: { ...repair, date: "1940-01-01", kind: "Warranty", warranty: " " }, expect: 422, note: "too early, a warranty without words" });
+  await step("POST /v1/properties/{pid}/passport/entries", { as: asha, body: { ...repair, kind: "Party", date: "yesterday" }, expect: 400 });
+  await step("POST /v1/properties/{pid}/passport/entries", { as: other, body: repair, expect: 404 });
+  await step("POST /v1/properties/{pid}/passport/entries", { as: ops, body: repair, expect: 403 });
+  await step("GET /v1/admin/passport/entries", { as: qa, expect: 200 });
+  await step("GET /v1/admin/passport/entries", { as: ops, note: "operations" });
+  await step("PUT /v1/admin/passport/entries/{entry}/verification", { as: qa, body: { level: "DOCUMENT_RECORDED", note: "ok" }, expect: 422, note: "without a reason" });
+  await step("PUT /v1/admin/passport/entries/{entry}/verification", { as: qa, body: { level: "DOCUMENT_RECORDED", note: "Invoice matches the work and date" }, expect: 200 });
+  await step("PUT /v1/admin/passport/entries/{entry2}/verification", { as: qa, body: { level: "DOCUMENT_RECORDED", note: "Nothing attached" }, expect: 422, note: "without a document" });
+  await step("PUT /v1/admin/passport/entries/PE-NOPE/verification", { as: qa, body: { level: "OWNER_REPORTED", note: "Nothing here" }, expect: 404 });
+  await step("GET /v1/properties/{pid}/workspace", { as: asha, expect: 200, note: "with the owner's entries" });
+  await step("POST /v1/properties/{pid}/passport/entries/{entry2}/withdraw", { as: asha, expect: 200 });
+  await step("POST /v1/properties/{pid}/passport/entries/{entry2}/withdraw", { as: asha, expect: 404, note: "a second time" });
+  await step("PUT /v1/admin/passport/entries/{entry2}/verification", { as: qa, body: { level: "OWNER_REPORTED", note: "Too late to check" }, expect: 422, note: "a withdrawn one" });
+
+  const wrong = { eventId: "{event}", text: "The visit was on the 6th of April, not on the 5th.", documentIds: ["{doc}"] };
+  await step("GET /v1/properties/{pid}/workspace", { as: asha, expect: 200, save: { event: "records.passport.2.id" }, note: "the record to correct" });
+  await step("POST /v1/properties/{pid}/passport/corrections", { as: asha, body: wrong, expect: 201, save: { fix: "id" } });
+  await step("POST /v1/properties/{pid}/passport/corrections", { as: asha, body: wrong, expect: 422, note: "the same record again" });
+  await step("POST /v1/properties/{pid}/passport/corrections", { as: asha, body: { eventId: "{entry}", text: "short", documentIds: ["DOC-NOPE"] }, expect: 422, note: "an unknown record, too short" });
+  await step("POST /v1/properties/{otherPid}/passport/corrections", { as: other, body: wrong, expect: 409, note: "without a report" });
+  await step("GET /v1/properties/{pid}/passport/corrections", { as: asha, expect: 200 });
+  await step("GET /v1/properties/{pid}/passport/corrections", { as: other, expect: 404 });
+  await step("GET /v1/admin/passport/corrections", { as: qa, expect: 200 });
+  await step("GET /v1/admin/passport/corrections", { as: asha, expect: 403 });
+  await step("POST /v1/properties/{pid}/passport/corrections/{fix}/withdraw", { as: asha, expect: 200 });
+  await step("POST /v1/properties/{pid}/passport/corrections/{fix}/withdraw", { as: asha, expect: 409, note: "a second time" });
+  await step("POST /v1/admin/passport/corrections/{fix}/decision", { as: qa, body: { decision: "ACCEPTED", note: "Visited on 6 April 2027." }, expect: 422, note: "a withdrawn one" });
+  await step("POST /v1/properties/{pid}/passport/corrections", { as: asha, body: wrong, expect: 201, save: { fix2: "id" }, note: "again" });
+  await step("POST /v1/admin/passport/corrections/{fix2}/decision", { as: qa, body: { decision: "DECLINED", note: "no" }, expect: 422, note: "without a reason" });
+  await step("POST /v1/admin/passport/corrections/{fix2}/decision", { as: qa, body: { decision: "ACCEPTED", note: "Visited on 6 April 2027." }, expect: 200 });
+  await step("GET /v1/properties/{pid}/workspace", { as: asha, expect: 200, note: "with a correction" });
+
+  const link = { recipientName: "Meera Joshi", relationship: "Buyer", scope: "PASSPORT_AND_REPORT", includeDocuments: true, days: 7, consent: true };
+  await step("POST /v1/properties/{pid}/passport/shares", { as: asha, body: link, expect: 201, save: { share: "share.id", link: "url" } });
+  await step("POST /v1/properties/{pid}/passport/shares", { as: asha, body: { ...link, scope: "PASSPORT", includeDocuments: false, days: 90, relationship: "Lender" }, expect: 201, save: { share2: "share.id", link2: "url" }, note: "only the Passport" });
+  await step("POST /v1/properties/{pid}/passport/shares", { as: asha, body: { ...link, recipientName: "9876543210", days: 8, consent: false }, expect: 422, note: "a phone number, no consent" });
+  await step("POST /v1/properties/{pid}/passport/shares", { as: asha, body: { ...link, relationship: "Stranger" }, expect: 400 });
+  await step("POST /v1/properties/{otherPid}/passport/shares", { as: other, body: link, expect: 409, note: "without a report" });
+  await step("POST /v1/properties/{pid}/passport/shares", { as: other, body: link, expect: 404 });
+  const shared = (name) => (vars) => `/v1${new URL(vars[name]).pathname}`;
+  await step("GET /v1/shared/passport/{token}", { at: shared("link"), expect: 200 });
+  await step("GET /v1/shared/passport/{token}", { at: shared("link2"), expect: 200, note: "only the Passport" });
+  await step("GET /v1/shared/passport/nope", { expect: 404 });
+  await step("GET /v1/properties/{pid}/passport/shares", { as: asha, expect: 200, note: "opened once each", anyOrder: true });
+  await step("GET /v1/properties/{pid}/passport/shares", { as: other, expect: 404 });
+  await step("POST /v1/properties/{pid}/passport/shares/{share}/revoke", { as: other, expect: 404 });
+  await step("POST /v1/properties/{pid}/passport/shares/{share}/revoke", { as: asha, expect: 200 });
+  await step("POST /v1/properties/{pid}/passport/shares/{share}/revoke", { as: asha, expect: 200, note: "a second time" });
+  await step("GET /v1/shared/passport/{token}", { at: shared("link"), expect: 410, note: "withdrawn" });
+
   /* ---- Support and a dispute that ends in a refund ---- */
   await step("POST /v1/me/cases", { as: asha, body: { kind: "QUESTION", subject: "Report timing", text: "When will my report be ready please?" }, expect: 201, save: { ask: "id" } });
   await step("POST /v1/me/cases", { as: asha, body: { kind: "QUESTION", subject: "", text: "" }, expect: 409 });
@@ -269,6 +329,7 @@ export async function scenario(step) {
   /* ---- The same customer's double, merged by staff ---- */
   await step("POST /v1/properties", { as: other, body: intake("Flat 7, Lotus Enclave, Palasia"), expect: 201, save: { lotusA: "id" }, note: "a home" });
   await step("POST /v1/properties", { as: other, body: intake("7 Lotus Enclave Palasia Indore"), expect: 201, save: { lotusB: "id" }, note: "its double" });
+  await step("POST /v1/properties/{lotusB}/passport/entries", { as: other, body: { ...repair, documentIds: [] }, expect: 201, save: { lotusEntry: "id" }, note: "on the double" });
   await step("GET /v1/admin/properties/{lotusA}", { as: ops, expect: 200, note: "with a possible double" });
   await step("POST /v1/admin/properties/{lotusB}/merge", { as: ops, body: { into: "{pid}" }, expect: 422, note: "across customers" });
   await step("POST /v1/admin/properties/{lotusB}/merge", { as: ops, body: { into: "{lotusA}" }, expect: 200 });
@@ -320,6 +381,7 @@ export async function scenario(step) {
   await step("POST /v1/me/consents", { as: priya, body: { purpose: "service", granted: false }, expect: 422, note: "the terms taken back" });
   await step("POST /v1/me/consents", { as: priya, body: { purpose: "nope", granted: true }, expect: 400 });
   await step("POST /v1/properties", { as: priya, body: intake("Flat 9, Privacy Towers, Palasia, Indore"), expect: 201, save: { ppid: "id" }, note: "for the privacy part" });
+  await step("POST /v1/properties/{ppid}/passport/entries", { as: priya, body: { ...repair, documentIds: [] }, expect: 201, save: { pentry: "id" }, note: "for the privacy part" });
   await step("GET /v1/me/privacy", { as: priya, expect: 200 });
   await step("POST /v1/me/data-export", { as: priya, expect: 200, note: "one home" });
   await step("POST /v1/me/data-export", { as: asha, expect: 200, anyOrder: true, note: "a whole history" });
@@ -336,6 +398,7 @@ export async function scenario(step) {
   await step("POST /v1/admin/privacy/requests/{del2}/complete", { as: security, note: "a second time" });
   await step("GET /v1/me/properties", { as: priya, expect: 200, note: "after deletion" });
   await step("GET /v1/admin/properties/{ppid}", { as: ops, expect: 200, note: "of a deleted customer" });
+  await step("GET /v1/admin/passport/entries", { as: qa, expect: 200, note: "after a deletion" });
 
   /* ---- Numbers, staff and the log at the end ---- */
   await new Promise((r) => setTimeout(r, 15_000)); // the monolith keeps these numbers for 15 seconds

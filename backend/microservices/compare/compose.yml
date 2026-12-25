@@ -6,6 +6,10 @@ services:
   gateway:
     environment: { RATE_LIMITS: "off" }
     volumes: ["./compare/appsettings.json:/app/appsettings.json:ro"]
+  property-service:
+    environment: { SEED_SAMPLE_DATA: "false" }
+  ai-service:
+    environment: { SEED_SAMPLE_DATA: "false" }
   monolith:
     build: { context: ../.., dockerfile: backend/monolith/Dockerfile }
     environment: { NODE_ENV: development, STORAGE: memory, AUTH_MODE: dev-header, SEED_SAMPLE_DATA: "false", RATE_LIMITS: "off", PUBLIC_API_URL: "http://localhost:8090", OBJECT_STORAGE_SIGNING_KEY: compare-only }

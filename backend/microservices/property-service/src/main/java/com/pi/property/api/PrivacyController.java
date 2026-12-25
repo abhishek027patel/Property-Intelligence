@@ -2,10 +2,12 @@ package com.pi.property.api;
 
 import com.pi.property.domain.Property;
 import com.pi.property.domain.PropertyRepository;
+import com.pi.property.passport.PassportService;
 import com.pi.property.security.InternalToken;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,14 +20,17 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * This service's part of a customer's data export and account deletion (SSOT 57, 59), called by document-service
- * (privacy). Properties stay after deletion — they describe the building — but lose the link to the customer.
+ * (privacy). Properties stay after deletion — they describe the building — but lose the link to the customer. What the owner
+ * wrote in the Passport is erased, and the links they shared stop working.
  */
 @RestController
 public class PrivacyController {
   private final PropertyRepository properties;
+  private final PassportService passport;
   private final InternalToken token;
 
-  public PrivacyController(PropertyRepository properties, InternalToken token) {
+  public PrivacyController(PropertyRepository properties, PassportService passport, InternalToken token) {
+    this.passport = passport;
     this.properties = properties;
     this.token = token;
   }
@@ -36,7 +41,10 @@ public class PrivacyController {
   public Map<String, Object> export(@PathVariable String customerId, @RequestHeader(value = "X-Internal-Token", required = false) String given) {
     token.check(given);
     List<Property> mine = properties.findByCreatedByOrderByCreatedAtAsc(customerId);
-    return Map.of("properties", mine, "propertyIds", mine.stream().map(Property::getId).toList());
+    Map<String, Object> parts = new LinkedHashMap<>(passport.export(customerId));
+    parts.put("properties", mine);
+    parts.put("propertyIds", mine.stream().map(Property::getId).toList());
+    return parts;
   }
 
   /** Idempotent: a second call finds nothing linked to the customer any more. */
@@ -46,6 +54,7 @@ public class PrivacyController {
       @RequestHeader(value = "X-Internal-Token", required = false) String given) {
     token.check(given);
     List<Property> mine = properties.findByCreatedByOrderByCreatedAtAsc(customerId);
+    passport.erase(customerId, "deleted:" + body.requestId());
     mine.forEach(p -> p.unlinkCustomer("deleted:" + body.requestId()));
     properties.saveAll(mine);
     return Map.of("propertiesUnlinked", mine.size());

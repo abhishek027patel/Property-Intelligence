@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import type { PropertyWorkspace } from "../src/property.ts";
 import { REPORT_LIMITS, reportDocument, type DocBlock } from "../src/report-document.ts";
 import { samplePropertyWorkspace } from "../src/sample/sample-property.ts";
 
@@ -40,6 +42,11 @@ test("an AI synthesis is labelled as not professionally verified", () => {
   assert.deepEqual(doc.blocks[i + 1], { kind: "paragraph", text: "AI-generated and not professionally verified.", muted: true });
   const none = reportDocument({ ...samplePropertyWorkspace, report: { ...samplePropertyWorkspace.report, aiSynthesis: null } }, "2026-12-15T10:00:00Z");
   assert.ok(!none.blocks.some((b) => b.kind === "heading" && b.text === "AI synthesis"));
+});
+
+test("the cases that the Java service follows are up to date (make-report-document.mjs)", () => {
+  const cases = JSON.parse(readFileSync(new URL("./vectors/report-document.json", import.meta.url), "utf8")) as { workspace: PropertyWorkspace; generatedAt: string; document: unknown }[];
+  for (const c of cases) assert.deepEqual(JSON.parse(JSON.stringify(reportDocument(c.workspace, c.generatedAt))), c.document);
 });
 
 test("the file name is safe", () => {

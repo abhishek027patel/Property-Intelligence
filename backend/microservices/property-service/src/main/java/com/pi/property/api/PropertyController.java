@@ -2,11 +2,16 @@ package com.pi.property.api;
 
 import com.pi.property.audit.AuditDetail;
 import com.pi.property.domain.Property;
+import com.pi.property.readmodel.Workspace;
+import com.pi.property.report.ReportDocument;
+import com.pi.property.report.ReportPdf;
 import com.pi.property.security.Actor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Property context API. The caller comes from the gateway (X-Actor-*). Customers see only properties they created, staff
@@ -25,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 public class PropertyController {
   private final PropertyService service;
+  private final ObjectMapper mapper = new ObjectMapper();
 
   public PropertyController(PropertyService service) {
     this.service = service;
@@ -56,11 +63,20 @@ public class PropertyController {
 
   @GetMapping(value = "/v1/properties/{id}/workspace", produces = MediaType.APPLICATION_JSON_VALUE)
   public String workspace(@PathVariable String id, HttpServletRequest http) {
-    Actor actor = Actor.from(http);
-    return service.workspace(id)
-        .filter(w -> w.isSample() || service.find(id).filter(p -> canSee(actor, p)).isPresent())
-        .map(service::workspaceBody)
+    return visible(id, Actor.from(http)).map(service::workspaceBody).orElseThrow(() -> notFound("Report for " + id));
+  }
+
+  /** The published report as a PDF, for whoever may see the report. Made on request; nothing is stored. */
+  @GetMapping(value = "/v1/properties/{id}/report.pdf")
+  public ResponseEntity<byte[]> pdf(@PathVariable String id, HttpServletRequest http) {
+    ReportDocument doc = visible(id, Actor.from(http)).map(w -> ReportDocument.of(mapper.readTree(w.getBody()), Instant.now()))
         .orElseThrow(() -> notFound("Report for " + id));
+    return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).header("Content-Disposition", "attachment; filename=\"" + doc.fileName() + "\"")
+        .header("Cache-Control", "private, no-store").body(ReportPdf.render(doc));
+  }
+
+  private Optional<Workspace> visible(String id, Actor actor) {
+    return service.workspace(id).filter(w -> w.isSample() || service.find(id).filter(p -> canSee(actor, p)).isPresent());
   }
 
   static boolean canSee(Actor actor, Property property) {
