@@ -1,5 +1,6 @@
 """ai-service data: the AI request log (SSOT 26) and local copies from other services' events (SSOT 48)."""
 import json
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 

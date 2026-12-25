@@ -9,6 +9,7 @@ import com.pi.property.readmodel.DocumentViewRepository;
 import com.pi.property.readmodel.Workspace;
 import com.pi.property.security.Actor;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -19,6 +20,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.HexFormat;
@@ -74,7 +76,7 @@ public class PassportController {
     this.waitMs = waitMs;
   }
 
-  public record EntryBody(@NotNull LocalDate date, @NotNull @Pattern(regexp = Entry.KINDS) String kind, @NotNull @Size(max = 160) String title,
+  public record EntryBody(@NotNull @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}") String date, @NotNull @Pattern(regexp = Entry.KINDS) String kind, @NotNull @Size(max = 160) String title,
       @Size(max = 120) String provider, BigDecimal actualCost, @Size(max = 300) String warranty,
       @NotNull @Size(max = 10) List<@NotNull @Size(max = 80) String> documentIds) {
     public EntryBody {
@@ -107,9 +109,9 @@ public class PassportController {
     Actor actor = owner(request, propertyId);
     String title = body.title().strip();
     List<String> docs = body.documentIds().stream().distinct().toList();
-    refuse("invalid-passport-entry", "The record is not complete", "entry", Entry.problems(body.date(), body.kind(), title, body.actualCost(),
+    refuse("invalid-passport-entry", "The record is not complete", "entry", Entry.problems(day(body.date()), body.kind(), title, body.actualCost(),
         body.warranty(), docs, Times.todayInIndia(), uploaded(propertyId, docs)));
-    Entry entry = new Entry(newId("PE-"), propertyId, actor.id(), Times.now(), body.date().toString(), body.kind(), title, body.provider(),
+    Entry entry = new Entry(newId("PE-"), propertyId, actor.id(), Times.now(), body.date(), body.kind(), title, body.provider(),
         body.actualCost(), body.warranty(), docs, "OWNER_REPORTED", null, null, null, "ACTIVE");
     Entry saved = passport.save(new EntryRow(entry), entry, "PassportEntryAdded",
         AuditDetail.fields("propertyId", propertyId, "kind", entry.kind(), "documents", docs.size()));
@@ -200,7 +202,11 @@ public class PassportController {
 
   /** The person with the link: no account, so the secret is the only key. */
   @GetMapping("/v1/shared/passport/{token}")
-  public ResponseEntity<JsonNode> open(@PathVariable String token) {
+  public JsonNode open(@PathVariable String token, HttpServletResponse response) {
+    // Also on a refusal: the address holds the secret, so it must not be stored, passed on or indexed.
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("Referrer-Policy", "no-referrer");
+    response.setHeader("X-Robots-Tag", "noindex, nofollow");
     ShareRow row = shares.findByTokenHash(hash(token)).filter(r -> r.body().status().equals("LIVE")).orElseThrow(() -> ApiProblem.notFound("Link"));
     Share share = row.body();
     String now = Times.now();
@@ -214,8 +220,7 @@ public class PassportController {
     } catch (OptimisticLockingFailureException e) {
       // Two views at the same moment: the second is not written down, rather than failing the page.
     }
-    return ResponseEntity.ok().header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer")
-        .header("X-Robots-Tag", "noindex, nofollow").body(view);
+    return view;
   }
 
   /* ---------- Owner: corrections ---------- */
@@ -322,6 +327,16 @@ public class PassportController {
     if (problems.isEmpty()) return;
     throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, code, title, String.join(" ", problems),
         problems.stream().map(m -> new ApiProblem.FieldError(field, "invalid", m)).toList());
+  }
+
+  /** A day that exists: the 30th of February is a wrong form, not a record. */
+  private static LocalDate day(String date) {
+    try {
+      return LocalDate.parse(date);
+    } catch (DateTimeParseException e) {
+      throw new ApiProblem(HttpStatus.BAD_REQUEST, "validation", "Request is not valid", "One or more fields are invalid.",
+          List.of(new ApiProblem.FieldError("date", "invalid", "Not a valid date.")));
+    }
   }
 
   private static String who(Actor actor) {
