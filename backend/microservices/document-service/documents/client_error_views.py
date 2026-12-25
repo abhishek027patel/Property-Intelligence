@@ -32,6 +32,7 @@ def client_errors(request):
     report = report_of(request.data)
     if report is None:
         return Response(status=204)
-    # JSON keeps line breaks inside the text, so one report is always one line.
-    log.error("%s", json.dumps({"level": "error", "msg": "client error", "correlationId": request.headers.get("X-Correlation-Id"), **report}))
+    line = json.dumps({"level": "error", "msg": "client error", "correlationId": request.headers.get("X-Correlation-Id"), **report})
+    # One report is always one line, so nobody can forge another. JSON writes line breaks as \\n already; this makes sure.
+    log.error("%s", line.replace("\r", "").replace("\n", ""))
     return Response(status=202)
