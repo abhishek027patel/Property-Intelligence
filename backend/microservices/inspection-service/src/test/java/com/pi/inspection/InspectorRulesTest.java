@@ -60,7 +60,7 @@ class InspectorRulesTest {
           q.path("evidenceCount").asInt(), QaDecision.valueOf(q.path("decision").asString()), q.path("note").asString())));
       out.add(new JobState(j.path("id").asString(), "P", JobStatus.valueOf(j.path("status").asString()), PaymentStatus.PAID,
           j.path("scheduledAt").isNull() ? null : OffsetDateTime.parse(j.path("scheduledAt").asString()),
-          j.path("inspectorId").isNull() ? null : j.path("inspectorId").asString(), qa, List.of()));
+          j.path("inspectorId").isNull() ? null : j.path("inspectorId").asString(), qa, List.of(), null));
     });
     return out;
   }

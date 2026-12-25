@@ -6,6 +6,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -56,24 +57,7 @@ public class RazorpayGateway implements PaymentGateway {
     body.putObject("notify").put("sms", false).put("email", false);
     body.put("reminder_enable", false).put("expire_by", Instant.now().getEpochSecond() + 7 * 24 * 3600)
         .put("callback_url", in.callbackUrl()).put("callback_method", "get");
-    Long ticket = breaker.enter();
-    if (ticket == null) throw new GatewayError(504, "payment-provider-unreachable", "Payment provider did not respond", null);
-    HttpResponse<String> res;
-    boolean failed = true;
-    try {
-      res = http.send(HttpRequest.newBuilder(URI.create(baseUrl + "/v1/payment_links")).timeout(Duration.ofSeconds(20))
-          .header("content-type", "application/json")
-          .header("authorization", "Basic " + Base64.getEncoder().encodeToString((keyId + ":" + keySecret).getBytes(StandardCharsets.UTF_8)))
-          .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))).build(), HttpResponse.BodyHandlers.ofString());
-      failed = res.statusCode() >= 500 || res.statusCode() == 429;
-    } catch (IOException e) {
-      throw new GatewayError(504, "payment-provider-unreachable", "Payment provider did not respond", null);
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new GatewayError(504, "payment-provider-unreachable", "Payment provider did not respond", null);
-    } finally {
-      breaker.done(ticket, failed);
-    }
+    HttpResponse<String> res = post("/v1/payment_links", mapper.writeValueAsString(body));
     if (res.statusCode() / 100 != 2) {
       throw new GatewayError(502, "payment-provider-error", "Payment provider error",
           res.statusCode() == 401 ? "The payment provider rejected the API keys." : "The payment provider returned " + res.statusCode() + ".");
@@ -85,6 +69,33 @@ public class RazorpayGateway implements PaymentGateway {
       return new PaymentLink(data.get("id").asString(), data.get("short_url").asString(), expires);
     } catch (JacksonException e) {
       throw new GatewayError(502, "payment-provider-error", "Payment provider error", "Unexpected response.");
+    }
+  }
+
+  public void cancelPaymentLink(String linkId) {
+    int status = post("/v1/payment_links/" + URLEncoder.encode(linkId, StandardCharsets.UTF_8) + "/cancel", "").statusCode();
+    if (status / 100 != 2) throw new GatewayError(502, "payment-provider-error", "Payment provider error", "The payment link could not be cancelled (" + status + ").");
+  }
+
+  /** One call to the provider, through the circuit breaker and within a time limit. */
+  private HttpResponse<String> post(String path, String json) {
+    Long ticket = breaker.enter();
+    if (ticket == null) throw new GatewayError(504, "payment-provider-unreachable", "Payment provider did not respond", null);
+    boolean failed = true;
+    try {
+      HttpResponse<String> res = http.send(HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(20))
+          .header("content-type", "application/json")
+          .header("authorization", "Basic " + Base64.getEncoder().encodeToString((keyId + ":" + keySecret).getBytes(StandardCharsets.UTF_8)))
+          .POST(HttpRequest.BodyPublishers.ofString(json)).build(), HttpResponse.BodyHandlers.ofString());
+      failed = res.statusCode() >= 500 || res.statusCode() == 429;
+      return res;
+    } catch (IOException e) {
+      throw new GatewayError(504, "payment-provider-unreachable", "Payment provider did not respond", null);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new GatewayError(504, "payment-provider-unreachable", "Payment provider did not respond", null);
+    } finally {
+      breaker.done(ticket, failed);
     }
   }
 

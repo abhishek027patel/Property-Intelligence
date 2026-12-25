@@ -100,7 +100,7 @@ def paged(request, rows) -> tuple[list, dict[str, str]]:
     """Keyset paging as in the monolith (http/paging.ts): ?limit=1..1000 (default 100) and ?cursor=<last id>. The header
     X-Next-Cursor says that more may follow."""
     asked = re.match(r"-?\d+", request.query_params.get("limit", ""))
-    limit = min(max(int(asked[0]), 1), 1000) if asked else 100
+    limit = 100 if "limit" not in request.query_params else min(int(asked[0]), 1000) if asked and int(asked[0]) > 0 else 1000
     cursor = request.query_params.get("cursor", "")
     rows = rows.order_by("id")
     if re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", cursor):

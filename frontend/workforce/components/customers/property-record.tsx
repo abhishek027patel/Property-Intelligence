@@ -16,9 +16,9 @@ type Detail = {
   property: { id: string; title: string; location: string; type: string; source: string; intent: string; createdBy: string; createdAt: string; mergedInto?: string | null };
   customerName: string | null;
   reportPublished: boolean;
-  jobs: OpsJob[];
-  documents: StoredDocument[];
-  cases: SupportCase[];
+  jobs: Pick<OpsJob, "id" | "product" | "status" | "payment" | "requestedAt">[];
+  documents: Pick<StoredDocument, "id" | "type" | "status" | "reviewer">[];
+  cases: Pick<SupportCase, "id" | "subject" | "kind" | "status">[];
   duplicates: { id: string; score: number; property?: { title: string; source: string; createdBy: string } }[];
 };
 

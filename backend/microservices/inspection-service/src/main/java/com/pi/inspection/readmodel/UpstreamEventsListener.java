@@ -90,7 +90,8 @@ public class UpstreamEventsListener {
         if (pricingViews != null) pricingViews.save(new PricingView(pricing.toString()));
       }
       case "EvidenceStored" -> evidence.save(new EvidenceView(p.path("evidenceId").asString(), p.path("jobId").asString(),
-          p.path("checklistItemId").asString(), p.path("fileName").asString(), p.path("storedAt").asString(), p.path("createdBy").asString()));
+          p.path("checklistItemId").asString(), p.path("fileName").asString(), p.path("storedAt").asString(), p.path("createdBy").asString(),
+          p.hasNonNull("contentType") ? p.get("contentType").asString() : null));
       case "PropertiesMerged" -> {
         // Jobs follow the record that is kept (same customer only; property-service checked that).
         for (InspectionJob job : jobs.findByPropertyId(p.path("from").asString())) {

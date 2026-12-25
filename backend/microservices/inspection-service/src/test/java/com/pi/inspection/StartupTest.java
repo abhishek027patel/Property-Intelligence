@@ -65,7 +65,15 @@ class StartupTest {
          "unavailable":[{"from":"2027-01-01","to":"2027-01-02","reason":"Leave"}],"dailyCapacity":2}"""));
     assertThat(inspector.path("unavailable").get(0).path("from").asString()).isEqualTo("2027-01-01");
 
-    ok(200, call("operations", "ops", "POST", jobPath + "/actions", "{\"type\":\"MARK_PAID\"}"));
+    ok(422, call("operations", "ops", "POST", jobPath + "/actions", "{\"type\":\"MARK_PAID\"}"));
+    JsonNode paid = ok(201, call("operations", "ops", "POST", "/v1/admin/payments", "{\"jobId\":\"" + job.path("id").asString()
+        + "\",\"kind\":\"PAYMENT\",\"amountInr\":" + job.path("priceInr").asInt() + ",\"method\":\"UPI\",\"reference\":\"UTR-1\"}"));
+    assertThat(paid.path("record").path("id").asString()).matches("PAY-[0-9a-f]{32}");
+    assertThat(paid.path("job").path("payment").asString()).isEqualTo("PAID");
+    JsonNode wrong = ok(400, call("operations", "ops", "POST", jobPath + "/actions", "{\"type\":\"SCHEDULE\"}"));
+    assertThat(wrong.path("type").asString()).endsWith("/validation");
+    assertThat(wrong.path("errors").size()).isEqualTo(2);
+    assertThat(ok(200, call("operations", "ops", "GET", "/v1/ops/jobs?view=current", null)).size()).as("no sample jobs in a new database").isEqualTo(1);
     assertThat(call("operations", "ops", "POST", jobPath + "/actions", "{\"type\":\"NO_SUCH_ACTION\"}").statusCode()).isEqualTo(400);
     HttpResponse<String> scheduled = call("operations", "ops", "POST", jobPath + "/actions",
         "{\"type\":\"SCHEDULE\",\"inspectorId\":\"INS-90\",\"scheduledAt\":\"2027-01-05T10:00:00+05:30\"}");
@@ -78,6 +86,7 @@ class StartupTest {
     assertThat(stored.path("audit").get(0).path("at").asString()).matches("\\d{4}-\\d\\d-\\d\\dT.*");
     assertThat(java.time.OffsetDateTime.parse(stored.path("scheduledAt").asString()).toInstant()).isEqualTo(java.time.Instant.parse("2027-01-05T04:30:00Z"));
     assertThat(ok(200, call("operations", "ops", "GET", "/v1/ops/jobs?status=SCHEDULED", null)).size()).isEqualTo(1);
+    assertThat(stored.has("address")).as("the address is for the inspector's app").isFalse();
 
     assertThat(ok(200, call("inspector", "kc-ravi", "GET", "/v1/inspector/jobs", null)).size()).isEqualTo(1);
     assertThat(call("inspector", "kc-other", "GET", jobPath.replace("/ops/", "/inspector/") + "/checklist", null).statusCode()).isEqualTo(404);

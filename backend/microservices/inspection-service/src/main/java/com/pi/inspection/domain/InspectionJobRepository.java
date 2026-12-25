@@ -1,16 +1,28 @@
 package com.pi.inspection.domain;
 
 import com.pi.inspection.domain.JobState.JobStatus;
+import com.pi.inspection.domain.JobState.PaymentStatus;
+import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface InspectionJobRepository extends JpaRepository<InspectionJob, String> {
   List<InspectionJob> findAllByOrderByRequestedAtDesc();
-  List<InspectionJob> findByStatusOrderByRequestedAtDesc(JobStatus status);
+  List<InspectionJob> findByIdGreaterThanOrderByIdAsc(String after, Limit limit);
+  List<InspectionJob> findByStatusAndIdGreaterThanOrderByIdAsc(JobStatus status, String after, Limit limit);
+  List<InspectionJob> findByStatusOrderByIdAsc(JobStatus status);
+
+  /** Everything staff may still have to act on, however many, plus finished jobs requested since a day. */
+  @Query("select j from InspectionJob j where j.status not in :finished or j.payment = :refundDue or j.requestedAt >= :since order by j.requestedAt desc")
+  List<InspectionJob> current(@Param("finished") Collection<JobStatus> finished, @Param("refundDue") PaymentStatus refundDue, @Param("since") OffsetDateTime since);
   List<InspectionJob> findByPropertyId(String propertyId);
   List<InspectionJob> findByCustomerIdOrderByRequestedAtAsc(String customerId);
-  List<InspectionJob> findByPropertyIdAndStatusIn(String propertyId, java.util.Collection<JobStatus> statuses);
+  List<InspectionJob> findByPropertyIdAndStatusIn(String propertyId, Collection<JobStatus> statuses);
 
   /** Bookings that used an offer, for limits on uses (cancelled bookings do not count). */
-  long countByOfferIdAndStatusNot(String offerId, com.pi.inspection.domain.JobState.JobStatus status);
+  long countByOfferIdAndStatusNot(String offerId, JobStatus status);
 }

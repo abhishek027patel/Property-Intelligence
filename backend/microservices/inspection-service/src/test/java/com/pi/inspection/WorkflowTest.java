@@ -22,7 +22,7 @@ class WorkflowTest {
     return new JobState("J1", "P1", status, payment, null, null,
         List.of(new QaFindingReview("F1", "Damp", "MEDIUM", 3, QaDecision.PENDING, ""),
             new QaFindingReview("F2", "Panel", "LOW", 2, QaDecision.PENDING, "")),
-        List.of());
+        List.of(), null);
   }
 
   private static JobState ok(Workflow.Result r) {
@@ -71,6 +71,15 @@ class WorkflowTest {
     j = ok(Workflow.apply(j, new JobAction.SetQa("F1", QaDecision.CHANGES_REQUESTED, "Photo is blurred"), "qa", NOW));
     j = ok(Workflow.apply(j, new JobAction.ReturnToInspector("Retake photos"), "qa", NOW));
     assertThat(j.status()).isEqualTo(JobStatus.IN_PROGRESS);
+    assertThat(j.returned()).isEqualTo(new JobState.Returned(NOW, "Retake photos"));
+    assertThat(ok(Workflow.apply(j, new JobAction.Submit(), "inspector", LATER)).returned()).isNull();
+  }
+
+  @Test
+  void aPaymentAfterACancellationIsDueBackAtOnce() {
+    JobState paid = ok(Workflow.apply(job(JobStatus.CANCELLED, PaymentStatus.PENDING), new JobAction.MarkPaid(), "razorpay-webhook", NOW));
+    assertThat(paid.payment()).isEqualTo(PaymentStatus.REFUND_PENDING);
+    assertThat(paid.status()).isEqualTo(JobStatus.CANCELLED);
   }
 
   @Test

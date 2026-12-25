@@ -97,9 +97,10 @@ export function propertiesAdminRouter(deps: Deps) {
       property: stored.data,
       customerName: customerJobs[0]?.data.customerName ?? null,
       reportPublished: workspace !== null,
-      jobs: jobs.map((j) => j.data),
-      documents: docs.map((d) => d.data),
-      cases: cases.map((c) => c.data),
+      // What the page shows, not whole records with phone numbers and messages: those have their own pages and checks.
+      jobs: jobs.map(({ data: { id: jobId, product, status, payment, requestedAt } }) => ({ id: jobId, product, status, payment, requestedAt })),
+      documents: docs.map(({ data: { id: docId, type, status, reviewer } }) => ({ id: docId, type, status, reviewer })),
+      cases: cases.map(({ data: { id: caseId, subject, kind, status } }) => ({ id: caseId, subject, kind, status })),
       duplicates: duplicateCandidates(view(stored.data), all).slice(0, 20).map((d) => ({ ...d, property: all.find((p) => p.id === d.id) })),
     });
   });

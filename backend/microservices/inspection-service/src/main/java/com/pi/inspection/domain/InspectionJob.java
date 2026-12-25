@@ -1,5 +1,6 @@
 package com.pi.inspection.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.pi.inspection.domain.JobState.AuditEntry;
 import com.pi.inspection.domain.JobState.JobStatus;
 import com.pi.inspection.domain.JobState.PaymentStatus;
@@ -53,6 +54,10 @@ public class InspectionJob {
   @Column(name = "payment_link_id") private String paymentLinkId;
   @Column(name = "payment_link_url") private String paymentLinkUrl;
   @Column(name = "payment_link_expires_at") private OffsetDateTime paymentLinkExpiresAt;
+  /** The inspection is back with the inspector: when and why (null otherwise). */
+  @JdbcTypeCode(SqlTypes.JSON) @Column(columnDefinition = "jsonb") private JobState.Returned returned;
+  /** Money that does not fit the booking (paid twice, or too little): staff must return it or settle it. */
+  @JdbcTypeCode(SqlTypes.JSON) @Column(name = "payment_review", columnDefinition = "jsonb") private PaymentRules.Review paymentReview;
   @JdbcTypeCode(SqlTypes.JSON) @Column(nullable = false, columnDefinition = "jsonb") private List<QaFindingReview> qa = new ArrayList<>();
   @JdbcTypeCode(SqlTypes.JSON) @Column(nullable = false, columnDefinition = "jsonb") private List<AuditEntry> audit = new ArrayList<>();
   @Version private long version;
@@ -136,7 +141,7 @@ public class InspectionJob {
   }
 
   public JobState state() {
-    return new JobState(id, propertyId, status, payment, scheduledAt, inspectorId, List.copyOf(qa), List.copyOf(audit));
+    return new JobState(id, propertyId, status, payment, scheduledAt, inspectorId, List.copyOf(qa), List.copyOf(audit), returned);
   }
 
   public void apply(JobState next) {
@@ -146,7 +151,32 @@ public class InspectionJob {
     this.inspectorId = next.inspectorId();
     this.qa = new ArrayList<>(next.qa());
     this.audit = new ArrayList<>(next.audit());
+    this.returned = next.returned();
   }
+
+  public void setPaymentReview(PaymentRules.Review review) {
+    this.paymentReview = review;
+  }
+
+  /** An entry in the job's own trail for something that is not a workflow action. */
+  public void note(OffsetDateTime at, String actor, String action) {
+    this.audit = new ArrayList<>(audit);
+    this.audit.add(new AuditEntry(at, actor, action));
+  }
+
+  public JobState.Returned getReturned() { return returned; }
+  public PaymentRules.Review getPaymentReview() { return paymentReview; }
+
+  /** The offer the booking used, or null. */
+  public Map<String, Object> getOffer() {
+    if (offerId == null) return null;
+    Map<String, Object> offer = new java.util.LinkedHashMap<>();
+    offer.put("id", offerId);
+    offer.put("label", offerLabel);
+    offer.put("code", offerCode);
+    return offer;
+  }
+
 
   public String getId() { return id; }
   public String getPropertyId() { return propertyId; }
@@ -158,15 +188,15 @@ public class InspectionJob {
   public String getCustomerPhone() { return customerPhone; }
   public boolean isWhatsappOptIn() { return whatsappOptIn; }
   public String getAccessContact() { return accessContact; }
-  public String getAddress() { return address; }
-  public String getChecklistId() { return checklistId; }
+  @JsonIgnore public String getAddress() { return address; }
+  @JsonIgnore public String getChecklistId() { return checklistId; }
   public String getProduct() { return product; }
   public int getPriceInr() { return priceInr; }
   public int getListPriceInr() { return listPriceInr == null ? priceInr : listPriceInr; }
   public int getDiscountInr() { return discountInr; }
-  public String getOfferId() { return offerId; }
-  public String getOfferLabel() { return offerLabel; }
-  public String getOfferCode() { return offerCode; }
+  @JsonIgnore public String getOfferId() { return offerId; }
+  @JsonIgnore public String getOfferLabel() { return offerLabel; }
+  @JsonIgnore public String getOfferCode() { return offerCode; }
 
   /** Keeps what the booking was quoted, so later price changes never alter it. */
   public void applyQuote(int listPriceInr, int discountInr, Pricing.AppliedOffer offer) {

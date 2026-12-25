@@ -12,7 +12,9 @@ public record JobState(
     OffsetDateTime scheduledAt,
     String inspectorId,
     List<QaFindingReview> qa,
-    List<AuditEntry> audit) {
+    List<AuditEntry> audit,
+    /** Set while the inspection is back with the inspector after QA; null once it is submitted again. */
+    Returned returned) {
 
   public enum JobStatus { REQUESTED, SCHEDULED, IN_PROGRESS, SUBMITTED, QA_REVIEW, APPROVED, DELIVERED, CANCELLED }
 
@@ -27,4 +29,30 @@ public record JobState(
   }
 
   public record AuditEntry(OffsetDateTime at, String actor, String action) {}
+
+  public record Returned(OffsetDateTime at, String reason) {}
+
+  JobState with(JobStatus nextStatus) {
+    return new JobState(id, propertyId, nextStatus, payment, scheduledAt, inspectorId, qa, audit, returned);
+  }
+
+  JobState with(PaymentStatus nextPayment) {
+    return new JobState(id, propertyId, status, nextPayment, scheduledAt, inspectorId, qa, audit, returned);
+  }
+
+  JobState withSlot(OffsetDateTime at, String inspector) {
+    return new JobState(id, propertyId, status, payment, at, inspector, qa, audit, returned);
+  }
+
+  JobState withQa(List<QaFindingReview> next) {
+    return new JobState(id, propertyId, status, payment, scheduledAt, inspectorId, List.copyOf(next), audit, returned);
+  }
+
+  JobState withReturned(Returned next) {
+    return new JobState(id, propertyId, status, payment, scheduledAt, inspectorId, qa, audit, next);
+  }
+
+  JobState withAudit(List<AuditEntry> next) {
+    return new JobState(id, propertyId, status, payment, scheduledAt, inspectorId, qa, List.copyOf(next), returned);
+  }
 }

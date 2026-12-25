@@ -195,6 +195,7 @@ def complete_upload(evidence_id: str, response: Response, actor: Actor = Depends
     session.add(OutboxEvent(event_type="EvidenceStored", aggregate_id=evidence_id, payload={
         "evidenceId": evidence_id, "jobId": item.job_id, "checklistItemId": item.checklist_item_id, "fileName": item.file_name,
         "storedAt": item.stored_at.isoformat(), "createdBy": item.created_by, "sha256": item.sha256,
+        "contentType": item.content_type,
     }))
     session.commit()
     file.done()

@@ -35,7 +35,7 @@ public class PropertyController {
     if (!actor.is("customer") && !actor.is("operations") && !actor.is("platform_admin")) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this role");
     }
-    Property property = service.create(request, actor.id(), actor.name());
+    Property property = service.create(request, actor);
     return ResponseEntity.created(URI.create("/v1/properties/" + property.getId() + "/workspace")).body(PropertyResponse.from(property));
   }
 
@@ -65,7 +65,7 @@ public class PropertyController {
     return actor.can("jobs.view") || property.getCreatedBy().equals(actor.id());
   }
 
-  private static ResponseStatusException notFound(String what) {
-    return new ResponseStatusException(HttpStatus.NOT_FOUND, what + " was not found.");
+  private static ApiProblem notFound(String what) {
+    return ApiProblem.notFound(what);
   }
 }

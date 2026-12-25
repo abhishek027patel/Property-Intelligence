@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Job workflow rules — a direct port of frontend/figma/lib/operations/workflow.ts with the same tests.
+ * Job workflow rules — a direct port of packages/domain/src/job-workflow.ts with the same tests.
  * Payment before scheduling; every finding approved before report approval; cancel only before start;
  * cancelling a paid job creates a pending refund.
  */
@@ -27,9 +27,14 @@ public final class Workflow {
 
   public static Result apply(JobState job, JobAction action, String actor, OffsetDateTime at) {
     return switch (action) {
-      case JobAction.MarkPaid a -> job.payment() != PaymentStatus.PENDING
-          ? new Fail("Payment is not pending.")
-          : ok(job, actor, at, "Payment recorded", "PaymentCaptured", job.status(), PaymentStatus.PAID, job.scheduledAt(), job.inspectorId(), job.qa());
+      case JobAction.MarkPaid a -> {
+        if (job.payment() != PaymentStatus.PENDING) yield new Fail("Payment is not pending.");
+        // The link can still be paid after a cancellation: the money is due back at once.
+        if (job.status() == JobStatus.CANCELLED) {
+          yield ok(job.with(PaymentStatus.REFUND_PENDING), actor, at, "Payment received after cancellation; refund due", "RefundStarted");
+        }
+        yield ok(job.with(PaymentStatus.PAID), actor, at, "Payment recorded", "PaymentCaptured");
+      }
 
       case JobAction.Schedule a -> {
         if (job.status() != JobStatus.REQUESTED && job.status() != JobStatus.SCHEDULED) yield new Fail("Only requested or scheduled jobs can be (re)scheduled.");
@@ -37,22 +42,22 @@ public final class Workflow {
         if (a.inspectorId() == null || a.inspectorId().isBlank()) yield new Fail("Choose an inspector.");
         if (a.scheduledAt() == null) yield new Fail("Choose a valid date and time.");
         if (a.scheduledAt().isBefore(at)) yield new Fail("The inspection time is in the past.");
-        yield ok(job, actor, at, "Scheduled with " + a.inspectorId() + " for " + a.scheduledAt(), "InspectionScheduled",
-            JobStatus.SCHEDULED, job.payment(), a.scheduledAt(), a.inspectorId(), job.qa());
+        yield ok(job.with(JobStatus.SCHEDULED).withSlot(a.scheduledAt(), a.inspectorId()), actor, at,
+            "Scheduled with " + a.inspectorId() + " for " + a.scheduledAt(), "InspectionScheduled");
       }
 
       case JobAction.Start a -> job.status() != JobStatus.SCHEDULED
           ? new Fail("Only scheduled jobs can start.")
-          : status(job, actor, at, "Inspection started", "InspectionStarted", JobStatus.IN_PROGRESS);
+          : ok(job.with(JobStatus.IN_PROGRESS), actor, at, "Inspection started", "InspectionStarted");
 
       case JobAction.Submit a -> job.status() != JobStatus.IN_PROGRESS
           ? new Fail("Only jobs in progress can be submitted.")
-          : status(job, actor, at, "Inspection submitted", "InspectionSubmitted", JobStatus.SUBMITTED);
+          : ok(job.with(JobStatus.SUBMITTED).withReturned(null), actor, at, "Inspection submitted", "InspectionSubmitted");
 
       case JobAction.BeginQa a -> job.status() != JobStatus.SUBMITTED
           ? new Fail("QA starts after the inspector submits.")
-          : ok(job, actor, at, "QA review started", "QaReviewStarted", JobStatus.QA_REVIEW, job.payment(), job.scheduledAt(), job.inspectorId(),
-              job.qa().stream().map(f -> f.withDecision(QaDecision.PENDING, "")).toList());
+          : ok(job.with(JobStatus.QA_REVIEW).withQa(job.qa().stream().map(f -> f.withDecision(QaDecision.PENDING, "")).toList()), actor, at,
+              "QA review started", "QaReviewStarted");
 
       case JobAction.SetQa a -> {
         if (job.status() != JobStatus.QA_REVIEW) yield new Fail("Findings can only be reviewed during QA.");
@@ -60,54 +65,49 @@ public final class Workflow {
         String note = a.note() == null ? "" : a.note().trim();
         if (a.decision() == QaDecision.CHANGES_REQUESTED && note.isEmpty()) yield new Fail("Say what needs to change.");
         List<QaFindingReview> qa = job.qa().stream().map(f -> f.findingId().equals(a.findingId()) ? f.withDecision(a.decision(), note) : f).toList();
-        yield ok(job, actor, at, "QA " + a.decision().name().toLowerCase().replace('_', ' ') + ": " + a.findingId(), "FindingReviewed",
-            job.status(), job.payment(), job.scheduledAt(), job.inspectorId(), qa);
+        yield ok(job.withQa(qa), actor, at, "QA " + a.decision().name().toLowerCase().replace('_', ' ') + ": " + a.findingId(), "FindingReviewed");
       }
 
       case JobAction.Approve a -> {
         if (job.status() != JobStatus.QA_REVIEW) yield new Fail("Only jobs in QA review can be approved.");
         if (!qaComplete(job)) yield new Fail("Approve every finding first.");
-        yield status(job, actor, at, "Report approved", "ReportApproved", JobStatus.APPROVED);
+        yield ok(job.with(JobStatus.APPROVED), actor, at, "Report approved", "ReportApproved");
       }
 
       case JobAction.ReturnToInspector a -> {
         if (job.status() != JobStatus.QA_REVIEW) yield new Fail("Only jobs in QA review can be returned.");
         if (job.qa().stream().noneMatch(f -> f.decision() == QaDecision.CHANGES_REQUESTED)) yield new Fail("Request changes on at least one finding first.");
         if (a.reason() == null || a.reason().isBlank()) yield new Fail("Add a reason for the inspector.");
-        yield status(job, actor, at, "Returned to inspector: " + a.reason().trim(), "InspectionReturned", JobStatus.IN_PROGRESS);
+        yield ok(job.with(JobStatus.IN_PROGRESS).withReturned(new JobState.Returned(at, a.reason().trim())), actor, at,
+            "Returned to inspector: " + a.reason().trim(), "InspectionReturned");
       }
 
       case JobAction.Deliver a -> job.status() != JobStatus.APPROVED
           ? new Fail("Only approved reports can be delivered.")
-          : status(job, actor, at, "Report delivered to customer", "ReportDelivered", JobStatus.DELIVERED);
+          : ok(job.with(JobStatus.DELIVERED), actor, at, "Report delivered to customer", "ReportDelivered");
 
       case JobAction.Cancel a -> {
         if (job.status() != JobStatus.REQUESTED && job.status() != JobStatus.SCHEDULED) yield new Fail("Jobs can only be cancelled before the inspection starts.");
         if (a.reason() == null || a.reason().isBlank()) yield new Fail("Add a cancellation reason.");
-        PaymentStatus payment = job.payment() == PaymentStatus.PAID ? PaymentStatus.REFUND_PENDING : job.payment();
-        yield ok(job, actor, at, "Cancelled: " + a.reason().trim(), "InspectionCancelled", JobStatus.CANCELLED, payment, job.scheduledAt(), job.inspectorId(), job.qa());
+        JobState next = job.payment() == PaymentStatus.PAID ? job.with(PaymentStatus.REFUND_PENDING) : job;
+        yield ok(next.with(JobStatus.CANCELLED), actor, at, "Cancelled: " + a.reason().trim(), "InspectionCancelled");
       }
 
       case JobAction.StartRefund a -> {
         if (job.payment() != PaymentStatus.PAID) yield new Fail("Only paid jobs can be refunded.");
         if (a.reason() == null || a.reason().isBlank()) yield new Fail("Add the reason for the refund.");
-        yield ok(job, actor, at, "Refund approved: " + a.reason().trim(), "RefundStarted", job.status(), PaymentStatus.REFUND_PENDING, job.scheduledAt(), job.inspectorId(), job.qa());
+        yield ok(job.with(PaymentStatus.REFUND_PENDING), actor, at, "Refund approved: " + a.reason().trim(), "RefundStarted");
       }
 
       case JobAction.MarkRefunded a -> job.payment() != PaymentStatus.REFUND_PENDING
           ? new Fail("No refund is pending.")
-          : ok(job, actor, at, "Refund completed", "RefundCompleted", job.status(), PaymentStatus.REFUNDED, job.scheduledAt(), job.inspectorId(), job.qa());
+          : ok(job.with(PaymentStatus.REFUNDED), actor, at, "Refund completed", "RefundCompleted");
     };
   }
 
-  private static Result status(JobState job, String actor, OffsetDateTime at, String action, String event, JobStatus status) {
-    return ok(job, actor, at, action, event, status, job.payment(), job.scheduledAt(), job.inspectorId(), job.qa());
-  }
-
-  private static Result ok(JobState job, String actor, OffsetDateTime at, String action, String event, JobStatus status, PaymentStatus payment,
-      OffsetDateTime scheduledAt, String inspectorId, List<QaFindingReview> qa) {
-    List<AuditEntry> audit = new ArrayList<>(job.audit());
+  private static Result ok(JobState next, String actor, OffsetDateTime at, String action, String event) {
+    List<AuditEntry> audit = new ArrayList<>(next.audit());
     audit.add(new AuditEntry(at, actor, action));
-    return new Ok(new JobState(job.id(), job.propertyId(), status, payment, scheduledAt, inspectorId, List.copyOf(qa), List.copyOf(audit)), event);
+    return new Ok(next.withAudit(audit), event);
   }
 }

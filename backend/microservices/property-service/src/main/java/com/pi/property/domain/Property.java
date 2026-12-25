@@ -1,5 +1,6 @@
 package com.pi.property.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -62,7 +63,7 @@ public class Property {
   }
 
   public String getMergedInto() { return mergedInto; }
-  public String getCreatedByName() { return createdByName; }
+  @JsonIgnore public String getCreatedByName() { return createdByName; }
   public String getId() { return id; }
   public String getTitle() { return title; }
   public String getType() { return type; }

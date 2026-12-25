@@ -13,14 +13,20 @@ import com.pi.inspection.domain.InspectorProfile;
 import com.pi.inspection.domain.InspectorProfileRepository;
 import com.pi.inspection.domain.JobAction;
 import com.pi.inspection.domain.JobState.JobStatus;
+import com.pi.inspection.domain.JobState.QaDecision;
+import com.pi.inspection.readmodel.EvidenceView;
+import com.pi.inspection.readmodel.EvidenceViewRepository;
 import com.pi.inspection.security.Actor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,12 +59,27 @@ public class InspectorAppController {
 
   /** The job as the inspector app needs it (InspectionJob in packages/domain/src/inspection.ts). */
   public record InspectorJob(String id, String propertyId, String propertyTitle, String address, OffsetDateTime scheduledAt,
-      String accessContact, String customerNotes, String checklistId) {
+      String accessContact, String customerNotes, String checklistId, ReturnedWork returned) {
     static InspectorJob of(InspectionJob j) {
       return new InspectorJob(j.getId(), j.getPropertyId(), j.getPropertyTitle(), j.getAddress(), j.getScheduledAt(),
-          j.getAccessContact().isEmpty() ? "Operations will share access details" : j.getAccessContact(), j.getCustomerNotes(), j.getChecklistId());
+          j.getAccessContact().isEmpty() ? "Operations will share access details" : j.getAccessContact(), j.getCustomerNotes(), j.getChecklistId(), ReturnedWork.of(j));
     }
   }
+
+  public record Change(String title, String note) {}
+
+  /** What the inspector has to correct (returnedWork in inspection-handoff.ts); null when the inspection is not back with them. */
+  public record ReturnedWork(OffsetDateTime at, String reason, List<Change> changes) {
+    static ReturnedWork of(InspectionJob j) {
+      if (j.getStatus() != JobStatus.IN_PROGRESS || j.getReturned() == null) return null;
+      return new ReturnedWork(j.getReturned().at(), j.getReturned().reason(),
+          j.getQa().stream().filter(q -> q.decision() == QaDecision.CHANGES_REQUESTED).map(q -> new Change(q.title(), q.note())).toList());
+    }
+  }
+
+  /** The draft, and what QA asked to change. */
+  public record DraftView(String jobId, String checkedInAt, Map<String, InspectionDraft.ItemResult> results, List<InspectionDraft.Room> rooms,
+      String submittedAt, String updatedAt, ReturnedWork returned) {}
 
   @GetMapping("/v1/inspector/jobs")
   public List<InspectorJob> list(HttpServletRequest request) {
@@ -75,10 +96,11 @@ public class InspectorAppController {
   }
 
   @GetMapping("/v1/inspector/jobs/{jobId}/draft")
-  public InspectionDraft draft(@PathVariable String jobId, HttpServletRequest request) {
+  public DraftView draft(@PathVariable String jobId, HttpServletRequest request) {
     InspectionJob job = own(inspector(request), jobId);
     InspectionDraft draft = drafts.findById(jobId).map(DraftRecord::getBody).orElseThrow(() -> ApiProblem.notFound("Draft for " + jobId));
-    return closed(job, draft) ? draft : draft.notSubmitted();
+    return new DraftView(draft.jobId(), draft.checkedInAt(), draft.results(), draft.rooms(), closed(job, draft) ? draft.submittedAt() : null,
+        draft.updatedAt(), ReturnedWork.of(job));
   }
 
   @PutMapping("/v1/inspector/jobs/{jobId}/draft")
@@ -87,9 +109,9 @@ public class InspectorAppController {
     InspectionJob job = own(inspector(request), jobId);
     if (!jobId.equals(draft.jobId())) throw new ApiProblem(HttpStatus.BAD_REQUEST, "job-mismatch", "Draft belongs to another job", null);
     DraftRecord current = drafts.findById(jobId).orElse(null);
-    if (current != null && closed(job, current.getBody())) throw conflict("This inspection was already submitted.");
+    if (current != null && closed(job, current.getBody())) throw ApiProblem.conflict("This inspection was already submitted.");
     if (current != null && OffsetDateTime.parse(current.getBody().updatedAt()).isAfter(OffsetDateTime.parse(draft.updatedAt()))) {
-      throw conflict("The server has a newer version of this draft. Download it before saving.");
+      throw ApiProblem.conflict("The server has a newer version of this draft. Download it before saving.");
     }
     DraftRecord record = current == null ? new DraftRecord(draft.notSubmitted()) : current;
     record.set(draft.notSubmitted());
@@ -102,7 +124,7 @@ public class InspectorAppController {
     Actor actor = inspector(request);
     InspectionJob job = own(actor, jobId);
     DraftRecord stored = drafts.findById(jobId).orElseThrow(() -> ApiProblem.notFound("Draft for " + jobId));
-    if (closed(job, stored.getBody())) throw conflict("This inspection was already submitted.");
+    if (closed(job, stored.getBody())) throw ApiProblem.conflict("This inspection was already submitted.");
     List<Checklist.Item> checklist = checklistFor(job);
     InspectionRules.SubmissionCheck check = InspectionRules.checkSubmission(stored.getBody(), checklist);
     if (!check.ready()) {
@@ -114,12 +136,60 @@ public class InspectorAppController {
       throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "inspection-incomplete", "Inspection is not complete",
           check.incomplete().size() + " items need attention.", errors);
     }
-    InspectionJob submitted = jobService.apply(jobId, new JobAction.Submit(), actor.name().isEmpty() ? actor.id() : actor.name());
+    checkPhotos(jobId, stored.getBody(), checklist);
+    InspectionJob submitted = jobService.apply(jobId, new JobAction.Submit(), actor.id());
     stored.set(stored.getBody().submitted(OffsetDateTime.now().toString()));
     drafts.save(stored);
     // QA reviews what the inspector recorded: one item per issue (or one "confirm coverage" item).
     submitted.setQa(InspectionRules.qaItems(stored.getBody(), checklist));
     return jobs.save(submitted);
+  }
+
+  private EvidenceViewRepository evidence;
+  private long waitMs;
+
+  /** The files that arrived; set by Spring, absent in older unit tests. */
+  @Autowired(required = false)
+  void setEvidence(EvidenceViewRepository evidence, @Value("${app.evidence.wait-ms:6000}") long waitMs) {
+    this.evidence = evidence;
+    this.waitMs = waitMs;
+  }
+
+  /**
+   * Evidence is a stored file, not a number an app sends: each photo must have arrived, for this job and this item.
+   * evidence-service tells us through an event, so one that was uploaded a moment ago gets a few seconds to show up.
+   */
+  private void checkPhotos(String jobId, InspectionDraft draft, List<Checklist.Item> checklist) {
+    if (evidence == null) return;
+    long until = System.currentTimeMillis() + waitMs;
+    List<ApiProblem.FieldError> missing;
+    while (!(missing = lostPhotos(jobId, draft, checklist)).isEmpty() && System.currentTimeMillis() < until) {
+      try {
+        Thread.sleep(500);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        break;
+      }
+    }
+    if (!missing.isEmpty()) {
+      throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "photo-not-stored", "Some photos are missing",
+          missing.stream().map(ApiProblem.FieldError::message).collect(Collectors.joining(" ")), missing);
+    }
+  }
+
+  private List<ApiProblem.FieldError> lostPhotos(String jobId, InspectionDraft draft, List<Checklist.Item> checklist) {
+    Map<String, String> photos = evidence.findByJobIdOrderByStoredAtAscIdAsc(jobId).stream()
+        .collect(Collectors.toMap(EvidenceView::getId, EvidenceView::getChecklistItemId));
+    List<ApiProblem.FieldError> missing = new ArrayList<>();
+    for (Checklist.Item item : checklist) {
+      InspectionDraft.ItemResult r = draft.results().get(item.id());
+      long lost = r == null ? 0 : r.photoEvidenceIds().stream().filter(e -> !item.id().equals(photos.get(e))).count();
+      if (lost == 0) continue;
+      String them = lost == 1 ? "it" : "them";
+      missing.add(new ApiProblem.FieldError("results." + item.id(), "photo-not-stored", item.label() + ": " + (lost == 1 ? "a photo is" : lost + " photos are")
+          + " not on the server. Remove " + them + " and take " + them + " again."));
+    }
+    return missing;
   }
 
   /** Submitted and still closed: a job in progress with a submitted draft was sent back by QA, so it is open again. */
@@ -128,11 +198,7 @@ public class InspectorAppController {
   }
 
   private Actor inspector(HttpServletRequest request) {
-    Actor actor = Actor.from(request);
-    if (!actor.can("inspector_app.use") && !actor.can("jobs.view")) {
-      throw new ApiProblem(HttpStatus.FORBIDDEN, "forbidden", "Not allowed for this role", "Needs inspector_app.use.");
-    }
-    return actor;
+    return Actor.from(request).requireAny("inspector_app.use", "jobs.view");
   }
 
   /** Profile ids of the signed-in inspector, or null for staff who see every job. */
@@ -152,9 +218,5 @@ public class InspectorAppController {
   private List<Checklist.Item> checklistFor(InspectionJob job) {
     return checklists.findById(job.getChecklistId()).map(ChecklistRecord::getBody).map(Checklist::items)
         .orElseThrow(() -> new IllegalStateException("Checklist " + job.getChecklistId() + " is missing"));
-  }
-
-  private static ApiProblem conflict(String detail) {
-    return new ApiProblem(HttpStatus.CONFLICT, "conflict", "Not allowed in the current state", detail);
   }
 }

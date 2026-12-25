@@ -16,7 +16,8 @@ public sealed record AuditRecord(
     string Id, string At, string ActorId, string ActorName, string Action, string EntityType, string EntityId,
     JsonElement? Before, JsonElement? After, string? CorrelationId);
 
-public sealed record AuditDetail(string Action, string EntityType, string EntityId, JsonElement? Before, JsonElement? After);
+public sealed record AuditDetail(string Action, string EntityType, string EntityId, JsonElement? Before, JsonElement? After,
+    string? ActorId = null, string? ActorName = null);
 
 public sealed record AuditQuery(string? ActorId, string? EntityType, string? EntityId, string? Text, string? From, string? To, int Limit)
 {
@@ -83,7 +84,7 @@ public static class Audit
             var entityType = Str("entityType");
             var entityId = Str("entityId");
             if (action is null || entityType is null || entityId is null) return null;
-            return new AuditDetail(action, entityType, entityId, Json("before"), Json("after"));
+            return new AuditDetail(action, entityType, entityId, Json("before"), Json("after"), Str("actorId"), Str("actorName"));
         }
         catch (Exception e) when (e is FormatException or JsonException or ArgumentException)
         {
@@ -98,7 +99,7 @@ public static class Audit
         var actorName = ctx.Request.Headers["X-Actor-Name"].ToString();
         return new AuditRecord(
             Guid.NewGuid().ToString(), Format(DateTimeOffset.UtcNow),
-            actorId.Length > 0 ? actorId : "anonymous", actorName.Length > 0 ? actorName : actorId.Length > 0 ? actorId : "anonymous",
+            actorId.Length > 0 ? actorId : detail?.ActorId ?? "anonymous", actorName.Length > 0 ? actorName : actorId.Length > 0 ? actorId : detail?.ActorName ?? "anonymous",
             detail?.Action ?? $"{ctx.Request.Method} {path}", detail?.EntityType ?? "request", detail?.EntityId ?? path,
             detail?.Before, detail?.After, ctx.Request.Headers["X-Correlation-Id"].ToString() is { Length: > 0 } c ? c : null);
     }
@@ -126,7 +127,11 @@ public static class Audit
             if (!write || ctx.Response.StatusCode >= 400 || ctx.Response.Headers.ContainsKey("Idempotent-Replay")) return;
             var path = ctx.Request.Path.Value ?? "";
             if (!path.StartsWith("/v1/", StringComparison.Ordinal)) return;
-            var record = Record(ctx, ctx.Items[DetailItem] as AuditDetail ?? fromService);
+            var detail = ctx.Items[DetailItem] as AuditDetail ?? fromService;
+            // Signed uploads and the payment provider's calls have no signed-in person. They are written down when the
+            // service says what happened and in whose name (the payment gateway), as in the monolith.
+            if (detail is null && ctx.Request.Headers["X-Actor-Id"].ToString().Length == 0) return;
+            var record = Record(ctx, detail);
             try
             {
                 await log.Append(record);

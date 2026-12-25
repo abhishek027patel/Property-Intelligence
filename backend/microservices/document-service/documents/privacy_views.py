@@ -22,7 +22,6 @@ from .support_rules import customer_view
 from .support_views import now, require, require_customer
 from .views import Problem, handled, not_found, paged, parsed
 
-
 NOT_KEPT_YET = ("passportEntries", "quoteRequests", "vendorProjects", "devices", "passportLinks", "passportCorrections", "reportCorrections",
                 "designs", "designPhotos", "designImagesMade", "purchaseFigures")
 
