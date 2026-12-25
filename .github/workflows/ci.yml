@@ -320,6 +320,13 @@ jobs:
       fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.changes.outputs.java) }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: pi, POSTGRES_PASSWORD: pi, POSTGRES_DB: startup }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U pi" --health-interval 5s --health-timeout 3s --health-retries 10
+    env: { STARTUP_TEST: "true", DATABASE_URL: "jdbc:postgresql://localhost:5432/startup" }
     defaults:
       run:
         working-directory: backend/microservices/${{ matrix.service }}
