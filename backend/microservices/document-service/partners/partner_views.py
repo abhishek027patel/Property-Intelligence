@@ -244,18 +244,20 @@ def partner_lead(request, actor: Actor, request_id: str):
 def partner_lead_photo(request, actor: Actor, request_id: str, evidence_id: str):
     need_role(actor, "vendor")
     vendor, row = lead_for(actor, request_id, "Photo")
-    if not any(e["id"] == evidence_id for e in row.body["sharedEvidence"]):
+    # From here on the id we stored, never the one in the address: it becomes part of a request to another service.
+    photo_id = next((e["id"] for e in row.body["sharedEvidence"] if e["id"] == evidence_id), None)
+    if photo_id is None:
         raise not_found("Photo")
     standing = rules.standing_problem(vendor.body, row.body["category"], today())
     if standing:
         raise Problem(403, "not-approved", "Photos are not available", standing)
     try:  # evidence-service says where the photo is; the file storage is the same one
-        photo = internal_client.call("evidence", "GET", f"/internal/evidence/{in_address(evidence_id, safe='')}/file", timeout=10)
+        photo = internal_client.call("evidence", "GET", f"/internal/evidence/{in_address(photo_id, safe='')}/file", timeout=10)
     except Refused as e:
         if e.status == 404:
             raise not_found("Photo") from e
         raise
-    return stream(photo["objectKey"], photo["contentType"], evidence_id)
+    return stream(photo["objectKey"], photo["contentType"], photo_id)
 
 
 @api_view(["POST"])
@@ -379,7 +381,7 @@ def customer_accept_quote(request, actor: Actor, request_id: str):
     # Asked before anything is held: another service may take a moment.
     booking = {}
     if seen.property_id:
-        booking = internal_client.call("inspection", "GET", f"/internal/customers/{in_address(actor.id, safe='')}/properties/{in_address(seen.property_id, safe='')}/contact", timeout=10)
+        booking = internal_client.call("inspection", "GET", f"/internal/customers/{in_address(seen.customer_id, safe='')}/properties/{in_address(seen.property_id, safe='')}/contact", timeout=10)
     with transaction.atomic(using=PARTNERS):
         row, at = own_request(actor, request_id), now()
         chosen = Quote.objects.filter(id=body["quoteId"]).first()

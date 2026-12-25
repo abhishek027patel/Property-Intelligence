@@ -628,6 +628,7 @@ export async function scenario(step) {
   await step("POST /v1/properties/{lotusB}/quote-requests", { as: other, body: ask, expect: 201, save: { lotusAsk: "id" }, note: "on the double" });
   await step("POST /v1/partner/leads/{lotusAsk}/quotes", { as: vendor, body: offer, expect: 201, save: { lotusQuote: "id" }, note: "on the double" });
   await step("POST /v1/quote-requests/{lotusAsk}/accept", { as: other, body: { quoteId: "{lotusQuote}", phone: "+919811111111" }, expect: 201, save: { lotusProject: "id" }, note: "without a booking" });
+  await new Promise((r) => setTimeout(r, 6_000)); // the services count what a merge moves from each other's events; staff are never this quick
   await step("GET /v1/admin/properties/{lotusA}", { as: ops, expect: 200, note: "with a possible double" });
   await step("POST /v1/admin/properties/{lotusB}/merge", { as: ops, body: { into: "{pid}" }, expect: 422, note: "across customers" });
   await step("POST /v1/admin/properties/{lotusB}/merge", { as: ops, body: { into: "{lotusA}" }, expect: 200 });
