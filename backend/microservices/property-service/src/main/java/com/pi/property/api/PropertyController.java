@@ -1,5 +1,6 @@
 package com.pi.property.api;
 
+import com.pi.property.audit.AuditDetail;
 import com.pi.property.domain.Property;
 import com.pi.property.security.Actor;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,6 +37,7 @@ public class PropertyController {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this role");
     }
     Property property = service.create(request, actor);
+    AuditDetail.describe("Property added", "property", property.getId(), null, null);
     return ResponseEntity.created(URI.create("/v1/properties/" + property.getId() + "/workspace")).body(PropertyResponse.from(property));
   }
 

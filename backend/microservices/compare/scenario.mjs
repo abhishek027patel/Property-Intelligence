@@ -346,6 +346,7 @@ export async function scenario(step) {
   await step("GET /v1/admin/integrations", { as: ops, note: "operations" });
   await step("GET /v1/admin/audit?entityId={job}", { as: security, expect: 200, note: "of one job" });
   await step("GET /v1/admin/audit?limit=5", { as: security, expect: 200, note: "the last five" });
+  await step("GET /v1/admin/audit?limit=1000", { as: security, expect: 200, note: "the whole log" });
   await step("GET /v1/admin/audit", { as: asha, expect: 403 });
   await step("POST /v1/admin/audit/export", { as: security, body: { entityId: "{pid}" }, expect: 200 });
   await step("POST /v1/admin/audit/export", { as: ops, body: {}, expect: 403 });

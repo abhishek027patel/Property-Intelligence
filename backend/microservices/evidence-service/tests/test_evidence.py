@@ -246,3 +246,20 @@ def test_clamav_answers():
         with pytest.raises(UploadRefused):
             clam.scan(b"abc")
         server.shutdown()
+
+
+def test_a_failing_consumer_starts_again():
+    import threading
+
+    from app.kafka import keep_running
+
+    stop, runs = threading.Event(), []
+
+    def work():
+        runs.append(1)
+        if len(runs) == 3:
+            stop.set()
+        raise RuntimeError("database away")
+
+    keep_running(work, stop, pause=0)
+    assert len(runs) == 3
