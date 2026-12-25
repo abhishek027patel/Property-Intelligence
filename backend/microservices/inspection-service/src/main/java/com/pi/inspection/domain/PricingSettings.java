@@ -1,7 +1,7 @@
 package com.pi.inspection.domain;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.readmodel.PricingView;
 import com.pi.inspection.readmodel.PricingViewRepository;
 import org.springframework.stereotype.Component;
@@ -21,7 +21,7 @@ public class PricingSettings {
     return views.findById(PricingView.ID).map(v -> {
       try {
         return Pricing.Settings.from(mapper.readTree(v.getBody()));
-      } catch (JsonProcessingException e) {
+      } catch (JacksonException e) {
         throw new IllegalStateException("The stored pricing settings are not JSON", e);
       }
     }).orElseGet(Pricing.Settings::defaults);

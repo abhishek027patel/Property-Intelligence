@@ -1,6 +1,6 @@
 package com.pi.inspection.api;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.pi.inspection.domain.InspectionJobRepository;
 import com.pi.inspection.domain.InspectorProfile;
 import com.pi.inspection.domain.InspectorProfileRepository;

@@ -2,9 +2,9 @@ package com.pi.inspection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.Checklist;
 import com.pi.inspection.domain.InspectionDraft;
 import com.pi.inspection.domain.InspectionRules;
@@ -40,7 +40,7 @@ class InspectionRulesTest {
 
   @TestFactory
   Stream<DynamicTest> checkSubmission() {
-    return cases("checkSubmission").map(c -> DynamicTest.dynamicTest(c.path("name").asText(), () -> {
+    return cases("checkSubmission").map(c -> DynamicTest.dynamicTest(c.path("name").asString(), () -> {
       JsonNode actual = MAPPER.valueToTree(InspectionRules.checkSubmission(draft(c), CHECKLIST));
       assertThat(actual).isEqualTo(c.path("expected"));
     }));
@@ -48,7 +48,7 @@ class InspectionRulesTest {
 
   @TestFactory
   Stream<DynamicTest> qaItemsFromInspection() {
-    return cases("qaItemsFromInspection").map(c -> DynamicTest.dynamicTest(c.path("name").asText(), () -> {
+    return cases("qaItemsFromInspection").map(c -> DynamicTest.dynamicTest(c.path("name").asString(), () -> {
       JsonNode actual = MAPPER.valueToTree(InspectionRules.qaItems(draft(c), CHECKLIST));
       assertThat(actual).isEqualTo(c.path("expected"));
     }));

@@ -16,6 +16,10 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  # Jackson 3 changed defaults: a missing number would be refused instead of 0, properties would be sorted. The API and the
+  # JSON already stored keep the behaviour they were written for.
+  jackson:
+    use-jackson2-defaults: true
   kafka:
     bootstrap-servers: ${KAFKA_BROKERS:localhost:9092}
     producer:

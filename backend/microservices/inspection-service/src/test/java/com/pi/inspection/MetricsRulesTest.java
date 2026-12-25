@@ -2,8 +2,8 @@ package com.pi.inspection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.JobState.AuditEntry;
 import com.pi.inspection.domain.JobState.JobStatus;
 import com.pi.inspection.domain.JobState.PaymentStatus;
@@ -24,16 +24,16 @@ class MetricsRulesTest {
   @TestFactory
   Stream<DynamicTest> dashboardMetrics() throws Exception {
     JsonNode vectors = MAPPER.readTree(Path.of("..", "..", "..", "packages", "domain", "test", "vectors", "records.json").toFile());
-    return StreamSupport.stream(vectors.path("dashboardMetrics").spliterator(), false).map(c -> DynamicTest.dynamicTest(c.path("name").asText(), () -> {
+    return StreamSupport.stream(vectors.path("dashboardMetrics").spliterator(), false).map(c -> DynamicTest.dynamicTest(c.path("name").asString(), () -> {
       List<MetricsRules.Job> jobs = new ArrayList<>();
       for (JsonNode j : c.path("jobs")) {
         List<AuditEntry> audit = new ArrayList<>();
-        j.path("audit").forEach(a -> audit.add(new AuditEntry(OffsetDateTime.parse(a.path("at").asText()), a.path("actor").asText(), a.path("action").asText())));
-        jobs.add(new MetricsRules.Job(j.path("id").asText(), JobStatus.valueOf(j.path("status").asText()), PaymentStatus.valueOf(j.path("payment").asText()),
-            j.path("priceInr").asInt(), OffsetDateTime.parse(j.path("requestedAt").asText()), j.path("inspectorId").isNull() ? null : j.path("inspectorId").asText(), audit));
+        j.path("audit").forEach(a -> audit.add(new AuditEntry(OffsetDateTime.parse(a.path("at").asString()), a.path("actor").asString(), a.path("action").asString())));
+        jobs.add(new MetricsRules.Job(j.path("id").asString(), JobStatus.valueOf(j.path("status").asString()), PaymentStatus.valueOf(j.path("payment").asString()),
+            j.path("priceInr").asInt(), OffsetDateTime.parse(j.path("requestedAt").asString()), j.path("inspectorId").isNull() ? null : j.path("inspectorId").asString(), audit));
       }
       List<String> ids = new ArrayList<>();
-      c.path("inspectorIds").forEach(i -> ids.add(i.asText()));
+      c.path("inspectorIds").forEach(i -> ids.add(i.asString()));
       JsonNode actual = MetricsRules.dashboardMetrics(jobs, ids);
       assertThat(actual).isEqualTo(c.path("expected"));
     }));

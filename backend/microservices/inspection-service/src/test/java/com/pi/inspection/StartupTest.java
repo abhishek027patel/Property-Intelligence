@@ -2,8 +2,8 @@ package com.pi.inspection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.readmodel.UpstreamEventsListener;
 import com.pi.inspection.security.Defaults;
 import java.net.URI;
@@ -56,27 +56,27 @@ class StartupTest {
     JsonNode job = ok(201, call("customer", "cust-start", "POST", "/v1/properties/PI-START/inspection-requests",
         "{\"product\":\"" + product + "\",\"preferredDates\":[\"2027-01-05\"],\"phone\":\"9876543210\",\"whatsappOptIn\":true,\"unknown\":1}"));
     assertThat(job.path("priceInr").asInt()).isEqualTo(Defaults.PRODUCT_PRICES.get(product));
-    assertThat(job.path("requestedAt").asText()).as("a time is text, not a number").matches("\\d{4}-\\d\\d-\\d\\dT.*");
+    assertThat(job.path("requestedAt").asString()).as("a time is text, not a number").matches("\\d{4}-\\d\\d-\\d\\dT.*");
     assertThat(job.path("scheduledAt").isNull()).isTrue();
-    String jobPath = "/v1/ops/jobs/" + job.path("id").asText();
+    String jobPath = "/v1/ops/jobs/" + job.path("id").asString();
 
     JsonNode inspector = ok(201, call("platform_admin", "admin", "POST", "/v1/admin/inspectors", """
         {"id":"INS-90","name":"Ravi Kumar","cities":["Indore"],"qualifications":["Civil engineer"],"active":true,"userId":"kc-ravi",
          "unavailable":[{"from":"2027-01-01","to":"2027-01-02","reason":"Leave"}],"dailyCapacity":2}"""));
-    assertThat(inspector.path("unavailable").get(0).path("from").asText()).isEqualTo("2027-01-01");
+    assertThat(inspector.path("unavailable").get(0).path("from").asString()).isEqualTo("2027-01-01");
 
     ok(200, call("operations", "ops", "POST", jobPath + "/actions", "{\"type\":\"MARK_PAID\"}"));
     assertThat(call("operations", "ops", "POST", jobPath + "/actions", "{\"type\":\"NO_SUCH_ACTION\"}").statusCode()).isEqualTo(400);
     HttpResponse<String> scheduled = call("operations", "ops", "POST", jobPath + "/actions",
         "{\"type\":\"SCHEDULE\",\"inspectorId\":\"INS-90\",\"scheduledAt\":\"2027-01-05T10:00:00+05:30\"}");
-    assertThat(ok(200, scheduled).path("status").asText()).isEqualTo("SCHEDULED");
+    assertThat(ok(200, scheduled).path("status").asString()).isEqualTo("SCHEDULED");
     assertThat(scheduled.headers().firstValue("X-Audit-Detail")).isPresent();
 
     // Read back from the database, not from the request that wrote it.
     JsonNode stored = ok(200, call("operations", "ops", "GET", jobPath, null));
     assertThat(stored.path("audit").size()).isEqualTo(3);
-    assertThat(stored.path("audit").get(0).path("at").asText()).matches("\\d{4}-\\d\\d-\\d\\dT.*");
-    assertThat(java.time.OffsetDateTime.parse(stored.path("scheduledAt").asText()).toInstant()).isEqualTo(java.time.Instant.parse("2027-01-05T04:30:00Z"));
+    assertThat(stored.path("audit").get(0).path("at").asString()).matches("\\d{4}-\\d\\d-\\d\\dT.*");
+    assertThat(java.time.OffsetDateTime.parse(stored.path("scheduledAt").asString()).toInstant()).isEqualTo(java.time.Instant.parse("2027-01-05T04:30:00Z"));
     assertThat(ok(200, call("operations", "ops", "GET", "/v1/ops/jobs?status=SCHEDULED", null)).size()).isEqualTo(1);
 
     assertThat(ok(200, call("inspector", "kc-ravi", "GET", "/v1/inspector/jobs", null)).size()).isEqualTo(1);

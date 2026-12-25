@@ -1,7 +1,7 @@
 package com.pi.inspection.readmodel;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.Checklist;
 import com.pi.inspection.domain.ChecklistRecord;
 import com.pi.inspection.domain.ChecklistRecordRepository;
@@ -38,8 +38,8 @@ public class SampleChecklist implements ApplicationRunner {
       List<Checklist.Item> items = new ArrayList<>();
       for (JsonNode i : mapper.readTree(in).path("checklist")) {
         JsonNode m = i.path("measurement");
-        items.add(new Checklist.Item(i.path("id").asText(), i.path("category").asText(), i.path("label").asText(), i.path("guidance").asText(),
-            m.isObject() ? new Checklist.Measurement(m.path("label").asText(), m.path("unit").asText()) : null, null));
+        items.add(new Checklist.Item(i.path("id").asString(), i.path("category").asString(), i.path("label").asString(), i.path("guidance").asString(),
+            m.isObject() ? new Checklist.Measurement(m.path("label").asString(), m.path("unit").asString()) : null, null));
       }
       checklists.save(new ChecklistRecord(new Checklist(ID, "RES", 0,
           "Residential resale inspection (sample v0 — replace with the engineer-reviewed taxonomy)", Checklist.Status.PUBLISHED, items,

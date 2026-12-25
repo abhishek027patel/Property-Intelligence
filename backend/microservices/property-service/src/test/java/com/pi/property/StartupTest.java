@@ -2,8 +2,8 @@ package com.pi.property;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.property.outbox.OutboxRepository;
 import com.pi.property.readmodel.InspectionEventsListener;
 import java.net.URI;
@@ -48,7 +48,7 @@ class StartupTest {
 
     HttpResponse<String> created = call("POST", "/v1/properties", INTAKE.formatted("12 MG Road, Indore", true));
     assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
-    String id = json.readTree(created.body()).path("id").asText();
+    String id = json.readTree(created.body()).path("id").asString();
     assertThat(created.headers().firstValue("location")).hasValue("/v1/properties/" + id + "/workspace");
     assertThat(call("POST", "/v1/properties", INTAKE.formatted("Another road", false)).statusCode()).isEqualTo(400);
     HttpResponse<String> broken = call("POST", "/v1/properties", "{");
@@ -62,7 +62,7 @@ class StartupTest {
         {"eventType":"InspectionRequested","payload":{"jobId":"JOB-START","propertyId":"%s","product":"Inspection + Report","priceInr":14900,
          "status":"REQUESTED","payment":"PENDING","requestedAt":"2026-12-25T10:05:00Z","scheduledAt":null,"offer":null,"listPriceInr":null}}""".formatted(id));
     JsonNode mine = json.readTree(call("GET", "/v1/me/properties", null).body()).get(0);
-    assertThat(mine.path("createdAt").asText()).as("a time is text, not a number").matches("\\d{4}-\\d\\d-\\d\\dT.*");
+    assertThat(mine.path("createdAt").asString()).as("a time is text, not a number").matches("\\d{4}-\\d\\d-\\d\\dT.*");
     assertThat(mine.path("jobs").get(0).path("priceInr").asInt()).isEqualTo(14900);
     assertThat(mine.path("jobs").get(0).path("scheduledAt").isNull()).isTrue();
     assertThat(mine.path("jobs").get(0).path("offer").isNull()).isTrue();
@@ -73,7 +73,7 @@ class StartupTest {
   @Test
   void aDeliveredReportIsStoredAndRead() throws Exception {
     assertThat(json.readTree(call("GET", "/v1/properties/PI-IND-2026-000184/workspace", null).body()).path("isSample").asBoolean()).isTrue();
-    String id = json.readTree(call("POST", "/v1/properties", INTAKE.formatted("14 MG Road, Indore", true)).body()).path("id").asText();
+    String id = json.readTree(call("POST", "/v1/properties", INTAKE.formatted("14 MG Road, Indore", true)).body()).path("id").asString();
     events.onMessage("""
         {"eventType":"ReportPublished","payload":{"propertyId":"%s","workspace":{"isSample":false,"report":{"title":"Report"},"cost":1.50}}}""".formatted(id));
     JsonNode w = json.readTree(call("GET", "/v1/properties/" + id + "/workspace", null).body());

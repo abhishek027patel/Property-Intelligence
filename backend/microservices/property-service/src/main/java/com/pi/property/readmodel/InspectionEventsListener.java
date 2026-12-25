@@ -1,7 +1,7 @@
 package com.pi.property.readmodel;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,27 +36,27 @@ public class InspectionEventsListener {
   @Transactional
   public void apply(JsonNode envelope) {
     JsonNode p = envelope.path("payload");
-    if ("ReportPublished".equals(envelope.path("eventType").asText())) {
+    if ("ReportPublished".equals(envelope.path("eventType").asString())) {
       publish(p);
       return;
     }
     if (!p.hasNonNull("jobId") || !p.hasNonNull("propertyId") || !p.hasNonNull("status") || !p.hasNonNull("requestedAt")) {
-      log.debug("Ignoring {} without a job state", envelope.path("eventType").asText());
+      log.debug("Ignoring {} without a job state", envelope.path("eventType").asString());
       return;
     }
-    String jobId = p.get("jobId").asText();
+    String jobId = p.get("jobId").asString();
     JobView view = jobs.findById(jobId).orElseGet(() -> new JobView(jobId));
-    view.update(p.get("propertyId").asText(), p.path("product").asText(""), p.path("priceInr").asInt(0), p.get("status").asText(),
-        p.path("payment").asText("PENDING"), OffsetDateTime.parse(p.get("requestedAt").asText()),
-        p.hasNonNull("scheduledAt") ? OffsetDateTime.parse(p.get("scheduledAt").asText()) : null, OffsetDateTime.now());
+    view.update(p.get("propertyId").asString(), p.path("product").asString(""), p.path("priceInr").asInt(0), p.get("status").asString(),
+        p.path("payment").asString("PENDING"), OffsetDateTime.parse(p.get("requestedAt").asString()),
+        p.hasNonNull("scheduledAt") ? OffsetDateTime.parse(p.get("scheduledAt").asString()) : null, OffsetDateTime.now());
     view.price(p.hasNonNull("listPriceInr") ? p.get("listPriceInr").asInt() : null, p.path("discountInr").asInt(0),
-        p.hasNonNull("offer") ? p.get("offer").asText() : null);
+        p.hasNonNull("offer") ? p.get("offer").asString() : null);
     jobs.save(view);
   }
 
   /** The delivered report becomes the property's workspace. The public sample is never replaced. */
   private void publish(JsonNode p) {
-    String propertyId = p.path("propertyId").asText();
+    String propertyId = p.path("propertyId").asString();
     JsonNode workspace = p.path("workspace");
     if (propertyId.isEmpty() || !workspace.isObject() || workspace.path("isSample").asBoolean(false)) return;
     String body = workspace.toString();

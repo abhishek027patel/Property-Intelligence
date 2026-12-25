@@ -1,14 +1,14 @@
 package com.pi.property.api;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.property.domain.Property;
 import com.pi.property.domain.PropertyIds;
 import com.pi.property.domain.PropertyRepository;
 import com.pi.property.outbox.OutboxEvent;
 import com.pi.property.outbox.OutboxRepository;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.pi.property.domain.DocumentRules;
 import com.pi.property.readmodel.DocumentView;
 import com.pi.property.readmodel.DocumentViewRepository;
@@ -120,7 +120,7 @@ public class PropertyService {
       records.set("documents", list);
       records.set("missingDocuments", missing);
       return mapper.writeValueAsString(body);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException("Stored workspace is not valid JSON", e);
     }
   }
@@ -152,7 +152,7 @@ public class PropertyService {
   private String json(Map<String, Object> payload) {
     try {
       return mapper.writeValueAsString(payload);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException(e);
     }
   }

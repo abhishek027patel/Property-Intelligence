@@ -1,7 +1,7 @@
 package com.pi.property.api;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.property.audit.AuditDetail;
 import com.pi.property.domain.Property;
 import com.pi.property.domain.PropertyRecords;
@@ -136,7 +136,7 @@ public class AdminPropertyController {
     payload.put("intoTitle", into.getTitle());
     try {
       outbox.save(new OutboxEvent("PropertiesMerged", id, mapper.writeValueAsString(payload)));
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException(e);
     }
     AuditDetail.describe("Property merged into " + into.getId(), "property", id, AuditDetail.fields("mergedInto", null),
@@ -167,7 +167,7 @@ public class AdminPropertyController {
 
   @ExceptionHandler(CannotMerge.class)
   public ProblemDetail cannotMerge(CannotMerge e) {
-    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage());
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
     problem.setType(java.net.URI.create("https://docs.property-intelligence.local/problems/cannot-merge"));
     problem.setTitle("Cannot merge these properties");
     return problem;

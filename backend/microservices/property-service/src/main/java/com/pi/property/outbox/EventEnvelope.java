@@ -1,7 +1,7 @@
 package com.pi.property.outbox;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.UUID;
@@ -17,7 +17,7 @@ public record EventEnvelope(
       Map<String, Object> payload = mapper.readValue(event.getPayload(), Map.class);
       return mapper.writeValueAsString(new EventEnvelope(
           event.getEventId(), event.getEventType(), 1, OffsetDateTime.now(), producer, event.getAggregateId(), null, payload));
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException("Cannot serialise event " + event.getEventId(), e);
     }
   }

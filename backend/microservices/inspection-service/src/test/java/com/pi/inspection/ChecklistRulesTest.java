@@ -2,9 +2,9 @@ package com.pi.inspection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.pi.inspection.domain.Checklist;
 import com.pi.inspection.domain.ChecklistRules;
 import java.nio.file.Path;
@@ -58,7 +58,7 @@ class ChecklistRulesTest {
   }
 
   private static Stream<DynamicTest> run(String rule, Function<JsonNode, JsonNode> actual) {
-    return StreamSupport.stream(VECTORS.path(rule).spliterator(), false).map(c -> DynamicTest.dynamicTest(rule + ": " + c.path("name").asText(), () -> {
+    return StreamSupport.stream(VECTORS.path(rule).spliterator(), false).map(c -> DynamicTest.dynamicTest(rule + ": " + c.path("name").asString(), () -> {
       JsonNode result = actual.apply(c);
       assertThat(result).isEqualTo(c.path("expected"));
     }));
@@ -69,11 +69,11 @@ class ChecklistRulesTest {
     return Stream.of(
         run("itemsProblems", c -> MAPPER.valueToTree(ChecklistRules.itemsProblems(checklist(MAPPER.createObjectNode()
             .put("id", "X").put("family", "X").put("version", 0).set("items", c.path("items"))).items()))),
-        run("submitForReview", c -> json(ChecklistRules.submitForReview(checklist(c.path("version")), c.path("at").asText()), false)),
+        run("submitForReview", c -> json(ChecklistRules.submitForReview(checklist(c.path("version")), c.path("at").asString()), false)),
         run("returnToDraft", c -> json(ChecklistRules.returnToDraft(checklist(c.path("version"))), false)),
-        run("approveAndPublish", c -> json(ChecklistRules.approveAndPublish(checklist(c.path("version")), c.path("approver").asText(),
-            c.path("at").asText(), checklists(c.path("all"))), true)),
-        run("newDraftFrom", c -> MAPPER.valueToTree(ChecklistRules.newDraftFrom(checklist(c.path("base")), c.path("author").asText(),
+        run("approveAndPublish", c -> json(ChecklistRules.approveAndPublish(checklist(c.path("version")), c.path("approver").asString(),
+            c.path("at").asString(), checklists(c.path("all"))), true)),
+        run("newDraftFrom", c -> MAPPER.valueToTree(ChecklistRules.newDraftFrom(checklist(c.path("base")), c.path("author").asString(),
             checklists(c.path("all"))))))
         .flatMap(s -> s);
   }

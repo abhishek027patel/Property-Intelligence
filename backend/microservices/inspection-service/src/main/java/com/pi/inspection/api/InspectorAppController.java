@@ -111,7 +111,7 @@ public class InspectorAppController {
       check.incomplete().forEach(i -> i.problems().forEach(p ->
           errors.add(new ApiProblem.FieldError("results." + i.itemId(), p, InspectionRules.PROBLEM_TEXT.get(p)))));
       check.roomIssues().forEach(r -> r.problems().forEach(m -> errors.add(new ApiProblem.FieldError("rooms." + r.roomId(), "invalid", m))));
-      throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "inspection-incomplete", "Inspection is not complete",
+      throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "inspection-incomplete", "Inspection is not complete",
           check.incomplete().size() + " items need attention.", errors);
     }
     InspectionJob submitted = jobService.apply(jobId, new JobAction.Submit(), actor.name().isEmpty() ? actor.id() : actor.name());

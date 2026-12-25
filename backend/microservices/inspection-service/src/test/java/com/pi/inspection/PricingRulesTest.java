@@ -2,8 +2,8 @@ package com.pi.inspection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.Pricing;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -36,14 +36,14 @@ class PricingRulesTest {
   @TestFactory
   Stream<DynamicTest> quote() {
     Pricing.Settings settings = Pricing.Settings.from(VECTORS);
-    return cases("quote").map(c -> DynamicTest.dynamicTest(c.path("name").asText(), () -> {
+    return cases("quote").map(c -> DynamicTest.dynamicTest(c.path("name").asString(), () -> {
       Map<String, Integer> uses = new HashMap<>();
-      c.path("uses").fields().forEachRemaining(e -> uses.put(e.getKey(), e.getValue().asInt()));
-      Pricing.Quote q = Pricing.quote(settings, uses, c.path("product").asText(), c.path("city").asText(),
-          c.path("coupon").isNull() ? null : c.path("coupon").asText(), VECTORS.path("at").asText());
+      c.path("uses").properties().forEach(e -> uses.put(e.getKey(), e.getValue().asInt()));
+      Pricing.Quote q = Pricing.quote(settings, uses, c.path("product").asString(), c.path("city").asString(),
+          c.path("coupon").isNull() ? null : c.path("coupon").asString(), VECTORS.path("at").asString());
       JsonNode expected = c.path("expected");
       if (expected.has("problem")) {
-        assertThat(q.problem()).isEqualTo(expected.path("problem").asText());
+        assertThat(q.problem()).isEqualTo(expected.path("problem").asString());
         return;
       }
       assertThat(q.problem()).isNull();
@@ -54,10 +54,10 @@ class PricingRulesTest {
 
   @TestFactory
   Stream<DynamicTest> cityServed() {
-    return cases("cityServed").map(c -> DynamicTest.dynamicTest(c.path("city").asText(), () -> {
+    return cases("cityServed").map(c -> DynamicTest.dynamicTest(c.path("city").asString(), () -> {
       List<String> cities = new ArrayList<>();
-      c.path("cities").forEach(x -> cities.add(x.asText()));
-      assertThat(Pricing.cityServed(cities, c.path("city").asText())).isEqualTo(c.path("expected").asBoolean());
+      c.path("cities").forEach(x -> cities.add(x.asString()));
+      assertThat(Pricing.cityServed(cities, c.path("city").asString())).isEqualTo(c.path("expected").asBoolean());
     }));
   }
 

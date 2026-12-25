@@ -1,8 +1,9 @@
 package com.pi.inspection.payments;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -74,8 +75,8 @@ public class RazorpayGateway implements PaymentGateway {
       JsonNode data = mapper.readTree(res.body());
       if (!data.hasNonNull("id") || !data.hasNonNull("short_url")) throw new GatewayError(502, "payment-provider-error", "Payment provider error", "Unexpected response.");
       OffsetDateTime expires = data.hasNonNull("expire_by") ? OffsetDateTime.ofInstant(Instant.ofEpochSecond(data.get("expire_by").asLong()), ZoneOffset.UTC) : null;
-      return new PaymentLink(data.get("id").asText(), data.get("short_url").asText(), expires);
-    } catch (IOException e) {
+      return new PaymentLink(data.get("id").asString(), data.get("short_url").asString(), expires);
+    } catch (JacksonException e) {
       throw new GatewayError(502, "payment-provider-error", "Payment provider error", "Unexpected response.");
     }
   }
@@ -96,14 +97,14 @@ public class RazorpayGateway implements PaymentGateway {
     JsonNode b;
     try {
       b = mapper.readTree(rawBody);
-    } catch (IOException e) {
+    } catch (JacksonException e) {
       return null;
     }
-    if (!"payment_link.paid".equals(b.path("event").asText())) return null;
+    if (!"payment_link.paid".equals(b.path("event").asString())) return null;
     JsonNode link = b.path("payload").path("payment_link").path("entity");
     if (!link.hasNonNull("id") || !link.hasNonNull("reference_id")) return null;
     JsonNode payment = b.path("payload").path("payment").path("entity");
-    return new WebhookEvent(link.get("id").asText(), link.get("reference_id").asText(), (int) Math.round(link.path("amount_paid").asDouble(0) / 100),
-        payment.hasNonNull("id") ? payment.get("id").asText() : link.get("id").asText(), payment.hasNonNull("method") ? payment.get("method").asText() : null);
+    return new WebhookEvent(link.get("id").asString(), link.get("reference_id").asString(), (int) Math.round(link.path("amount_paid").asDouble(0) / 100),
+        payment.hasNonNull("id") ? payment.get("id").asString() : link.get("id").asString(), payment.hasNonNull("method") ? payment.get("method").asString() : null);
   }
 }

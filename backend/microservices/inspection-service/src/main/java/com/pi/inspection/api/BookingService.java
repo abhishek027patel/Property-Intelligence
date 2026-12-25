@@ -1,7 +1,7 @@
 package com.pi.inspection.api;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.InspectionJob;
 import com.pi.inspection.domain.InspectionJobRepository;
 import com.pi.inspection.domain.Pricing;
@@ -66,14 +66,14 @@ public class BookingService {
       throw new ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "feature-off", "New bookings is switched off", "New bookings are paused for now. Please try again later.");
     }
     if (!Pricing.cityServed(settings.cities(), property.getLocation())) {
-      throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "city-not-served", "We do not inspect in this city yet",
+      throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "city-not-served", "We do not inspect in this city yet",
           "We do not inspect in " + property.getLocation().trim() + " yet. We currently serve " + String.join(", ", settings.cities()) + ".");
     }
 
     PolicyView current = policies.findById(PolicyView.ID).orElseThrow(() -> new IllegalStateException("Policy versions are not loaded"));
     if (ConsentView.needsAcceptance(consents.findById(customer.id()).orElse(null), current)) {
       if (!body.acceptsPolicies()) {
-        throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "policies-not-accepted", "Accept the terms and privacy notice",
+        throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "policies-not-accepted", "Accept the terms and privacy notice",
             "Please accept the current terms and privacy notice to book an inspection.");
       }
       // Privacy (backoffice) owns consent records: it records this from the event. The local copy updates now.
@@ -92,9 +92,9 @@ public class BookingService {
           "An inspection is already in progress for this property (" + open.getId() + ").");
     });
     Pricing.Quote price = quote(settings, body.product(), property.getLocation(), body.coupon());
-    if (price.problem() != null) throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "product-unavailable", "This product is not available right now", price.problem());
+    if (price.problem() != null) throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "product-unavailable", "This product is not available right now", price.problem());
     if (price.couponProblem() != null) {
-      throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "coupon-not-applied", "The code was not applied",
+      throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "coupon-not-applied", "The code was not applied",
           price.couponProblem() + " Remove it to book at ₹" + inr(price.priceInr()) + ".");
     }
 
@@ -125,7 +125,7 @@ public class BookingService {
         .orElseThrow(() -> ApiProblem.notFound("Property " + propertyId));
     Pricing.Settings settings = pricing.current();
     Pricing.Quote price = quote(settings, product, property.getLocation(), coupon);
-    if (price.problem() != null) throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "product-unavailable", "This product is not available right now", price.problem());
+    if (price.problem() != null) throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "product-unavailable", "This product is not available right now", price.problem());
     Map<String, Object> view = Pricing.view(price);
     view.put("cityServed", Pricing.cityServed(settings.cities(), property.getLocation()));
     view.put("bookingsOpen", settings.features().bookings());
@@ -148,7 +148,7 @@ public class BookingService {
   private String json(Map<String, Object> payload) {
     try {
       return mapper.writeValueAsString(payload);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException(e);
     }
   }

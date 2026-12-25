@@ -86,7 +86,7 @@ public class PaymentsController {
     if (!actor.can(needed)) throw forbidden(needed);
     InspectionJob job = jobs.findById(body.jobId()).orElseThrow(() -> ApiProblem.notFound("Job " + body.jobId()));
     if (body.amountInr() > job.getPriceInr()) {
-      throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "amount-too-high", "Amount is more than the job price", "The job price is ₹" + job.getPriceInr() + ".");
+      throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "amount-too-high", "Amount is more than the job price", "The job price is ₹" + job.getPriceInr() + ".");
     }
     String who = actor.name().isEmpty() ? actor.id() : actor.name();
     String paymentBefore = job.getPayment().name();

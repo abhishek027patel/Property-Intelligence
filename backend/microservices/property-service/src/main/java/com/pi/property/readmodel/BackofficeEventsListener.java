@@ -1,7 +1,7 @@
 package com.pi.property.readmodel;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -40,17 +40,17 @@ public class BackofficeEventsListener {
   @Transactional
   public void apply(JsonNode envelope) {
     JsonNode p = envelope.path("payload");
-    switch (envelope.path("eventType").asText()) {
+    switch (envelope.path("eventType").asString()) {
       case "DocumentChanged" -> {
-        if (!p.path("stored").asBoolean(true)) documents.deleteById(p.path("documentId").asText());
-        else documents.save(new DocumentView(p.path("documentId").asText(), p.path("propertyId").asText(), p.path("type").asText(),
-            p.path("status").asText(), p.hasNonNull("reviewer") ? p.get("reviewer").asText() : null,
+        if (!p.path("stored").asBoolean(true)) documents.deleteById(p.path("documentId").asString());
+        else documents.save(new DocumentView(p.path("documentId").asString(), p.path("propertyId").asString(), p.path("type").asString(),
+            p.path("status").asString(), p.hasNonNull("reviewer") ? p.get("reviewer").asString() : null,
             p.path("customerView").isObject() ? p.get("customerView").toString() : null, OffsetDateTime.now()));
       }
       case "SupportCaseChanged" -> {
-        if (p.path("propertyId").isNull() || p.path("propertyId").asText().isEmpty()) return;
-        cases.save(new CaseView(p.path("caseId").asText(), p.path("propertyId").asText(), p.path("subject").asText(), p.path("kind").asText(),
-            p.path("status").asText(), OffsetDateTime.now()));
+        if (p.path("propertyId").isNull() || p.path("propertyId").asString().isEmpty()) return;
+        cases.save(new CaseView(p.path("caseId").asString(), p.path("propertyId").asString(), p.path("subject").asString(), p.path("kind").asString(),
+            p.path("status").asString(), OffsetDateTime.now()));
       }
       case "SettingsChanged" -> {
         JsonNode features = p.path("features");
