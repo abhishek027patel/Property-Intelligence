@@ -117,7 +117,10 @@ public class PropertyService {
    * current state replaces what was published, and what the owner added joins the Passport. The sample stays as it is.
    */
   public String workspaceBody(Workspace w) {
-    if (w.isSample()) return w.getBody();
+    return w.isSample() ? w.getBody() : mapper.writeValueAsString(current(w));
+  }
+
+  public ObjectNode current(Workspace w) {
     try {
       ObjectNode body = (ObjectNode) mapper.readTree(w.getBody());
       List<DocumentView> docs = documents.findByPropertyIdOrderByUpdatedAtAsc(w.getPropertyId());
@@ -131,7 +134,7 @@ public class PropertyService {
       records.set("documents", list);
       records.set("missingDocuments", missing);
       records.set("passport", passport.current(w.getPropertyId(), records.path("passport")));
-      return mapper.writeValueAsString(body);
+      return body;
     } catch (JacksonException e) {
       throw new IllegalStateException("Stored workspace is not valid JSON", e);
     }

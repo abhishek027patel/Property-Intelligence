@@ -206,6 +206,29 @@ export async function scenario(step) {
   await act({ type: "APPROVE" }, { as: ops, expect: 403, note: "operations approve" });
   await act({ type: "APPROVE" }, { as: qa, expect: 200, note: "approved" });
   await step("PUT /v1/admin/reports/{job}", { as: qa, headers: { "if-match": "{tag3}" }, body: report(), expect: 409, note: "after approval" });
+
+  /* ---- A mistake found after approval, before the customer has the report ---- */
+  const mistake = { about: "SUMMARY", wrong: "The summary names one crack, there are two.", suggestion: "Say that two cracks were seen." };
+  await step("GET /v1/admin/report-corrections", { as: qa, expect: 200, note: "none yet" });
+  await step("GET /v1/admin/report-corrections", { as: asha, expect: 403 });
+  await step("POST /v1/admin/reports/{job}/corrections", { as: ops, body: { about: "F-NOPE", wrong: "bad", suggestion: "" }, expect: 422, note: "incomplete" });
+  await step("POST /v1/admin/reports/{job}/corrections", { as: ops, body: { about: "SUMMARY" }, expect: 400, note: "half a request" });
+  await step("POST /v1/admin/reports/JOB-0/corrections", { as: ops, body: mistake, expect: 404 });
+  await step("POST /v1/admin/reports/{job}/corrections", { as: ops, body: mistake, expect: 201, save: { rc: "id" } });
+  await act({ type: "DELIVER" }, { as: ops, expect: 422, note: "with a mistake waiting" });
+  await step("POST /v1/admin/reports/{job}/corrections/{rc}/decision", { as: ops, body: { decision: "ACCEPTED" }, expect: 403 });
+  await step("POST /v1/admin/reports/{job}/corrections/RC-NOPE/decision", { as: qa, body: { decision: "ACCEPTED" }, expect: 404 });
+  await step("POST /v1/admin/reports/{job}/corrections/{rc}/decision", { as: qa, body: { decision: "MAYBE" }, expect: 400 });
+  await step("POST /v1/admin/reports/{job}/corrected", { as: qa, body: { note: "Nothing to publish yet." }, expect: 409, note: "nothing accepted" });
+  await step("POST /v1/admin/reports/{job}/corrections/{rc}/decision", { as: qa, body: { decision: "ACCEPTED" }, expect: 200 });
+  await step("POST /v1/admin/reports/{job}/corrections/{rc}/decision", { as: qa, body: { decision: "ACCEPTED" }, expect: 409, note: "a second time" });
+  await step("GET /v1/admin/reports/{job}", { as: qa, expect: 200, save: { tag4: "header:etag" }, note: "being corrected" });
+  await step("POST /v1/admin/reports/{job}/corrected", { as: qa, body: { note: "short" }, expect: 422, note: "nothing changed" });
+  await step("PUT /v1/admin/reports/{job}", { as: qa, headers: { "if-match": "{tag4}" }, body: report({ summary: "Two minor cracks observed." }), expect: 200, note: "the corrected copy" });
+  await step("POST /v1/admin/reports/{job}/corrected", { as: ops, body: { note: "Two cracks, not one." }, expect: 403 });
+  await step("POST /v1/admin/reports/{job}/corrected", { as: qa, body: { note: "Two cracks, not one." }, expect: 200, note: "before delivery" });
+  await step("GET /v1/properties/{pid}/report/corrections", { as: asha, expect: 409, note: "no report yet" });
+  await step("GET /v1/properties/{pid}/decision", { as: asha, expect: 409, note: "no report yet" });
   await act({ type: "DELIVER" }, { as: ops, expect: 200, note: "delivered" });
   await step("GET /v1/admin/reports", { as: qa, expect: 200, note: "after delivery" });
 
@@ -219,6 +242,44 @@ export async function scenario(step) {
   await step("POST /v1/properties/{pid}/assistant", { as: other, body: { question: "Is the roof waterproof?" }, expect: 404 });
   await step("POST /v1/properties/{pid}/assistant", { as: asha, body: { question: "" }, note: "an empty question" });
   await step("GET /v1/admin/ai-usage", { as: admin, expect: 200 });
+
+  /* ---- The buyer's own figures ---- */
+  const none = { askingPrice: null, agreedPrice: null, areaSqft: null, stampDutyPercent: null, registrationInr: null, brokeragePercent: null, legalFeesInr: null, societyChargesInr: null, interiors: null, furniture: null, loan: null, insurancePerYearInr: null, maintenancePerMonthInr: null, comparables: [] };
+  const sale = (price, areaSqft, date) => ({ price, areaSqft, date, source: " Registry extract " });
+  const figures = { ...none, askingPrice: 7_800_000, areaSqft: 1050, stampDutyPercent: 7.5, registrationInr: 30_000, brokeragePercent: 1, legalFeesInr: 25_000, interiors: { min: 300_000, max: 450_000 }, loan: { amountInr: 6_000_000, annualRatePercent: 8.65, years: 20 }, maintenancePerMonthInr: 3_250, comparables: [sale(7_400_000, 1000, "2026-08-14"), sale(7_950_000, 1100, "2026-06-02"), sale(7_100_000, 980, "2026-10-21")] };
+  await step("GET /v1/properties/{pid}/decision", { as: asha, expect: 200, note: "nothing entered" });
+  await step("GET /v1/properties/{pid}/decision", { as: other, expect: 404 });
+  await step("GET /v1/properties/{pid}/decision", { as: ops, expect: 403 });
+  await step("PUT /v1/properties/{pid}/decision/inputs", { as: asha, body: { ...figures, askingPrice: 0, interiors: { min: 2, max: 1 }, comparables: [sale(1, null, "2099-01-01")] }, expect: 422, note: "wrong in every way" });
+  await step("PUT /v1/properties/{pid}/decision/inputs", { as: asha, body: { ...figures, stampDutyPercent: 101, comparables: [sale(1, null, "2026-02-30")] }, expect: 400, note: "outside the limits", loose: true });
+  await step("PUT /v1/properties/{pid}/decision/inputs", { as: other, body: figures, expect: 404 });
+  await step("PUT /v1/properties/{pid}/decision/inputs", { as: asha, body: figures, expect: 200 });
+  await step("PUT /v1/properties/{pid}/decision/inputs", { as: asha, body: { ...figures, agreedPrice: 7_450_000 }, expect: 200, note: "with an agreed price" });
+  await step("GET /v1/properties/{pid}/decision", { as: asha, expect: 200, note: "with figures" });
+  await step("GET /v1/properties/{pid}/workspace", { as: asha, expect: 200, note: "with the buyer's figures" });
+  await step("GET /v1/properties/{pid}/workspace", { as: qa, expect: 200, note: "staff do not see the figures" });
+
+  /* ---- The customer reports a mistake ---- */
+  const wrongRoom = { about: "OTHER", wrong: " The crack is in the bedroom, not in the living room. ", suggestion: "Write bedroom instead of living room." };
+  await step("GET /v1/properties/{pid}/report/corrections", { as: asha, expect: 200, note: "none of their own" });
+  await step("GET /v1/properties/{pid}/report/corrections", { as: other, expect: 404 });
+  await step("POST /v1/properties/{pid}/report/corrections", { as: other, body: wrongRoom, expect: 404 });
+  await step("POST /v1/properties/{pid}/report/corrections", { as: asha, body: { ...wrongRoom, wrong: "no" }, expect: 422, note: "too short" });
+  await step("POST /v1/properties/{pid}/report/corrections", { as: asha, body: wrongRoom, expect: 201, save: { rc2: "id" } });
+  await step("POST /v1/properties/{pid}/report/corrections", { as: asha, body: { ...wrongRoom, about: "COSTS" }, expect: 201, save: { rc3: "id" }, note: "a second one" });
+  await step("GET /v1/admin/report-corrections?state=waiting", { as: ops, expect: 200, note: "two waiting" });
+  await step("POST /v1/admin/reports/{job}/corrections/{rc3}/decision", { as: qa, body: { decision: "REJECTED", note: "no" }, expect: 422, note: "without a reason" });
+  await step("POST /v1/admin/reports/{job}/corrections/{rc3}/decision", { as: qa, body: { decision: "REJECTED", note: "The costs do not depend on the room." }, expect: 200, note: "rejected" });
+  await step("POST /v1/admin/reports/{job}/corrections/{rc3}/decision", { as: qa, body: { decision: "ACCEPTED" }, expect: 409, note: "after rejecting it" });
+  await step("POST /v1/admin/reports/{job}/corrections/{rc2}/decision", { as: qa, body: { decision: "ACCEPTED", note: "Seen on the photo." }, expect: 200, note: "accepted" });
+  await step("GET /v1/admin/reports/{job}", { as: qa, expect: 200, save: { tag5: "header:etag" }, note: "being corrected again" });
+  await step("PUT /v1/admin/reports/{job}", { as: qa, headers: { "if-match": "{tag5}" }, body: (vars) => { const r = report({ summary: "Two minor cracks observed." })(vars); return { ...r, findings: r.findings.map((f) => ({ ...f, location: "Bedroom" })) }; }, expect: 200, note: "the room corrected" });
+  await step("GET /v1/properties/{pid}/workspace", { as: asha, expect: 200, note: "while it is being corrected" });
+  await step("POST /v1/admin/reports/{job}/corrected", { as: qa, body: { note: " The crack is in the bedroom. " }, expect: 200, note: "after delivery" });
+  await step("GET /v1/admin/reports/{job}", { as: qa, expect: 200, note: "corrected" });
+  await step("GET /v1/properties/{pid}/report/corrections", { as: asha, expect: 200, note: "one corrected, one rejected" });
+  await step("GET /v1/admin/report-corrections", { as: ops, expect: 200, note: "all three" });
+  await step("GET /v1/properties/{pid}/workspace", { as: asha, expect: 200, note: "the corrected report" });
   await step("GET /v1/admin/ai-usage", { as: ops, expect: 403 });
 
   /* ---- Documents ---- */

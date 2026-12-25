@@ -36,7 +36,8 @@ class PublishRulesTest {
       JsonNode actual = PublishRules.publishWorkspace(MAPPER.convertValue(in.path("draft"), ReportDraft.class),
           MAPPER.convertValue(in.path("property"), PublishRules.PropertySummary.class),
           MAPPER.convertValue(in.path("evidence"), new TypeReference<List<PublishRules.StoredEvidence>>() {}),
-          in.path("deliveredAt").asString(), in.path("inspectorLabel").asString());
+          in.path("deliveredAt").asString(), in.path("inspectorLabel").asString(),
+          in.has("corrections") ? MAPPER.convertValue(in.path("corrections"), new TypeReference<List<com.pi.inspection.domain.ReportCorrection.Corrected>>() {}) : List.of());
       assertThat(actual).isEqualTo(c.path("expected"));
     }));
   }

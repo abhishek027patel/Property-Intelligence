@@ -57,8 +57,9 @@ public final class PublishRules {
     return JSON.objectNode().put("band", band).put("basis", basis);
   }
 
+  /** {@code corrections}: what changed in a report corrected after delivery. */
   public static ObjectNode publishWorkspace(ReportDraft draft, PropertySummary property, List<StoredEvidence> evidence, String deliveredAt,
-      String inspectorLabel) {
+      String inspectorLabel, List<ReportCorrection.Corrected> corrections) {
     List<DraftFinding> pricedFindings = draft.findings().stream().filter(PublishRules::priced).toList();
     int needQuote = draft.findings().size() - pricedFindings.size();
     int min = pricedFindings.stream().mapToInt(DraftFinding::estimateMin).sum();
@@ -128,11 +129,15 @@ public final class PublishRules {
     ArrayNode passport = JSON.arrayNode();
     if (draft.inspectedOn() != null) passportEvent(passport, "PE-" + draft.jobId() + "-I", draft.inspectedOn(), "Pre-purchase inspection", "Inspection", inspectorLabel, evidence.size());
     passportEvent(passport, "PE-" + draft.jobId() + "-R", day, "Property Health Report delivered", "Report", "Property Intelligence", evidence.size());
+    if (!corrections.isEmpty()) {
+      ArrayNode beside = ((ObjectNode) passport.get(passport.size() - 1)).putArray("corrections");
+      corrections.forEach(c -> beside.addObject().put("acceptedAt", c.at()).put("text", c.text()));
+    }
 
     ObjectNode workspace = JSON.objectNode();
     workspace.set("property", JSON.objectNode().put("id", property.id()).put("title", property.title()).put("location", property.location())
         .put("type", property.type()));
-    workspace.put("isSample", false).put("lastUpdated", deliveredAt);
+    workspace.put("isSample", false).put("lastUpdated", corrections.isEmpty() ? deliveredAt : corrections.getLast().at());
 
     ObjectNode report = workspace.putObject("report").put("issuedAt", day).put("reviewerLabel", "Inspected on site · reviewed by QA");
     report.set("confidence", overallConfidence(draft));
@@ -151,6 +156,10 @@ public final class PublishRules {
     report.set("findings", findings);
     report.set("actions", actions);
     report.put("basis", draft.basis());
+    if (!corrections.isEmpty()) {
+      ArrayNode notes = report.putArray("corrections");
+      corrections.forEach(c -> notes.addObject().put("at", c.at()).put("version", c.version()).put("text", c.text()));
+    }
 
     ObjectNode records = workspace.putObject("records");
     records.set("evidence", evidenceRecords);

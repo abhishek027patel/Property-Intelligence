@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { decide, decisionInputProblems, emptyDecisionInputs, loanInterest, MIN_COMPARABLES, withDecision, type DecisionInputs } from "../src/decision.ts";
 import type { PropertyWorkspace } from "../src/property.ts";
 import { samplePropertyWorkspace } from "../src/sample/sample-property.ts";
+import { readFileSync } from "node:fs";
 
 const TODAY = "2026-12-20";
 const AT = "2026-12-20T10:00:00Z";
@@ -175,3 +176,19 @@ test("the shared form round-trips and reports what to fix", async () => {
   assert.ok(formToInputs({ ...f, askingPrice: "abc" }, TODAY).problems.some((p) => /Asking price: enter a number/.test(p)));
   assert.equal(formToInputs({ ...f, comparables: [{ price: "", areaSqft: "", date: "", source: "" }] }, TODAY).inputs.comparables.length, 0);
 });
+
+/** Shared with property-service (Java): written by vectors/make-decision.mjs. */
+const shared = JSON.parse(readFileSync(new URL("./vectors/decision.json", import.meta.url), "utf8")) as {
+  workspaces: Record<string, PropertyWorkspace>;
+  cases: { name: string; workspace: string; inputs: DecisionInputs; today: string; computedAt: string; decision: ReturnType<typeof decide>; costs: unknown }[];
+  problems: { name: string; inputs: DecisionInputs; expected: string[] }[];
+};
+for (const c of shared.cases) {
+  test(`shared case: ${c.name}`, () => {
+    const w = shared.workspaces[c.workspace] as PropertyWorkspace;
+    const d = decide(w, c.inputs, c.today, c.computedAt);
+    assert.deepEqual(d, c.decision);
+    assert.deepEqual(withDecision(w.records.costs, d), c.costs);
+  });
+}
+for (const c of shared.problems) test(`shared problems: ${c.name}`, () => assert.deepEqual(decisionInputProblems(c.inputs, TODAY), c.expected));

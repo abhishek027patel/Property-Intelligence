@@ -913,3 +913,15 @@ Step 4 of `docs/architecture/microservices-plan.md`. 100 of 192 operations are n
 - ✅ **Gateway**: shared links, app version checks, page error reports and the image worker no longer need a sign-in there. CI compares the gateway's open addresses with the contract.
 
 Not done in step 4: the buying decision (2), report corrections (6), AI help for staff (4), evidence parts and thumbnails (4), cost library (3), page error reports (1) and phone apps (4).
+
+## 70. The core in the services, part 2: buying decision and report corrections — 25 Dec 2026
+
+Step 4 of `docs/architecture/microservices-plan.md`. 108 of 192 operations are now in a service.
+
+- ✅ **Buying decision** in property-service: the buyer's purchase figures, total cost, negotiation view, unknowns and the decision record. Only the owner of the property sees them; they are in no event or audit entry. Data export, account deletion and merging two records include them. The rules are held to the monolith's by `packages/domain/test/vectors/decision.json`.
+- ✅ **Report corrections** in inspection-service, the customer's two addresses included, because requests are kept with the report: report a mistake, QA accepts or rejects, a copy is corrected, the corrected report is published with a note. The approved version is always kept. A report with a request waiting cannot be delivered.
+- ✅ **Fixed in the monolith**: after two records were merged, the empty figures of the duplicate were still counted in the data export and the deletion plan.
+
+Not done in step 4: AI help for staff (4), evidence parts and thumbnails (4), cost library (3), page error reports (1) and phone apps (4).
+
+**Asked for on 25 Dec 2026, not built yet**: accounts without a sign-in for 90 days are deactivated and then soft deleted, unless a pass or yearly plan is still valid. The app has no passes or yearly plans yet. Deletion that the person asks for stays real erasure (DPDP Act 2023, section 8(7) and 12; Apple App Store guideline 5.1.1(v)). Open: how long after deactivation the soft deletion happens, and how long the details are kept.

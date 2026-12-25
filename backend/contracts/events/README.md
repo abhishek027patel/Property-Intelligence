@@ -31,6 +31,15 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 | `ReportPublished` | `propertyId`, `jobId`, `reportVersion`, `workspace` (the customer workspace exactly as the API returns it, built by `publishWorkspace`) | property-service (stores it as the property's workspace; never replaces the public sample), ai-service (the assistant answers from it) |
 | `PoliciesAccepted` | `customerId`, `termsVersion`, `privacyNoticeVersion`, `source` ("account"), `at` | backoffice privacy (records the consent and publishes `ConsentRecorded`) |
 
+### Buying decision and report corrections (services: `property.events` and `inspection.events`)
+
+| Event | Payload | Who uses it |
+|---|---|---|
+| `DecisionInputsSaved` | `propertyId`, `comparables` (how many), `loan` (yes or no); never the figures | audit log |
+| `ReportCorrectionRequested`, `ReportCorrectionDecided` | `jobId`, `correctionId`, `from` or `decision`, or the published `version`; never what was written | audit log |
+| `ReportCorrectionDeclined` | `jobId`, `correctionId`, `decision` | notification-service (customer) |
+| `ReportCorrected` | `jobId`, `version`; followed by `ReportPublished` with the new workspace | notification-service (customer), property- and ai-service |
+
 ### Passport (monolith: passport area; services: `property.events`)
 
 | Event | Payload | Consumers |

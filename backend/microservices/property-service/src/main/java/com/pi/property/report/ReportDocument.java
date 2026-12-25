@@ -1,7 +1,6 @@
 package com.pi.property.report;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
+import com.pi.property.domain.Money;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -143,21 +142,7 @@ public record ReportDocument(String title, String subtitle, List<Block> blocks, 
   }
 
   private static String range(JsonNode r) {
-    double min = r.path("min").asDouble(), max = r.path("max").asDouble();
-    return min == max ? inr(min) : inr(min) + "–" + inr(max);
-  }
-
-  /** formatInr in packages/domain/src/trust.ts. */
-  static String inr(double value) {
-    if (value >= 1_00_00_000) return "₹" + trim(value / 1_00_00_000, 2) + "Cr";
-    if (value >= 1_00_000) return "₹" + trim(value / 1_00_000, 1) + "L";
-    if (value >= 1_000) return "₹" + trim(value / 1_000, 0) + "k";
-    return "₹" + new BigDecimal(Double.toString(value)).stripTrailingZeros().toPlainString();
-  }
-
-  private static String trim(double n, int digits) {
-    BigDecimal shown = new BigDecimal(n).setScale(digits, RoundingMode.HALF_UP);
-    return (shown.signum() == 0 ? BigDecimal.ZERO : shown.stripTrailingZeros()).toPlainString();
+    return Money.range(r.path("min").asDouble(), r.path("max").asDouble());
   }
 
   private static String longDate(String iso) {

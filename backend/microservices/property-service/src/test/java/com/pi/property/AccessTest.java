@@ -28,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 class AccessTest {
   private static final OffsetDateTime T = OffsetDateTime.parse("2026-01-10T09:00:00+05:30");
   private final PropertyService service = mock(PropertyService.class);
-  private final PropertyController controller = new PropertyController(service);
+  private final PropertyController controller = new PropertyController(service, mock(com.pi.property.decision.DecisionService.class));
 
   private static MockHttpServletRequest as(String id, String roles) {
     MockHttpServletRequest r = new MockHttpServletRequest();
@@ -81,8 +81,9 @@ class AccessTest {
     when(service.workspace("P1")).thenReturn(Optional.of(new Workspace("P1", "{}", false, T)));
     when(service.find("P1")).thenReturn(Optional.of(ownedBy("alice")));
     when(service.workspaceBody(any())).thenAnswer(i -> ((Workspace) i.getArgument(0)).getBody());
-    assertThat(controller.workspace("SAMPLE", as("bob", "customer"))).contains("isSample");
+    assertThat(controller.workspace("SAMPLE", as("bob", "customer")).getBody()).contains("isSample");
     assertThat(status(() -> controller.workspace("P1", as("bob", "customer")))).isEqualTo(404);
+    when(service.current(any())).thenReturn(new ObjectMapper().createObjectNode());
     assertThat(status(() -> controller.workspace("P1", as("alice", "customer")))).isEqualTo(200);
   }
 

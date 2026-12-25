@@ -37,7 +37,8 @@ class MergeTest {
   private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
   private final OutboxRepository outbox = mock(OutboxRepository.class);
   private final AdminPropertyController controller =
-      new AdminPropertyController(properties, jobs, documents, cases, workspaces, outbox, mock(com.pi.property.passport.PassportService.class), new ObjectMapper());
+      new AdminPropertyController(properties, jobs, documents, cases, workspaces, outbox, mock(com.pi.property.passport.PassportService.class),
+          mock(com.pi.property.decision.DecisionService.class), new ObjectMapper());
   private Property dup;
 
   private static Property property(String id, String owner) {
