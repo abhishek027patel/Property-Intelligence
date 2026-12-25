@@ -6,6 +6,7 @@ the report is delivered.
 """
 import io
 import os
+import re
 import threading
 import uuid
 from collections.abc import Iterator
@@ -17,14 +18,17 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm.exc import StaleDataError
 
-from . import kafka
+from . import cleanup, kafka
 from .actor import Actor, current_actor
 from .audit import describe
 from .db import Evidence, InspectorView, JobView, OutboxEvent, make_sessionmaker, utcnow
 from .internal import internal_only, pseudonym
+from .parts import PART_BYTES, RESUMABLE_MAX_BYTES, THUMBNAIL_MAX_BYTES, missing_parts, part_count, part_size
 from .problems import Problem, forbidden, not_found, problem, register
 from .storage import (
+    PART_CONTENT_TYPE,
     InvalidUpload,
     LocalDiskStorage,
     ObjectStorage,
@@ -32,7 +36,7 @@ from .storage import (
     StorageNotConfigured,
     storage_from_env,
 )
-from .uploads import Scanner, UploadRefused, accept_upload, scanner_from_env
+from .uploads import Scanner, UploadRefused, accept_upload, check_stored, scanner_from_env
 
 _sessions: sessionmaker[Session] | None = None
 
@@ -49,6 +53,9 @@ async def lifespan(_app: FastAPI):
     stop = threading.Event()
     if kafka.enabled():
         kafka.start(sessions(), stop)
+    storage = storage_from_env()
+    if storage.provider != "none":
+        cleanup.start(sessions(), storage, stop)
     yield
     stop.set()
 
@@ -84,7 +91,12 @@ async def storage_error(request: Request, exc: StorageError):
 
 @app.exception_handler(InvalidUpload)
 async def invalid_upload(request: Request, exc: InvalidUpload):
-    return problem(request, exc.status, exc.code, exc.title)
+    return problem(request, exc.status, exc.code, exc.title, exc.detail)
+
+
+@app.exception_handler(StaleDataError)
+async def changed_meanwhile(request: Request, _exc: StaleDataError):
+    return problem(request, 409, "conflict", "Not allowed in the current state", "This record changed in the meantime. Reload it and try again.")
 
 
 @app.exception_handler(UploadRefused)
@@ -100,7 +112,14 @@ class UploadRequest(BaseModel):
     checklistItemId: str = Field(min_length=1, max_length=40)
     fileName: str = Field(min_length=1, max_length=200)
     contentType: Literal["image/jpeg", "image/png", "image/heic", "video/mp4", "video/quicktime", "application/pdf"]
-    sizeBytes: int = Field(ge=1, le=200 * 1024 * 1024)
+    sizeBytes: int = Field(ge=1, le=RESUMABLE_MAX_BYTES)
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    # In 5 MiB parts that can be resumed (the phone app). Required above 25 MB.
+    resumable: bool | None = Field(default=None, strict=True)
+
+
+class ThumbnailRequest(BaseModel):
+    sizeBytes: int = Field(ge=100, le=THUMBNAIL_MAX_BYTES)
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
@@ -115,6 +134,14 @@ def evidence_json(item: Evidence) -> dict:
         body["storedAt"] = item.stored_at.isoformat()
     if item.refusal:
         body["refusal"] = item.refusal
+    if item.upload_id:
+        body["uploadId"] = item.upload_id
+    if item.joined:
+        body["joined"] = True
+    if item.cleared_at:
+        body["clearedAt"] = item.cleared_at.isoformat()
+    if item.thumbnail:
+        body["thumbnail"] = item.thumbnail
     return body
 
 
@@ -152,21 +179,49 @@ def health():
 def create_upload(body: UploadRequest, actor: Actor = Depends(current_actor), session: Session = Depends(get_session),
                   storage: ObjectStorage = Depends(get_storage)):
     require_any(actor, "inspector_app.use", "jobs.view")
-    if body.sizeBytes > SINGLE_MAX_BYTES:
+    if not body.resumable and body.sizeBytes > SINGLE_MAX_BYTES:
         raise Problem(422, "too-large", "File is too large for a single upload", "Files over 25 MB must use a resumable upload.")
     if session.get(JobView, body.jobId) is None:
         raise not_found(f"Job {body.jobId}")
     assert_own_job(session, actor, body.jobId)
     evidence_id = f"EV-{uuid.uuid4()}"
     object_key = f"jobs/{body.jobId}/evidence/{evidence_id}"
-    slot = storage.create_upload_slot(object_key, body.contentType, body.sizeBytes)
+    slot = None if body.resumable else storage.create_upload_slot(object_key, body.contentType, body.sizeBytes)
+    upload_id = storage.start_multipart(object_key, body.contentType) if body.resumable else None
     session.add(Evidence(
         id=evidence_id, job_id=body.jobId, checklist_item_id=body.checklistItemId, file_name=body.fileName,
         content_type=body.contentType, size_bytes=body.sizeBytes, sha256=body.sha256, object_key=object_key, created_by=actor.id,
+        upload_id=upload_id,
     ))
     session.add(OutboxEvent(event_type="EvidenceUploadRequested", aggregate_id=evidence_id, payload={"jobId": body.jobId, "contentType": body.contentType}))
     session.commit()
-    return {"evidenceId": evidence_id, "uploadUrl": slot.upload_url, "expiresAt": slot.expires_at.isoformat(), "parts": None}
+    return {"evidenceId": evidence_id, "uploadUrl": slot.upload_url if slot else None, "expiresAt": slot.expires_at.isoformat() if slot else None,
+            "parts": {"partSize": PART_BYTES, "partCount": part_count(body.sizeBytes)} if upload_id else None}
+
+
+def refused_before(item: Evidence) -> Problem:
+    return Problem(422, "file-refused", "This file cannot be accepted", item.refusal or "It was refused by our checks.")
+
+
+def conflict(detail: str) -> Problem:
+    return Problem(409, "conflict", "Not allowed in the current state", detail)
+
+
+def join_parts(session: Session, storage: ObjectStorage, item: Evidence) -> None:
+    """Refused while any part is missing, so the app knows exactly what to send again."""
+    try:
+        parts = storage.list_parts(item.object_key, item.upload_id or "")
+    except InvalidUpload as e:
+        # The parts are gone because an earlier try joined them and then stopped before it was recorded.
+        if e.code != "upload-gone" or storage.stat(item.object_key) is None:
+            raise
+    else:
+        missing = missing_parts(item.size_bytes, {p.number: p.size_bytes for p in parts})
+        if missing:
+            raise Problem(409, "parts-missing", "Some parts have not been uploaded", f"Upload part(s) {', '.join(map(str, missing))} and complete again.")
+        storage.complete_multipart(item.object_key, item.upload_id or "", parts)
+    item.joined = True
+    session.commit()
 
 
 @app.post("/v1/evidence/{evidence_id}/complete")
@@ -177,29 +232,129 @@ def complete_upload(evidence_id: str, response: Response, actor: Actor = Depends
     require_any(actor, "inspector_app.use", "jobs.view")
     item = own_evidence(session, actor, evidence_id)
     if item.status == "REFUSED":
-        raise Problem(422, "file-refused", "This file cannot be accepted", item.refusal or "It was refused by our checks.")
+        raise refused_before(item)
     if item.status == "STORED":
         return evidence_json(item)
+    if item.upload_id and not item.joined:
+        join_parts(session, storage, item)
+    done = None
     try:
-        file = accept_upload(storage, item.object_key, item.content_type, item.size_bytes, item.sha256, phone_media=True, scanner=scanner)
+        if item.joined:
+            object_key = item.object_key
+            kind = check_stored(storage, object_key, item.content_type, item.size_bytes, item.sha256, phone_media=True, scanner=scanner)
+        else:
+            file = accept_upload(storage, item.object_key, item.content_type, item.size_bytes, item.sha256, phone_media=True, scanner=scanner)
+            object_key, kind, done = (file.object_key, file.kind, file.done) if file else ("", None, None)
     except UploadRefused as e:
         if e.code == "file-refused":  # the record says why, so nobody sends it again
             item.status, item.refusal = "REFUSED", e.detail
             session.commit()
         raise
-    if file is None:
-        raise Problem(409, "conflict", "Not allowed in the current state", "The file has not been uploaded yet.")
+    if kind is None:
+        raise conflict("The file has not been uploaded yet.")
     before = {"status": item.status}
-    item.status, item.stored_at, item.object_key, item.content_type = "STORED", utcnow(), file.object_key, file.kind
+    item.status, item.stored_at, item.object_key, item.content_type = "STORED", utcnow(), object_key, kind
     # Contract: backend/contracts/events/README.md. inspection-service links stored photos to report findings.
     session.add(OutboxEvent(event_type="EvidenceStored", aggregate_id=evidence_id, payload={
         "evidenceId": evidence_id, "jobId": item.job_id, "checklistItemId": item.checklist_item_id, "fileName": item.file_name,
         "storedAt": item.stored_at.isoformat(), "createdBy": item.created_by, "sha256": item.sha256,
         "contentType": item.content_type,
     }))
+    try:
+        session.commit()
+    except StaleDataError:
+        # A phone that stopped waiting asks again while the first check still runs: whichever finishes first counts.
+        session.rollback()
+        now = session.get(Evidence, evidence_id, populate_existing=True)
+        if now is None or now.status != "STORED":
+            raise
+        return evidence_json(now)
+    if done:
+        done()
+    describe(response, "Evidence stored", "evidence", evidence_id, before, {"status": "STORED", "sha256": item.sha256, "jobId": item.job_id})
+    return evidence_json(item)
+
+
+@app.get("/v1/evidence/{evidence_id}/parts")
+def list_parts(evidence_id: str, actor: Actor = Depends(current_actor), session: Session = Depends(get_session),
+               storage: ObjectStorage = Depends(get_storage)):
+    """Which parts are in storage and which are still missing, to go on after a break."""
+    require_any(actor, "inspector_app.use", "jobs.view")
+    item = own_evidence(session, actor, evidence_id)
+    if not item.upload_id:
+        raise conflict("This upload is not resumable.")
+    there = item.status != "UPLOAD_PENDING" or bool(item.joined)
+    uploaded = [] if there else storage.list_parts(item.object_key, item.upload_id)
+    return {
+        "partSize": PART_BYTES, "partCount": part_count(item.size_bytes),
+        "uploaded": [{"partNumber": p.number, "sizeBytes": p.size_bytes} for p in uploaded],
+        "missing": [] if there else missing_parts(item.size_bytes, {p.number: p.size_bytes for p in uploaded}),
+        "status": item.status, **({"refusal": item.refusal} if item.refusal else {}),
+    }
+
+
+@app.post("/v1/evidence/{evidence_id}/parts/{part_number}", status_code=201)
+def part_link(evidence_id: str, part_number: str, actor: Actor = Depends(current_actor), session: Session = Depends(get_session),
+              storage: ObjectStorage = Depends(get_storage)):
+    """A fresh signed link for one part; ask again whenever a link expires."""
+    require_any(actor, "inspector_app.use", "jobs.view")
+    item = own_evidence(session, actor, evidence_id)
+    if not item.upload_id:
+        raise conflict("This upload is not resumable.")
+    if item.status == "REFUSED":
+        raise refused_before(item)
+    if item.status == "STORED" or item.joined:
+        raise conflict("This file is already stored.")
+    number = int(part_number) if re.fullmatch(r"[0-9]{1,6}", part_number) else 0
+    size = part_size(item.size_bytes, number)
+    if size is None:
+        raise Problem(422, "invalid-part", "No such part", f"Parts are numbered 1 to {part_count(item.size_bytes)}.")
+    slot = storage.create_part_slot(item.object_key, item.upload_id, number, size)
+    return {"partNumber": number, "sizeBytes": size, "uploadUrl": slot.upload_url, "expiresAt": slot.expires_at.isoformat(), "contentType": PART_CONTENT_TYPE}
+
+
+@app.post("/v1/evidence/{evidence_id}/thumbnail", status_code=201)
+def thumbnail_link(evidence_id: str, body: ThumbnailRequest, actor: Actor = Depends(current_actor), session: Session = Depends(get_session),
+                   storage: ObjectStorage = Depends(get_storage)):
+    """The capturing phone makes a small JPEG, so lists on phones load a few kilobytes (SSOT 141.5). Optional."""
+    require_any(actor, "inspector_app.use")
+    item = own_evidence(session, actor, evidence_id)
+    if not item.content_type.startswith("image/"):
+        raise Problem(422, "not-an-image", "No thumbnail for this file", "Thumbnails are for photos.")
+    if item.thumbnail and item.thumbnail["status"] == "STORED":
+        raise conflict("This photo already has a thumbnail.")
+    object_key = f"{item.object_key}.thumb.jpg"
+    slot = storage.create_upload_slot(object_key, "image/jpeg", body.sizeBytes)
+    item.thumbnail = {"objectKey": object_key, "sizeBytes": body.sizeBytes, "sha256": body.sha256, "status": "UPLOAD_PENDING"}
+    session.commit()
+    return {"uploadUrl": slot.upload_url, "expiresAt": slot.expires_at.isoformat(), "contentType": "image/jpeg"}
+
+
+@app.post("/v1/evidence/{evidence_id}/thumbnail/complete")
+def thumbnail_complete(evidence_id: str, actor: Actor = Depends(current_actor), session: Session = Depends(get_session),
+                       storage: ObjectStorage = Depends(get_storage), scanner: Scanner | None = Depends(get_scanner)):
+    require_any(actor, "inspector_app.use")
+    item = own_evidence(session, actor, evidence_id)
+    small = item.thumbnail
+    if not small:
+        raise conflict("Ask for a thumbnail upload first.")
+    if small["status"] == "STORED":
+        return evidence_json(item)
+    try:
+        file = accept_upload(storage, small["objectKey"], "image/jpeg", small["sizeBytes"], small["sha256"], scanner=scanner)
+    except UploadRefused as e:
+        if e.status != 422:
+            raise
+        storage.delete(small["objectKey"])
+        item.thumbnail = None
+        session.commit()
+        raise Problem(422, "invalid-thumbnail", "The thumbnail was not accepted",
+                      "It must be the JPEG declared (size and SHA-256). The photo itself is not affected.") from e
+    if file is None:
+        raise conflict("The file has not been uploaded yet.")
+    item.thumbnail = {**small, "objectKey": file.object_key, "status": "STORED"}
     session.commit()
     file.done()
-    describe(response, "Evidence stored", "evidence", evidence_id, before, {"status": "STORED", "sha256": item.sha256, "jobId": item.job_id})
     return evidence_json(item)
 
 
@@ -218,9 +373,10 @@ def job_evidence(job_id: str, actor: Actor = Depends(current_actor), session: Se
 
 
 @app.get("/v1/evidence/{evidence_id}/content")
-def evidence_content(evidence_id: str, actor: Actor = Depends(current_actor), session: Session = Depends(get_session),
+def evidence_content(evidence_id: str, variant: str = "", actor: Actor = Depends(current_actor), session: Session = Depends(get_session),
                      storage: ObjectStorage = Depends(get_storage)):
-    """The file: staff and the job's inspector; the customer who booked the job once the report is delivered."""
+    """The file: staff and the job's inspector; the customer who booked the job once the report is delivered.
+    ?variant=thumb: the small JPEG when there is one, otherwise the file itself."""
     item = session.get(Evidence, evidence_id)
     if item is None:
         raise not_found(f"Evidence {evidence_id}")
@@ -232,15 +388,16 @@ def evidence_content(evidence_id: str, actor: Actor = Depends(current_actor), se
             raise not_found(f"Evidence {evidence_id}")
     if item.status != "STORED":
         raise not_found(f"Evidence {evidence_id}")
-    chunks: Iterator[bytes] | None = storage.read(item.object_key)
+    small = item.thumbnail if variant == "thumb" and item.thumbnail and item.thumbnail["status"] == "STORED" else None
+    chunks: Iterator[bytes] | None = storage.read(small["objectKey"] if small else item.object_key)
     if chunks is None:
         raise not_found("Evidence file")
-    response = StreamingResponse(chunks, media_type=item.content_type, headers={
-        "cache-control": "private, no-store", "x-content-type-options": "nosniff", "x-evidence-variant": "full",
+    response = StreamingResponse(chunks, media_type="image/jpeg" if small else item.content_type, headers={
+        "cache-control": "private, no-store", "x-content-type-options": "nosniff", "x-evidence-variant": "thumb" if small else "full",
         "content-disposition": f'inline; filename="{item.id}"',
     })
-    # Office staff opening a file: the gateway writes it down before anything is shown.
-    if not customer_may_view and actor.can("jobs.view"):
+    # Office staff opening a full file: the gateway writes it down before anything is shown. Not the small previews.
+    if not customer_may_view and not small and actor.can("jobs.view"):
         describe(response, f"Evidence opened: {item.job_id}", "evidence", item.id)
     return response
 
@@ -251,10 +408,13 @@ async def local_upload(key: str, request: Request, storage: ObjectStorage = Depe
     if not isinstance(storage, LocalDiskStorage):
         raise not_found("Storage endpoint")
     declared = request.query_params.get("size", "")
-    length = request.headers.get("content-length", "")
-    if declared.isdigit() and length.isdigit() and int(length) > int(declared):
-        raise InvalidUpload(413, "File is larger than the upload slot allows", "too-large")
-    body = await request.body()
+    # Whatever the link or the sender says, no more than one file or part is held here.
+    most = min(int(declared), SINGLE_MAX_BYTES) if declared.isdigit() else SINGLE_MAX_BYTES
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > most:
+            raise InvalidUpload(413, "File is larger than the upload slot allows", "too-large")
     object_key, written = storage.accept_upload(key, dict(request.query_params), request.headers.get("content-type", ""), io.BytesIO(body))
     return {"objectKey": object_key, "sizeBytes": written}
 

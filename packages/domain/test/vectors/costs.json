@@ -1,0 +1,211 @@
+{
+ "problems": [
+  {
+   "name": "fine",
+   "item": {
+    "title": "Socket replacement",
+    "system": "Electrical",
+    "unit": "point",
+    "minPerUnit": 350,
+    "maxPerUnit": 900,
+    "cities": [],
+    "assumptions": "standard modular fitting and testing",
+    "exclusions": "rewiring",
+    "confidence": "MEDIUM",
+    "source": "3 vendor quotes, Indore",
+    "active": true
+   },
+   "expected": []
+  },
+  {
+   "name": "one figure",
+   "item": {
+    "title": "Socket replacement",
+    "system": "Electrical",
+    "unit": "point",
+    "minPerUnit": 900,
+    "maxPerUnit": 900,
+    "cities": [],
+    "assumptions": "standard modular fitting and testing",
+    "exclusions": "rewiring",
+    "confidence": "MEDIUM",
+    "source": "3 vendor quotes, Indore",
+    "active": true
+   },
+   "expected": [
+    "Give a range, not one figure: estimates are never precise (SSOT 14)."
+   ]
+  },
+  {
+   "name": "low above high",
+   "item": {
+    "title": "Socket replacement",
+    "system": "Electrical",
+    "unit": "point",
+    "minPerUnit": 901,
+    "maxPerUnit": 900,
+    "cities": [],
+    "assumptions": "standard modular fitting and testing",
+    "exclusions": "rewiring",
+    "confidence": "MEDIUM",
+    "source": "3 vendor quotes, Indore",
+    "active": true
+   },
+   "expected": [
+    "The low rate is above the high rate."
+   ]
+  },
+  {
+   "name": "far too large",
+   "item": {
+    "title": "Socket replacement",
+    "system": "Electrical",
+    "unit": "point",
+    "minPerUnit": 350,
+    "maxPerUnit": 10000001,
+    "cities": [],
+    "assumptions": "standard modular fitting and testing",
+    "exclusions": "rewiring",
+    "confidence": "MEDIUM",
+    "source": "3 vendor quotes, Indore",
+    "active": true
+   },
+   "expected": [
+    "The high rate looks too large; check the unit."
+   ]
+  },
+  {
+   "name": "just within",
+   "item": {
+    "title": "Socket replacement",
+    "system": "Electrical",
+    "unit": "point",
+    "minPerUnit": 350,
+    "maxPerUnit": 10000000,
+    "cities": [],
+    "assumptions": "standard modular fitting and testing",
+    "exclusions": "rewiring",
+    "confidence": "MEDIUM",
+    "source": "3 vendor quotes, Indore",
+    "active": true
+   },
+   "expected": []
+  },
+  {
+   "name": "nothing said",
+   "item": {
+    "title": "  a ",
+    "system": "Electrical",
+    "unit": "point",
+    "minPerUnit": 350,
+    "maxPerUnit": 900,
+    "cities": [],
+    "assumptions": "  short  ",
+    "exclusions": "",
+    "confidence": "MEDIUM",
+    "source": "me",
+    "active": true
+   },
+   "expected": [
+    "Give the work a name.",
+    "Say what the range assumes (scope, materials, access).",
+    "Say what the range excludes.",
+    "Say where the range comes from."
+   ]
+  },
+  {
+   "name": "flooring by the square foot",
+   "item": {
+    "title": "Socket replacement",
+    "system": "Electrical",
+    "unit": "sq ft",
+    "minPerUnit": 350,
+    "maxPerUnit": 900,
+    "cities": [],
+    "assumptions": "standard modular fitting and testing",
+    "exclusions": "rewiring",
+    "confidence": "MEDIUM",
+    "source": "3 vendor quotes, Indore",
+    "active": true,
+    "design": "FLOOR"
+   },
+   "expected": []
+  },
+  {
+   "name": "flooring by the piece",
+   "item": {
+    "title": "Socket replacement",
+    "system": "Electrical",
+    "unit": "piece",
+    "minPerUnit": 350,
+    "maxPerUnit": 900,
+    "cities": [],
+    "assumptions": "standard modular fitting and testing",
+    "exclusions": "rewiring",
+    "confidence": "MEDIUM",
+    "source": "3 vendor quotes, Indore",
+    "active": true,
+    "design": "FLOOR"
+   },
+   "expected": [
+    "In the Design Studio, flooring is priced per sq ft."
+   ]
+  },
+  {
+   "name": "a sofa by the job",
+   "item": {
+    "title": "Socket replacement",
+    "system": "Electrical",
+    "unit": "job",
+    "minPerUnit": 350,
+    "maxPerUnit": 900,
+    "cities": [],
+    "assumptions": "standard modular fitting and testing",
+    "exclusions": "rewiring",
+    "confidence": "MEDIUM",
+    "source": "3 vendor quotes, Indore",
+    "active": true,
+    "design": "SOFA"
+   },
+   "expected": [
+    "In the Design Studio, sofa is priced per piece, running ft, sq ft."
+   ]
+  },
+  {
+   "name": "a sofa by the piece",
+   "item": {
+    "title": "Socket replacement",
+    "system": "Electrical",
+    "unit": "piece",
+    "minPerUnit": 350,
+    "maxPerUnit": 900,
+    "cities": [],
+    "assumptions": "standard modular fitting and testing",
+    "exclusions": "rewiring",
+    "confidence": "MEDIUM",
+    "source": "3 vendor quotes, Indore",
+    "active": true,
+    "design": "SOFA"
+   },
+   "expected": []
+  },
+  {
+   "name": "not for designs",
+   "item": {
+    "title": "Socket replacement",
+    "system": "Electrical",
+    "unit": "point",
+    "minPerUnit": 350,
+    "maxPerUnit": 900,
+    "cities": [],
+    "assumptions": "standard modular fitting and testing",
+    "exclusions": "rewiring",
+    "confidence": "MEDIUM",
+    "source": "3 vendor quotes, Indore",
+    "active": true,
+    "design": null
+   },
+   "expected": []
+  }
+ ]
+}

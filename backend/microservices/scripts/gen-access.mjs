@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { COST_UNITS, DESIGN_PARTS, designPartLabel, designUnits } from "../../../packages/domain/src/cost-library.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const src = readFileSync(join(root, "..", "..", "packages", "domain", "src", "access.ts"), "utf8");
@@ -113,6 +114,12 @@ POLICIES: dict = {"termsVersion": ${q(policyVersions[1])}, "privacyNoticeVersion
 PRODUCTS: tuple[dict, ...] = (
 ${productDefaults.map(([n, p, d, v]) => `    {"name": ${q(n)}, "priceInr": ${p}, "description": ${q(d)}, "siteVisit": ${v ? "True" : "False"}},`).join("\n")}
 )
+
+# packages/domain/src/cost-library.ts: the units of a rate, and what a rate can price in the Design Studio (its name and units).
+COST_UNITS: tuple[str, ...] = (${COST_UNITS.map(q).join(", ")})
+DESIGN_PARTS: dict[str, tuple[str, tuple[str, ...]]] = {
+${DESIGN_PARTS.map((p) => `    ${q(p)}: (${q(designPartLabel(p))}, (${designUnits(p).map(q).join(", ")},)),`).join("\n")}
+}
 `);
 }
 

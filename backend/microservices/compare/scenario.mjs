@@ -152,6 +152,48 @@ export async function scenario(step) {
   await step("GET /v1/evidence/{ev}/content", { as: asha, expect: 404, note: "the customer before delivery" });
   await step("GET /v1/admin/jobs/{job}/evidence", { as: ops, expect: 200 });
   await step("GET /v1/admin/jobs/{job}/evidence", { as: asha, expect: 403 });
+
+  /* ---- A video in parts, and a small picture beside the photo ---- */
+  const PART = 5 * 1024 * 1024, video = Buffer.concat([Buffer.from("\0\0\0\x18ftypisom", "latin1"), Buffer.alloc(PART + 2000, "v")]);
+  const clip = { ...upload, fileName: "tap.mp4", contentType: "video/mp4", sizeBytes: video.length, sha256: sha(video), resumable: true };
+  const bytesOf = (n) => ({ bytes: video.subarray((n - 1) * PART, n * PART), type: "application/octet-stream", expect: 201 });
+  await step("POST /v1/evidence/uploads", { as: ravi, body: { ...clip, resumable: "yes" }, expect: 400, note: "in parts, asked wrongly" });
+  await step("POST /v1/evidence/uploads", { as: ravi, body: { ...clip, sizeBytes: 300_000_000 }, expect: 400, note: "too large even in parts" });
+  await step("POST /v1/evidence/uploads", { as: ravi, body: clip, expect: 201, save: { evClip: "evidenceId" }, note: "in parts" });
+  await step("GET /v1/evidence/{evClip}/parts", { as: ravi, expect: 200, note: "none yet" });
+  await step("GET /v1/evidence/{evClip}/parts", { as: stranger, expect: 404 });
+  await step("GET /v1/evidence/{evClip}/parts", { as: asha, expect: 403 });
+  await step("GET /v1/evidence/{ev}/parts", { as: ravi, expect: 409, note: "a photo sent in one piece" });
+  await step("POST /v1/evidence/{evClip}/parts/3", { as: ravi, expect: 422, note: "no such part" });
+  await step("POST /v1/evidence/{evClip}/parts/one", { as: ravi, expect: 422, note: "not a number" });
+  await step("POST /v1/evidence/{ev}/parts/1", { as: ravi, expect: 409, note: "a photo sent in one piece" });
+  await step("POST /v1/evidence/{evClip}/parts/2", { as: ravi, expect: 201, save: { part2: "uploadUrl" }, note: "the last part first" });
+  await step("PUT {part2}", { ...bytesOf(2), note: "part 2" });
+  await step("GET /v1/evidence/{evClip}/parts", { as: ravi, expect: 200, note: "one of two" });
+  await step("POST /v1/evidence/{evClip}/complete", { as: ravi, expect: 409, note: "with a part missing" });
+  await step("POST /v1/evidence/{evClip}/parts/1", { as: ravi, expect: 201, save: { part1: "uploadUrl" }, note: "part 1" });
+  await step("PUT {part1}", { ...bytesOf(1), note: "part 1" });
+  await step("POST /v1/evidence/{evClip}/complete", { as: ravi, expect: 200, note: "the joined video" });
+  await step("GET /v1/evidence/{evClip}/parts", { as: ravi, expect: 200, note: "stored" });
+  await step("POST /v1/evidence/{evClip}/parts/1", { as: ravi, expect: 409, note: "stored already" });
+  await step("POST /v1/evidence/{evClip}/thumbnail", { as: ravi, body: { sizeBytes: 200, sha256: "a".repeat(64) }, expect: 422, note: "a video" });
+
+  const small = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, "s")]), thumb = { sizeBytes: small.length, sha256: sha(small) };
+  await step("POST /v1/evidence/{ev}/thumbnail/complete", { as: ravi, expect: 409, note: "never asked for" });
+  await step("POST /v1/evidence/{ev}/thumbnail", { as: ops, body: thumb, expect: 403 });
+  await step("POST /v1/evidence/{ev}/thumbnail", { as: stranger, body: thumb, expect: 404 });
+  await step("POST /v1/evidence/{ev}/thumbnail", { as: ravi, body: { ...thumb, sizeBytes: 5 }, expect: 400, note: "too small" });
+  await step("POST /v1/evidence/{ev}/thumbnail", { as: ravi, body: { ...thumb, sha256: "c".repeat(64) }, expect: 201, save: { badThumb: "uploadUrl" }, note: "another checksum" });
+  await step("POST /v1/evidence/{ev}/thumbnail/complete", { as: ravi, expect: 409, note: "before it is there" });
+  await step("PUT {badThumb}", { bytes: small, type: "image/jpeg", expect: 201, note: "a thumbnail with another checksum" });
+  await step("POST /v1/evidence/{ev}/thumbnail/complete", { as: ravi, expect: 422, note: "another checksum" });
+  await step("POST /v1/evidence/{ev}/thumbnail", { as: ravi, body: thumb, expect: 201, save: { thumbUrl: "uploadUrl" } });
+  await step("PUT {thumbUrl}", { bytes: small, type: "image/jpeg", expect: 201, note: "a thumbnail" });
+  await step("POST /v1/evidence/{ev}/thumbnail/complete", { as: ravi, expect: 200 });
+  await step("POST /v1/evidence/{ev}/thumbnail/complete", { as: ravi, expect: 200, note: "again" });
+  await step("POST /v1/evidence/{ev}/thumbnail", { as: ravi, body: thumb, expect: 409, note: "a second one" });
+  await step("GET /v1/evidence/{ev}/content?variant=thumb", { as: ops, expect: 200, note: "the small one" });
+  await step("GET /v1/evidence/{evClip}/content?variant=thumb", { as: ops, expect: 200, note: "no small one: the file" });
   const fake = Buffer.from("<html>not a photo, whatever it says</html>");
   await step("POST /v1/evidence/uploads", { as: ravi, body: { ...upload, fileName: "fake.jpg", sizeBytes: fake.length, sha256: sha(fake) }, expect: 201, save: { evFake: "evidenceId", fakeUrl: "uploadUrl" }, note: "a page called .jpg" });
   await step("PUT {fakeUrl}", { bytes: fake, type: "image/jpeg", expect: 201, note: "a page called .jpg" });
@@ -396,6 +438,24 @@ export async function scenario(step) {
   await step("POST /v1/admin/properties/{lotusB}/merge", { as: ops, body: { into: "{lotusA}" }, expect: 200 });
   await step("GET /v1/me/properties", { as: other, expect: 200, note: "after the merge" });
   await step("GET /v1/properties/{lotusB}", { as: other, note: "the merged one" });
+
+  /* ---- Cost library and page errors ---- */
+  const rate = { title: " Socket replacement ", system: "Electrical", unit: "point", minPerUnit: 350, maxPerUnit: 900.5, cities: [" Indore "], assumptions: "Standard modular fitting and testing", exclusions: "Rewiring", confidence: "MEDIUM", source: "3 vendor quotes, Indore", active: true };
+  await step("GET /v1/admin/cost-library", { as: qa, expect: 200, note: "empty" });
+  await step("GET /v1/admin/cost-library", { as: ops, expect: 403 });
+  await step("POST /v1/admin/cost-library", { as: qa, body: rate, expect: 403 });
+  await step("POST /v1/admin/cost-library", { as: admin, body: { ...rate, minPerUnit: -1, unit: "acre", cities: ["x"] }, expect: 400, note: "outside the limits" });
+  await step("POST /v1/admin/cost-library", { as: admin, body: { ...rate, minPerUnit: 900.5, assumptions: "short", design: "FLOOR" }, expect: 422, note: "not complete" });
+  await step("POST /v1/admin/cost-library", { as: admin, body: rate, expect: 201, save: { cost: "id" } });
+  await step("POST /v1/admin/cost-library", { as: admin, body: { ...rate, title: "Vitrified tiles", system: "Interior", unit: "sq ft", design: "FLOOR", cities: [] }, expect: 201, save: { cost2: "id" }, note: "also for designs" });
+  await step("PUT /v1/admin/cost-library/{cost}", { as: admin, body: rate, expect: 428, note: "without a version" });
+  await step("PUT /v1/admin/cost-library/{cost}", { as: admin, headers: { "if-match": '"9"' }, body: rate, expect: 412, note: "an old version" });
+  await step("PUT /v1/admin/cost-library/COST-NOPE", { as: admin, headers: { "if-match": '"1"' }, body: rate, expect: 404 });
+  await step("PUT /v1/admin/cost-library/{cost}", { as: admin, headers: { "if-match": '"1"' }, body: { ...rate, active: false, design: null }, expect: 200, note: "retired" });
+  await step("GET /v1/admin/cost-library", { as: admin, expect: 200, note: "two rates" });
+  const crash = { app: "figma", kind: "render", name: "TypeError", message: "x is undefined", digest: null, path: "/account" };
+  await step("POST /v1/client-errors", { body: crash, expect: 202 });
+  await step("POST /v1/client-errors", { body: { ...crash, path: "/account?token=1" }, expect: 204, note: "not a report" });
 
   /* ---- Checklists: written by one, approved by another ---- */
   await step("POST /v1/admin/checklists/RES-V0/new-version", { as: admin, expect: 201, save: { draftList: "items" } });

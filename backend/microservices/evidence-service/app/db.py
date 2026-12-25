@@ -1,7 +1,7 @@
 import os
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, BigInteger, DateTime, Integer, String, create_engine, inspect, text
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Integer, String, create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./evidence.db")
@@ -34,6 +34,17 @@ class Evidence(Base):
     stored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     """Why a file was refused (status REFUSED); the file itself is deleted."""
     refusal: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    """Set when the file goes up in parts; joined: the parts are one file now, only the check is left."""
+    upload_id: Mapped[str | None] = mapped_column(String(1100), nullable=True)
+    joined: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    """Never finished, so what had arrived was deleted (app/cleanup.py). The phone starts the file again."""
+    cleared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    """The small JPEG from the phone: objectKey, sizeBytes, sha256, status."""
+    thumbnail: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    """Two changes at once: the second is refused (StaleDataError) instead of silently winning."""
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+
+    __mapper_args__ = {"version_id_col": version}
 
 
 class JobView(Base):
@@ -71,7 +82,11 @@ def make_sessionmaker(url: str = DATABASE_URL) -> sessionmaker[Session]:
     engine = create_engine(url, pool_pre_ping=True, connect_args=connect_args)
     Base.metadata.create_all(engine)
     # create_all does not add columns to a table that is there already.
-    if "refusal" not in {c["name"] for c in inspect(engine).get_columns("evidence")}:
-        with engine.begin() as db:
-            db.execute(text("alter table evidence add column refusal varchar(300)"))
+    there = {c["name"] for c in inspect(engine).get_columns("evidence")}
+    added = {"refusal": "varchar(300)", "upload_id": "varchar(1100)", "joined": "boolean", "cleared_at": "timestamp with time zone",
+             "thumbnail": "json", "version": "integer not null default 1"}
+    with engine.begin() as db:
+        for name, kind in added.items():
+            if name not in there:
+                db.execute(text(f"alter table evidence add column {name} {kind}"))
     return sessionmaker(engine, expire_on_commit=False)

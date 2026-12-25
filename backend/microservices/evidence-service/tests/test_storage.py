@@ -21,7 +21,7 @@ def test_upload_slot_signs_content_type_and_supports_path_style():
     s3 = S3Storage(**{**EXAMPLE, "endpoint": "http://minio:9000", "force_path_style": True})
     url = urlparse(s3.create_upload_slot("jobs/J/evidence/E1", "image/jpeg", 10).upload_url)
     assert url.netloc == "minio:9000" and url.path == "/examplebucket/jobs/J/evidence/E1"
-    assert parse_qs(url.query)["X-Amz-SignedHeaders"] == ["content-type;host"]
+    assert parse_qs(url.query)["X-Amz-SignedHeaders"] == ["content-length;content-type;host"]
     with pytest.raises(ValueError):
         s3.presign("GET", "../x", 60)
 
