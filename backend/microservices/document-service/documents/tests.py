@@ -94,6 +94,25 @@ class DocumentApiTests(TestCase):
         events.apply({"eventType": "PropertiesMerged", "payload": {"from": "P1", "into": "P9", "intoTitle": "Flat"}})
         self.assertEqual(Document.objects.get(id=doc_id).property_id, "P9")
 
+    def test_unfinished_ones_are_deleted_after_a_week_and_finished_ones_stay(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from .cleanup import clear_unfinished
+
+        done, left = self.upload(), self.upload()
+        self.client.post(f"/v1/documents/{done}/complete", **OWNER)
+        self.assertEqual(clear_unfinished(self.storage), 0)
+        Document.objects.update(uploaded_at=timezone.now() - timedelta(days=8))
+        away = mock.Mock(provider="s3")
+        away.delete.side_effect = OSError("away")
+        with self.assertLogs("document-service.cleanup", "ERROR"):
+            self.assertEqual(clear_unfinished(away), 0)
+        self.assertEqual((clear_unfinished(self.storage), clear_unfinished(self.storage)), (1, 0))
+        self.assertIsNotNone(Document.objects.get(id=left).cleared_at)
+        self.assertEqual(self.client.get(f"/v1/documents/{done}/content", **OPS).status_code, 200)
+
     def test_relay_publishes_in_order(self):
         self.upload()
         doc_id = self.upload()
@@ -519,3 +538,55 @@ class SiteAndSwitchTests(TestCase):
         events.apply({"eventType": "PropertyCreated", "payload": {"propertyId": "P1", "title": "2 BHK", "location": "Indore", "createdBy": "alice"}})
         paused = client.post("/v1/properties/P1/documents/uploads", BODY, format="json", **OWNER)
         self.assertEqual((paused.status_code, paused.json()["detail"]), (503, "Document uploads are paused for now. Please try again later."))
+
+
+class CostLibraryTests(TestCase):
+    ITEM = {"title": " Socket replacement ", "system": "Electrical", "unit": "point", "minPerUnit": 350, "maxPerUnit": 900.5, "cities": [" Indore "],
+            "assumptions": "standard modular fitting", "exclusions": "rewiring", "confidence": "MEDIUM", "source": "3 vendor quotes", "active": True}
+    AT = "/v1/admin/cost-library"
+
+    def send(self, method="post", at=AT, headers=None, **changes):
+        return getattr(APIClient(), method)(at, {**self.ITEM, **changes}, format="json", **ADMIN, **(headers or {}))
+
+    def test_admins_keep_it_and_report_editors_read_it(self):
+        made = self.send()
+        self.assertEqual((made.status_code, made["ETag"], made.json()["title"], made.json()["cities"], made.json()["version"]), (201, '"1"', "Socket replacement", ["Indore"], 1))
+        qa = {"HTTP_X_ACTOR_ID": "qa-1", "HTTP_X_ACTOR_ROLE": "qa"}
+        self.assertEqual(APIClient().get(self.AT, **qa).json()["items"], [made.json()])
+        self.assertEqual(APIClient().post(self.AT, self.ITEM, format="json", **qa).status_code, 403)
+        self.assertEqual(APIClient().get(self.AT, **OPS).status_code, 403)
+
+        at = f"{self.AT}/{made.json()['id']}"
+        self.assertEqual(self.send("put", at).status_code, 428)
+        self.assertEqual(self.send("put", at, {"HTTP_IF_MATCH": '"7"'}).status_code, 412)
+        self.assertEqual(self.send("put", f"{self.AT}/COST-NOPE", {"HTTP_IF_MATCH": '"1"'}).status_code, 404)
+        off = self.send("put", at, {"HTTP_IF_MATCH": '"1"'}, active=False)
+        self.assertEqual((off.status_code, off["ETag"], off.json()["active"]), (200, '"2"', False))
+        self.assertEqual(list(OutboxEvent.objects.order_by("id").values_list("event_type", flat=True)), ["CostItemCreated", "CostItemUpdated"])
+
+    def test_wrong_items_are_explained(self):
+        self.assertEqual(self.send(minPerUnit=0).status_code, 400)
+        self.assertEqual(self.send(minPerUnit=True).status_code, 400)
+        self.assertEqual(self.send(design="ROCKET").status_code, 400)
+        self.assertIn("priced per sq ft", self.send(design="FLOOR").json()["detail"])
+
+    def test_vectors(self):
+        from .cost_rules import cost_item_problems
+
+        for case in json.loads(VECTORS.with_name("costs.json").read_text())["problems"]:
+            with self.subTest(case["name"]):
+                self.assertEqual(cost_item_problems(case["item"]), case["expected"])
+
+
+class ClientErrorTests(TestCase):
+    REPORT = {"app": "figma", "kind": "render", "name": "TypeError", "message": "x is undefined\nforged line", "digest": None, "path": "/account"}
+
+    def test_one_line_per_report_and_nothing_for_anything_else(self):
+        with self.assertLogs("document-service.client-errors", "ERROR") as logs:
+            self.assertEqual(APIClient().post("/v1/client-errors", {**self.REPORT, "email": "a@b.c"}, format="json").status_code, 202)
+        self.assertEqual(len(logs.output), 1)
+        self.assertNotIn("\n", logs.output[0])
+        self.assertNotIn("a@b.c", logs.output[0])
+        with self.assertNoLogs("document-service.client-errors"):
+            for wrong in ({}, [], {**self.REPORT, "app": "other"}, {**self.REPORT, "app": ["figma"]}, {**self.REPORT, "path": "/a?token=1"}, {**self.REPORT, "message": 5}):
+                self.assertEqual(APIClient().post("/v1/client-errors", wrong, format="json").status_code, 204)

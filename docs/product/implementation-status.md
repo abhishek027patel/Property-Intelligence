@@ -925,3 +925,17 @@ Step 4 of `docs/architecture/microservices-plan.md`. 108 of 192 operations are n
 Not done in step 4: AI help for staff (4), evidence parts and thumbnails (4), cost library (3), page error reports (1) and phone apps (4).
 
 **On hold (owner, 25 Dec 2026): account deactivation and deletion.** The owner has a full plan and wants to be reminded at the end of the build. Nothing changes until then. Noted so far: accounts of everyone without a sign-in for 90 days are deactivated and then soft deleted, with name, contact details, address, reports, payments and audit log kept; not while a pass or yearly plan is valid (the app has neither yet). Legal check: deletion that the person asks for must stay real erasure (DPDP Act 2023, sections 8(7) and 12; App Store guideline 5.1.1(v)); to be confirmed by a lawyer.
+
+## 71. The core in the services, part 3: uploads in parts, thumbnails, cost library, page errors — 26 Dec 2026
+
+Step 4 of `docs/architecture/microservices-plan.md`. 116 of 192 operations are now in a service.
+
+- ✅ **Uploads in parts** in evidence-service: files up to 200 MB (inspection videos) in 5 MiB parts that go on after a break, on this server's disk or any S3-compatible storage. The joined file is checked piece by piece (size, checksum, real kind, viruses), so a large video is never held in memory.
+- ✅ **Thumbnails** in evidence-service: the phone's small JPEG, checked like any file.
+- ✅ **Uploads nobody finished** are deleted after 7 days in evidence- and document-service, as in the monolith.
+- ✅ **Two changes to one evidence record at once**: the second is refused instead of silently winning.
+- ✅ **Cost library** and **page error reports** in document-service. The rules are held to the monolith's by `packages/domain/test/vectors/costs.json`. The starter rates for demos stay in the monolith only.
+- ✅ **S3 upload links** of the services sign the size too, as the monolith's do.
+- ✅ **Fixed in the monolith**: photos and videos in a customer's report were in a random order; now in the order they arrived.
+
+Not done in step 4: AI help for staff (4) and phone apps (4).

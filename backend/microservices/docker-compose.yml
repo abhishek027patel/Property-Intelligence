@@ -127,6 +127,7 @@ services:
     build: { context: document-service }
     command: ["python", "manage.py", "kafka"]
     environment: *document-env
+    volumes: ["evidence-objects:/data/objects"]  # deletes unfinished documents
     depends_on:
       document-service: { condition: service_started }
       redpanda: { condition: service_healthy }
