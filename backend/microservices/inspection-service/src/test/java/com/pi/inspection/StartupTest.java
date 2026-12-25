@@ -82,7 +82,8 @@ class StartupTest {
     assertThat(ok(200, call("inspector", "kc-ravi", "GET", "/v1/inspector/jobs", null)).size()).isEqualTo(1);
     assertThat(call("inspector", "kc-other", "GET", jobPath.replace("/ops/", "/inspector/") + "/checklist", null).statusCode()).isEqualTo(404);
     ok(200, call("inspector", "kc-ravi", "GET", jobPath.replace("/ops/", "/inspector/") + "/checklist", null));
-    assertThat(ok(200, call("qa", "qa", "GET", "/v1/admin/checklists", null)).get(0).path("items").isEmpty()).isFalse();
+    assertThat(ok(200, call("qa", "qa", "GET", "/v1/admin/checklists", null)).get(0).path("itemCount").asInt()).isPositive();
+    assertThat(ok(200, call("qa", "qa", "GET", "/v1/admin/checklists/RES-V0", null)).path("items").isEmpty()).isFalse();
   }
 
   @Test
