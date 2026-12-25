@@ -939,3 +939,16 @@ Step 4 of `docs/architecture/microservices-plan.md`. 116 of 192 operations are n
 - ✅ **Fixed in the monolith**: photos and videos in a customer's report were in a random order; now in the order they arrived.
 
 Not done in step 4: AI help for staff (4) and phone apps (4).
+
+## 72. The core in the services, part 4: phone apps and AI help for staff — 26 Dec 2026
+
+Step 4 of `docs/architecture/microservices-plan.md` is complete: 124 of 192 operations are in a service. What is left are the partners (29, step 5) and the Design Studio (39, step 6).
+
+- ✅ **Phone apps** in notification-service, which now has its own database: supported app versions, and the phones people sign in on (check-in, list, remove). Data export and account deletion include them.
+- ✅ **AI help for staff**: reading a document, wording a report, checking a photo. Only ai-service knows the model provider and its key. It checks the release and the answer, and logs the call without its content; the service that owns the record checks who may ask and keeps the result.
+- ✅ **The customers' assistant** in ai-service has the monolith's current prompt and answer checks (it still had the first ones).
+- ✅ **One set of prompts**: ai-service gets them, their versions and the release record generated from the monolith's code, so an evaluation passed once counts for exactly the same words in both.
+- ✅ **The comparison covers AI**: a stand-in model answers by fixed rules, with a fingerprint of the question it got.
+- ✅ **Fixed in the monolith**: deleting a customer's documents left what the AI had read in them (names, addresses, amounts), and a phone the customer had removed kept their account id. AI help is not released, so no customer's data was affected by the first.
+
+Still off everywhere: AI help and the assistant, until each passes its evaluation with a chosen model. The services do not send e-mail, WhatsApp or phone notifications yet (they log them); that comes before the switch (step 7).

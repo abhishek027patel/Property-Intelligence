@@ -302,7 +302,7 @@ export function privacyRouter(deps: PrivacyDeps) {
     if (deps.designs && deps.designVersions) await eraseDesigns({ designs: deps.designs, versions: deps.designVersions }, customerId, pseudonym(id));
     if (deps.devices) {
       for (const d of await findEvery(deps.devices, { userId: customerId })) {
-        await deps.devices.save(d.id, { ...d.data, userId: pseudonym(id), installationId: d.id, name: "Deleted device", pushToken: null, status: "REMOVED", removedAt: d.data.removedAt ?? new Date().toISOString(), removedBy: d.data.removedBy ?? "privacy" }, d.version);
+        await deps.devices.save(d.id, { ...d.data, userId: pseudonym(id), installationId: d.id, name: "Deleted device", pushToken: null, status: "REMOVED", removedAt: d.data.removedAt ?? new Date().toISOString(), removedBy: d.data.removedBy && d.data.removedBy !== customerId ? d.data.removedBy : "privacy" }, d.version);
       }
     }
     if (deps.quoteRequests) {

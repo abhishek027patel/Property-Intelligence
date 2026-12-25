@@ -3,7 +3,8 @@
 Choose a provider with LLM_PROVIDER (adapters in providers.py):
   openai | anthropic | gemini | openai-compatible (Ollama/vLLM on our own servers, Groq, Together, OpenRouter,
   Mistral, DeepSeek, Azure AI…, needs LLM_BASE_URL). Unset = `NotConfiguredProvider` (the API answers 503).
-Model names per cost tier come from LLM_MODEL_SMALL / LLM_MODEL_MID / LLM_MODEL_ADVANCED.
+Model names per cost tier come from LLM_MODEL_SMALL / LLM_MODEL_MID / LLM_MODEL_ADVANCED; LLM_MODEL serves every tier
+without one of its own, as in the monolith.
 Keys only from environment variables or a secrets manager.
 """
 import os
@@ -14,9 +15,19 @@ Tier = Literal["small", "mid", "advanced"]
 
 
 @dataclass(frozen=True)
+class Attachment:
+    """A file sent with a message: a PDF, JPEG or PNG."""
+
+    media_type: str
+    base64: str
+    name: str
+
+
+@dataclass(frozen=True)
 class Message:
     role: Literal["system", "user", "assistant"]
     content: str
+    attachments: tuple[Attachment, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -46,23 +57,15 @@ class NotConfiguredProvider:
         raise ProviderNotConfigured("AI model provider is not configured")
 
 
-# SSOT 26: use the least expensive model that meets the quality requirement for each task.
-ROUTING: dict[str, dict] = {
-    "document-classification": {"tier": "small", "human_review": False, "max_output_tokens": 200},
-    "evidence-summary": {"tier": "mid", "human_review": True, "max_output_tokens": 400},
-    "assistant": {"tier": "mid", "human_review": True, "max_output_tokens": 600},
-    "report-draft": {"tier": "advanced", "human_review": True, "max_output_tokens": 2000},
-}
-
-# Model names per tier come from configuration, not code.
+# SSOT 26: the least expensive model that meets the quality requirement. Each feature's tier is in ai_data.py, the names here.
 TIER_MODEL_ENV = {"small": "LLM_MODEL_SMALL", "mid": "LLM_MODEL_MID", "advanced": "LLM_MODEL_ADVANCED"}
 
 
-def route(feature: str) -> dict:
-    if feature not in ROUTING:
-        raise KeyError(f"Unknown AI feature: {feature}")
-    rule = ROUTING[feature]
-    return {**rule, "model": os.environ.get(TIER_MODEL_ENV[rule["tier"]])}
+def model_for(provider: LLMProvider, tier: Tier) -> str:
+    model = os.environ.get(TIER_MODEL_ENV[tier]) or os.environ.get("LLM_MODEL") or ""
+    if not model and provider.name != "not-configured":
+        raise ProviderNotConfigured(f"Set {TIER_MODEL_ENV[tier]} or LLM_MODEL")
+    return model
 
 
 def get_provider() -> LLMProvider:

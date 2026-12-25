@@ -207,3 +207,36 @@ def test_s3_multipart(monkeypatch):
             s3.list_parts("k", upload_id)
     s3.abort_multipart("k", upload_id)  # gone already: fine
     assert json.dumps(asked[-1][0]) == '"DELETE"'
+
+
+def test_the_ai_photo_note_is_for_staff_and_never_upgrades_the_evidence(env, monkeypatch):  # noqa: F811
+    client, _ = env
+    at = upload(client)
+    url, asked = f"/v1/admin/evidence/{at}/ai-check", []
+    note = {"description": "A crack above the door.", "matchesItem": "yes", "quality": "usable", "visibleConcerns": [], "warnings": [], "promptVersion": "photo-check-v1", "provider": "p", "model": "m"}
+
+    def other(peer, method, path, body=None, timeout=75):
+        asked.append((peer, path, body))
+        if peer == "inspection":
+            raise main.internal_client.Refused(404, "not-found", "Not found", "No such item.")
+        return note if method == "POST" else {}
+
+    monkeypatch.setattr(main.internal_client, "call", other)
+    assert client.post(url, headers=INSPECTOR).status_code == 403
+    assert client.post(url, headers=QA).status_code == 404  # not stored yet
+    client.post(f"/v1/evidence/{at}/complete", headers=INSPECTOR)
+    made = client.post(url, headers=QA)
+    assert made.status_code == 200 and made.json()["aiNote"]["quality"] == "usable" and made.json()["verification"] == "EVIDENCE_RECORDED"
+    assert asked[-1][2]["item"] == {"label": "STR-01", "category": "Unknown", "observation": ""} and "X-Audit-Detail" in made.headers
+
+    def closed(*_args, **_more):
+        raise main.internal_client.Refused(503, "ai-not-released", "AI photo check is not released", "Check the photo by eye.")
+
+    monkeypatch.setattr(main.internal_client, "call", closed)
+    no = client.post(url, headers=QA)
+    assert no.status_code == 503 and no.json()["title"] == "AI photo check is not released"
+    clip = start(client)
+    send_all(client, clip)
+    client.post(f"{clip}/complete", headers=INSPECTOR)
+    monkeypatch.setattr(main.internal_client, "call", other)
+    assert client.post(clip.replace("/v1/", "/v1/admin/") + "/ai-check", headers=QA).status_code == 422  # a video

@@ -67,6 +67,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 | `DocumentChanged` | `documentId`, `propertyId`, `type`, `status`, `reviewer`, `stored` (false when deleted), `customerView` (the document as the customer's workspace lists it) | property-service (staff property page; current documents in the customer's workspace) |
 | `SupportCaseChanged` | `caseId`, `propertyId` (or null), `subject`, `kind`, `status`, `stage` (messages stay in support) | property-service (staff property page) |
 | `DisputeRefundDecided` | `caseId`, `jobId`, `reason`, `decidedBy` (a dispute decided with a refund; sent only for a paid job) | inspection-service (`START_REFUND`: the job's payment becomes refund pending) |
+| `DocumentAiReviewSuggested`, `DocumentAiReviewDecided` | `documentId`, and `propertyId` and `fields` (how many), or `decision` and `edited`; never what the document says | audit log |
 | `CostItemCreated`, `CostItemUpdated` | `itemId`, and `system` and `unit`, or `active` | audit log |
 | `ConsentRecorded` | `customerId`, `purpose` ("service" or "ai-training"), `granted`, `termsVersion`, `privacyNoticeVersion`, `at` | inspection-service (who still has to accept the current terms) |
 | `DeletionRequested` | `requestId` | none yet (notifications later: tell the privacy team) |
