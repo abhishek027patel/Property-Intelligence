@@ -1,0 +1,8 @@
+{
+  "GET /v1/admin/properties": {
+    "body[].customerName": "The services know the customer's name from intake; the monolith learns it from the first booking."
+  },
+  "GET /v1/admin/properties/{propertyId}": {
+    "body.customerName": "The services know the customer's name from intake; the monolith learns it from the first booking."
+  }
+}

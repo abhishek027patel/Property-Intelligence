@@ -131,11 +131,12 @@ for (const side of sides) for (let i = 0; ; i++) {
   if (i > 90) throw new Error(`${side.name} did not start at ${side.base}`);
   await new Promise((r) => setTimeout(r, 1000));
 }
-// The gateway is up before the services behind it: each must answer once. One that does not start is reported at the end.
+// The gateway is up before the services behind it: each must answer once. Asked rarely, or the
+// gateway counts the refusals and rests the service just when it is ready. One that does not start is reported at the end.
 const each = [["operations", "/v1/ops/jobs"], ["operations", "/v1/admin/properties"], ["qa", "/v1/admin/documents"], ["platform_admin", "/v1/admin/ai-usage"], ["operations", "/v1/admin/jobs/JOB-0/evidence"]];
-for (const [role, path] of each) for (let i = 0; i < 90; i++) {
+for (const [role, path] of each) for (let i = 0; i < 12; i++) {
   if (await fetch(sides[1].base + path, { headers: { "x-actor-role": role, "x-actor-id": "compare" } }).then((r) => r.status < 500, () => false)) break;
-  await new Promise((r) => setTimeout(r, 1000));
+  await new Promise((r) => setTimeout(r, 10_000));
 }
 await scenario(step, sides);
 console.log();
