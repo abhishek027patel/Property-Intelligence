@@ -5,3 +5,4 @@ create database documents;
 create database evidence;
 create database ai;
 create database audit;
+create database notifications;

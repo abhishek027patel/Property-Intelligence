@@ -1,4 +1,5 @@
-"""python manage.py kafka — the outbox relay and the event consumer for document-service (SSOT 49, 50).
+"""python manage.py kafka — the outbox relay and the event consumer for document-service (SSOT 49, 50), and the clean-up
+of documents nobody finished.
 
 Runs as its own process beside the web server (compose: document-events). Publishes outbox rows to backoffice.events
 in order (at-least-once; consumers are idempotent) and keeps the local copies from property.events and inspection.events.
@@ -13,8 +14,9 @@ from django.core.management.base import BaseCommand
 from django.db import close_old_connections, transaction
 from django.utils import timezone
 
-from documents import events
+from documents import cleanup, events
 from documents.models import OutboxEvent
+from documents.storage import storage_from_env
 
 log = logging.getLogger("document-service.kafka")
 PRODUCER = "document-service"
@@ -70,7 +72,20 @@ class Command(BaseCommand):
                     time.sleep(5)
                 time.sleep(1)
 
+        def clean() -> None:
+            time.sleep(300)
+            while True:
+                try:
+                    n = cleanup.clear_unfinished(storage_from_env())
+                    if n:
+                        log.info("unfinished documents deleted: %s", n)
+                except Exception:
+                    log.exception("The document clean-up failed; will retry")
+                close_old_connections()
+                time.sleep(cleanup.EVERY_SECONDS)
+
         threading.Thread(target=relay, name="outbox-relay", daemon=True).start()
+        threading.Thread(target=clean, name="document-cleanup", daemon=True).start()
         consumer = Consumer({"bootstrap.servers": brokers, "group.id": "document-service", "auto.offset.reset": "earliest", "enable.auto.commit": False,
                              "topic.metadata.refresh.interval.ms": 10_000})  # see NEW_TOPICS_MS in evidence-service
         consumer.subscribe(os.environ.get("KAFKA_CONSUME", "property.events,inspection.events").split(","))

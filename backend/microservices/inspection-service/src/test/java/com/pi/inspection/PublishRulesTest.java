@@ -6,6 +6,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.PublishRules;
+import com.pi.inspection.domain.ReportCorrection;
 import com.pi.inspection.domain.ReportDraft;
 import com.pi.inspection.readmodel.SampleChecklist;
 import java.nio.file.Path;
@@ -36,7 +37,9 @@ class PublishRulesTest {
       JsonNode actual = PublishRules.publishWorkspace(MAPPER.convertValue(in.path("draft"), ReportDraft.class),
           MAPPER.convertValue(in.path("property"), PublishRules.PropertySummary.class),
           MAPPER.convertValue(in.path("evidence"), new TypeReference<List<PublishRules.StoredEvidence>>() {}),
-          in.path("deliveredAt").asString(), in.path("inspectorLabel").asString());
+          in.path("deliveredAt").asString(), in.path("inspectorLabel").asString(),
+          in.has("corrections") ? StreamSupport.stream(in.path("corrections").spliterator(), false)
+              .map(n -> new ReportCorrection.Corrected(n.path("at").asString(), n.path("version").asInt(), n.path("text").asString(), "QA", 1)).toList() : List.of());
       assertThat(actual).isEqualTo(c.path("expected"));
     }));
   }

@@ -6,12 +6,13 @@ import logging
 import os
 import socket
 import struct
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
+from http.client import HTTPException
 from typing import Protocol
 
 from .breaker import CircuitBreaker, CircuitOpen
-from .storage import ObjectStorage
+from .storage import ObjectStorage, StorageError
 
 log = logging.getLogger(__name__)
 HEIC = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1"}
@@ -58,7 +59,7 @@ def same_family(real: str, said: str) -> bool:
 
 
 class Scanner(Protocol):
-    def scan(self, data: bytes) -> str | None:
+    def scan(self, data: bytes | Iterable[bytes]) -> str | None:
         """What was found, or None when the file is clean. Raises when the check did not finish."""
 
 
@@ -71,9 +72,10 @@ class ClamAv:
     def __init__(self, host: str, port: int, timeout: float = 45, breaker: CircuitBreaker = BREAKER):
         self.at, self.timeout, self.breaker = (host, port), timeout, breaker
 
-    def scan(self, data: bytes) -> str | None:
+    def scan(self, data: bytes | Iterable[bytes]) -> str | None:
         try:
-            answer = self.breaker.run(lambda: self._ask(data))
+            # Trouble with the file storage while a large file is read is not trouble with the virus check.
+            answer = self.breaker.run(lambda: self._ask([data] if isinstance(data, bytes) else data), counts=lambda e: not isinstance(e, StorageError))
         except (CircuitOpen, OSError) as e:
             raise scan_unavailable() from e
         if answer == "stream: OK":
@@ -83,14 +85,15 @@ class ClamAv:
         log.warning("the virus check could not check a file: %s", answer[:200])
         raise scan_unavailable()
 
-    def _ask(self, data: bytes) -> str:
+    def _ask(self, data: Iterable[bytes]) -> str:
         with socket.create_connection(self.at, timeout=self.timeout) as s:
             answer = b""
             try:
                 s.sendall(b"zINSTREAM\0")
-                for i in range(0, len(data), PIECE):
-                    piece = data[i:i + PIECE]
-                    s.sendall(struct.pack("!I", len(piece)) + piece)
+                for chunk in data:
+                    for i in range(0, len(chunk), PIECE):
+                        piece = chunk[i:i + PIECE]
+                        s.sendall(struct.pack("!I", len(piece)) + piece)
                 s.sendall(struct.pack("!I", 0))
             except OSError:
                 pass  # a refusal can arrive with a closed connection: its words, when there are any, are read below
@@ -117,6 +120,66 @@ class Accepted:
     done: Callable[[], None]
 
 
+def mismatch() -> UploadRefused:
+    return UploadRefused(422, "integrity-check-failed", "Uploaded file does not match", "Size or SHA-256 differs from what was declared. Upload it again.")
+
+
+def virus(found: str) -> UploadRefused:
+    log.warning("upload refused by the virus check: %s", found)
+    return refused("This file is too large or too deeply packed to check for viruses. Use a simpler copy." if found.startswith("Heuristics.Limits.Exceeded")
+                   else "The virus check found a problem in this file. Scan your device, then use a clean copy.")
+
+
+def kind_of(head: bytes, content_type: str, phone_media: bool) -> str:
+    kind = media_kind(head)
+    if kind is None or not (same_family(kind, content_type) if phone_media else kind == content_type):
+        raise refused("The file is not a photo, video or PDF as its name says." if phone_media else "The file is not what its name says. Use a PDF, JPG or PNG file.")
+    return kind
+
+
+def check_stored(storage: ObjectStorage, object_key: str, content_type: str, size: int, sha256: str, phone_media: bool = False,
+                 scanner: Scanner | None = None) -> str | None:
+    """The same checks on a file that stays where it is, read once and piece by piece: a joined file can be 200 MB, and its
+    links are dead, so nobody can replace it. Returns the real kind, or None when the file is not there."""
+    chunks = storage.read(object_key)
+    if chunks is None:
+        return None
+    digest, head, seen, whole = hashlib.sha256(), b"", 0, False
+
+    def pieces() -> Iterator[bytes]:
+        nonlocal head, seen, whole
+        try:
+            for chunk in chunks:
+                seen += len(chunk)
+                if seen > size:
+                    break
+                digest.update(chunk)
+                if len(head) < 1024:
+                    head += chunk[:1024]
+                yield chunk
+        except (OSError, HTTPException) as e:
+            raise StorageError("File storage did not respond") from e
+        whole = True
+
+    try:
+        if scanner:
+            found = scanner.scan(pieces())
+            if found:
+                raise virus(found)
+            if not whole:
+                raise scan_unavailable()
+        else:
+            for _ in pieces():
+                pass
+        if seen != size or digest.hexdigest() != sha256:
+            raise mismatch()
+        return kind_of(head[:1024], content_type, phone_media)
+    except UploadRefused as e:
+        if e.code == "file-refused":
+            storage.delete(object_key)
+        raise
+
+
 def accept_upload(storage: ObjectStorage, object_key: str, content_type: str, size: int, sha256: str, phone_media: bool = False,
                   scanner: Scanner | None = None) -> Accepted | None:
     """Accepts a file that arrived through a signed link, or None when it has not arrived. The bytes that were checked are
@@ -131,17 +194,13 @@ def accept_upload(storage: ObjectStorage, object_key: str, content_type: str, si
         if len(data) > size:
             break
     if len(data) != size or hashlib.sha256(data).hexdigest() != sha256:
-        raise UploadRefused(422, "integrity-check-failed", "Uploaded file does not match", "Size or SHA-256 differs from what was declared. Upload it again.")
+        raise mismatch()
     whole = bytes(data)
     try:
         found = scanner.scan(whole) if scanner else None
         if found:
-            log.warning("upload refused by the virus check: %s", found)
-            raise refused("This file is too large or too deeply packed to check for viruses. Use a simpler copy." if found.startswith("Heuristics.Limits.Exceeded")
-                          else "The virus check found a problem in this file. Scan your device, then use a clean copy.")
-        kind = media_kind(whole[:1024])
-        if kind is None or not (same_family(kind, content_type) if phone_media else kind == content_type):
-            raise refused("The file is not a photo, video or PDF as its name says." if phone_media else "The file is not what its name says. Use a PDF, JPG or PNG file.")
+            raise virus(found)
+        kind = kind_of(whole[:1024], content_type, phone_media)
     except UploadRefused as e:
         if e.code == "file-refused":
             storage.delete(object_key)

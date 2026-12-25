@@ -90,5 +90,6 @@ export function sumRanges(ranges: InrRange[]): InrRange {
 }
 
 function trim(n: number, digits: number): string {
-  return Number.isInteger(n) ? String(n) : n.toFixed(digits).replace(/\.?0+$/, "");
+  // Zeros go only after a decimal point: 99.6 thousand is "100k", not "1k".
+  return Number.isInteger(n) ? String(n) : n.toFixed(digits).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
 }

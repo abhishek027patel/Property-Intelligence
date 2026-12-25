@@ -902,3 +902,53 @@ Step 3 of `docs/architecture/microservices-plan.md`. Users still get everything 
 - ✅ **The staff property page gets only what it shows** (monolith and services): job, document and case lists without phone numbers, notes and messages.
 
 Not done: 106 operations have no service yet (steps 4 to 6). Speed was not compared (step 7).
+
+## 69. The core in the services, part 1: Passport and report PDF — 25 Dec 2026
+
+Step 4 of `docs/architecture/microservices-plan.md`. 100 of 192 operations are now in a service, and all 100 answer the same as the monolith.
+
+- ✅ **Passport** in property-service: owner entries and their check by staff, shared links, corrections. Data export, account deletion and merging two records include them.
+- ✅ **Report PDF** in property-service: the same bytes as the monolith's, held by `packages/domain/test/vectors/report-document.json`.
+- ✅ **Fixed for customers now**: a rounded amount lost its last zeros, so ₹99,600 was shown as "₹1k" and ₹19,500 as "₹2k" in reports and screens. The calculation behind it was right.
+- ✅ **Gateway**: shared links, app version checks, page error reports and the image worker no longer need a sign-in there. CI compares the gateway's open addresses with the contract.
+
+Not done in step 4: the buying decision (2), report corrections (6), AI help for staff (4), evidence parts and thumbnails (4), cost library (3), page error reports (1) and phone apps (4).
+
+## 70. The core in the services, part 2: buying decision and report corrections — 25 Dec 2026
+
+Step 4 of `docs/architecture/microservices-plan.md`. 108 of 192 operations are now in a service.
+
+- ✅ **Buying decision** in property-service: the buyer's purchase figures, total cost, negotiation view, unknowns and the decision record. Only the owner of the property sees them; they are in no event or audit entry. Data export, account deletion and merging two records include them. The rules are held to the monolith's by `packages/domain/test/vectors/decision.json`.
+- ✅ **Report corrections** in inspection-service, the customer's two addresses included, because requests are kept with the report: report a mistake, QA accepts or rejects, a copy is corrected, the corrected report is published with a note. The approved version is always kept. A report with a request waiting cannot be delivered.
+- ✅ **Fixed in the monolith**: after two records were merged, the empty figures of the duplicate were still counted in the data export and the deletion plan.
+
+Not done in step 4: AI help for staff (4), evidence parts and thumbnails (4), cost library (3), page error reports (1) and phone apps (4).
+
+**On hold (owner, 25 Dec 2026): account deactivation and deletion.** The owner has a full plan and wants to be reminded at the end of the build. Nothing changes until then. Noted so far: accounts of everyone without a sign-in for 90 days are deactivated and then soft deleted, with name, contact details, address, reports, payments and audit log kept; not while a pass or yearly plan is valid (the app has neither yet). Legal check: deletion that the person asks for must stay real erasure (DPDP Act 2023, sections 8(7) and 12; App Store guideline 5.1.1(v)); to be confirmed by a lawyer.
+
+## 71. The core in the services, part 3: uploads in parts, thumbnails, cost library, page errors — 26 Dec 2026
+
+Step 4 of `docs/architecture/microservices-plan.md`. 116 of 192 operations are now in a service.
+
+- ✅ **Uploads in parts** in evidence-service: files up to 200 MB (inspection videos) in 5 MiB parts that go on after a break, on this server's disk or any S3-compatible storage. The joined file is checked piece by piece (size, checksum, real kind, viruses), so a large video is never held in memory.
+- ✅ **Thumbnails** in evidence-service: the phone's small JPEG, checked like any file.
+- ✅ **Uploads nobody finished** are deleted after 7 days in evidence- and document-service, as in the monolith.
+- ✅ **Two changes to one evidence record at once**: the second is refused instead of silently winning.
+- ✅ **Cost library** and **page error reports** in document-service. The rules are held to the monolith's by `packages/domain/test/vectors/costs.json`. The starter rates for demos stay in the monolith only.
+- ✅ **S3 upload links** of the services sign the size too, as the monolith's do.
+- ✅ **Fixed in the monolith**: photos and videos in a customer's report were in a random order; now in the order they arrived.
+
+Not done in step 4: AI help for staff (4) and phone apps (4).
+
+## 72. The core in the services, part 4: phone apps and AI help for staff — 26 Dec 2026
+
+Step 4 of `docs/architecture/microservices-plan.md` is complete: 124 of 192 operations are in a service. What is left are the partners (29, step 5) and the Design Studio (39, step 6).
+
+- ✅ **Phone apps** in notification-service, which now has its own database: supported app versions, and the phones people sign in on (check-in, list, remove). Data export and account deletion include them.
+- ✅ **AI help for staff**: reading a document, wording a report, checking a photo. Only ai-service knows the model provider and its key. It checks the release and the answer, and logs the call without its content; the service that owns the record checks who may ask and keeps the result.
+- ✅ **The customers' assistant** in ai-service has the monolith's current prompt and answer checks (it still had the first ones).
+- ✅ **One set of prompts**: ai-service gets them, their versions and the release record generated from the monolith's code, so an evaluation passed once counts for exactly the same words in both.
+- ✅ **The comparison covers AI**: a stand-in model answers by fixed rules, with a fingerprint of the question it got.
+- ✅ **Fixed in the monolith**: deleting a customer's documents left what the AI had read in them (names, addresses, amounts), and a phone the customer had removed kept their account id. AI help is not released, so no customer's data was affected by the first.
+
+Still off everywhere: AI help and the assistant, until each passes its evaluation with a chosen model. The services do not send e-mail, WhatsApp or phone notifications yet (they log them); that comes before the switch (step 7).

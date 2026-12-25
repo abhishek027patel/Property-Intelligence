@@ -24,6 +24,8 @@ const RULES: Record<string, { audience: Notification["audience"]; template: stri
   ],
   InspectionSubmitted: [{ audience: "operations", template: "qa-needed" }],
   ReportDelivered: [{ audience: "customer", template: "report-ready" }],
+  ReportCorrected: [{ audience: "customer", template: "report-corrected" }],
+  ReportCorrectionDeclined: [{ audience: "customer", template: "correction-declined" }],
   InspectionCancelled: [{ audience: "customer", template: "inspection-cancelled" }],
   RefundCompleted: [{ audience: "customer", template: "refund-completed" }],
   PropertyCreated: [{ audience: "customer", template: "property-received" }],

@@ -32,6 +32,9 @@ spring:
       auto-offset-reset: earliest
       enable-auto-commit: false
 app:
+  seed-sample: ${SEED_SAMPLE_DATA:true}
+  # The customer site; shared Passport links point there.
+  customer-url: ${CUSTOMER_APP_URL:http://localhost:3000}
   kafka:
     enabled: ${KAFKA_ENABLED:false}
     topic: property.events

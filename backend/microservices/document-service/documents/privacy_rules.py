@@ -68,11 +68,17 @@ def deletion_plan(i: dict[str, Any]) -> dict[str, Any]:
           for j in jobs if _open_job(j)),
         *(f"{'Dispute' if c['kind'] == 'DISPUTE' else 'Case'} {c['id']} is still open. Resolve it first." for c in cases if c["status"] not in ("RESOLVED", "CLOSED")),
     ]
+    entries, links, figures = i.get("passportEntries", 0), i.get("passportLinks", 0), i.get("purchaseFigures", 0)
+    devices = i.get("devices", 0)
     return {
         "holds": holds,
         "erase": [
             f"{len(documents)} uploaded document{_plural(len(documents), '', 's')} (files and file names)",
             "Contact details on bookings: email, phone, access contact, notes, WhatsApp opt-in, payment links",
+            *([f"{entries} Passport entr{_plural(entries, 'y', 'ies')} you added (what was done, provider, amount, warranty)"] if entries else []),
+            *([f"{devices} phone{_plural(devices, '', 's')} or tablet{_plural(devices, '', 's')} you signed in on: name, app version and notification token."] if devices else []),
+            *([f"Purchase figures you entered for {figures} propert{_plural(figures, 'y', 'ies')} (price, costs, loan, comparable sales)."] if figures else []),
+            *([f"{links} Passport link{_plural(links, '', 's')} you created: withdrawn, with the recipients' names and the view log."] if links else []),
         ],
         "anonymise": [
             f'{len(jobs)} booking{_plural(len(jobs), "", "s")}: name replaced with "Deleted customer", no link to the account',
@@ -86,7 +92,10 @@ def deletion_plan(i: dict[str, Any]) -> dict[str, Any]:
             {"what": "Audit log entries", "why": "Append-only record of who did what; needed for security and disputes. Retention period to be confirmed by counsel."},
         ],
         "counts": {"jobsAnonymised": len(jobs), "casesAnonymised": len(cases), "documentsErased": len(documents), "propertiesUnlinked": len(props),
-                   "consentsUnlinked": len(consents)},
+                   "consentsUnlinked": len(consents), **({"passportEntriesErased": entries} if entries else {}),
+                   **({"devicesErased": devices} if devices else {}),
+                   **({"decisionInputsErased": figures} if figures else {}),
+                   **({"passportLinksErased": links} if links else {})},
     }
 
 
@@ -96,7 +105,8 @@ def anonymise_case(c: dict[str, Any], request_id: str) -> dict[str, Any]:
 
 
 def erase_document(d: dict[str, Any]) -> dict[str, Any]:
-    return {**d, "fileName": "Erased at the customer's request", "objectKey": "", "stored": False, "sha256": "", "sizeBytes": 0, "uploadedBy": "deleted", "notes": []}
+    # What the AI read holds names, addresses and amounts from the paper itself: it goes with the file.
+    return {**{k: v for k, v in d.items() if k != "aiReview"}, "fileName": "Erased at the customer's request", "objectKey": "", "stored": False, "sha256": "", "sizeBytes": 0, "uploadedBy": "deleted", "notes": []}
 
 
 def deletion_request_problem(existing: list[dict[str, Any]], customer_id: str) -> str | None:

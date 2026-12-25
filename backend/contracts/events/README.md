@@ -31,13 +31,27 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 | `ReportPublished` | `propertyId`, `jobId`, `reportVersion`, `workspace` (the customer workspace exactly as the API returns it, built by `publishWorkspace`) | property-service (stores it as the property's workspace; never replaces the public sample), ai-service (the assistant answers from it) |
 | `PoliciesAccepted` | `customerId`, `termsVersion`, `privacyNoticeVersion`, `source` ("account"), `at` | backoffice privacy (records the consent and publishes `ConsentRecorded`) |
 
-### `report.events` (reports area of the monolith)
+### Buying decision (monolith: property area; services: `property.events`)
+
+| Event | Payload | Consumers |
+|---|---|---|
+| `DecisionInputsSaved` | `propertyId`, `comparables` (how many), `loan` (yes or no); never the figures | audit log |
+
+### Passport (monolith: passport area; services: `property.events`)
+
+| Event | Payload | Consumers |
+|---|---|---|
+| `PassportEntryAdded`, `PassportEntryWithdrawn`, `PassportEntryVerified` | `propertyId`, `kind`, `documents` (how many); `propertyId`; `level` | audit log |
+| `PassportShared`, `PassportShareRevoked`, `PassportShareViewed` | `propertyId`, for a new link also `scope`, `includeDocuments`, `days` (never the recipient's name or the secret) | audit log |
+| `PassportCorrectionRequested`, `PassportCorrectionWithdrawn`, `PassportCorrectionDecided` | `propertyId`, `eventId` or `decision` (never the text) | audit log |
+
+### `report.events` (reports area of the monolith; services: `inspection.events`)
 
 | Event | Payload | Consumers |
 |---|---|---|
 | `ReportCorrectionRequested`, `ReportCorrectionDecided` | `jobId`, `correctionId`, `from` or `decision` (never the text) | audit log |
 | `ReportCorrectionDeclined` | `jobId`, `correctionId`, `decision` (a mistake the customer reported was rejected) | notifications (customer) |
-| `ReportCorrected` | `jobId`, `version` (a delivered report was corrected) | notifications and push (customer) |
+| `ReportCorrected` | `jobId`, `version` (a delivered report was corrected; the services also publish `ReportPublished` with the new workspace) | notifications and push (customer) |
 
 ### `evidence.events` (evidence-service)
 
@@ -53,6 +67,8 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 | `DocumentChanged` | `documentId`, `propertyId`, `type`, `status`, `reviewer`, `stored` (false when deleted), `customerView` (the document as the customer's workspace lists it) | property-service (staff property page; current documents in the customer's workspace) |
 | `SupportCaseChanged` | `caseId`, `propertyId` (or null), `subject`, `kind`, `status`, `stage` (messages stay in support) | property-service (staff property page) |
 | `DisputeRefundDecided` | `caseId`, `jobId`, `reason`, `decidedBy` (a dispute decided with a refund; sent only for a paid job) | inspection-service (`START_REFUND`: the job's payment becomes refund pending) |
+| `DocumentAiReviewSuggested`, `DocumentAiReviewDecided` | `documentId`, and `propertyId` and `fields` (how many), or `decision` and `edited`; never what the document says | audit log |
+| `CostItemCreated`, `CostItemUpdated` | `itemId`, and `system` and `unit`, or `active` | audit log |
 | `ConsentRecorded` | `customerId`, `purpose` ("service" or "ai-training"), `granted`, `termsVersion`, `privacyNoticeVersion`, `at` | inspection-service (who still has to accept the current terms) |
 | `DeletionRequested` | `requestId` | none yet (notifications later: tell the privacy team) |
 | `CustomerDataDeleted` | `requestId`, `erase`, `anonymise`, `keep` (counts from the deletion plan; no personal data) | none yet (audit later) |

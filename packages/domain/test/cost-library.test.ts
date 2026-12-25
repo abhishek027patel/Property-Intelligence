@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { cityOf, costItemProblems, estimateFromItem, itemsFor, type CostItem, type CostItemInput } from "../src/cost-library.ts";
 import { publishWorkspace } from "../src/publish.ts";
@@ -58,3 +59,7 @@ test("the estimate basis is published with priced findings only", () => {
   assert.equal(priced?.estimateBasis, "Platform estimate from the cost library. Not a quote.");
   assert.equal(quote?.estimateBasis, undefined, "no basis without an estimate");
 });
+
+/** Shared with document-service (Python): written by vectors/make-costs.mjs. */
+const shared = JSON.parse(readFileSync(new URL("./vectors/costs.json", import.meta.url), "utf8")) as { problems: { name: string; item: CostItemInput; expected: string[] }[] };
+for (const c of shared.problems) test(`shared case: ${c.name}`, () => assert.deepEqual(costItemProblems(c.item), c.expected));

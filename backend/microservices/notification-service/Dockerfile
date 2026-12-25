@@ -9,6 +9,7 @@ COPY backend/microservices/notification-service/package.json backend/microservic
 
 FROM base AS build
 RUN if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile --filter ./backend/microservices/notification-service; else pnpm install --filter ./backend/microservices/notification-service; fi
+COPY packages/domain packages/domain
 COPY backend/microservices/notification-service backend/microservices/notification-service
 RUN pnpm --filter ./backend/microservices/notification-service build
 
@@ -24,4 +25,4 @@ COPY --from=build --chown=node:node /repo/backend/microservices/notification-ser
 COPY --from=build --chown=node:node /repo/backend/microservices/notification-service/dist ./dist
 USER node
 EXPOSE 8086
-CMD ["node", "dist/server.js"]
+CMD ["node", "dist/backend/microservices/notification-service/src/server.js"]

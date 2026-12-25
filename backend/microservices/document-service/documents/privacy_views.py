@@ -25,8 +25,7 @@ from .views import Problem, handled, not_found, paged, parsed
 
 log = logging.getLogger("document-service")
 
-NOT_KEPT_YET = ("passportEntries", "quoteRequests", "vendorProjects", "devices", "passportLinks", "passportCorrections", "reportCorrections",
-                "designs", "designPhotos", "designImagesMade", "purchaseFigures")
+NOT_KEPT_YET = ("quoteRequests", "vendorProjects", "designs", "designPhotos", "designImagesMade")
 
 
 class ConsentBody(serializers.Serializer):
@@ -112,8 +111,11 @@ def my_data_export(request, actor: Actor):
         "exportedAt": stamp,
         "account": {"id": actor.id, "name": actor.name, "email": request.headers.get("X-Actor-Email") or None},
         "properties": prop.get("properties", []),
+        **{part: prop.get(part, []) for part in ("passportEntries", "passportLinks", "passportCorrections", "purchaseFigures")},
         "bookings": insp.get("bookings", []),
         "payments": insp.get("payments", []),
+        "reportCorrections": insp.get("reportCorrections", []),
+        "devices": parts.get("notifications", {}).get("devices", []),
         "supportCases": [customer_view(c.body) for c in SupportCase.objects.filter(customer_id=actor.id)],
         "documents": [{"id": d.id, "propertyId": d.property_id, "type": d.type, "fileName": d.file_name, "status": d.status, "uploadedAt": d.uploaded_at.isoformat()}
                       for d in Document.objects.filter(property_id__in=property_ids).exclude(object_key="")],
@@ -173,6 +175,10 @@ def plan_for(customer_id: str) -> tuple[dict, set[str]]:
         "documents": [d.as_record() for d in Document.objects.filter(property_id__in=property_ids)],
         "propertyIds": sorted(property_ids),
         "consents": consents_of(customer_id),
+        "passportEntries": len(parts.get("property", {}).get("passportEntries", [])),
+        "devices": len(parts.get("notifications", {}).get("devices", [])),
+        "purchaseFigures": len(parts.get("property", {}).get("purchaseFigures", [])),
+        "passportLinks": len(parts.get("property", {}).get("passportLinks", [])),
     })
     return plan, property_ids
 
@@ -221,7 +227,7 @@ def request_complete(request, actor: Actor, request_id: str):
         storage.delete(doc.object_key)
         erased = rules.erase_document(doc.as_record())
         doc.file_name, doc.object_key, doc.stored, doc.sha256, doc.size_bytes = erased["fileName"], "", False, "", 0
-        doc.uploaded_by, doc.notes = erased["uploadedBy"], []
+        doc.uploaded_by, doc.notes, doc.ai_review = erased["uploadedBy"], [], None
         doc.save()
     # 2. The other services erase and unlink their own data and copies (idempotent).
     try:

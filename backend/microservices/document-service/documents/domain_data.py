@@ -32,3 +32,35 @@ PRODUCTS: tuple[dict, ...] = (
     {"name": "Inspection + Report", "priceInr": 8999, "description": "On-site inspection by a qualified inspector, evidence, and a QA-reviewed Property Health Report.", "siteVisit": True},
     {"name": "Digital Review", "priceInr": 2499, "description": "Review of the documents and photos you provide. No site visit.", "siteVisit": False},
 )
+
+# packages/domain/src/cost-library.ts: the units of a rate, and what a rate can price in the Design Studio (its name and units).
+COST_UNITS: tuple[str, ...] = ("job", "sq ft", "running ft", "point", "fixture", "room", "piece")
+DESIGN_PARTS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "FLOOR": ("Flooring", ("sq ft",)),
+    "TILE_FLOOR": ("Floor tiles (kitchen, bathroom, utility, balcony)", ("sq ft",)),
+    "WALL_PAINT": ("Wall paint", ("sq ft",)),
+    "SOFA": ("Sofa", ("piece", "running ft", "sq ft",)),
+    "ARMCHAIR": ("Armchair", ("piece", "running ft", "sq ft",)),
+    "COFFEE_TABLE": ("Coffee table", ("piece", "running ft", "sq ft",)),
+    "TV_UNIT": ("TV unit", ("piece", "running ft", "sq ft",)),
+    "TV": ("TV", ("piece", "running ft", "sq ft",)),
+    "DINING_TABLE": ("Dining table", ("piece", "running ft", "sq ft",)),
+    "CHAIR": ("Chair", ("piece", "running ft", "sq ft",)),
+    "BED_KING": ("King bed", ("piece", "running ft", "sq ft",)),
+    "BED_QUEEN": ("Queen bed", ("piece", "running ft", "sq ft",)),
+    "BED_SINGLE": ("Single bed", ("piece", "running ft", "sq ft",)),
+    "NIGHTSTAND": ("Bedside table", ("piece", "running ft", "sq ft",)),
+    "WARDROBE": ("Wardrobe", ("piece", "running ft", "sq ft",)),
+    "DESK": ("Desk", ("piece", "running ft", "sq ft",)),
+    "BOOKSHELF": ("Bookshelf", ("piece", "running ft", "sq ft",)),
+    "STORAGE": ("Storage unit", ("piece", "running ft", "sq ft",)),
+    "KITCHEN_COUNTER": ("Kitchen counter", ("piece", "running ft", "sq ft",)),
+    "FRIDGE": ("Refrigerator", ("piece", "running ft", "sq ft",)),
+    "WASHING_MACHINE": ("Washing machine", ("piece", "running ft", "sq ft",)),
+    "TOILET": ("Toilet", ("piece", "running ft", "sq ft",)),
+    "BASIN": ("Wash basin", ("piece", "running ft", "sq ft",)),
+    "SHOWER": ("Shower area", ("piece", "running ft", "sq ft",)),
+    "BATHTUB": ("Bathtub", ("piece", "running ft", "sq ft",)),
+    "PLANT": ("Plant", ("piece", "running ft", "sq ft",)),
+    "RUG": ("Rug", ("piece", "running ft", "sq ft",)),
+}

@@ -1,10 +1,7 @@
 package com.pi.property.api;
 
 import com.pi.property.security.Actor;
-import java.util.ArrayList;
-import java.util.Comparator;
 import org.springframework.http.HttpStatus;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.pi.property.domain.Property;
@@ -12,6 +9,7 @@ import com.pi.property.domain.PropertyIds;
 import com.pi.property.domain.PropertyRepository;
 import com.pi.property.outbox.OutboxEvent;
 import com.pi.property.outbox.OutboxRepository;
+import com.pi.property.passport.PassportService;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 import com.pi.property.domain.DocumentRules;
@@ -39,6 +37,7 @@ public class PropertyService {
   private final WorkspaceRepository workspaces;
   private final JobViewRepository jobs;
   private final DocumentViewRepository documents;
+  private final PassportService passport;
   private final ObjectMapper mapper;
   /** Online payment links exist (PAYMENT_PROVIDER=razorpay); otherwise operations record payments. */
   private final boolean onlinePayments;
@@ -55,8 +54,9 @@ public class PropertyService {
   }
 
   public PropertyService(PropertyRepository properties, OutboxRepository outbox, WorkspaceRepository workspaces, JobViewRepository jobs,
-      DocumentViewRepository documents, ObjectMapper mapper, @Value("${app.payments.provider:}") String paymentProvider) {
+      DocumentViewRepository documents, PassportService passport, ObjectMapper mapper, @Value("${app.payments.provider:}") String paymentProvider) {
     this.documents = documents;
+    this.passport = passport;
     this.properties = properties;
     this.outbox = outbox;
     this.workspaces = workspaces;
@@ -114,10 +114,13 @@ public class PropertyService {
 
   /**
    * The workspace as the customer sees it. Documents keep moving after delivery (uploads, professional review), so their
-   * current state replaces what was published, as in the monolith. The sample stays as it is.
+   * current state replaces what was published, and what the owner added joins the Passport. The sample stays as it is.
    */
   public String workspaceBody(Workspace w) {
-    if (w.isSample()) return w.getBody();
+    return w.isSample() ? w.getBody() : mapper.writeValueAsString(current(w));
+  }
+
+  public ObjectNode current(Workspace w) {
     try {
       ObjectNode body = (ObjectNode) mapper.readTree(w.getBody());
       List<DocumentView> docs = documents.findByPropertyIdOrderByUpdatedAtAsc(w.getPropertyId());
@@ -130,14 +133,8 @@ public class PropertyService {
       ObjectNode records = body.path("records").isObject() ? (ObjectNode) body.get("records") : body.putObject("records");
       records.set("documents", list);
       records.set("missingDocuments", missing);
-      // In order of time, as in the monolith (mergePassport).
-      if (records.path("passport").isArray()) {
-        List<JsonNode> events = new ArrayList<>();
-        records.get("passport").forEach(events::add);
-        events.sort(Comparator.comparing((JsonNode e) -> e.path("date").asString()).thenComparing(e -> e.path("id").asString()));
-        records.set("passport", mapper.createArrayNode().addAll(events));
-      }
-      return mapper.writeValueAsString(body);
+      records.set("passport", passport.current(w.getPropertyId(), records.path("passport")));
+      return body;
     } catch (JacksonException e) {
       throw new IllegalStateException("Stored workspace is not valid JSON", e);
     }

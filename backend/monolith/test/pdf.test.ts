@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -42,4 +43,9 @@ test("wrapping keeps lines within the width", () => {
   const long = "Confirm the moisture source, validate electrical distribution and obtain the completion certificate before you commit.";
   for (const line of wrap(long, "F1", 10, 200)) assert.ok(textWidth(line, "F1", 10) <= 200, line);
   assert.deepEqual(wrap("one two", "F1", 10, 1000), ["one two"]);
+});
+
+test("the PDFs are the ones the Java service has to make (make-report-document.mjs)", () => {
+  const cases = JSON.parse(readFileSync(join(import.meta.dirname, "../../../packages/domain/test/vectors/report-document.json"), "utf8")) as { name: string; workspace: PropertyWorkspace; generatedAt: string; pdfSha256: string }[];
+  for (const c of cases) assert.equal(createHash("sha256").update(renderReportPdf(reportDocument(c.workspace, c.generatedAt))).digest("hex"), c.pdfSha256, c.name);
 });

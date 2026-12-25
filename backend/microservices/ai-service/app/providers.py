@@ -58,6 +58,26 @@ def _split(messages: list[Message]) -> tuple[str, list[Message]]:
     return "\n\n".join(m.content for m in messages if m.role == "system"), [m for m in messages if m.role != "system"]
 
 
+# Files sent with a message, in each provider's own format. Plain text stays a plain string.
+
+def _openai(m: Message) -> object:
+    if not m.attachments:
+        return m.content
+    return [*({"type": "file", "file": {"filename": a.name, "file_data": f"data:{a.media_type};base64,{a.base64}"}} if a.media_type == "application/pdf"
+              else {"type": "image_url", "image_url": {"url": f"data:{a.media_type};base64,{a.base64}"}} for a in m.attachments), {"type": "text", "text": m.content}]
+
+
+def _anthropic(m: Message) -> object:
+    if not m.attachments:
+        return m.content
+    return [*({"type": "document" if a.media_type == "application/pdf" else "image", "source": {"type": "base64", "media_type": a.media_type, "data": a.base64}}
+              for a in m.attachments), {"type": "text", "text": m.content}]
+
+
+def _gemini(m: Message) -> list[dict]:
+    return [*({"inlineData": {"mimeType": a.media_type, "data": a.base64}} for a in m.attachments), {"text": m.content}]
+
+
 class OpenAICompatibleProvider:
     def __init__(self, name: str, api_key: str | None, base_url: str | None, transport: Transport = http_transport, timeout: float = 60):
         base = base_url or ("https://api.openai.com/v1" if name == "openai" else None)
@@ -69,7 +89,7 @@ class OpenAICompatibleProvider:
         start = time.monotonic()
         limit = {"max_completion_tokens": max_output_tokens} if self.name == "openai" else {"max_tokens": max_output_tokens}
         headers = {"authorization": f"Bearer {self.api_key}"} if self.api_key else {}
-        status, data = self.transport(f"{self.base}/chat/completions", headers, {"model": model, "messages": [{"role": m.role, "content": m.content} for m in messages], **limit}, self.timeout)
+        status, data = self.transport(f"{self.base}/chat/completions", headers, {"model": model, "messages": [{"role": m.role, "content": _openai(m)} for m in messages], **limit}, self.timeout)
         if status >= 300:
             raise ProviderError(self.name, status)
         usage = data.get("usage") or {}
@@ -88,7 +108,7 @@ class AnthropicProvider:
     def complete(self, model: str, messages: list[Message], max_output_tokens: int) -> Completion:
         start = time.monotonic()
         system, rest = _split(messages)
-        body = {"model": model, "max_tokens": max_output_tokens, "messages": [{"role": m.role, "content": m.content} for m in rest], **({"system": system} if system else {})}
+        body = {"model": model, "max_tokens": max_output_tokens, "messages": [{"role": m.role, "content": _anthropic(m)} for m in rest], **({"system": system} if system else {})}
         status, data = self.transport(f"{self.base}/v1/messages", {"x-api-key": self.api_key, "anthropic-version": "2023-06-01"}, body, self.timeout)
         if status >= 300:
             raise ProviderError(self.name, status)
@@ -109,7 +129,7 @@ class GeminiProvider:
     def complete(self, model: str, messages: list[Message], max_output_tokens: int) -> Completion:
         start = time.monotonic()
         system, rest = _split(messages)
-        body = {"contents": [{"role": "model" if m.role == "assistant" else "user", "parts": [{"text": m.content}]} for m in rest],
+        body = {"contents": [{"role": "model" if m.role == "assistant" else "user", "parts": _gemini(m)} for m in rest],
                 "generationConfig": {"maxOutputTokens": max_output_tokens}, **({"systemInstruction": {"parts": [{"text": system}]}} if system else {})}
         status, data = self.transport(f"{self.base}/models/{quote(model, safe='')}:generateContent", {"x-goog-api-key": self.api_key}, body, self.timeout)
         if status >= 300:
