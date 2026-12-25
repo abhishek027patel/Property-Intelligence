@@ -1,0 +1,11 @@
+# The whole microservices stack with every implemented operation routed to its service, and the monolith beside it, for
+# compare.mjs. From the repository root:
+#   node backend/microservices/compare/operations.mjs gateway > backend/microservices/compare/appsettings.json
+#   docker compose -f backend/microservices/docker-compose.yml -f backend/microservices/compare/compose.yml up --build -d
+services:
+  gateway:
+    volumes: ["./compare/appsettings.json:/app/appsettings.json:ro"]
+  monolith:
+    build: { context: ../.., dockerfile: backend/monolith/Dockerfile }
+    environment: { NODE_ENV: development, STORAGE: memory, AUTH_MODE: dev-header, SEED_SAMPLE_DATA: "false", RATE_LIMITS: "off", PUBLIC_API_URL: "http://localhost:8090", OBJECT_STORAGE_SIGNING_KEY: compare-only }
+    ports: ["8090:8080"]

@@ -146,6 +146,10 @@ const groups = Object.entries(spec.groups).map(([name, g]) => {
   const mine = rows.filter((r) => r.group === name);
   return { name, live: g.live, done: mine.filter((r) => r.done).length, total: mine.length };
 });
+if (process.argv.includes("--implemented")) {
+  console.log(JSON.stringify(rows.filter((r) => r.done).map((r) => r.op)));
+  process.exit(0);
+}
 if (process.argv.includes("--markdown")) {
   console.log(`| Group | Live | Implemented |\n|---|---|---|`);
   for (const g of groups) console.log(`| ${g.name} | ${g.live ? "yes" : "no"} | ${g.done} / ${g.total} |`);

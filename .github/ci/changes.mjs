@@ -46,6 +46,7 @@ export function outputs(run, cfg = config) {
     node: String(run.has("node:notification-service")),
     dotnet: String(run.has("dotnet:gateway")),
     kong: String(run.has("kong")),
+    compare: String(run.has("compare")),
     identity: String(run.has("identity")),
     kubernetes: String(run.has("kubernetes")),
   };

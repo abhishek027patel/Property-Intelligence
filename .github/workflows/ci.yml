@@ -32,6 +32,7 @@ jobs:
       node: ${{ steps.pick.outputs.node }}
       dotnet: ${{ steps.pick.outputs.dotnet }}
       kong: ${{ steps.pick.outputs.kong }}
+      compare: ${{ steps.pick.outputs.compare }}
       identity: ${{ steps.pick.outputs.identity }}
       kubernetes: ${{ steps.pick.outputs.kubernetes }}
     steps:
@@ -389,6 +390,30 @@ jobs:
       - run: dotnet build backend/microservices/gateway/Gateway.csproj -c Release
       - run: dotnet test backend/microservices/gateway-tests/GatewayTests.csproj -c Release
 
+  compare:
+    name: Monolith and microservices compared
+    needs: changes
+    if: needs.changes.outputs.compare == 'true'
+    runs-on: ubuntu-latest
+    env: { COMPOSE_FILE: "backend/microservices/docker-compose.yml:backend/microservices/compare/compose.yml", COMPOSE_PATH_SEPARATOR: ":" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Start the services, their event broker and the monolith
+        run: |
+          node backend/microservices/compare/operations.mjs gateway > backend/microservices/compare/appsettings.json
+          docker compose up --build -d --quiet-pull 2>&1 | tail -40
+      - name: The same requests to both
+        run: node backend/microservices/compare/compare.mjs
+      - name: Every difference
+        if: always()
+        run: cat backend/microservices/compare/results/differences.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: What the services logged
+        if: failure()
+        run: docker compose ps -a; docker compose logs --no-color --tail 60 | cut -c1-400
+
   gateway-kong:
     name: Gateway · Kong option
     needs: changes
@@ -523,7 +548,7 @@ jobs:
   result:
     name: CI result
     runs-on: ubuntu-latest
-    needs: [changes, frontend, mobile, packages, render-worker, backend-monolith, journeys, ms-java, ms-python, ms-node, ms-dotnet, gateway-kong, docker, identity, kubernetes]
+    needs: [changes, frontend, mobile, packages, render-worker, backend-monolith, journeys, ms-java, ms-python, ms-node, ms-dotnet, compare, gateway-kong, docker, identity, kubernetes]
     if: always()
     steps:
       - name: Every needed job passed

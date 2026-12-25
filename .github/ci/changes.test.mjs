@@ -12,12 +12,12 @@ test("globs", () => {
 });
 
 test("a change in one service runs only that service, its image and the gateway checks", () => {
-  assert.deepEqual(jobs(["backend/microservices/inspection-service/src/main/java/A.java"]), ["docker:inspection-service", "java:inspection-service", "kong"]);
+  assert.deepEqual(jobs(["backend/microservices/inspection-service/src/main/java/A.java"]), ["compare", "docker:inspection-service", "java:inspection-service", "kong"]);
 });
 
 test("shared rules run every service that reads them", () => {
   const run = affected(["packages/domain/test/vectors/report.json"]);
-  for (const t of ["java:inspection-service", "java:property-service", "python:document-service", "python:ai-service", "monolith", "packages", "frontend:figma", "kong"]) assert.ok(run.has(t), t);
+  for (const t of ["java:inspection-service", "java:property-service", "python:document-service", "python:ai-service", "monolith", "packages", "frontend:figma", "kong", "compare"]) assert.ok(run.has(t), t);
   assert.ok(!run.has("identity") && !run.has("dotnet:gateway"));
 });
 
