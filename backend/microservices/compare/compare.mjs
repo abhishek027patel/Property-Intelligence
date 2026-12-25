@@ -17,13 +17,13 @@ const sides = [
 ];
 /** The services learn from each other through events, so an answer may need a moment. One that stays the same this long is final. */
 const PATIENCE_MS = Number(process.env.PATIENCE_MS ?? 2500);
-const HEADERS = ["etag", "location", "content-type", "content-disposition", "cache-control", "x-next-cursor", "idempotent-replay", "retry-after"];
+const HEADERS = ["etag", "location", "content-type", "content-disposition", "cache-control", "referrer-policy", "x-robots-tag", "x-next-cursor", "idempotent-replay", "retry-after"];
 
 const fill = (value, vars) => JSON.parse(JSON.stringify(value).replace(/\{(\w+)\}/g, (all, k) => (k in vars ? String(vars[k]).replace(/["\\]/g, "\\$&") : all)));
 const pick = (body, path) => path.split(".").reduce((o, k) => o?.[k], body);
 
 async function send(side, s) {
-  const path = fill(s.path, side.vars);
+  const path = s.at ? s.at(side.vars) : fill(s.path, side.vars);
   const url = path.startsWith("http") ? side.base + new URL(path).pathname + new URL(path).search : side.base + path;
   const headers = { ...(s.as ? { "x-actor-role": s.as.role, "x-actor-id": s.as.id, ...(s.as.name ? { "x-actor-name": s.as.name } : {}), ...(s.as.email ? { "x-actor-email": s.as.email } : {}) } : {}),
     ...(s.method === "GET" ? {} : { "idempotency-key": s.key ?? randomUUID() }), ...(s.bytes ? { "content-type": s.type } : s.body === undefined ? {} : { "content-type": "application/json" }), ...fill(s.headers ?? {}, side.vars) };
@@ -32,6 +32,8 @@ async function send(side, s) {
     const raw = Buffer.from(await res.arrayBuffer());
     const text = raw.toString("utf8");
     let body = text;
+    // A PDF is compared by its words: where a line breaks depends on the ids, which differ.
+    if (/pdf/.test(res.headers.get("content-type") ?? "")) body = [...raw.toString("latin1").matchAll(/ Td \((.*?)\) Tj ET/g)].map((m) => m[1]).filter((l) => !/Page \d+ of \d+$/.test(l)).join(" ");
     if (/json/.test(res.headers.get("content-type") ?? "")) try { body = JSON.parse(text); } catch { /* stays text */ }
     return { status: res.status, body, headers: Object.fromEntries(HEADERS.map((h) => [h, res.headers.get(h)]).filter(([h, v]) => v !== null && !(h === "etag" && v.startsWith("W/")))) };
   } catch (error) {
@@ -46,7 +48,8 @@ function plain(side, value, key = "") {
   if (typeof value !== "string") return value;
   let s = value;
   for (const [id, name] of [...side.names].sort((a, b) => b[0].length - a[0].length)) s = s.replaceAll(id, `<${name}>`);
-  s = s.replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)/g, (t) => { const at = Date.parse(t); return Math.abs(Date.now() - at) < 3_600_000 ? "<now>" : new Date(at).toISOString(); });
+  s = s.replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)/g, (t) => { const at = Date.parse(t); const days = Math.round((at - Date.now()) / 86_400_000); return Math.abs(at - Date.now() - days * 86_400_000) < 3_600_000 && (!days || /\.\d/.test(t)) ? (days ? `<now and ${days} days>` : "<now>") : new Date(at).toISOString(); });
+  s = s.replace(/\/shared\/passport\/[\w-]{43}$/, "/shared/passport/<secret>");
   if (/^https?:\/\/.*\/v1\/storage\/objects\//.test(s)) return "<upload link>";
   return s.replace(/\b([A-Z]{2,5}-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, "$1<uuid>").replace(/\b([A-Z]{2,5}-)?[0-9a-f]{32}\b/g, "$1<uuid>").replace(/\bJOB-[0-9A-Z]{4,}\b/g, "JOB-<n>").replace(/\bPI-IND-20\d\d-(?!000184)\d{6}\b/g, "PI-<n>");
 }

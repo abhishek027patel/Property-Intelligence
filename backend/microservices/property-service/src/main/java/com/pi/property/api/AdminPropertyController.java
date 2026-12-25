@@ -8,6 +8,7 @@ import com.pi.property.domain.PropertyRecords;
 import com.pi.property.domain.PropertyRepository;
 import com.pi.property.outbox.OutboxEvent;
 import com.pi.property.outbox.OutboxRepository;
+import com.pi.property.passport.PassportService;
 import com.pi.property.readmodel.CaseView;
 import com.pi.property.readmodel.CaseViewRepository;
 import com.pi.property.readmodel.DocumentView;
@@ -44,10 +45,12 @@ public class AdminPropertyController {
   private final CaseViewRepository cases;
   private final WorkspaceRepository workspaces;
   private final OutboxRepository outbox;
+  private final PassportService passport;
   private final ObjectMapper mapper;
 
   public AdminPropertyController(PropertyRepository properties, JobViewRepository jobs, DocumentViewRepository documents, CaseViewRepository cases,
-      WorkspaceRepository workspaces, OutboxRepository outbox, ObjectMapper mapper) {
+      WorkspaceRepository workspaces, OutboxRepository outbox, PassportService passport, ObjectMapper mapper) {
+    this.passport = passport;
     this.properties = properties;
     this.jobs = jobs;
     this.documents = documents;
@@ -73,7 +76,7 @@ public class AdminPropertyController {
 
   public record MergeRequest(@NotBlank @Size(max = 40) String into) {}
 
-  /** {@code moved}: how many of each kind came along. Kinds that no service keeps yet (steps 4 to 6 of the plan) are 0. */
+  /** {@code moved}: how many of each kind came along. Kinds that no service keeps yet (microservices-plan.md) are 0. */
   public record MergeResult(String merged, String into, int jobsMoved, Map<String, Integer> moved) {}
 
   @GetMapping("/v1/admin/properties")
@@ -134,7 +137,8 @@ public class AdminPropertyController {
     counts.put("jobs", moved.size());
     counts.put("cases", movedCases.size());
     counts.put("documents", docs.size());
-    for (String later : List.of("passportEntries", "passportLinks", "passportCorrections", "quoteRequests", "projects", "designs", "purchaseFigures")) counts.put(later, 0);
+    counts.putAll(passport.move(id, into.getId()));
+    for (String later : List.of("quoteRequests", "projects", "designs", "purchaseFigures")) counts.put(later, 0);
     from.mergeInto(into.getId());
     properties.save(from);
     Map<String, Object> payload = new LinkedHashMap<>();

@@ -2,6 +2,7 @@ package com.pi.inspection.api;
 
 import java.net.URI;
 import java.util.List;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -86,6 +87,12 @@ public class ApiProblem extends RuntimeException {
     @ExceptionHandler(ApiProblem.class)
     public ProblemDetail handle(ApiProblem e, WebRequest request) {
       return problem(e.status.value(), e.code, e.title, e.getMessage(), e.errors, request);
+    }
+
+    /** Two people changed the same record at the same moment: the second one is told, nothing is overwritten. */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ProblemDetail changedMeanwhile(OptimisticLockingFailureException e, WebRequest request) {
+      return handle(conflict("This record changed in the meantime. Reload it and try again."), request);
     }
 
     @Override

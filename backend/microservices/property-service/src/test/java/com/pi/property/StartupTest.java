@@ -35,8 +35,12 @@ class StartupTest {
   private final ObjectMapper json = new ObjectMapper();
 
   private HttpResponse<String> call(String method, String path, String body) throws Exception {
-    HttpRequest.Builder r = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).header("X-Actor-Role", "customer")
-        .header("X-Actor-Id", "cust-start").header("X-Actor-Name", "Asha").header("content-type", "application/json");
+    return as("customer", "cust-start", method, path, body);
+  }
+
+  private HttpResponse<String> as(String role, String who, String method, String path, String body) throws Exception {
+    HttpRequest.Builder r = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).header("X-Actor-Role", role)
+        .header("X-Actor-Id", who).header("X-Actor-Name", "Asha").header("content-type", "application/json");
     return HttpClient.newHttpClient().send(r.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body)).build(),
         HttpResponse.BodyHandlers.ofString());
   }
@@ -83,5 +87,45 @@ class StartupTest {
     JsonNode w = json.readTree(call("GET", "/v1/properties/" + id + "/workspace", null).body());
     assertThat(w.path("report").path("documentCount").asInt()).isZero();
     assertThat(w.path("records").path("missingDocuments").isEmpty()).isFalse();
+  }
+
+  private JsonNode ok(int status, HttpResponse<String> res) {
+    assertThat(res.statusCode()).as(res.body()).isEqualTo(status);
+    return json.readTree(res.body());
+  }
+
+  @Test
+  void thePassportFromAnEntryToASharedLink() throws Exception {
+    String home = "/v1/properties/" + ok(201, call("POST", "/v1/properties", INTAKE.formatted("16 MG Road, Indore", true))).path("id").asString();
+    String share = "{\"recipientName\":\"Meera\",\"relationship\":\"Buyer\",\"scope\":\"PASSPORT_AND_REPORT\",\"includeDocuments\":false,\"days\":7,\"consent\":true}";
+    ok(409, call("POST", home + "/passport/shares", share));
+    events.onMessage("""
+        {"eventType":"ReportPublished","payload":{"propertyId":"%s","workspace":{"isSample":false,"property":{"id":"P"},
+         "report":{"issuedAt":"2026-12-25","findings":[{"id":"F-1","evidence":[{"id":"EV-1"}]}]},
+         "records":{"passport":[{"id":"PE-R","date":"2026-12-20","title":"Inspection","documents":[]}]}}}}""".formatted(home.substring(15)));
+
+    JsonNode entry = ok(201, call("POST", home + "/passport/entries",
+        "{\"date\":\"2025-11-03\",\"kind\":\"Repair\",\"title\":\"Roof repaired\",\"provider\":null,\"actualCost\":42000,\"warranty\":\" \",\"documentIds\":[]}"));
+    assertThat(entry.path("actualCost").asInt()).isEqualTo(42000);
+    assertThat(entry.path("warranty").isNull()).isTrue();
+    JsonNode passport = ok(200, call("GET", home + "/workspace", null)).path("records").path("passport");
+    assertThat(passport.get(0).path("id").asString()).isEqualTo(entry.path("id").asString());
+    ok(422, as("qa", "qa-1", "PUT", "/v1/admin/passport/entries/" + entry.path("id").asString() + "/verification", "{\"level\":\"DOCUMENT_RECORDED\",\"note\":\"Invoice seen\"}"));
+
+    String asked = ok(201, call("POST", home + "/passport/corrections", "{\"eventId\":\"PE-R\",\"text\":\"The inspection was on 21 December.\",\"documentIds\":[]}")).path("id").asString();
+    ok(422, call("POST", home + "/passport/corrections", "{\"eventId\":\"PE-R\",\"text\":\"The inspection was on 21 December.\",\"documentIds\":[]}"));
+    ok(200, as("qa", "qa-1", "POST", "/v1/admin/passport/corrections/" + asked + "/decision", "{\"decision\":\"ACCEPTED\",\"note\":\"Inspected on 21 December.\"}"));
+
+    JsonNode made = ok(201, call("POST", home + "/passport/shares", share));
+    assertThat(made.toString()).doesNotContain("tokenHash");
+    String link = "/v1" + made.path("url").asString().replaceFirst("^https?://[^/]+", "");
+    JsonNode seen = ok(200, HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + link)).build(), HttpResponse.BodyHandlers.ofString()));
+    assertThat(seen.path("passport").get(0).path("corrections").get(0).path("text").asString()).isEqualTo("Inspected on 21 December.");
+    assertThat(seen.path("report").path("findings").get(0).path("evidenceCount").asInt()).isEqualTo(1);
+    assertThat(seen.toString()).doesNotContain("EV-1").doesNotContain("cust-start");
+    assertThat(ok(200, call("GET", home + "/passport/shares", null)).get(0).path("viewCount").asInt()).isEqualTo(1);
+    ok(200, call("POST", home + "/passport/shares/" + made.path("share").path("id").asString() + "/revoke", null));
+    assertThat(as("customer", "x", "GET", link, null).statusCode()).isEqualTo(410);
+    assertThat(as("customer", "cust-other", "GET", home + "/passport/shares", null).statusCode()).isEqualTo(404);
   }
 }
