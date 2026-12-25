@@ -9,7 +9,7 @@ Where it stood that day: 86 of 192 operations (`node backend/microservices/scrip
 | 1 | Circuit breakers in the monolith | Done, 25 Dec 2026 |
 | 2 | Safe base: .NET 10 and Spring Boot 4.2 (approved 25 Dec 2026), breakers and time limits in the services and the gateway | Done, 25 Dec 2026 |
 | 3 | One behaviour: the same requests go to both on every change, and the 86 are brought up to date | Done, 25 Dec 2026 |
-| 4 | Core finished: Passport, decision, report PDF, report corrections, photos, documents, cost library, phone apps (38 operations) | In progress. Part 1, 25 Dec 2026: Passport and report PDF (14) |
+| 4 | Core finished: Passport, decision, report PDF, report corrections, photos, documents, cost library, phone apps (38 operations) | In progress. Part 1, 25 Dec 2026: Passport and report PDF (14). Part 2, 25 Dec 2026: buying decision and report corrections (8) |
 | 5 | Partners: vendors, leads, quotes, projects (29) | |
 | 6 | Design Studio as its own service in TypeScript (39, ADR-006), still closed | |
 | 7 | Events between services, moving the data, load test, rehearsal of the switch and of going back | |

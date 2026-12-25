@@ -30,16 +30,16 @@ class PrivacyTest {
 
   @Test
   void onlyInternalCallersWithTheToken() {
-    assertThatThrownBy(() -> new PrivacyController(properties, passport, new InternalToken("")).export("cust-1", "x"))
+    assertThatThrownBy(() -> new PrivacyController(properties, passport, mock(com.pi.property.decision.DecisionService.class), new InternalToken("")).export("cust-1", "x"))
         .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(503));
-    assertThatThrownBy(() -> new PrivacyController(properties, passport, new InternalToken("secret")).export("cust-1", null))
+    assertThatThrownBy(() -> new PrivacyController(properties, passport, mock(com.pi.property.decision.DecisionService.class), new InternalToken("secret")).export("cust-1", null))
         .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(403));
   }
 
   @Test
   void eraseUnlinksTheCustomerAndIsSafeToRepeat() {
     Property p = property();
-    PrivacyController controller = new PrivacyController(properties, passport, new InternalToken("secret"));
+    PrivacyController controller = new PrivacyController(properties, passport, mock(com.pi.property.decision.DecisionService.class), new InternalToken("secret"));
     when(properties.findByCreatedByOrderByCreatedAtAsc("cust-1")).thenReturn(List.of(p));
     assertThat(controller.export("cust-1", "secret")).containsEntry("propertyIds", List.of("P1"));
     Map<String, Object> result = controller.erase("cust-1", new PrivacyController.EraseRequest("DEL-ABCDEF12"), "secret");

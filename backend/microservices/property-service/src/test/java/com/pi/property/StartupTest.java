@@ -128,4 +128,20 @@ class StartupTest {
     assertThat(as("customer", "x", "GET", link, null).statusCode()).isEqualTo(410);
     assertThat(as("customer", "cust-other", "GET", home + "/passport/shares", null).statusCode()).isEqualTo(404);
   }
+
+  @Test
+  void onlyTheBuyerSeesTheirFigures() throws Exception {
+    String home = "/v1/properties/" + ok(201, call("POST", "/v1/properties", INTAKE.formatted("18 MG Road, Indore", true))).path("id").asString();
+    ok(409, call("GET", home + "/decision", null));
+    events.onMessage("""
+        {"eventType":"ReportPublished","payload":{"propertyId":"%s","workspace":{"isSample":false,"report":{"confidence":{"band":"HIGH","basis":"All seen"},"reviewerLabel":"QA","findings":[]},
+         "records":{"costs":{"lines":[],"ownership":[],"excluded":[],"negotiation":{"discussionPoints":[]}}}}}}""".formatted(home.substring(15)));
+    String figures = "{\"askingPrice\":7800000,\"stampDutyPercent\":7.5,\"comparables\":[]}";
+    JsonNode saved = ok(200, call("PUT", home + "/decision/inputs", figures));
+    assertThat(saved.path("decision").path("cashNow").path("min").asLong()).isEqualTo(8_385_000);
+    assertThat(ok(200, call("GET", home + "/decision", null)).path("inputs").path("askingPrice").asLong()).isEqualTo(7_800_000);
+    assertThat(ok(200, call("GET", home + "/workspace", null)).path("records").path("costs").path("negotiation").path("askingPrice").asLong()).isEqualTo(7_800_000);
+    assertThat(as("qa", "qa-1", "GET", home + "/workspace", null).body()).doesNotContain("7800000");
+    ok(404, as("customer", "cust-other", "GET", home + "/decision", null));
+  }
 }

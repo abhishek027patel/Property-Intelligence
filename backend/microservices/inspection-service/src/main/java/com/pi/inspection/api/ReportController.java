@@ -11,6 +11,7 @@ import com.pi.inspection.domain.InspectionJob;
 import com.pi.inspection.domain.InspectionJobRepository;
 import com.pi.inspection.domain.InspectorRules;
 import com.pi.inspection.domain.JobState.JobStatus;
+import com.pi.inspection.domain.ReportCorrection;
 import com.pi.inspection.domain.ReportDraft;
 import com.pi.inspection.domain.ReportDraft.DraftFinding;
 import com.pi.inspection.domain.ReportDraft.DraftSystem;
@@ -103,9 +104,11 @@ public class ReportController {
 
   public record VersionInfo(int version, String savedAt, String savedBy) {}
 
-  /** Correcting an approved report comes with step 4 of microservices-plan.md; until then there are none to show. */
-  public record ReportView(ReportDraft report, List<String> problems, ReportRules.Correction correction, Object revision, List<Object> corrections,
-      List<Object> corrected, List<VersionInfo> versions) {}
+  /** For the editor: a corrected copy is being made, and of which approved version. */
+  public record RevisionView(String openedAt, String openedBy, int approvedVersion) {}
+
+  public record ReportView(ReportDraft report, List<String> problems, ReportRules.Correction correction, RevisionView revision,
+      List<ReportCorrection> corrections, List<ReportCorrection.Corrected> corrected, List<VersionInfo> versions) {}
 
   @GetMapping("/v1/admin/reports")
   public ResponseEntity<List<Summary>> list(HttpServletRequest request) {
@@ -119,7 +122,7 @@ public class ReportController {
   public ResponseEntity<ReportView> get(@PathVariable String jobId, HttpServletRequest request) {
     requireView(Actor.from(request));
     ReportRecord r = load(jobId);
-    return withEtag(HttpStatus.OK, r, jobs.findById(jobId).map(j -> jobService.correction(j, r.getCurrent())).orElse(null));
+    return withEtag(HttpStatus.OK, r, r.getRevision() != null ? null : jobs.findById(jobId).map(j -> jobService.correction(j, r.getCurrent())).orElse(null));
   }
 
   @GetMapping("/v1/admin/reports/{jobId}/versions/{version}")
@@ -158,18 +161,18 @@ public class ReportController {
     }
     ReportRecord stored = load(jobId);
     InspectionJob job = jobs.findById(jobId).orElseThrow(() -> ApiProblem.notFound("Report for " + jobId));
-    if (!EDITABLE.contains(job.getStatus())) throw conflict("This report is approved. To change it, report the mistake and have QA accept it.");
+    if (!(stored.getRevision() == null ? EDITABLE : ReportCorrection.CORRECTABLE).contains(job.getStatus())) throw conflict("This report is approved. To change it, report the mistake and have QA accept it.");
     if (Long.parseLong(m.group(1)) != stored.getRecordVersion() + 1) throw stale();
-    ReportDraft current = stored.getCurrent();
+    ReportDraft current = stored.draft();
     Map<String, Object> before = AuditDetail.fields("version", current.version(), "openChecks", ReportRules.reportProblems(current).size());
     stored.save(current.withContent(body.inspectedOn() == null ? null : body.inspectedOn().toString(), body.decisionSignal(), body.summary(),
         body.nextSteps(), body.basis(), body.systems().stream().map(s -> new DraftSystem(s.system(), s.coverage(), s.note())).toList(),
-        body.findings().stream().map(FindingBody::toDomain).toList(), current.version() + 1, now(), who(actor)));
+        body.findings().stream().map(FindingBody::toDomain).toList(), stored.nextVersion(), now(), who(actor)));
     try {
       ReportRecord saved = reports.saveAndFlush(stored);
-      event("ReportDraftSaved", jobId, Map.of("jobId", jobId, "version", saved.getCurrent().version()));
-      AuditDetail.describe("Report saved as version " + saved.getCurrent().version(), "report", jobId, before,
-          AuditDetail.fields("version", saved.getCurrent().version(), "openChecks", ReportRules.reportProblems(saved.getCurrent()).size()));
+      event("ReportDraftSaved", jobId, Map.of("jobId", jobId, "version", saved.draft().version()));
+      AuditDetail.describe("Report saved as version " + saved.draft().version(), "report", jobId, before,
+          AuditDetail.fields("version", saved.draft().version(), "openChecks", ReportRules.reportProblems(saved.draft()).size()));
       return withEtag(HttpStatus.OK, saved, null);
     } catch (ObjectOptimisticLockingFailureException e) {
       throw stale();
@@ -196,8 +199,11 @@ public class ReportController {
   }
 
   private ResponseEntity<ReportView> withEtag(HttpStatus status, ReportRecord r, ReportRules.Correction correction) {
-    ReportView view = new ReportView(r.getCurrent(), ReportRules.reportProblems(r.getCurrent()), correction, null, status == HttpStatus.CREATED ? null : List.of(),
-        status == HttpStatus.CREATED ? null : List.of(),
+    boolean started = status == HttpStatus.CREATED;
+    ReportCorrection.Revision revision = r.getRevision();
+    ReportView view = new ReportView(r.draft(), ReportRules.reportProblems(r.draft()), correction,
+        revision == null ? null : new RevisionView(revision.openedAt(), revision.openedBy(), r.getCurrent().version()),
+        started ? null : r.getCorrections(), started ? null : r.getCorrected(),
         r.getVersions().stream().map(v -> new VersionInfo(v.version(), v.savedAt(), v.savedBy())).toList());
     return ResponseEntity.status(status).eTag("\"" + (r.getRecordVersion() + 1) + "\"").body(view);
   }

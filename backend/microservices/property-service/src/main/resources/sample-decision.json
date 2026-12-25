@@ -1,0 +1,42 @@
+{
+  "askingPrice": 11800000,
+  "agreedPrice": null,
+  "areaSqft": 1250,
+  "stampDutyPercent": 6,
+  "registrationInr": 30000,
+  "brokeragePercent": 1,
+  "legalFeesInr": 40000,
+  "societyChargesInr": 50000,
+  "interiors": {
+    "min": 320000,
+    "max": 480000
+  },
+  "furniture": null,
+  "loan": {
+    "amountInr": 9000000,
+    "annualRatePercent": 8.75,
+    "years": 20
+  },
+  "insurancePerYearInr": 8000,
+  "maintenancePerMonthInr": 6500,
+  "comparables": [
+    {
+      "price": 11000000,
+      "areaSqft": 1200,
+      "date": "2025-08-14",
+      "source": "Sample: registered sale, same society"
+    },
+    {
+      "price": 11600000,
+      "areaSqft": 1300,
+      "date": "2025-06-02",
+      "source": "Sample: registered sale, next building"
+    },
+    {
+      "price": 11350000,
+      "areaSqft": 1240,
+      "date": "2025-10-21",
+      "source": "Sample: broker-reported sale"
+    }
+  ]
+}

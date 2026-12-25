@@ -1,6 +1,7 @@
 package com.pi.property.api;
 
 import com.pi.property.audit.AuditDetail;
+import com.pi.property.decision.DecisionService;
 import com.pi.property.domain.Property;
 import com.pi.property.readmodel.Workspace;
 import com.pi.property.report.ReportDocument;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Property context API. The caller comes from the gateway (X-Actor-*). Customers see only properties they created, staff
@@ -31,9 +33,11 @@ import tools.jackson.databind.ObjectMapper;
 @RestController
 public class PropertyController {
   private final PropertyService service;
+  private final DecisionService decisions;
   private final ObjectMapper mapper = new ObjectMapper();
 
-  public PropertyController(PropertyService service) {
+  public PropertyController(PropertyService service, DecisionService decisions) {
+    this.decisions = decisions;
     this.service = service;
   }
 
@@ -62,8 +66,15 @@ public class PropertyController {
   }
 
   @GetMapping(value = "/v1/properties/{id}/workspace", produces = MediaType.APPLICATION_JSON_VALUE)
-  public String workspace(@PathVariable String id, HttpServletRequest http) {
-    return visible(id, Actor.from(http)).map(service::workspaceBody).orElseThrow(() -> notFound("Report for " + id));
+  public ResponseEntity<String> workspace(@PathVariable String id, HttpServletRequest http) {
+    Actor actor = Actor.from(http);
+    Workspace w = visible(id, actor).orElseThrow(() -> notFound("Report for " + id));
+    if (w.isSample() || service.find(id).filter(p -> p.getCreatedBy().equals(actor.id())).isEmpty()) return ResponseEntity.ok(service.workspaceBody(w));
+    // The buyer's own figures fill the cost view, for them only: staff never see the price, loan or comparable sales.
+    ObjectNode live = service.current(w);
+    ResponseEntity.BodyBuilder answer = ResponseEntity.ok();
+    if (decisions.fillCosts(id, live)) answer.header("Cache-Control", "private, no-store");
+    return answer.body(mapper.writeValueAsString(live));
   }
 
   /** The published report as a PDF, for whoever may see the report. Made on request; nothing is stored. */

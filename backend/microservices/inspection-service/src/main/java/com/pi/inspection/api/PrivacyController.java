@@ -1,7 +1,10 @@
 package com.pi.inspection.api;
 
+import com.pi.inspection.audit.AuditDetail;
 import com.pi.inspection.domain.InspectionJob;
 import com.pi.inspection.domain.InspectionJobRepository;
+import com.pi.inspection.domain.ReportRecord;
+import com.pi.inspection.domain.ReportRecordRepository;
 import com.pi.inspection.payments.PaymentRecordRepository;
 import com.pi.inspection.readmodel.ConsentViewRepository;
 import com.pi.inspection.readmodel.PropertyView;
@@ -33,10 +36,12 @@ public class PrivacyController {
   private final PaymentRecordRepository payments;
   private final PropertyViewRepository properties;
   private final ConsentViewRepository consents;
+  private final ReportRecordRepository reports;
   private final InternalToken token;
 
   public PrivacyController(InspectionJobRepository jobs, PaymentRecordRepository payments, PropertyViewRepository properties,
-      ConsentViewRepository consents, InternalToken token) {
+      ConsentViewRepository consents, ReportRecordRepository reports, InternalToken token) {
+    this.reports = reports;
     this.jobs = jobs;
     this.payments = payments;
     this.properties = properties;
@@ -82,7 +87,10 @@ public class PrivacyController {
     List<Map<String, Object>> plan = mine.stream()
         .map(j -> Map.<String, Object>of("id", j.getId(), "customerId", customerId, "status", j.getStatus().name(), "payment", j.getPayment().name()))
         .toList();
-    return Map.of("bookings", bookings, "payments", paid, "jobs", plan);
+    List<Map<String, Object>> corrections = reports.findAllById(ids).stream().flatMap(r -> r.getCorrections().stream()).filter(c -> c.reportedBy(customerId))
+        .map(c -> AuditDetail.fields("jobId", c.jobId(), "id", c.id(), "at", c.at(), "aboutLabel", c.aboutLabel(), "wrong", c.wrong(), "suggestion", c.suggestion(),
+            "status", c.status(), "note", c.note(), "publishedAt", c.publishedAt())).toList();
+    return Map.of("bookings", bookings, "payments", paid, "jobs", plan, "reportCorrections", corrections);
   }
 
   /** Idempotent: a second call finds nothing linked to the customer any more. */
@@ -93,6 +101,11 @@ public class PrivacyController {
     token.check(given);
     String pseudonym = "deleted:" + body.requestId();
     List<InspectionJob> mine = jobs.findByCustomerIdOrderByRequestedAtAsc(customerId);
+    // Before the jobs, which say whose reports they are. What was decided stays with the report; the customer's words do not.
+    List<ReportRecord> reported = reports.findAllById(mine.stream().map(InspectionJob::getId).toList()).stream()
+        .filter(r -> r.getCorrections().stream().anyMatch(c -> c.reportedBy(customerId))).toList();
+    reported.forEach(r -> r.setCorrections(r.getCorrections().stream().map(c -> c.reportedBy(customerId) ? c.erased(pseudonym) : c).toList()));
+    reports.saveAll(reported);
     mine.forEach(j -> j.anonymise(pseudonym));
     jobs.saveAll(mine);
     // The local copies follow: who owns which property, and the customer's consent.

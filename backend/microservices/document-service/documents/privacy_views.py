@@ -25,7 +25,7 @@ from .views import Problem, handled, not_found, paged, parsed
 
 log = logging.getLogger("document-service")
 
-NOT_KEPT_YET = ("quoteRequests", "vendorProjects", "devices", "reportCorrections", "designs", "designPhotos", "designImagesMade", "purchaseFigures")
+NOT_KEPT_YET = ("quoteRequests", "vendorProjects", "devices", "designs", "designPhotos", "designImagesMade")
 
 
 class ConsentBody(serializers.Serializer):
@@ -111,9 +111,10 @@ def my_data_export(request, actor: Actor):
         "exportedAt": stamp,
         "account": {"id": actor.id, "name": actor.name, "email": request.headers.get("X-Actor-Email") or None},
         "properties": prop.get("properties", []),
-        **{part: prop.get(part, []) for part in ("passportEntries", "passportLinks", "passportCorrections")},
+        **{part: prop.get(part, []) for part in ("passportEntries", "passportLinks", "passportCorrections", "purchaseFigures")},
         "bookings": insp.get("bookings", []),
         "payments": insp.get("payments", []),
+        "reportCorrections": insp.get("reportCorrections", []),
         "supportCases": [customer_view(c.body) for c in SupportCase.objects.filter(customer_id=actor.id)],
         "documents": [{"id": d.id, "propertyId": d.property_id, "type": d.type, "fileName": d.file_name, "status": d.status, "uploadedAt": d.uploaded_at.isoformat()}
                       for d in Document.objects.filter(property_id__in=property_ids).exclude(object_key="")],
@@ -174,6 +175,7 @@ def plan_for(customer_id: str) -> tuple[dict, set[str]]:
         "propertyIds": sorted(property_ids),
         "consents": consents_of(customer_id),
         "passportEntries": len(parts.get("property", {}).get("passportEntries", [])),
+        "purchaseFigures": len(parts.get("property", {}).get("purchaseFigures", [])),
         "passportLinks": len(parts.get("property", {}).get("passportLinks", [])),
     })
     return plan, property_ids

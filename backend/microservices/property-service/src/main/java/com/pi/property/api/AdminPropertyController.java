@@ -3,6 +3,7 @@ package com.pi.property.api;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.pi.property.audit.AuditDetail;
+import com.pi.property.decision.DecisionService;
 import com.pi.property.domain.Property;
 import com.pi.property.domain.PropertyRecords;
 import com.pi.property.domain.PropertyRepository;
@@ -46,10 +47,12 @@ public class AdminPropertyController {
   private final WorkspaceRepository workspaces;
   private final OutboxRepository outbox;
   private final PassportService passport;
+  private final DecisionService decisions;
   private final ObjectMapper mapper;
 
   public AdminPropertyController(PropertyRepository properties, JobViewRepository jobs, DocumentViewRepository documents, CaseViewRepository cases,
-      WorkspaceRepository workspaces, OutboxRepository outbox, PassportService passport, ObjectMapper mapper) {
+      WorkspaceRepository workspaces, OutboxRepository outbox, PassportService passport, DecisionService decisions, ObjectMapper mapper) {
+    this.decisions = decisions;
     this.passport = passport;
     this.properties = properties;
     this.jobs = jobs;
@@ -138,7 +141,8 @@ public class AdminPropertyController {
     counts.put("cases", movedCases.size());
     counts.put("documents", docs.size());
     counts.putAll(passport.move(id, into.getId()));
-    for (String later : List.of("quoteRequests", "projects", "designs", "purchaseFigures")) counts.put(later, 0);
+    for (String later : List.of("quoteRequests", "projects", "designs")) counts.put(later, 0);
+    counts.put("purchaseFigures", decisions.move(id, into.getId()));
     from.mergeInto(into.getId());
     properties.save(from);
     Map<String, Object> payload = new LinkedHashMap<>();

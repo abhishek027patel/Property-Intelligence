@@ -11,6 +11,7 @@ import com.pi.inspection.domain.DraftRecord;
 import com.pi.inspection.domain.DraftRecordRepository;
 import com.pi.inspection.domain.InspectionJobRepository;
 import com.pi.inspection.domain.PublishRules;
+import com.pi.inspection.domain.ReportCorrection;
 import com.pi.inspection.domain.ReportDraft;
 import com.pi.inspection.domain.ReportRecord;
 import com.pi.inspection.domain.ReportRecordRepository;
@@ -23,6 +24,7 @@ import com.pi.inspection.domain.InspectorProfile;
 import com.pi.inspection.domain.InspectorProfileRepository;
 import com.pi.inspection.domain.InspectorRules;
 import com.pi.inspection.domain.JobAction;
+import com.pi.inspection.domain.JobState;
 import com.pi.inspection.domain.JobState.JobStatus;
 import com.pi.inspection.domain.JobState.PaymentStatus;
 import com.pi.inspection.domain.Workflow;
@@ -30,15 +32,18 @@ import com.pi.inspection.outbox.OutboxEvent;
 import com.pi.inspection.outbox.OutboxRepository;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class JobService {
+  private static final java.time.format.DateTimeFormatter ISO = AnalyticsPartController.ISO_UTC;
   private final InspectionJobRepository jobs;
   private final OutboxRepository outbox;
   private final ObjectMapper mapper;
@@ -104,26 +109,56 @@ public class JobService {
     return jobs.save(job);
   }
 
-  /**
-   * The customer's workspace for this job's property, published as ReportPublished for property-service to store
-   * (it keeps the public sample as it is). Same inputs as prepareDelivery in the monolith.
-   */
   private Map<String, Object> publication(InspectionJob job) {
     ReportRecord report = reports.findById(job.getId()).orElseThrow(() -> new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "no-report",
         "No approved report to deliver", "Write and approve the report first."));
+    Map<String, Object> published = publication(job, report);
+    if (report.isCorrectionWaiting()) {
+      throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "correction-waiting", "A mistake was reported in this report", "QA decides on it and finishes the correction first.");
+    }
+    return published;
+  }
+
+  /**
+   * The customer's workspace for this job's property, published as ReportPublished for property-service to store
+   * (it keeps the public sample as it is). Same inputs as buildWorkspace in the monolith.
+   */
+  Map<String, Object> publication(InspectionJob job, ReportRecord report) {
     PropertyView property = properties.findById(job.getPropertyId()).orElseThrow(() -> new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT,
         "no-property", "The property record is missing", null));
     List<PublishRules.StoredEvidence> stored = evidence.findByJobIdOrderByStoredAtAscIdAsc(job.getId()).stream()
         .map(e -> new PublishRules.StoredEvidence(e.getId(), e.getChecklistItemId(), e.getFileName(), e.getStoredAt(), e.getCreatedBy(), e.getContentType())).toList();
+    // Corrected after delivery: the report keeps its date of issue. Corrected before it: the customer never saw the other one.
+    OffsetDateTime delivered = deliveredAt(job);
+    String issued = ISO.format(delivered == null ? OffsetDateTime.now() : delivered);
+    List<ReportCorrection.Corrected> since = delivered == null ? List.of() : report.getCorrected().stream().filter(c -> c.at().compareTo(issued) > 0).toList();
     var workspace = PublishRules.publishWorkspace(report.getCurrent(),
         new PublishRules.PropertySummary(property.getId(), property.getTitle(), property.getLocation(), property.getType()), stored,
-        OffsetDateTime.now().toString(), job.getInspectorId() == null ? "Inspector" : job.getInspectorId());
+        issued, job.getInspectorId() == null ? "Inspector" : job.getInspectorId(), since);
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("propertyId", job.getPropertyId());
     payload.put("jobId", job.getId());
     payload.put("reportVersion", report.getCurrent().version());
     payload.put("workspace", workspace);
     return payload;
+  }
+
+  /** The customer gets the corrected report in place of the one they have. */
+  void publishCorrected(InspectionJob job, ReportRecord report) {
+    outbox.save(new OutboxEvent("ReportPublished", job.getId(), json(publication(job, report))));
+  }
+
+  /** When the customer got this job's report; null when they have not. */
+  static OffsetDateTime deliveredAt(InspectionJob job) {
+    return job.getAudit().stream().filter(a -> a.action().equals("Report delivered to customer")).reduce((first, second) -> second)
+        .map(JobState.AuditEntry::at).orElse(null);
+  }
+
+  /** The job whose report the customer sees: a property inspected twice shows the later one. The sample shows none. */
+  Optional<InspectionJob> shown(String propertyId) {
+    if (SampleChecklist.SAMPLE_PROPERTY_ID.equals(propertyId)) return Optional.empty();
+    return jobs.findByPropertyIdAndStatusIn(propertyId, List.of(JobStatus.DELIVERED)).stream().filter(j -> deliveredAt(j) != null)
+        .max(Comparator.comparing(j -> deliveredAt(j).toInstant()));
   }
 
   /** SSOT 140.4: a known, active inspector who covers the city, is not on leave and has capacity that day (IST). */
