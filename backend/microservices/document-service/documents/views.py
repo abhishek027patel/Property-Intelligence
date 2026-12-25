@@ -1,6 +1,7 @@
 """Property documents (SSOT 21, 140.4): the same API and rules as the monolith's documents module. Customers upload
 through signed links (the same storage as evidence) and see only their own properties' documents; staff with
 documents.review see all and move documents through the statuses. Review is not a title guarantee."""
+import re
 import uuid
 
 from django.db import transaction
@@ -15,21 +16,16 @@ from .audit import describe
 from .domain_data import DOCUMENT_TYPES
 from .events import document_changed
 from .models import Document, PropertyView
+from .problems import field_errors, problem
 from .rules import STATUSES, missing_documents, status_change_problem, to_property_document
 from .storage import InvalidUpload, StorageError, StorageNotConfigured, storage_from_env
-
-PROBLEMS = "https://docs.property-intelligence.local/problems/"
+from .uploads import UploadRefused, accept_upload, scanner_from_env
 
 
 class Problem(Exception):
     def __init__(self, status: int, code: str, title: str, detail: str | None = None, errors: list[dict] | None = None):
         super().__init__(detail or title)
         self.status, self.code, self.title, self.detail, self.errors = status, code, title, detail, errors or []
-
-
-def problem(status: int, code: str, title: str, detail: str | None = None, errors: list[dict] | None = None) -> Response:
-    body = {"type": PROBLEMS + code, "title": title, "status": status, **({"detail": detail} if detail else {}), **({"errors": errors} if errors else {})}
-    return Response(body, status=status, content_type="application/problem+json")
 
 
 def not_found(what: str) -> Problem:
@@ -41,23 +37,30 @@ def get_storage():
     return storage_from_env()
 
 
+def get_scanner():
+    """Tests replace this."""
+    return scanner_from_env()
+
+
 def handled(view):
     """Turns Problems, sign-in and storage failures into RFC 9457 responses."""
 
     def wrapper(request, *args, **kwargs):
         actor = actor_from(request)
         if actor is None:
-            return problem(401, "unauthenticated", "Sign in required")
+            return problem(401, "unauthenticated", "Sign in required", request=request)
         try:
             return view(request, actor, *args, **kwargs)
         except Problem as e:
-            return problem(e.status, e.code, e.title, e.detail, e.errors)
+            return problem(e.status, e.code, e.title, e.detail, e.errors, request)
         except StorageNotConfigured:
-            return problem(503, "storage-not-configured", "Object storage is not configured")
+            return problem(503, "storage-not-configured", "Object storage is not configured", request=request)
         except StorageError as e:
-            return problem(502, "storage-error", "File storage error", str(e))
+            return problem(502, "storage-error", "File storage error", str(e), request=request)
         except InvalidUpload as e:
-            return problem(e.status, "invalid-upload", e.title)
+            return problem(e.status, e.code, e.title, request=request)
+        except UploadRefused as e:
+            return problem(e.status, e.code, e.title, e.detail, request=request)
 
     wrapper.__name__ = view.__name__
     return wrapper
@@ -81,7 +84,7 @@ class StatusBody(serializers.Serializer):
 def parsed(serializer_class, data) -> dict:
     body = serializer_class(data=data)
     if not body.is_valid():
-        raise Problem(400, "validation", "Invalid request", "; ".join(f"{k}: {v[0]}" for k, v in body.errors.items()))
+        raise Problem(400, "validation", "Request is not valid", "One or more fields are invalid.", field_errors(body.errors))
     return body.validated_data
 
 
@@ -91,6 +94,19 @@ def property_for(actor: Actor, property_id: str) -> PropertyView:
     if prop is None or (prop.created_by != actor.id and not actor.can("documents.review")):
         raise not_found(f"Property {property_id}")
     return prop
+
+
+def paged(request, rows) -> tuple[list, dict[str, str]]:
+    """Keyset paging as in the monolith (http/paging.ts): ?limit=1..1000 (default 100) and ?cursor=<last id>. The header
+    X-Next-Cursor says that more may follow."""
+    asked = re.match(r"-?\d+", request.query_params.get("limit", ""))
+    limit = min(max(int(asked[0]), 1), 1000) if asked else 100
+    cursor = request.query_params.get("cursor", "")
+    rows = rows.order_by("id")
+    if re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", cursor):
+        rows = rows.filter(id__gt=cursor)
+    found = list(rows[:limit])
+    return found, {"X-Next-Cursor": found[-1].id} if len(found) == limit else {}
 
 
 def document_for(actor: Actor, document_id: str) -> Document:
@@ -124,19 +140,18 @@ def upload(request, actor: Actor, property_id: str):
 @api_view(["POST"])
 @handled
 def complete(request, actor: Actor, document_id: str):
-    """The stored file must have the declared size and SHA-256."""
+    """The file must be there as declared, really be a PDF or picture, and pass the virus check (uploads.py)."""
     doc = document_for(actor, document_id)
     if doc.stored:
         return Response(to_property_document(doc.as_record()))
-    stored = get_storage().stat(doc.object_key)
-    if stored is None:
-        raise Problem(409, "conflict", "Conflict", "The file has not been uploaded yet.")
-    if stored.size_bytes != doc.size_bytes or stored.sha256 != doc.sha256:
-        raise Problem(422, "integrity-check-failed", "Uploaded file does not match", "Upload it again.")
+    file = accept_upload(get_storage(), doc.object_key, doc.content_type, doc.size_bytes, doc.sha256, scanner=get_scanner())
+    if file is None:
+        raise Problem(409, "conflict", "Not allowed in the current state", "The file has not been uploaded yet.")
     with transaction.atomic():
-        doc.stored = True
-        doc.save(update_fields=["stored"])
+        doc.stored, doc.object_key = True, file.object_key
+        doc.save(update_fields=["stored", "object_key"])
         document_changed(doc)
+    file.done()
     return describe(Response(to_property_document(doc.as_record())), f"Document uploaded: {doc.type}", "document", doc.id,
                     after={"propertyId": doc.property_id, "type": doc.type})
 
@@ -162,7 +177,8 @@ def content(request, actor: Actor, document_id: str):
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
     response["Content-Disposition"] = f'inline; filename="{doc.id}"'
-    return response
+    # Staff opening a customer's paper: the gateway writes it down before anything is shown.
+    return response if "customer" in actor.roles else describe(response, f"Document opened: {doc.type}", "document", doc.id)
 
 
 @api_view(["GET"])
@@ -172,11 +188,11 @@ def queue(request, actor: Actor):
     if not actor.can("documents.review"):
         raise Problem(403, "forbidden", "Not allowed for this role", "Needs documents.review.")
     status = request.query_params.get("status")
-    docs = Document.objects.filter(stored=True).order_by("uploaded_at")
-    if status:
-        docs = docs.filter(status=status)
+    rows = Document.objects.filter(stored=True)
+    docs, more = paged(request, rows.filter(status=status) if status else rows)
+    docs.sort(key=lambda d: d.uploaded_at)
     titles = {p.id: f"{p.title} · {p.location}" for p in PropertyView.objects.filter(id__in={d.property_id for d in docs})}
-    return Response([{**d.as_record(), "propertyTitle": titles.get(d.property_id, d.property_id)} for d in docs])
+    return Response([{**d.as_record(), "propertyTitle": titles.get(d.property_id, d.property_id)} for d in docs], headers=more)
 
 
 @api_view(["PUT"])

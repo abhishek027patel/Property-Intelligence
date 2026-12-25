@@ -15,8 +15,8 @@ const sides = [
   { name: "monolith", base: process.env.MONOLITH ?? "http://localhost:8090", vars: {}, names: new Map() },
   { name: "services", base: process.env.SERVICES ?? "http://localhost:8080", vars: {}, names: new Map() },
 ];
-/** The services learn from each other through events, so an answer may need a moment to be right. */
-const PATIENCE_MS = Number(process.env.PATIENCE_MS ?? 6000);
+/** The services learn from each other through events, so an answer may need a moment. One that stays the same this long is final. */
+const PATIENCE_MS = Number(process.env.PATIENCE_MS ?? 2500);
 const HEADERS = ["etag", "location", "content-type", "content-disposition", "cache-control", "x-next-cursor", "idempotent-replay", "retry-after"];
 
 const fill = (value, vars) => JSON.parse(JSON.stringify(value).replace(/\{(\w+)\}/g, (all, k) => (k in vars ? String(vars[k]).replace(/["\\]/g, "\\$&") : all)));
@@ -62,19 +62,36 @@ function diff(a, b, path, out) {
     for (let i = 0; i < Math.min(a.length, b.length); i++) diff(a[i], b[i], `${path}[]`, out);
   } else if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if ((a[k] ?? null) === null && (b[k] ?? null) === null) continue; // our apps read "null" and "left out" alike
       if (!(k in b)) out.set(`${path}.${k}`, `${show(a[k])} → missing`);
       else if (!(k in a)) out.set(`${path}.${k}`, `not there → ${show(b[k])}`);
       else diff(a[k], b[k], `${path}.${k}`, out);
     }
   } else if (a !== b) out.set(path, `${show(a)} → ${show(b)}`);
 }
+/** A refused form: the apps show our title and mark the fields. The words of each field come from the language's own checker. */
+const refused = (v) => v?.type?.endsWith?.("/validation") && Array.isArray(v.errors) ? { ...v, errors: [...new Set(v.errors.map((e) => String(e.field).split(".")[0]))].sort() } : v;
+/** Known: { "GET /path": "why" } for the whole operation, or { "GET /path": { "body.part": "why" } } for one part of the answer. */
+const knownFile = join(here, "known-differences.json");
+const known = existsSync(knownFile) ? JSON.parse(readFileSync(knownFile, "utf8")) : {};
+const used = new Set();
+function withoutKnown(op, d) {
+  for (const key of [...d.keys()]) {
+    const part = typeof known[op] === "string" ? "" : Object.keys(known[op] ?? {}).find((p) => key === p || key.startsWith(`${p}.`) || key.startsWith(`${p}[`) || key.startsWith(`${p}:`));
+    if (part === undefined) continue;
+    used.add(`${op} ${part}`);
+    d.delete(key);
+  }
+  return d;
+}
+
 function compare(s, a, b) {
   const out = new Map();
   if (a.status !== b.status) out.set("status", `${a.status} → ${b.status} ${a.status < 400 || b.status < 400 ? show(plain(sides[1], b.body)) : ""}`.trim());
   else if (s.loose) { /* only the status */ }
   else {
     const order = s.anyOrder ? sorted : (v) => v;
-    diff(order(plain(sides[0], a.body)), order(plain(sides[1], b.body)), "body", out);
+    diff(order(refused(plain(sides[0], a.body))), order(refused(plain(sides[1], b.body))), "body", out);
     const head = (r, side) => Object.fromEntries(Object.entries(r.headers).map(([k, v]) => [k, k === "x-next-cursor" ? "<cursor>" : k === "content-type" ? v.split(";")[0].trim() : plain(side, v)]));
     diff(head(a, sides[0]), head(b, sides[1]), "headers", out);
   }
@@ -92,11 +109,12 @@ async function step(name, s) {
   const op = matcher.find((m) => m.method === method && m.rx.test(bare))?.op;
   if (!op) throw new Error(`${name} is not an operation that a service implements`);
   const a = await send(sides[0], st);
-  const until = Date.now() + PATIENCE_MS;
+  const stop = Date.now() + 6 * PATIENCE_MS;
+  let until = Date.now() + PATIENCE_MS, last = "";
   let b = await send(sides[1], st), d;
   const remember = () => { for (const [r, side] of [[a, sides[0]], [b, sides[1]]]) for (const [k, p] of Object.entries(s.save ?? {})) { const v = p.startsWith("header:") ? r.headers[p.slice(7)] : pick(r.body, p); if (v !== undefined && v !== null) { side.vars[k] = v; if (typeof v === "string" && v.length > 5 && !v.includes("/") && !p.startsWith("header:")) side.names.set(v, k); } } };
   remember();
-  while ((d = compare(s, a, b)).size && Date.now() < until && (method === "GET" ? true : a.status < 400 && b.status >= 400)) {
+  while ((d = withoutKnown(op, compare(s, a, b))).size && (JSON.stringify([...d]) === last || ((last = JSON.stringify([...d])), (until = Date.now() + PATIENCE_MS))) && Date.now() < until && Date.now() < stop && (method === "GET" ? true : a.status < 400 && b.status >= 400)) {
     await new Promise((r) => setTimeout(r, 500));
     b = await send(sides[1], st);
     remember();
@@ -116,11 +134,10 @@ for (const side of sides) for (let i = 0; ; i++) {
 await scenario(step, sides);
 console.log();
 
-const known = existsSync(join(here, "known-differences.json")) ? JSON.parse(readFileSync(join(here, "known-differences.json"), "utf8")) : {};
 const differing = [...seen].filter(([, e]) => e.differences.length), untested = [...seen].filter(([, e]) => !e.steps).map(([op]) => op);
-const md = [`# Monolith and microservices compared`, ``, `${ops.length} operations implemented by a service: ${ops.length - differing.length - untested.length} the same, ${differing.length} different, ${untested.length} not asked.`, ``];
+const md = [`# Monolith and microservices compared`, ``, `${ops.length} operations implemented by a service: ${ops.length - differing.length - untested.length} the same, ${differing.length} different, ${untested.length} not asked. Known and explained: ${used.size}.`, ``];
 for (const [op, e] of differing) {
-  md.push(`## ${op}${op in known ? ` (known: ${known[op]})` : ""}`);
+  md.push(`## ${op}`);
   for (const x of e.differences) md.push(`- ${x.step}${x.as ? ` (${x.as})` : ""}, monolith ${x.status}`, ...Object.entries(x.differences).map(([p, v]) => `  - \`${p}\`: ${v}`));
   md.push("");
 }
@@ -129,7 +146,8 @@ mkdirSync(join(here, "results"), { recursive: true });
 writeFileSync(join(here, "results", "differences.md"), `${md.join("\n")}\n`);
 writeFileSync(join(here, "results", "differences.json"), JSON.stringify(Object.fromEntries(differing), null, 1));
 console.log(md.join("\n"));
-const fresh = differing.map(([op]) => op).filter((op) => !(op in known)), gone = Object.keys(known).filter((op) => !differing.some(([o]) => o === op));
+const fresh = differing.map(([op]) => op);
+const gone = Object.entries(known).flatMap(([op, why]) => (typeof why === "string" ? [""] : Object.keys(why)).map((part) => `${op} ${part}`)).filter((k) => !used.has(k));
 for (const op of fresh) console.log(`NEW DIFFERENCE  ${op}`);
 for (const op of gone) console.log(`NO LONGER DIFFERENT, remove it from known-differences.json  ${op}`);
 for (const op of untested) console.log(`NOT ASKED  ${op}`);

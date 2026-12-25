@@ -2,7 +2,7 @@
 // sides; {name} stands for a value an earlier step saved, which each side has its own of.
 import { createHash } from "node:crypto";
 
-const SITE_VISIT = "Inspection + Report", DIGITAL = "Digital Review", SAMPLE = "PI-IND-2026-000184";
+const SITE_VISIT = "Inspection + Report", DIGITAL = "Digital Review";
 const who = (role, id, name) => ({ role, id, name: name ?? `Person ${id}`, email: role === "customer" ? `${id}@example.test` : undefined });
 const asha = who("customer", "cust-asha", "Asha Verma"), other = who("customer", "cust-other"), priya = who("customer", "cust-priya", "Priya Test"), price = who("customer", "cust-price");
 const ops = who("operations", "ops-1"), ops2 = who("operations", "ops-2"), qa = who("qa", "qa-1"), lead = who("inspector_lead", "lead-1"), admin = who("platform_admin", "admin-1"), security = who("security_admin", "sec-1");

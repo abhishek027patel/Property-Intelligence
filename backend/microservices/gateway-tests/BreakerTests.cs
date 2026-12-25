@@ -37,3 +37,28 @@ public sealed class BreakerTests(GatewayWithoutBackend gateway) : IClassFixture<
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/healthz")).StatusCode);
     }
 }
+
+public sealed class IdempotencyTests
+{
+    [Fact]
+    public async Task AKeyIsClaimedOnceAndItsAnswerIsKept()
+    {
+        var store = new Gateway.MemoryIdempotencyStore();
+        Assert.True((await store.Claim("a")).Mine);
+        Assert.Equal(new Gateway.KeyClaim(false, null), await store.Claim("a"));
+        await store.Finish("a", new Gateway.KeptAnswer(201, "{}", []));
+        Assert.Equal(201, (await store.Claim("a")).Answer?.Status);
+        await store.Claim("b");
+        await store.Release("b");
+        Assert.True((await store.Claim("b")).Mine);
+    }
+
+    [Fact]
+    public void AKeptAnswerIsSealedWithItsKey()
+    {
+        var bytes = Gateway.PgIdempotencyStore.Seal("the key", new Gateway.KeptAnswer(201, "{\"phone\":\"98765\"}", new() { ["ETag"] = "\"1\"" }));
+        Assert.DoesNotContain("98765", System.Text.Encoding.UTF8.GetString(bytes), StringComparison.Ordinal);
+        Assert.Equal("{\"phone\":\"98765\"}", Gateway.PgIdempotencyStore.Open("the key", bytes).Body);
+        Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => Gateway.PgIdempotencyStore.Open("another", bytes));
+    }
+}

@@ -91,6 +91,18 @@ public static class Audit
         }
     }
 
+    private static AuditRecord Record(HttpContext ctx, AuditDetail? detail)
+    {
+        var path = ctx.Request.Path.Value ?? "";
+        var actorId = ctx.Request.Headers["X-Actor-Id"].ToString();
+        var actorName = ctx.Request.Headers["X-Actor-Name"].ToString();
+        return new AuditRecord(
+            Guid.NewGuid().ToString(), Format(DateTimeOffset.UtcNow),
+            actorId.Length > 0 ? actorId : "anonymous", actorName.Length > 0 ? actorName : actorId.Length > 0 ? actorId : "anonymous",
+            detail?.Action ?? $"{ctx.Request.Method} {path}", detail?.EntityType ?? "request", detail?.EntityId ?? path,
+            detail?.Before, detail?.After, ctx.Request.Headers["X-Correlation-Id"].ToString() is { Length: > 0 } c ? c : null);
+    }
+
     /// <summary>Records every successful POST/PUT/PATCH/DELETE (the monolith's auditWrites), after the identity check.</summary>
     public static IApplicationBuilder UseAuditLog(this IApplicationBuilder app, IAuditLog log, ILogger logger) =>
         app.Use(async (HttpContext ctx, RequestDelegate next) =>
@@ -98,7 +110,7 @@ public static class Audit
             var method = ctx.Request.Method;
             var write = HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method);
             AuditDetail? fromService = null;
-            ctx.Response.OnStarting(() =>
+            ctx.Response.OnStarting(async () =>
             {
                 // Never let a service's detail reach the browser, whatever the request.
                 if (ctx.Response.Headers.TryGetValue(DetailHeader, out var raw))
@@ -106,20 +118,15 @@ public static class Audit
                     fromService = DecodeDetail(raw.ToString());
                     ctx.Response.Headers.Remove(DetailHeader);
                 }
-                return Task.CompletedTask;
+                // Staff looked at a customer's papers (auditRead in the monolith): written before anything is shown. When
+                // it cannot be written this throws, and the caller gets an error instead of the papers.
+                if (!write && fromService is not null && ctx.Response.StatusCode < 400) await log.Append(Record(ctx, fromService));
             });
             await next(ctx);
             if (!write || ctx.Response.StatusCode >= 400 || ctx.Response.Headers.ContainsKey("Idempotent-Replay")) return;
             var path = ctx.Request.Path.Value ?? "";
             if (!path.StartsWith("/v1/", StringComparison.Ordinal)) return;
-            var detail = ctx.Items[DetailItem] as AuditDetail ?? fromService;
-            var actorId = ctx.Request.Headers["X-Actor-Id"].ToString();
-            var actorName = ctx.Request.Headers["X-Actor-Name"].ToString();
-            var record = new AuditRecord(
-                Guid.NewGuid().ToString(), Format(DateTimeOffset.UtcNow),
-                actorId.Length > 0 ? actorId : "anonymous", actorName.Length > 0 ? actorName : actorId.Length > 0 ? actorId : "anonymous",
-                detail?.Action ?? $"{method} {path}", detail?.EntityType ?? "request", detail?.EntityId ?? path,
-                detail?.Before, detail?.After, ctx.Request.Headers["X-Correlation-Id"].ToString() is { Length: > 0 } c ? c : null);
+            var record = Record(ctx, ctx.Items[DetailItem] as AuditDetail ?? fromService);
             try
             {
                 await log.Append(record);

@@ -4,6 +4,7 @@
 #   docker compose -f backend/microservices/docker-compose.yml -f backend/microservices/compare/compose.yml up --build -d
 services:
   gateway:
+    environment: { RATE_LIMITS: "off" }
     volumes: ["./compare/appsettings.json:/app/appsettings.json:ro"]
   monolith:
     build: { context: ../.., dockerfile: backend/monolith/Dockerfile }

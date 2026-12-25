@@ -88,7 +88,7 @@ public class BookingService {
     }
 
     jobs.findByPropertyIdAndStatusIn(propertyId, OPEN).stream().findFirst().ifPresent(open -> {
-      throw new ApiProblem(HttpStatus.CONFLICT, "conflict", "Conflict",
+      throw new ApiProblem(HttpStatus.CONFLICT, "conflict", "Not allowed in the current state",
           "An inspection is already in progress for this property (" + open.getId() + ").");
     });
     Pricing.Quote price = quote(settings, body.product(), property.getLocation(), body.coupon());

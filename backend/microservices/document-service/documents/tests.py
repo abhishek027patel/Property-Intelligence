@@ -405,7 +405,7 @@ class SettingsApiTests(TestCase):
             rows = {r["area"]: r for r in self.client.get("/v1/admin/integrations", **ADMIN).json()}
         self.assertEqual(rows["AI model"]["provider"], "anthropic")
         self.assertEqual(rows["File storage"]["detail"], "evidence-service did not answer")
-        self.assertEqual(len(rows), 8)
+        self.assertEqual(len(rows), 10)
         self.assertEqual(self.client.get("/v1/admin/integrations", **ALICE).status_code, 403)
 
 

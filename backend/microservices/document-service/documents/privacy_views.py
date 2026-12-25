@@ -20,7 +20,11 @@ from .audit import describe
 from .models import ConsentRecord, DeletionRequest, Document, JobView, OutboxEvent, PropertyView, SupportCase
 from .support_rules import customer_view
 from .support_views import now, require, require_customer
-from .views import Problem, handled, not_found, parsed
+from .views import Problem, handled, not_found, paged, parsed
+
+
+NOT_KEPT_YET = ("passportEntries", "quoteRequests", "vendorProjects", "devices", "passportLinks", "passportCorrections", "reportCorrections",
+                "designs", "designPhotos", "designImagesMade", "purchaseFigures")
 
 
 class ConsentBody(serializers.Serializer):
@@ -112,6 +116,8 @@ def my_data_export(request, actor: Actor):
                       for d in Document.objects.filter(property_id__in=property_ids).exclude(object_key="")],
         "consents": consents_of(actor.id),
         "deletionRequests": [r.body for r in DeletionRequest.objects.filter(customer_id=actor.id)],
+        # No service keeps these yet (microservices-plan.md, steps 4 to 6): a part is filled in when its service comes.
+        **{part: [] for part in NOT_KEPT_YET},
     }
     response = JsonResponse(body)
     response["Content-Disposition"] = f'attachment; filename="my-data-{stamp[:10]}.json"'
@@ -125,7 +131,7 @@ def my_deletion_request(request, actor: Actor):
     body = parsed(DeletionBody, request.data)
     reason = rules.deletion_request_problem([r.body for r in DeletionRequest.objects.filter(customer_id=actor.id)], actor.id)
     if reason:
-        raise Problem(409, "conflict", "Conflict", reason)
+        raise Problem(409, "conflict", "Not allowed in the current state", reason)
     req = {"id": f"DEL-{uuid.uuid4().hex[:8].upper()}", "customerId": actor.id, "customerName": actor.name, "reason": body["reason"].strip(),
            "status": "RECEIVED", "requestedAt": now(), "closedAt": None, "closedBy": None, "outcome": None}
     with transaction.atomic():
@@ -172,7 +178,8 @@ def plan_for(customer_id: str) -> tuple[dict, set[str]]:
 @handled
 def requests_list(request, actor: Actor):
     require(actor, "privacy.manage")
-    return Response(sorted((r.body for r in DeletionRequest.objects.all()), key=lambda r: r["requestedAt"], reverse=True))
+    rows, more = paged(request, DeletionRequest.objects.all())
+    return Response(sorted((r.body for r in rows), key=lambda r: r["requestedAt"], reverse=True), headers=more)
 
 
 def load(request_id: str) -> DeletionRequest:
@@ -197,7 +204,7 @@ def request_complete(request, actor: Actor, request_id: str):
     require(actor, "privacy.manage")
     row = load(request_id)
     if row.status != "RECEIVED":
-        raise Problem(409, "conflict", "Conflict", f"This request is already {row.status.lower()}.")
+        raise Problem(409, "conflict", "Not allowed in the current state", f"This request is already {row.status.lower()}.")
     customer_id = row.customer_id
     plan, property_ids = plan_for(customer_id)
     if plan["holds"]:

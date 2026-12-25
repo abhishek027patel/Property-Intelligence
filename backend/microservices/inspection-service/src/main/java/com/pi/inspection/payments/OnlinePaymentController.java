@@ -62,7 +62,7 @@ public class OnlinePaymentController {
     Actor actor = Actor.from(request).requireRole("customer");
     InspectionJob job = jobs.findById(jobId).filter(j -> actor.id().equals(j.getCustomerId())).orElseThrow(() -> ApiProblem.notFound("Job " + jobId));
     if (job.getPayment() != PaymentStatus.PENDING || job.getStatus() == JobStatus.CANCELLED) {
-      throw new ApiProblem(HttpStatus.CONFLICT, "conflict", "Conflict", "This job has nothing to pay.");
+      throw new ApiProblem(HttpStatus.CONFLICT, "conflict", "Not allowed in the current state", "This job has nothing to pay.");
     }
     if (pricing != null && !pricing.current().features().onlinePayments()) {
       throw new ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "feature-off", "Online payment is switched off",

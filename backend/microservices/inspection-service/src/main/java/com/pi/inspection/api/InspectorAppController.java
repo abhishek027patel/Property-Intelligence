@@ -155,6 +155,6 @@ public class InspectorAppController {
   }
 
   private static ApiProblem conflict(String detail) {
-    return new ApiProblem(HttpStatus.CONFLICT, "conflict", "Conflict", detail);
+    return new ApiProblem(HttpStatus.CONFLICT, "conflict", "Not allowed in the current state", detail);
   }
 }

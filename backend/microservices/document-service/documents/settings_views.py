@@ -233,6 +233,7 @@ def admin_integrations(request, actor: Actor):
                            "detail": f"{name}-service did not answer" if answer is not None else "SERVICE_URLS is not set"}
     postgres = bool(os.environ.get("POSTGRES_HOST"))
     kafka = os.environ.get("KAFKA_ENABLED", "").lower() == "true"
+    staff, scanner = bool(os.environ.get("STAFF_ADMIN_CONNECTED")), os.environ.get("MALWARE_SCANNER") or "not-configured"
     return Response([
         _sign_in(),
         {"area": "Database", "provider": "postgres" if postgres else "sqlite", "configured": postgres,
@@ -245,4 +246,9 @@ def admin_integrations(request, actor: Actor):
         {"area": "WhatsApp", "provider": "none", "configured": False, "detail": "Not sent"},
         {"area": "Event broker", "provider": "Kafka" if kafka else "outbox only", "configured": kafka,
          "detail": "Transactional outbox → Kafka" if kafka else "Events wait in the outbox until Kafka is enabled"},
+        # Used by the gateway (staff accounts) and by this and the evidence service (uploads); set the same for all.
+        {"area": "Staff accounts", "provider": "Keycloak" if staff else "none", "configured": staff,
+         "detail": "Invited and changed on the Staff page" if staff else "Managed in Keycloak itself"},
+        {"area": "Virus check", "provider": scanner, "configured": scanner == "clamav",
+         "detail": "Every uploaded file is checked before use" if scanner == "clamav" else "Uploads are not checked for viruses"},
     ])

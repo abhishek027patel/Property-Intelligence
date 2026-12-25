@@ -88,7 +88,7 @@ public class InspectorController {
   public InspectorView create(@Valid @RequestBody InspectorRequest body, HttpServletRequest request) {
     Actor.from(request).require("inspectors.manage");
     if (body.id() == null) throw new ApiProblem(HttpStatus.BAD_REQUEST, "validation", "Invalid request", "id is required (INS-01 style).");
-    if (inspectors.existsById(body.id())) throw new ApiProblem(HttpStatus.CONFLICT, "conflict", "Conflict", "Inspector " + body.id() + " already exists.");
+    if (inspectors.existsById(body.id())) throw new ApiProblem(HttpStatus.CONFLICT, "conflict", "Not allowed in the current state", "Inspector " + body.id() + " already exists.");
     InspectorProfile saved = inspectors.saveAndFlush(new InspectorProfile(body.id(), body.name().trim(), body.trimmedCities(),
         body.trimmedQualifications(), body.active(), blankToNull(body.userId()), body.leave(), body.dailyCapacity()));
     changed(saved);
@@ -140,7 +140,7 @@ public class InspectorController {
   }
 
   private static ApiProblem staleVersion() {
-    return new ApiProblem(HttpStatus.CONFLICT, "conflict", "Conflict", "This record was changed by someone else. Reload and try again.");
+    return new ApiProblem(HttpStatus.CONFLICT, "conflict", "Not allowed in the current state", "This record was changed by someone else. Reload and try again.");
   }
 
   private static String blankToNull(String s) {
