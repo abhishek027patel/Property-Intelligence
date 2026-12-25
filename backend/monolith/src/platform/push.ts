@@ -1,3 +1,6 @@
+import { CircuitOpenError } from "./circuit-breaker.ts";
+import { notSent, refusedForNow } from "./notifiers.ts";
+
 /**
  * Push notifications to the mobile apps (SSOT 141.5 #2), behind a port like every other integration.
  * PUSH_PROVIDER=expo sends through Expo's push service, which delivers to FCM (Android) and APNs (iOS) using the
@@ -47,7 +50,8 @@ export class ExpoPushSender implements PushSender {
         },
         signal: AbortSignal.timeout(10_000),
         body: JSON.stringify(batch.map((m) => ({ to: m.to, title: m.title, body: m.body, data: m.data, sound: "default", priority: "high", channelId: "jobs" }))),
-      });
+      }).catch((error: unknown) => { throw error instanceof CircuitOpenError && i === 0 ? notSent("Expo push") : error; });
+      if (i === 0 && refusedForNow(res.status)) throw notSent("Expo push"); // later batches: the first went out already
       if (!res.ok) throw new Error(`Expo push returned ${res.status}`);
       const tickets = ((await res.json()) as { data?: Ticket[] }).data ?? [];
       batch.forEach((m, n) => {

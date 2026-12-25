@@ -5902,7 +5902,7 @@ Path:
 ## 137.18 Service placement
 
 - **Design** bounded context (Section 56): designs, versions, templates, sessions, parts lists.
-- **AI platform** (Section 46): `DesignAIService`, model routing, render generation.
+- **Its own service in TypeScript** (`design-service`), decided by the owner on 25 Dec 2026 (ADR-006): it shares its rules with the Studio website, keeps the customers' account, and calls existing AI services through `DesignAIService`. This replaces the earlier placement on the Python AI platform (Section 46). A model of our own, if there ever is one, would be a small Python service that it calls.
 - **Object storage:** renders, photos, exports.
 - **Integration / realtime layer:** consultation mode.
 - **Passport:** approved designs and executed work as lifecycle events.

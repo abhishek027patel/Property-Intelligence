@@ -1,4 +1,5 @@
 import { ProblemError } from "../http/problem.ts";
+import { CircuitOpenError } from "./circuit-breaker.ts";
 import type { Notification, Notifier } from "./integrations.ts";
 
 /**
@@ -8,13 +9,21 @@ import type { Notification, Notifier } from "./integrations.ts";
 
 type Fetch = typeof fetch;
 
+/** The message has certainly not gone out, so sending it later cannot make two of it. */
+export const notSent = (provider: string) => new ProblemError(503, "message-not-sent", `${provider} takes no messages right now`);
+export const canSendLater = (error: unknown) => error instanceof ProblemError && error.code === "message-not-sent";
+/** "Too many requests" and "not available": the provider did not take the message. */
+export const refusedForNow = (status: number) => status === 429 || status === 503;
+
 async function send(f: Fetch, provider: string, url: string, headers: Record<string, string>, body: unknown): Promise<void> {
   let res: Response;
   try {
     res = await f(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
-  } catch {
+  } catch (error) {
+    if (error instanceof CircuitOpenError) throw notSent(provider);
     throw new ProblemError(504, "notification-unreachable", `${provider} did not respond`);
   }
+  if (refusedForNow(res.status)) throw notSent(provider);
   if (!res.ok) throw new ProblemError(502, "notification-failed", `${provider} rejected the message (${res.status})`);
 }
 
@@ -61,7 +70,7 @@ export class WhatsAppCloudNotifier implements Notifier {
   }
 }
 
-/** Sends each message to every configured channel provider; one failing channel does not stop the others. */
+/** Sends each message to every configured provider (each takes only its own channel). Throws only when the message can be sent later. */
 export class MultiNotifier implements Notifier {
   readonly sent: Notification[] = [];
   private readonly targets: Notifier[];
@@ -71,6 +80,8 @@ export class MultiNotifier implements Notifier {
   async send(n: Notification): Promise<void> {
     const results = await Promise.allSettled(this.targets.map((t) => t.send(n)));
     const failed = results.filter((r) => r.status === "rejected");
+    const later = failed.find((r) => canSendLater(r.reason));
+    if (later) throw later.reason;
     if (failed.length === 0) this.sent.push(n);
     else if (process.env.NODE_ENV !== "test") {
       console.error(JSON.stringify({ level: "error", msg: "notification failed", channel: n.channel, template: n.template, error: String((failed[0] as PromiseRejectedResult).reason) }));

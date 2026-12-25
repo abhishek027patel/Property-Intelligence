@@ -770,7 +770,7 @@ paths:
   /v1/admin/ai-usage:
     get: { tags: [Workforce], summary: "AI calls grouped by feature, provider and model with estimated INR cost (analytics.view)", operationId: getAiUsage, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/integrations:
-    get: { tags: [Workforce], summary: "Which providers are configured; never returns secrets (integrations.view)", operationId: getIntegrations, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+    get: { tags: [Workforce], summary: "Which providers are configured, and pausedUntil for one that is not called for now because it keeps failing; never returns secrets (integrations.view)", operationId: getIntegrations, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
 
   # Mobile apps (SSOT 141.5)
   /v1/app-config:

@@ -25,6 +25,13 @@ export function recordDatabases(state: { area: string; up: boolean }[]): void {
   databases = state;
 }
 
+const servicePaused = meter.createObservableGauge("pi.service.paused", { description: "1 while an outside service is not called because it keeps failing (circuit breaker), else 0" });
+const paused = new Map<string, boolean>();
+servicePaused.addCallback((result) => { for (const [service, on] of paused) result.observe(on ? 1 : 0, { service }); });
+export function recordCircuit(service: string, on: boolean): void {
+  paused.set(service, on);
+}
+
 const serverErrors = meter.createCounter("pi.http.server_errors", { description: "Requests that failed with an unexpected server error (500)" });
 const clientErrors = meter.createCounter("pi.client.errors", { description: "Errors reported by the web apps' browsers, by app and kind" });
 
