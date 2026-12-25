@@ -43,7 +43,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 
 | Event | Payload | Consumers |
 |---|---|---|
-| `EvidenceStored` | `evidenceId`, `jobId`, `checklistItemId`, `fileName`, `storedAt`, `createdBy`, `sha256` (after the stored file's size and SHA-256 were checked) | inspection-service (links photos to report findings when the report is delivered) |
+| `EvidenceStored` | `evidenceId`, `jobId`, `checklistItemId`, `fileName`, `storedAt`, `createdBy`, `sha256`, `contentType` (after the stored file's size and SHA-256 were checked) | inspection-service (links photos to report findings when the report is delivered) |
 
 ### `backoffice.events` (document-service: documents, support, privacy and configuration)
 

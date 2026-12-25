@@ -889,4 +889,16 @@ Step 2 of `docs/architecture/microservices-plan.md` (audit ISS-028). Nothing liv
 - ✅ **A test that starts each Java service on a real database**, written on the old version first. Until now nothing checked that they start.
 - ✅ **Time limits and circuit breakers** in the gateway and in every service that calls another (`backend/microservices/README.md`).
 
-Not done: the 86 operations are not yet compared with the monolith (step 3); the gateway tells nobody that a service is paused except in its log and answers.
+Not done: the gateway tells nobody that a service is paused except in its log and answers.
+
+## 68. Both backends behave the same — 25 Dec 2026
+
+Step 3 of `docs/architecture/microservices-plan.md`. Users still get everything from the monolith.
+
+- ✅ **One comparison for both** (`backend/microservices/compare`): about 270 requests go to the monolith and to the services, on every change to either. The first run found 1 of 86 operations the same; now all 86 are, with the audit log. Six small differences are listed with their reasons in `known-differences.json`.
+- ✅ **What the audit had fixed only in the monolith is now in the services too**: one record per payment and full amounts only, money that does not fit a booking, a returned inspection opens again with what to correct, photos must really have arrived, files are checked before use, each buyer has their own record of the same home, repeated requests do nothing twice, opening a customer's papers is written down, lists in pages, one error format.
+- ✅ **Sample jobs and inspectors are gone from new service databases** (they were in the first migrations). Untouched ones are removed from existing databases; one that was worked on stays.
+- ✅ **Found on the way**: a new installation could take five minutes to notice a kind of event for the first time, and the readers of events in three services stopped for good when the database was away for a moment. Both fixed.
+- ✅ **The staff property page gets only what it shows** (monolith and services): job, document and case lists without phone numbers, notes and messages.
+
+Not done: 106 operations have no service yet (steps 4 to 6). Speed was not compared (step 7).
