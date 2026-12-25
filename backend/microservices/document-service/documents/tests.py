@@ -25,6 +25,7 @@ VECTORS = Path(__file__).resolve().parents[4] / "packages" / "domain" / "test" /
 
 
 class DocumentApiTests(TestCase):
+    databases = "__all__"
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.storage = LocalDiskStorage(self.tmp.name, "http://api.test", "k" * 32)
@@ -168,6 +169,7 @@ class DocumentApiTests(TestCase):
 
 class SharedRuleCases(TestCase):
     """packages/domain/test/vectors/documents.json: the TypeScript rules pass the same cases."""
+    databases = "__all__"
 
     def test_vectors(self):
         vectors = json.loads(VECTORS.read_text())
@@ -186,6 +188,7 @@ QA = {"HTTP_X_ACTOR_ID": "qa-1", "HTTP_X_ACTOR_ROLE": "qa", "HTTP_X_ACTOR_NAME":
 
 
 class SupportApiTests(TestCase):
+    databases = "__all__"
     def setUp(self):
         self.client = APIClient()
         events.apply({"eventType": "InspectionScheduled", "payload": {"jobId": "JOB-1", "propertyId": "P1", "customerId": "alice", "payment": "PAID",
@@ -248,6 +251,7 @@ class SupportApiTests(TestCase):
 
 class SupportRuleCases(TestCase):
     """packages/domain/test/vectors/support.json: the TypeScript rules pass the same cases."""
+    databases = "__all__"
 
     def test_vectors(self):
         from . import support_rules as r
@@ -273,6 +277,7 @@ PRIVACY_ADMIN = {"HTTP_X_ACTOR_ID": "sec-1", "HTTP_X_ACTOR_ROLE": "security_admi
 
 class PrivacyApiTests(TestCase):
     """Consents, export and deletion (SSOT 57, 59). The other services' parts are mocked: peers.gather is their API."""
+    databases = "__all__"
 
     def setUp(self):
         from . import privacy_views
@@ -372,6 +377,7 @@ class PrivacyApiTests(TestCase):
 
 class PrivacyRuleCases(TestCase):
     """packages/domain/test/vectors/privacy.json: the TypeScript rules pass the same cases."""
+    databases = "__all__"
 
     def test_vectors(self):
         from . import privacy_rules as r
@@ -390,6 +396,7 @@ ADMIN = {"HTTP_X_ACTOR_ID": "adm-1", "HTTP_X_ACTOR_ROLE": "platform_admin", "HTT
 
 
 class SettingsApiTests(TestCase):
+    databases = "__all__"
     def setUp(self):
         self.client = APIClient()
 
@@ -473,6 +480,7 @@ class SettingsApiTests(TestCase):
 
 class SettingsRuleCases(TestCase):
     """packages/domain/test/vectors/settings.json: the TypeScript rules pass the same cases."""
+    databases = "__all__"
 
     def test_vectors(self):
         from . import settings_rules as r
@@ -491,6 +499,7 @@ ANALYTICS_VECTORS = Path(__file__).resolve().parents[4] / "packages" / "domain" 
 
 
 class AnalyticsApiTests(TestCase):
+    databases = "__all__"
     def setUp(self):
         self.client = APIClient()
 
@@ -519,6 +528,7 @@ class AnalyticsApiTests(TestCase):
 
 
 class AnalyticsRuleCases(TestCase):
+    databases = "__all__"
     def test_vectors(self):
         from .analytics_rules import analytics
 
@@ -529,6 +539,7 @@ class AnalyticsRuleCases(TestCase):
 
 class AuditDetailTests(TestCase):
     """Writes describe themselves for the audit log (X-Audit-Detail, read and removed by the gateway)."""
+    databases = "__all__"
 
     def detail(self, response) -> dict:
         import base64
@@ -564,6 +575,7 @@ class AuditDetailTests(TestCase):
 
 class SiteAndSwitchTests(TestCase):
     """GET /v1/site before sign-in, and the document upload switch (Admin · Site)."""
+    databases = "__all__"
 
     def test_site_is_public_and_shows_the_banner_in_its_window(self):
         client = APIClient()
@@ -584,6 +596,7 @@ class SiteAndSwitchTests(TestCase):
 
 
 class CostLibraryTests(TestCase):
+    databases = "__all__"
     ITEM = {"title": " Socket replacement ", "system": "Electrical", "unit": "point", "minPerUnit": 350, "maxPerUnit": 900.5, "cities": [" Indore "],
             "assumptions": "standard modular fitting", "exclusions": "rewiring", "confidence": "MEDIUM", "source": "3 vendor quotes", "active": True}
     AT = "/v1/admin/cost-library"
@@ -622,6 +635,7 @@ class CostLibraryTests(TestCase):
 
 
 class ClientErrorTests(TestCase):
+    databases = "__all__"
     REPORT = {"app": "figma", "kind": "render", "name": "TypeError", "message": "x is undefined\nforged line", "digest": None, "path": "/account"}
 
     def test_one_line_per_report_and_nothing_for_anything_else(self):
@@ -636,6 +650,7 @@ class ClientErrorTests(TestCase):
 
 
 class InternalClientTests(TestCase):
+    databases = "__all__"
     def test_a_refusal_keeps_its_words_and_silence_says_try_again(self):
         import os
         import urllib.error

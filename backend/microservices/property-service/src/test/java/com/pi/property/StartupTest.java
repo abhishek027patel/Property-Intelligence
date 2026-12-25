@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.pi.property.outbox.OutboxRepository;
+import com.pi.property.readmodel.BackofficeEventsListener;
 import com.pi.property.readmodel.InspectionEventsListener;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 
 /**
@@ -31,6 +33,8 @@ class StartupTest {
   @Value("${local.server.port}") int port;
   @Autowired OutboxRepository outbox;
   @Autowired InspectionEventsListener events;
+  @Autowired BackofficeEventsListener backoffice;
+  @Autowired JdbcTemplate jdbc;
   @Autowired KafkaTemplate<String, String> kafka;
   private final ObjectMapper json = new ObjectMapper();
 
@@ -127,6 +131,28 @@ class StartupTest {
     ok(200, call("POST", home + "/passport/shares/" + made.path("share").path("id").asString() + "/revoke", null));
     assertThat(as("customer", "x", "GET", link, null).statusCode()).isEqualTo(410);
     assertThat(as("customer", "cust-other", "GET", home + "/passport/shares", null).statusCode()).isEqualTo(404);
+  }
+
+  @Test
+  void aVendorsConfirmedWorkJoinsThePassportOnceAndMovesWithAMerge() throws Exception {
+    String id = ok(201, call("POST", "/v1/properties", INTAKE.formatted("19 MG Road, Indore", true))).path("id").asString();
+    String kept = ok(201, call("POST", "/v1/properties", INTAKE.formatted("20 MG Road, Indore", true))).path("id").asString();
+    backoffice.onMessage("{\"eventType\":\"QuoteRequested\",\"payload\":{\"requestId\":\"QR-1\",\"propertyId\":\"%s\"}}".formatted(id));
+    backoffice.onMessage("{\"eventType\":\"VendorQuoteAccepted\",\"payload\":{\"projectId\":\"PRJ-1\",\"propertyId\":\"%s\"}}".formatted(id));
+    backoffice.onMessage("{\"eventType\":\"QuoteRequested\",\"payload\":{\"requestId\":\"QR-2\",\"propertyId\":null}}");
+    String done = """
+        {"eventType":"VendorWorkConfirmed","payload":{"projectId":"PRJ-1","propertyId":"%s","ownerId":"cust-start","entryId":"PE-PRJ-1","date":"2026-12-20","kind":"Repair","title":"Fix the damp wall",
+         "provider":"Sample Works","actualCost":28320,"warranty":"12 months, until 2027-12-20: Leaks","createdAt":"2026-12-20T06:00:00.000Z"}}""".formatted(id);
+    backoffice.onMessage(done);
+    backoffice.onMessage(done);
+    JsonNode moved = ok(200, as("operations", "ops-1", "POST", "/v1/admin/properties/" + id + "/merge", "{\"into\":\"" + kept + "\"}")).path("moved");
+    assertThat(moved.path("quoteRequests").asInt()).isEqualTo(1);
+    assertThat(moved.path("projects").asInt()).isEqualTo(1);
+    assertThat(moved.path("passportEntries").asInt()).isEqualTo(1);
+    // One that arrives after the merge goes to the record that is kept.
+    backoffice.onMessage(done.replace("PRJ-1", "PRJ-2"));
+    assertThat(jdbc.queryForList("select property_id, verification from (select property_id, body->>'verification' as verification from passport_entries where id like 'PE-PRJ-%') e"))
+        .hasSize(2).allSatisfy(e -> assertThat(e).containsEntry("property_id", kept).containsEntry("verification", "OWNER_REPORTED"));
   }
 
   @Test

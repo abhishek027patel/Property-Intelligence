@@ -17,6 +17,9 @@ public static class Access
         ["vendor"] = [],
     };
 
+    /// <summary>Roles of the staff realm. A customer or a vendor never gets one of these, whatever a token claims.</summary>
+    public static readonly string[] StaffRoles = ["operations", "qa", "inspector_lead", "inspector", "platform_admin", "security_admin", "vendor_manager"];
+
     /// <summary>permissionsFor in access.ts: every permission of the roles, once, in ordinal order.</summary>
     public static string[] PermissionsFor(IEnumerable<string> roles) =>
         roles.Where(Grants.ContainsKey).SelectMany(r => Grants[r]).Distinct().OrderBy(p => p, StringComparer.Ordinal).ToArray();

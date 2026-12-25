@@ -13,6 +13,8 @@ import time
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections, transaction
 from django.utils import timezone
+from partners import models as partners
+from partners.router import PARTNERS
 
 from documents import cleanup, events
 from documents.models import OutboxEvent
@@ -22,16 +24,16 @@ log = logging.getLogger("document-service.kafka")
 PRODUCER = "document-service"
 
 
-def envelope(row: OutboxEvent) -> dict:
+def envelope(row: OutboxEvent | partners.OutboxEvent) -> dict:
     return {"eventId": str(row.event_id), "eventType": row.event_type, "eventVersion": 1, "occurredAt": row.created_at.isoformat(),
             "producer": PRODUCER, "aggregateId": row.aggregate_id, "correlationId": None, "payload": row.payload}
 
 
-def relay_once(send) -> int:
+def relay_once(send, events_of=OutboxEvent, database: str = "default") -> int:
     """Publishes pending rows in order; stops at the first failure so order is kept. Returns how many were sent."""
     sent = 0
-    with transaction.atomic():
-        rows = list(OutboxEvent.objects.select_for_update(skip_locked=True).filter(published_at__isnull=True).order_by("id")[:100])
+    with transaction.atomic(using=database):
+        rows = list(events_of.objects.select_for_update(skip_locked=True).filter(published_at__isnull=True).order_by("id")[:100])
         for row in rows:
             try:
                 send(row.aggregate_id, json.dumps(envelope(row)))
@@ -66,6 +68,7 @@ class Command(BaseCommand):
             while True:
                 try:
                     relay_once(send)
+                    relay_once(send, partners.OutboxEvent, PARTNERS)  # vendors' events, kept in their own database
                 except Exception:  # the database is away for a moment: this thread must not end for good
                     log.exception("The outbox was not read; trying again")
                     close_old_connections()

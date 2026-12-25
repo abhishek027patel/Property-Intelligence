@@ -113,6 +113,8 @@ services:
       <<: *db
       POSTGRES_HOST: postgres
       POSTGRES_DB: documents
+      # Vendors, quotes and projects are kept in their own database. PARTNERS_POSTGRES_HOST, _USER and _PASSWORD may differ too.
+      PARTNERS_POSTGRES_DB: partners
       # Same local disk and signing key as evidence-service: upload links go to its PUT /v1/storage/objects (shared endpoint).
       OBJECT_STORAGE_PROVIDER: local
       OBJECT_STORAGE_LOCAL_DIR: /data/objects

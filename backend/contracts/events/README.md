@@ -17,7 +17,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 
 | Event | Payload | Consumers |
 |---|---|---|
-| `PropertiesMerged` | `from`, `into`, `intoTitle` (staff merged a duplicate of the same customer) | inspection-service (moves jobs), document-service (moves documents and cases) |
+| `PropertiesMerged` | `from`, `into`, `intoTitle` (staff merged a duplicate of the same customer) | inspection-service (moves jobs), document-service (moves documents, cases, quote requests and vendor projects) |
 | `PropertyCreated` | `propertyId`, `title`, `location`, `type`, `intent`, `createdBy`, `address` (the address, or "city — listing: URL") | inspection-service (bookings are owner only; the inspector's address; the property shown in the delivered report), document-service (documents are owner only), ai-service (customers ask only about their own properties), notification-service |
 
 ### `inspection.events` (inspection-service)
@@ -28,7 +28,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 | `InspectorChanged` | `inspectorId`, `userId` (linked Keycloak user, or null), `active` | evidence-service (an inspector sees only their jobs' files) |
 | `PaymentRecorded` | `recordId`, `jobId`, `kind` (PAYMENT or REFUND), `amountInr`, `method`, `recordedBy` (never card or account details) | notification-service (receipts), audit log |
 | `InternalNotesChanged` | `jobId` (the notes stay in inspection-service) | audit log |
-| `ReportPublished` | `propertyId`, `jobId`, `reportVersion`, `workspace` (the customer workspace exactly as the API returns it, built by `publishWorkspace`) | property-service (stores it as the property's workspace; never replaces the public sample), ai-service (the assistant answers from it) |
+| `ReportPublished` | `propertyId`, `jobId`, `reportVersion`, `workspace` (the customer workspace exactly as the API returns it, built by `publishWorkspace`) | property-service (stores it as the property's workspace; never replaces the public sample), ai-service (the assistant answers from it), document-service (each finding's id, photos and estimate, for quote requests) |
 | `PoliciesAccepted` | `customerId`, `termsVersion`, `privacyNoticeVersion`, `source` ("account"), `at` | backoffice privacy (records the consent and publishes `ConsentRecorded`) |
 
 ### Buying decision (monolith: property area; services: `property.events`)
@@ -59,7 +59,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 |---|---|---|
 | `EvidenceStored` | `evidenceId`, `jobId`, `checklistItemId`, `fileName`, `storedAt`, `createdBy`, `sha256`, `contentType` (after the stored file's size and SHA-256 were checked) | inspection-service (links photos to report findings when the report is delivered) |
 
-### `backoffice.events` (document-service: documents, support, privacy and configuration)
+### `backoffice.events` (document-service: documents, support, privacy, configuration and partners)
 
 | Event | Payload | Consumers |
 |---|---|---|
@@ -69,6 +69,12 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 | `DisputeRefundDecided` | `caseId`, `jobId`, `reason`, `decidedBy` (a dispute decided with a refund; sent only for a paid job) | inspection-service (`START_REFUND`: the job's payment becomes refund pending) |
 | `DocumentAiReviewSuggested`, `DocumentAiReviewDecided` | `documentId`, and `propertyId` and `fields` (how many), or `decision` and `edited`; never what the document says | audit log |
 | `CostItemCreated`, `CostItemUpdated` | `itemId`, and `system` and `unit`, or `active` | audit log |
+| `VendorRegistered`, `VendorChecked` | `vendorId`, and `categories` (how many) or `decision` | audit log |
+| `QuoteRequested` | `requestId`, `propertyId` (or null), `category`, `invited` (how many), `startedBy`; never the customer or the description | property-service (what a merge moves) |
+| `VendorQuoteReceived` | `requestId`, `vendorId`, `version`; never the price | audit log |
+| `VendorQuoteAccepted` | `projectId`, `propertyId` (or null), `requestId`, `quoteId`, `vendorId`; never the contact that was shared | property-service (what a merge moves) |
+| `VendorProjectUpdated` | `projectId`, `action`, `status` | audit log |
+| `VendorWorkConfirmed` | `projectId`, `propertyId`, `ownerId`, `entryId`, `date`, `kind`, `title`, `provider`, `actualCost` (what the customer recorded as paid, or null), `warranty`, `createdAt` | property-service (adds it to the Passport once, as owner reported) |
 | `ConsentRecorded` | `customerId`, `purpose` ("service" or "ai-training"), `granted`, `termsVersion`, `privacyNoticeVersion`, `at` | inspection-service (who still has to accept the current terms) |
 | `DeletionRequested` | `requestId` | none yet (notifications later: tell the privacy team) |
 | `CustomerDataDeleted` | `requestId`, `erase`, `anonymise`, `keep` (counts from the deletion plan; no personal data) | none yet (audit later) |

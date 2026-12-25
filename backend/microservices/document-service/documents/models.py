@@ -47,6 +47,15 @@ class PropertyView(models.Model):
     title = models.CharField(max_length=200)
     location = models.CharField(max_length=200)
     created_by = models.CharField(max_length=120, db_index=True)
+    type = models.CharField(max_length=60, default="")
+
+
+class ReportFindings(models.Model):
+    """What a quote request may name from the delivered report, copied from ReportPublished: each finding's id, its photos
+    and our estimate. Nothing else of the report."""
+
+    property_id = models.CharField(max_length=40, primary_key=True)
+    findings = models.JSONField(default=list)
 
 
 class OutboxEvent(models.Model):

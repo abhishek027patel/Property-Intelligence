@@ -9,4 +9,5 @@ def health(_request):
 urlpatterns = [
     path("healthz", health),
     path("", include("documents.urls")),
+    path("", include("partners.urls")),
 ]

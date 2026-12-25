@@ -16,6 +16,8 @@ import com.pi.property.readmodel.DocumentView;
 import com.pi.property.readmodel.DocumentViewRepository;
 import com.pi.property.readmodel.JobView;
 import com.pi.property.readmodel.JobViewRepository;
+import com.pi.property.readmodel.PartnerView;
+import com.pi.property.readmodel.PartnerViewRepository;
 import com.pi.property.readmodel.WorkspaceRepository;
 import com.pi.property.security.Actor;
 import jakarta.servlet.http.HttpServletRequest;
@@ -45,14 +47,16 @@ public class AdminPropertyController {
   private final DocumentViewRepository documents;
   private final CaseViewRepository cases;
   private final WorkspaceRepository workspaces;
+  private final PartnerViewRepository partners;
   private final OutboxRepository outbox;
   private final PassportService passport;
   private final DecisionService decisions;
   private final ObjectMapper mapper;
 
   public AdminPropertyController(PropertyRepository properties, JobViewRepository jobs, DocumentViewRepository documents, CaseViewRepository cases,
-      WorkspaceRepository workspaces, OutboxRepository outbox, PassportService passport, DecisionService decisions, ObjectMapper mapper) {
+      WorkspaceRepository workspaces, PartnerViewRepository partners, OutboxRepository outbox, PassportService passport, DecisionService decisions, ObjectMapper mapper) {
     this.decisions = decisions;
+    this.partners = partners;
     this.passport = passport;
     this.properties = properties;
     this.jobs = jobs;
@@ -141,7 +145,13 @@ public class AdminPropertyController {
     counts.put("cases", movedCases.size());
     counts.put("documents", docs.size());
     counts.putAll(passport.move(id, into.getId()));
-    for (String later : List.of("quoteRequests", "projects", "designs")) counts.put(later, 0);
+    List<PartnerView> partnerRecords = partners.findByPropertyId(id);
+    for (String kind : List.of(PartnerView.REQUEST, PartnerView.PROJECT)) {
+      counts.put(kind, (int) partnerRecords.stream().filter(r -> r.getKind().equals(kind)).count());
+    }
+    partnerRecords.forEach(r -> r.moveTo(into.getId()));
+    partners.saveAll(partnerRecords);
+    counts.put("designs", 0);
     counts.put("purchaseFigures", decisions.move(id, into.getId()));
     from.mergeInto(into.getId());
     properties.save(from);

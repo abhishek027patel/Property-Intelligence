@@ -16,7 +16,7 @@ public sealed record StaffInvite(string Email, string FirstName, string LastName
 
 public static class StaffRules
 {
-    public static readonly string[] StaffRoles = ["operations", "qa", "inspector_lead", "inspector", "platform_admin", "security_admin"];
+    public static readonly string[] StaffRoles = Access.StaffRoles;
 
     /// <summary>The known staff roles among these, in the platform's order.</summary>
     public static string[] Known(IEnumerable<string> values)

@@ -9,4 +9,4 @@ COPY . .
 RUN mkdir -p /data/objects && chown app /data/objects
 USER app
 EXPOSE 8083
-CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn documentsvc.wsgi:application --bind 0.0.0.0:8083 --workers 2"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py migrate --noinput --database partners && gunicorn documentsvc.wsgi:application --bind 0.0.0.0:8083 --workers 2"]
