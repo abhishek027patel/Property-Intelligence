@@ -7,7 +7,7 @@ Where it stood that day: 86 of 192 operations (`node backend/microservices/scrip
 | Step | What | State |
 |---|---|---|
 | 1 | Circuit breakers in the monolith | Done, 25 Dec 2026 |
-| 2 | Safe base: .NET 10 and Spring Boot 4 (**each needs the owner's approval**), breakers and time limits in the services and the gateway | |
+| 2 | Safe base: .NET 10 and Spring Boot 4.2 (approved 25 Dec 2026), breakers and time limits in the services and the gateway | Done, 25 Dec 2026 |
 | 3 | One behaviour: the same API tests and the buyer journey run against both; the 86 brought up to date | |
 | 4 | Core finished: Passport, decision, report PDF, report corrections, photos, documents, cost library, phone apps (38 operations) | |
 | 5 | Partners: vendors, leads, quotes, projects (29) | |

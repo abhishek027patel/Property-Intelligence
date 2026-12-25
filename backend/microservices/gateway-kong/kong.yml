@@ -8,6 +8,9 @@ _transform: true
 services:
   - name: monolith
     url: http://host.docker.internal:8090
+    connect_timeout: 5000
+    read_timeout: 75000
+    write_timeout: 75000
     routes:
       - name: monolith-fallback
         paths: ["~/v1/.*$"]

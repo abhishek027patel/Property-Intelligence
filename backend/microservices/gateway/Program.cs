@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication;
 using Gateway;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
+using Yarp.ReverseProxy.Health;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -15,7 +16,16 @@ var authMode = config["AUTH_MODE"] ?? "dev-header";
 string[] staffRoles = ["operations", "qa", "inspector_lead", "inspector", "platform_admin", "security_admin"];
 string[] devRoles = [.. staffRoles, "customer", "system"];
 
-builder.Services.AddReverseProxy().LoadFromConfig(config.GetSection("ReverseProxy"));
+// Circuit breaker (SSOT 74; settings per service in appsettings.json, written by gen-gateways): ten requests within a
+// minute, half of them without an answer, and the service is not asked for 30 seconds.
+builder.Services.AddReverseProxy().LoadFromConfig(config.GetSection("ReverseProxy"))
+    .ConfigureHttpClient((_, handler) => handler.ConnectTimeout = TimeSpan.FromSeconds(5));
+builder.Services.Configure<TransportFailureRateHealthPolicyOptions>(o =>
+{
+    o.DetectionWindowSize = TimeSpan.FromSeconds(60);
+    o.MinimalTotalCountThreshold = 10;
+    o.DefaultFailureRateLimit = 0.5;
+});
 
 // Platform group (/v1/me, the audit log): served here once routes.json makes it live (gen-gateways writes Platform:Live).
 // Until then the monolith serves them and records the writes itself, so the gateway does neither.
@@ -32,7 +42,7 @@ var staffIssuerBase = realmsAt > 0 ? staffIssuerUrl[..realmsAt] : null;
 var staffIssuerRealm = realmsAt > 0 ? staffIssuerUrl[(realmsAt + "/realms/".Length)..] : null;
 var staffAdminUrl = (config["STAFF_ADMIN_KEYCLOAK_URL"] ?? config["OIDC_INTERNAL_URL"] ?? staffIssuerBase)?.TrimEnd('/');
 var staffAdminSecret = config["STAFF_ADMIN_CLIENT_SECRET"];
-builder.Services.AddHttpClient("keycloak-admin");
+builder.Services.AddHttpClient("keycloak-admin", c => c.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<IStaffDirectory>(sp => !string.IsNullOrWhiteSpace(staffAdminUrl) && !string.IsNullOrWhiteSpace(staffAdminSecret)
     ? new KeycloakStaffDirectory(sp.GetRequiredService<IHttpClientFactory>().CreateClient("keycloak-admin"), staffAdminUrl,
         config["STAFF_ADMIN_REALM"] ?? (string.IsNullOrEmpty(staffIssuerRealm) ? "pi-staff" : staffIssuerRealm), config["STAFF_ADMIN_CLIENT_ID"] ?? "pi-staff-admin", staffAdminSecret)
@@ -296,7 +306,20 @@ if (platformLive)
     });
 }
 
-app.MapReverseProxy();
+app.MapReverseProxy(proxy =>
+{
+    // A service that did not answer: a problem like every other error, instead of an empty page.
+    proxy.Use(async (ctx, next) =>
+    {
+        await next(ctx);
+        if (ctx.GetForwarderErrorFeature() is null || ctx.Response.HasStarted || ctx.RequestAborted.IsCancellationRequested) return;
+        await Results.Problem(statusCode: ctx.Response.StatusCode, title: "This part of the service is not answering", detail: "Try again in a minute.",
+            type: Problems + "service-unavailable").ExecuteAsync(ctx);
+    });
+    proxy.UseSessionAffinity();
+    proxy.UseLoadBalancing();
+    proxy.UsePassiveHealthChecks();
+});
 app.Run();
 
 /// <summary>Keycloak problems become plain answers: 503 when not connected, 502 when it refuses.</summary>
@@ -309,6 +332,10 @@ static async Task<IResult> StaffCall(Func<Task<IResult>> work)
     catch (StaffDirectoryNotConfiguredException e)
     {
         return Results.Problem(statusCode: 503, title: "Staff accounts are not connected", detail: e.Message, type: Problems + "not-configured");
+    }
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+    {
+        return Results.Problem(statusCode: 502, title: "The sign-in service did not answer", detail: "Try again in a moment.", type: Problems + "identity-provider");
     }
     catch (StaffDirectoryException e)
     {

@@ -1,6 +1,14 @@
 import pytest
+from app.breaker import CircuitBreaker
 from app.llm import Message, NotConfiguredProvider
-from app.providers import AnthropicProvider, GeminiProvider, OpenAICompatibleProvider, ProviderError, provider_from_env
+from app.providers import (
+    AnthropicProvider,
+    GeminiProvider,
+    OpenAICompatibleProvider,
+    ProviderError,
+    guarded,
+    provider_from_env,
+)
 
 MESSAGES = [Message("system", "Use only the records."), Message("user", "Is there damp?")]
 
@@ -65,3 +73,18 @@ def test_provider_from_env(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "something-else")
     with pytest.raises(RuntimeError, match="must be one of"):
         provider_from_env()
+
+
+def test_a_provider_that_keeps_failing_is_not_asked_for_a_while():
+    t, calls = recorder({}, 500)
+    provider = OpenAICompatibleProvider("openai", "k", None, guarded(t, CircuitBreaker("AI model")))
+    for _ in range(7):
+        with pytest.raises(ProviderError) as err:
+            provider.complete("m", MESSAGES, 10)
+    assert len(calls) == 5 and err.value.status == 503 and "try again" in str(err.value)
+    t, calls = recorder({}, 401)
+    wrong_key = OpenAICompatibleProvider("openai", "k", None, guarded(t, CircuitBreaker("AI model")))
+    for _ in range(7):
+        with pytest.raises(ProviderError):
+            wrong_key.complete("m", MESSAGES, 10)
+    assert len(calls) == 7  # a refusal is an answer

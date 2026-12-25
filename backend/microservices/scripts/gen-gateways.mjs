@@ -27,8 +27,16 @@ routes[spec.fallback] = { ClusterId: spec.fallback, Order: 100, Match: { Path: "
 app.ReverseProxy.Routes = routes;
 // The gateway serves the platform group itself (/v1/me, the audit log) and records writes only once it is live.
 app.Platform = { Live: spec.groups.platform?.live === true };
+// Time limit and circuit breaker (SSOT 74): a service that sends nothing for TIME_LIMIT_S is given up (its own calls to
+// others take 60 s at most), and one that does not answer half of the requests is left alone for 30 seconds.
+const TIME_LIMIT_S = 75;
+const clock = (s) => `00:0${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 app.ReverseProxy.Clusters = Object.fromEntries(
-  Object.entries(spec.clusters).map(([name, c]) => [name, { Destinations: { d1: { Address: `http://localhost:${c.localPort ?? c.port}` } } }]),
+  Object.entries(spec.clusters).map(([name, c]) => [name, {
+    HttpRequest: { ActivityTimeout: clock(TIME_LIMIT_S) },
+    HealthCheck: { AvailableDestinationsPolicy: "HealthyAndUnknown", Passive: { Enabled: true, Policy: "TransportFailureRate", ReactivationPeriod: clock(30) } },
+    Destinations: { d1: { Address: `http://localhost:${c.localPort ?? c.port}` } },
+  }]),
 );
 writeFileSync(appPath, `${JSON.stringify(app, null, 2)}\n`);
 
@@ -41,7 +49,7 @@ const lines = ["services:"];
 for (const [name, c] of Object.entries(spec.clusters)) {
   const mine = live.filter((r) => r.cluster === name);
   if (name !== spec.fallback && mine.length === 0) continue;
-  lines.push(`  - name: ${name}`, `    url: http://${c.host}:${c.port}`, "    routes:");
+  lines.push(`  - name: ${name}`, `    url: http://${c.host}:${c.port}`, "    connect_timeout: 5000", `    read_timeout: ${TIME_LIMIT_S * 1000}`, `    write_timeout: ${TIME_LIMIT_S * 1000}`, "    routes:");
   for (const r of mine) {
     lines.push(`      - name: ${routeName(r)}`, `        paths: ["${regex(r)}"]`);
     lines.push(`        methods: ["${r.method}"]`);

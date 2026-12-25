@@ -878,4 +878,15 @@ SSOT 74 and A.42. Step 1 of `docs/architecture/microservices-plan.md`.
 - ✅ **Visible**: "Not answering" on the Integrations page, the metric `pi.service.paused` and an alert.
 - ✅ Decided: the microservices are completed; the Studio becomes its own service in TypeScript (ADR-006).
 
-Not done: breakers in the microservices and their gateway (step 2); a separate limit on how many slow AI calls may run at once (bulkhead).
+Not done: a separate limit on how many slow AI calls may run at once (bulkhead).
+
+## 67. A safe base for the microservices — 25 Dec 2026
+
+Step 2 of `docs/architecture/microservices-plan.md` (audit ISS-028). Nothing live uses these services yet.
+
+- ✅ **Gateway on .NET 10** (long-term release; free updates for .NET 8 ended on 10 Nov 2026).
+- ✅ **Java services on Spring Boot 4.2.1** with Jackson 3. Not 4.0, whose free updates end on 31 Dec 2026; those for 4.2 run until 31 Dec 2027. The JSON of the API stays as it was (`use-jackson2-defaults`).
+- ✅ **A test that starts each Java service on a real database**, written on the old version first. Until now nothing checked that they start.
+- ✅ **Time limits and circuit breakers** in the gateway and in every service that calls another (`backend/microservices/README.md`).
+
+Not done: the 86 operations are not yet compared with the monolith (step 3); the gateway tells nobody that a service is paused except in its log and answers.

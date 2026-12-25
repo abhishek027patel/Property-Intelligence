@@ -68,7 +68,7 @@ async def on_http(_request: Request, exc: HTTPException):
 
 @app.exception_handler(ProviderError)
 async def provider_failed(_request: Request, exc: ProviderError):
-    status = 504 if exc.status == 504 else 502
+    status = exc.status if exc.status in (503, 504) else 502
     return problem(status, "provider-error", "AI provider error", str(exc))
 
 
