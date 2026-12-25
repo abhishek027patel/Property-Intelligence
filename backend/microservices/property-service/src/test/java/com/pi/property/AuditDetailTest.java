@@ -2,8 +2,8 @@ package com.pi.property;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.property.audit.AuditDetail;
 import java.time.OffsetDateTime;
 import java.util.Base64;
@@ -28,10 +28,10 @@ class AuditDetailTest {
     AuditDetail.describe("Job action SCHEDULE", "job", "JOB-1", AuditDetail.fields("scheduledAt", null),
         AuditDetail.fields("scheduledAt", OffsetDateTime.parse("2026-12-20T10:00:00+05:30")));
     JsonNode d = new ObjectMapper().readTree(Base64.getUrlDecoder().decode(response.getHeader(AuditDetail.HEADER)));
-    assertThat(d.get("action").asText()).isEqualTo("Job action SCHEDULE");
-    assertThat(d.get("entityId").asText()).isEqualTo("JOB-1");
+    assertThat(d.get("action").asString()).isEqualTo("Job action SCHEDULE");
+    assertThat(d.get("entityId").asString()).isEqualTo("JOB-1");
     assertThat(d.get("before").get("scheduledAt").isNull()).isTrue();
-    assertThat(d.get("after").get("scheduledAt").asText()).startsWith("2026-12-20T");
+    assertThat(d.get("after").get("scheduledAt").asString()).startsWith("2026-12-20T");
   }
 
   @Test

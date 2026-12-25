@@ -1,7 +1,7 @@
 package com.pi.inspection.api;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.audit.AuditDetail;
 import com.pi.inspection.domain.InspectionJob;
 import com.pi.inspection.domain.InspectionJobRepository;
@@ -55,7 +55,7 @@ public class InspectorController {
     payload.put("active", p.isActive());
     try {
       outbox.save(new OutboxEvent("InspectorChanged", p.getId(), mapper.writeValueAsString(payload)));
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException(e);
     }
   }

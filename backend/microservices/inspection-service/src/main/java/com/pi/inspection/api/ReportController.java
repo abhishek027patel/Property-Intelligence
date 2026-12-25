@@ -1,7 +1,7 @@
 package com.pi.inspection.api;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.audit.AuditDetail;
 import com.pi.inspection.domain.ChecklistRecord;
 import com.pi.inspection.domain.ChecklistRecordRepository;
@@ -193,7 +193,7 @@ public class ReportController {
   private void event(String type, String jobId, Map<String, Object> payload) {
     try {
       outbox.save(new OutboxEvent(type, jobId, mapper.writeValueAsString(payload)));
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException(e);
     }
   }

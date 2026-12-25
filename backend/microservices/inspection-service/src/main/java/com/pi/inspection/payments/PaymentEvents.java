@@ -1,7 +1,7 @@
 package com.pi.inspection.payments;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.outbox.OutboxEvent;
 import com.pi.inspection.outbox.OutboxRepository;
 import java.util.LinkedHashMap;
@@ -29,7 +29,7 @@ public class PaymentEvents {
     payload.put("recordedBy", r.getRecordedBy());
     try {
       outbox.save(new OutboxEvent("PaymentRecorded", r.getJobId(), mapper.writeValueAsString(payload)));
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException(e);
     }
   }

@@ -2,9 +2,9 @@ package com.pi.inspection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.PublishRules;
 import com.pi.inspection.domain.ReportDraft;
 import com.pi.inspection.readmodel.SampleChecklist;
@@ -23,7 +23,7 @@ class PublishRulesTest {
   private static JsonNode read(Path path) {
     try {
       return MAPPER.readTree(path.toFile());
-    } catch (java.io.IOException e) {
+    } catch (tools.jackson.core.JacksonException e) {
       throw new IllegalStateException("Shared file not found; run the tests from the service directory", e);
     }
   }
@@ -31,12 +31,12 @@ class PublishRulesTest {
   @TestFactory
   Stream<DynamicTest> publishWorkspace() {
     JsonNode vectors = read(Path.of("..", "..", "..", "packages", "domain", "test", "vectors", "publish.json"));
-    return StreamSupport.stream(vectors.path("publishWorkspace").spliterator(), false).map(c -> DynamicTest.dynamicTest(c.path("name").asText(), () -> {
+    return StreamSupport.stream(vectors.path("publishWorkspace").spliterator(), false).map(c -> DynamicTest.dynamicTest(c.path("name").asString(), () -> {
       JsonNode in = c.path("input");
       JsonNode actual = PublishRules.publishWorkspace(MAPPER.convertValue(in.path("draft"), ReportDraft.class),
           MAPPER.convertValue(in.path("property"), PublishRules.PropertySummary.class),
           MAPPER.convertValue(in.path("evidence"), new TypeReference<List<PublishRules.StoredEvidence>>() {}),
-          in.path("deliveredAt").asText(), in.path("inspectorLabel").asText());
+          in.path("deliveredAt").asString(), in.path("inspectorLabel").asString());
       assertThat(actual).isEqualTo(c.path("expected"));
     }));
   }
@@ -44,6 +44,6 @@ class PublishRulesTest {
   @Test
   void theSamplePropertyIsTheFixturesScheduledJobProperty() {
     JsonNode fixture = read(Path.of("src", "main", "resources", "sample-inspection.json"));
-    assertThat(fixture.path("jobs").get(0).path("propertyId").asText()).isEqualTo(SampleChecklist.SAMPLE_PROPERTY_ID);
+    assertThat(fixture.path("jobs").get(0).path("propertyId").asString()).isEqualTo(SampleChecklist.SAMPLE_PROPERTY_ID);
   }
 }

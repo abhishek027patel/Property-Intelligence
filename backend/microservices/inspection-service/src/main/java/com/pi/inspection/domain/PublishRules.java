@@ -1,8 +1,8 @@
 package com.pi.inspection.domain;
 
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 import com.pi.inspection.domain.ReportDraft.DraftFinding;
 import com.pi.inspection.domain.ReportDraft.DraftSystem;
 import java.util.ArrayList;

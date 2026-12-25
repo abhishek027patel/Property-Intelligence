@@ -1,7 +1,7 @@
 package com.pi.inspection.api;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.InspectionJob;
 import com.pi.inspection.domain.Checklist;
 import com.pi.inspection.domain.ChecklistRecord;
@@ -74,7 +74,7 @@ public class JobService {
       // SSOT 140.4: a report is approved only when its draft passes every readiness check.
       List<String> problems = ReportController.readiness(reports, id);
       if (!problems.isEmpty()) {
-        throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "report-not-ready", "Report is not ready to approve", problems.size() + " check(s) open.",
+        throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "report-not-ready", "Report is not ready to approve", problems.size() + " check(s) open.",
             problems.stream().map(m -> new ApiProblem.FieldError("report", "not-ready", m)).toList());
       }
     }
@@ -96,9 +96,9 @@ public class JobService {
    * (it keeps the public sample as it is). Same inputs as prepareDelivery in the monolith.
    */
   private Map<String, Object> publication(InspectionJob job) {
-    ReportRecord report = reports.findById(job.getId()).orElseThrow(() -> new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "no-report",
+    ReportRecord report = reports.findById(job.getId()).orElseThrow(() -> new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "no-report",
         "No approved report to deliver", "Write and approve the report first."));
-    PropertyView property = properties.findById(job.getPropertyId()).orElseThrow(() -> new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY,
+    PropertyView property = properties.findById(job.getPropertyId()).orElseThrow(() -> new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT,
         "no-property", "The property record is missing", null));
     List<PublishRules.StoredEvidence> stored = evidence.findByJobIdOrderByStoredAtAscIdAsc(job.getId()).stream()
         .map(e -> new PublishRules.StoredEvidence(e.getId(), e.getChecklistItemId(), e.getFileName(), e.getStoredAt(), e.getCreatedBy())).toList();
@@ -119,10 +119,10 @@ public class JobService {
       throw new ApiProblem(HttpStatus.BAD_REQUEST, "validation", "Invalid request", "inspectorId and scheduledAt are required.");
     }
     InspectorProfile inspector = inspectors.findById(schedule.inspectorId()).orElseThrow(() -> new ApiProblem(
-        HttpStatus.UNPROCESSABLE_ENTITY, "unknown-inspector", "Unknown inspector", "No inspector " + schedule.inspectorId() + "."));
+        HttpStatus.UNPROCESSABLE_CONTENT, "unknown-inspector", "Unknown inspector", "No inspector " + schedule.inspectorId() + "."));
     List<String> problems = InspectorRules.schedulingProblems(inspector, job.getId(), job.getCity(), schedule.scheduledAt(),
         jobs.findAll().stream().map(InspectionJob::state).toList());
-    if (!problems.isEmpty()) throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "cannot-schedule", "Inspector cannot take this slot", problems.get(0));
+    if (!problems.isEmpty()) throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "cannot-schedule", "Inspector cannot take this slot", problems.get(0));
   }
 
   /** The property's address (from PropertyCreated), else the city. */
@@ -176,7 +176,7 @@ public class JobService {
   private String json(Map<String, Object> payload) {
     try {
       return mapper.writeValueAsString(payload);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException(e);
     }
   }

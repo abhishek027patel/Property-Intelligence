@@ -1,6 +1,6 @@
 package com.pi.inspection.domain;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.pi.inspection.security.Defaults;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -50,14 +50,14 @@ public final class Pricing {
       List<Product> products = new ArrayList<>();
       for (JsonNode p : s.path("products")) {
         List<CityPrice> cityPrices = new ArrayList<>();
-        for (JsonNode c : p.path("cityPrices")) cityPrices.add(new CityPrice(c.path("city").asText(), c.path("priceInr").asInt()));
-        String name = p.path("name").asText();
+        for (JsonNode c : p.path("cityPrices")) cityPrices.add(new CityPrice(c.path("city").asString(), c.path("priceInr").asInt()));
+        String name = p.path("name").asString();
         products.add(new Product(name, p.path("siteVisit").asBoolean(!name.equals("Digital Review")), p.path("priceInr").asInt(), cityPrices,
             p.path("available").asBoolean(true)));
       }
       List<Offer> offers = new ArrayList<>();
       for (JsonNode o : s.path("offers")) {
-        offers.add(new Offer(o.path("id").asText(), o.path("label").asText(), text(o, "code"), o.path("kind").asText("PERCENT"), o.path("value").asInt(),
+        offers.add(new Offer(o.path("id").asString(), o.path("label").asString(), text(o, "code"), o.path("kind").asString("PERCENT"), o.path("value").asInt(),
             strings(o.path("products")), strings(o.path("cities")), text(o, "validFrom"), text(o, "validTo"),
             o.hasNonNull("maxUses") ? o.get("maxUses").asInt() : null, o.path("active").asBoolean()));
       }
@@ -71,12 +71,12 @@ public final class Pricing {
   private Pricing() {}
 
   private static String text(JsonNode n, String field) {
-    return n.hasNonNull(field) ? n.get(field).asText() : null;
+    return n.hasNonNull(field) ? n.get(field).asString() : null;
   }
 
   private static List<String> strings(JsonNode array) {
     List<String> out = new ArrayList<>();
-    for (JsonNode v : array) out.add(v.asText());
+    for (JsonNode v : array) out.add(v.asString());
     return out;
   }
 

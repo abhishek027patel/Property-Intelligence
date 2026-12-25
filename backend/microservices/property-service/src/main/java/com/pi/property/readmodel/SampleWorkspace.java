@@ -1,7 +1,7 @@
 package com.pi.property.readmodel;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.OffsetDateTime;
@@ -28,7 +28,7 @@ public class SampleWorkspace implements ApplicationRunner {
     try (InputStream in = getClass().getResourceAsStream("/sample-workspace.json")) {
       if (in == null) throw new IllegalStateException("sample-workspace.json is missing");
       JsonNode sample = mapper.readTree(in);
-      String id = sample.path("property").path("id").asText();
+      String id = sample.path("property").path("id").asString();
       if (!sample.path("isSample").asBoolean(false) || id.isEmpty()) throw new IllegalStateException("sample-workspace.json must be a sample");
       if (!workspaces.existsById(id)) workspaces.save(new Workspace(id, mapper.writeValueAsString(sample), true, OffsetDateTime.now()));
     }

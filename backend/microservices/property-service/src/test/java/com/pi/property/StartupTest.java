@@ -1,0 +1,83 @@
+package com.pi.property;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import com.pi.property.outbox.OutboxRepository;
+import com.pi.property.readmodel.InspectionEventsListener;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.kafka.core.KafkaTemplate;
+
+/**
+ * The whole service on a real, empty PostgreSQL: migrations, JSON in and out, stored JSON, health. The other tests build
+ * their objects by hand, so only this one notices when a library stops being set up at start. Needs DATABASE_URL (CI has one).
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@EnabledIfEnvironmentVariable(named = "STARTUP_TEST", matches = "true")
+class StartupTest {
+  private static final String INTAKE = """
+      {"sourceMode":"address","source":"%s","propertyType":"Apartment","intent":"Considering purchase","city":"Indore","bedrooms":"2",
+       "somethingNew":1,"consent":{"authorisedToShare":%s,"acceptedAt":"2026-12-25T10:00:00+05:30"}}""";
+
+  @Value("${local.server.port}") int port;
+  @Autowired OutboxRepository outbox;
+  @Autowired InspectionEventsListener events;
+  @Autowired KafkaTemplate<String, String> kafka;
+  private final ObjectMapper json = new ObjectMapper();
+
+  private HttpResponse<String> call(String method, String path, String body) throws Exception {
+    HttpRequest.Builder r = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).header("X-Actor-Role", "customer")
+        .header("X-Actor-Id", "cust-start").header("X-Actor-Name", "Asha").header("content-type", "application/json");
+    return HttpClient.newHttpClient().send(r.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body)).build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void aPropertyFromIntakeToItsJobs() throws Exception {
+    assertThat(call("GET", "/actuator/health", null).body()).contains("\"status\":\"UP\"");
+    assertThat(kafka).isNotNull();
+
+    HttpResponse<String> created = call("POST", "/v1/properties", INTAKE.formatted("12 MG Road, Indore", true));
+    assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+    String id = json.readTree(created.body()).path("id").asString();
+    assertThat(created.headers().firstValue("location")).hasValue("/v1/properties/" + id + "/workspace");
+    assertThat(call("POST", "/v1/properties", INTAKE.formatted("Another road", false)).statusCode()).isEqualTo(400);
+    HttpResponse<String> broken = call("POST", "/v1/properties", "{");
+    assertThat(broken.statusCode()).isEqualTo(400);
+    assertThat(broken.headers().firstValue("content-type").orElse("")).startsWith("application/problem+json");
+
+    var event = outbox.findTop100ByPublishedAtIsNullOrderByIdAsc().stream().filter(e -> e.getAggregateId().equals(id)).findFirst().orElseThrow();
+    assertThat(event.getEventType()).isEqualTo("PropertyCreated");
+
+    events.onMessage("""
+        {"eventType":"InspectionRequested","payload":{"jobId":"JOB-START","propertyId":"%s","product":"Inspection + Report","priceInr":14900,
+         "status":"REQUESTED","payment":"PENDING","requestedAt":"2026-12-25T10:05:00Z","scheduledAt":null,"offer":null,"listPriceInr":null}}""".formatted(id));
+    JsonNode mine = json.readTree(call("GET", "/v1/me/properties", null).body()).get(0);
+    assertThat(mine.path("createdAt").asString()).as("a time is text, not a number").matches("\\d{4}-\\d\\d-\\d\\dT.*");
+    assertThat(mine.path("jobs").get(0).path("priceInr").asInt()).isEqualTo(14900);
+    assertThat(mine.path("jobs").get(0).path("scheduledAt").isNull()).isTrue();
+    assertThat(mine.path("jobs").get(0).path("offer").isNull()).isTrue();
+    assertThat(json.readTree(call("GET", "/v1/properties/" + id, null).body()).has("mergedInto")).isFalse();
+    assertThat(call("GET", "/v1/properties/PI-IND-2026-000000", null).statusCode()).isEqualTo(404);
+  }
+
+  @Test
+  void aDeliveredReportIsStoredAndRead() throws Exception {
+    assertThat(json.readTree(call("GET", "/v1/properties/PI-IND-2026-000184/workspace", null).body()).path("isSample").asBoolean()).isTrue();
+    String id = json.readTree(call("POST", "/v1/properties", INTAKE.formatted("14 MG Road, Indore", true)).body()).path("id").asString();
+    events.onMessage("""
+        {"eventType":"ReportPublished","payload":{"propertyId":"%s","workspace":{"isSample":false,"report":{"title":"Report"},"cost":1.50}}}""".formatted(id));
+    JsonNode w = json.readTree(call("GET", "/v1/properties/" + id + "/workspace", null).body());
+    assertThat(w.path("report").path("documentCount").asInt()).isZero();
+    assertThat(w.path("records").path("missingDocuments").isEmpty()).isFalse();
+  }
+}

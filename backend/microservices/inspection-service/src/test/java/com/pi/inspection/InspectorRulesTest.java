@@ -2,8 +2,8 @@ package com.pi.inspection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.InspectorProfile;
 import com.pi.inspection.domain.InspectorRules;
 import com.pi.inspection.domain.JobState;
@@ -29,7 +29,7 @@ class InspectorRulesTest {
   private static JsonNode load() {
     try {
       return MAPPER.readTree(Path.of("..", "..", "..", "packages", "domain", "test", "vectors", "inspectors.json").toFile());
-    } catch (java.io.IOException e) {
+    } catch (tools.jackson.core.JacksonException e) {
       throw new IllegalStateException("Shared rule cases not found; run the tests from the service directory", e);
     }
   }
@@ -40,43 +40,43 @@ class InspectorRulesTest {
 
   private static List<String> strings(JsonNode array) {
     List<String> out = new ArrayList<>();
-    array.forEach(n -> out.add(n.asText()));
+    array.forEach(n -> out.add(n.asString()));
     return out;
   }
 
   private static InspectorProfile inspector(JsonNode n) {
     List<InspectorProfile.Unavailability> leave = new ArrayList<>();
-    n.path("unavailable").forEach(u -> leave.add(new InspectorProfile.Unavailability(LocalDate.parse(u.path("from").asText()),
-        LocalDate.parse(u.path("to").asText()), u.path("reason").asText())));
-    return new InspectorProfile(n.path("id").asText(), n.path("name").asText(), strings(n.path("cities")), strings(n.path("qualifications")),
-        n.path("active").asBoolean(), n.path("userId").isNull() ? null : n.path("userId").asText(), leave, n.path("dailyCapacity").asInt());
+    n.path("unavailable").forEach(u -> leave.add(new InspectorProfile.Unavailability(LocalDate.parse(u.path("from").asString()),
+        LocalDate.parse(u.path("to").asString()), u.path("reason").asString())));
+    return new InspectorProfile(n.path("id").asString(), n.path("name").asString(), strings(n.path("cities")), strings(n.path("qualifications")),
+        n.path("active").asBoolean(), n.path("userId").isNull() ? null : n.path("userId").asString(), leave, n.path("dailyCapacity").asInt());
   }
 
   private static List<JobState> jobs(JsonNode array) {
     List<JobState> out = new ArrayList<>();
     array.forEach(j -> {
       List<QaFindingReview> qa = new ArrayList<>();
-      j.path("qa").forEach(q -> qa.add(new QaFindingReview(q.path("findingId").asText(), q.path("title").asText(), q.path("severity").asText(),
-          q.path("evidenceCount").asInt(), QaDecision.valueOf(q.path("decision").asText()), q.path("note").asText())));
-      out.add(new JobState(j.path("id").asText(), "P", JobStatus.valueOf(j.path("status").asText()), PaymentStatus.PAID,
-          j.path("scheduledAt").isNull() ? null : OffsetDateTime.parse(j.path("scheduledAt").asText()),
-          j.path("inspectorId").isNull() ? null : j.path("inspectorId").asText(), qa, List.of()));
+      j.path("qa").forEach(q -> qa.add(new QaFindingReview(q.path("findingId").asString(), q.path("title").asString(), q.path("severity").asString(),
+          q.path("evidenceCount").asInt(), QaDecision.valueOf(q.path("decision").asString()), q.path("note").asString())));
+      out.add(new JobState(j.path("id").asString(), "P", JobStatus.valueOf(j.path("status").asString()), PaymentStatus.PAID,
+          j.path("scheduledAt").isNull() ? null : OffsetDateTime.parse(j.path("scheduledAt").asString()),
+          j.path("inspectorId").isNull() ? null : j.path("inspectorId").asString(), qa, List.of()));
     });
     return out;
   }
 
   @TestFactory
   Stream<DynamicTest> schedulingProblems() {
-    return cases("schedulingProblems").map(c -> DynamicTest.dynamicTest(c.path("name").asText(), () ->
-        assertThat(InspectorRules.schedulingProblems(inspector(c.path("inspector")), c.path("job").path("id").asText(),
-            c.path("job").path("city").asText(), OffsetDateTime.parse(c.path("scheduledAt").asText()), jobs(c.path("jobs"))))
+    return cases("schedulingProblems").map(c -> DynamicTest.dynamicTest(c.path("name").asString(), () ->
+        assertThat(InspectorRules.schedulingProblems(inspector(c.path("inspector")), c.path("job").path("id").asString(),
+            c.path("job").path("city").asString(), OffsetDateTime.parse(c.path("scheduledAt").asString()), jobs(c.path("jobs"))))
             .containsExactlyElementsOf(strings(c.path("expected")))));
   }
 
   @TestFactory
   Stream<DynamicTest> workload() {
-    return cases("workload").map(c -> DynamicTest.dynamicTest(c.path("name").asText(), () -> {
-      JsonNode actual = MAPPER.valueToTree(InspectorRules.workload(c.path("inspectorId").asText(), jobs(c.path("jobs"))));
+    return cases("workload").map(c -> DynamicTest.dynamicTest(c.path("name").asString(), () -> {
+      JsonNode actual = MAPPER.valueToTree(InspectorRules.workload(c.path("inspectorId").asString(), jobs(c.path("jobs"))));
       assertThat(actual).isEqualTo(c.path("expected"));
     }));
   }

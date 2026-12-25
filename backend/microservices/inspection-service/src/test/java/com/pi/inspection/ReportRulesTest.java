@@ -2,9 +2,9 @@ package com.pi.inspection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.pi.inspection.domain.Checklist;
 import com.pi.inspection.domain.InspectionDraft;
 import com.pi.inspection.domain.ReportDraft;
@@ -24,7 +24,7 @@ class ReportRulesTest {
   private static JsonNode load() {
     try {
       return MAPPER.readTree(Path.of("..", "..", "..", "packages", "domain", "test", "vectors", "report.json").toFile());
-    } catch (java.io.IOException e) {
+    } catch (tools.jackson.core.JacksonException e) {
       throw new IllegalStateException("Shared rule cases not found; run the tests from the service directory", e);
     }
   }
@@ -35,7 +35,7 @@ class ReportRulesTest {
 
   @TestFactory
   Stream<DynamicTest> reportProblems() {
-    return cases(VECTORS.path("reportProblems")).map(c -> DynamicTest.dynamicTest(c.path("name").asText(), () -> {
+    return cases(VECTORS.path("reportProblems")).map(c -> DynamicTest.dynamicTest(c.path("name").asString(), () -> {
       ReportDraft draft = MAPPER.convertValue(c.path("draft"), ReportDraft.class);
       List<String> expected = MAPPER.convertValue(c.path("expected"), new TypeReference<>() {});
       assertThat(ReportRules.reportProblems(draft)).containsExactlyElementsOf(expected);
@@ -44,15 +44,15 @@ class ReportRulesTest {
 
   @TestFactory
   Stream<DynamicTest> forbiddenWording() {
-    return cases(VECTORS.path("forbiddenWording")).map(c -> DynamicTest.dynamicTest(c.path("text").asText(), () ->
-        assertThat(ReportRules.forbiddenWording(c.path("text").asText())).isEqualTo(c.path("expected").isNull() ? null : c.path("expected").asText())));
+    return cases(VECTORS.path("forbiddenWording")).map(c -> DynamicTest.dynamicTest(c.path("text").asString(), () ->
+        assertThat(ReportRules.forbiddenWording(c.path("text").asString())).isEqualTo(c.path("expected").isNull() ? null : c.path("expected").asString())));
   }
 
   @TestFactory
   Stream<DynamicTest> findingsFromInspection() {
     JsonNode spec = VECTORS.path("reportFindingsFromInspection");
     List<Checklist.Item> checklist = MAPPER.convertValue(spec.path("checklist"), new TypeReference<>() {});
-    return cases(spec.path("cases")).map(c -> DynamicTest.dynamicTest(c.path("name").asText(), () -> {
+    return cases(spec.path("cases")).map(c -> DynamicTest.dynamicTest(c.path("name").asString(), () -> {
       JsonNode actual = MAPPER.valueToTree(ReportRules.findingsFromInspection(MAPPER.convertValue(c.path("draft"), InspectionDraft.class), checklist));
       assertThat(actual).isEqualTo(c.path("expected"));
     }));
