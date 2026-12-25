@@ -7,13 +7,16 @@ import java.io.InputStream;
 import java.time.OffsetDateTime;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * Seeds the public sample workspace (fictional, labelled SAMPLE) on start-up, the same fixture the monolith uses.
+ * Seeds the public sample workspace (fictional, labelled SAMPLE) on start-up, the same fixture the monolith uses. SEED_SAMPLE_DATA=false
+ * leaves it out, as in production.
  * CI checks the two copies are identical.
  */
 @Component
+@ConditionalOnProperty(name = "app.seed-sample", havingValue = "true", matchIfMissing = true)
 public class SampleWorkspace implements ApplicationRunner {
   private final WorkspaceRepository workspaces;
   private final ObjectMapper mapper;

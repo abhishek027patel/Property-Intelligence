@@ -242,7 +242,7 @@ export async function scenario(step) {
   await step("GET /v1/admin/properties/{pid}", { as: ops, expect: 200, note: "with a job and a document" });
 
   /* ---- The report as a PDF, and the Passport ---- */
-  await step("GET /v1/properties/PI-IND-2026-000184/report.pdf", { as: other, expect: 200, note: "the public sample" });
+  await step("GET /v1/properties/PI-IND-2026-000184/report.pdf", { as: other, expect: 404, note: "the sample, which only a demo has" });
   await step("GET /v1/properties/{pid}/report.pdf", { as: asha, expect: 200 });
   await step("GET /v1/properties/{pid}/report.pdf", { as: qa, expect: 200, note: "staff" });
   await step("GET /v1/properties/{pid}/report.pdf", { as: other, expect: 404 });
