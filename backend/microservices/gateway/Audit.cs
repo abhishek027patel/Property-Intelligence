@@ -111,19 +111,22 @@ public static class Audit
             var method = ctx.Request.Method;
             var write = HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method);
             AuditDetail? fromService = null;
+            // Never let a service's detail reach the browser, whatever the request.
+            void TakeDetail()
+            {
+                if (!ctx.Response.Headers.TryGetValue(DetailHeader, out var raw)) return;
+                fromService = DecodeDetail(raw.ToString());
+                ctx.Response.Headers.Remove(DetailHeader);
+            }
             ctx.Response.OnStarting(async () =>
             {
-                // Never let a service's detail reach the browser, whatever the request.
-                if (ctx.Response.Headers.TryGetValue(DetailHeader, out var raw))
-                {
-                    fromService = DecodeDetail(raw.ToString());
-                    ctx.Response.Headers.Remove(DetailHeader);
-                }
+                TakeDetail();
                 // Staff looked at a customer's papers (auditRead in the monolith): written before anything is shown. When
                 // it cannot be written this throws, and the caller gets an error instead of the papers.
                 if (!write && fromService is not null && ctx.Response.StatusCode < 400) await log.Append(Record(ctx, fromService));
             });
             await next(ctx);
+            if (write && !ctx.Response.HasStarted) TakeDetail(); // an answer without a body starts only after this
             if (!write || ctx.Response.StatusCode >= 400 || ctx.Response.Headers.ContainsKey("Idempotent-Replay")) return;
             var path = ctx.Request.Path.Value ?? "";
             if (!path.StartsWith("/v1/", StringComparison.Ordinal)) return;

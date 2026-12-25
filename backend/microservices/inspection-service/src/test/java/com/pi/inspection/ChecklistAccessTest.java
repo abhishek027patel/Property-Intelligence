@@ -50,7 +50,7 @@ class ChecklistAccessTest {
     when(repo.findAll()).thenReturn(List.of(new ChecklistRecord(inReview)));
     when(repo.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
 
-    assertThat(outcome(() -> controller.list(as("i1", "inspector")))).isEqualTo("403 forbidden");
+    assertThat(outcome(() -> controller.list(as("i1", "inspector")))).isEqualTo("403");
     assertThat(outcome(() -> controller.list(as("o1", "operations")))).isEqualTo("ok");
     assertThat(outcome(() -> controller.submit("RES-V1", as("q1", "qa")))).isEqualTo("403");
     // Platform admins draft; approval needs an engineer reviewer (checklists.approve), and never the author.
