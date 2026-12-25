@@ -7,7 +7,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -27,22 +26,34 @@ public final class AuditDetail {
     return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes;
   }
 
+  /** For a call without a signed-in person (the payment provider's webhook): who the record names instead. */
+  public static void describeAs(String actorId, String actorName, String action, String entityType, String entityId, Object before, Object after) {
+    send(detail(action, entityType, entityId, before, after, actorId, actorName));
+  }
+
   /** Sets the header on the current response; does nothing outside a web request (unit tests, event listeners). */
   public static void describe(String action, String entityType, String entityId, Object before, Object after) {
-    RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
-    if (attributes instanceof ServletRequestAttributes servlet) {
-      HttpServletResponse response = servlet.getResponse();
-      if (response != null) response.setHeader(HEADER, encode(action, entityType, entityId, before, after));
-    }
+    send(detail(action, entityType, entityId, before, after, null, null));
   }
 
   public static String encode(String action, String entityType, String entityId, Object before, Object after) {
-    Map<String, Object> detail = new LinkedHashMap<>();
-    detail.put("action", action);
-    detail.put("entityType", entityType);
-    detail.put("entityId", entityId);
-    detail.put("before", before);
-    detail.put("after", after);
+    return encode(detail(action, entityType, entityId, before, after, null, null));
+  }
+
+  private static void send(Map<String, Object> detail) {
+    if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes servlet) {
+      HttpServletResponse response = servlet.getResponse();
+      if (response != null) response.setHeader(HEADER, encode(detail));
+    }
+  }
+
+  private static Map<String, Object> detail(String action, String entityType, String entityId, Object before, Object after, String actorId, String actorName) {
+    Map<String, Object> detail = fields("action", action, "entityType", entityType, "entityId", entityId, "before", before, "after", after);
+    if (actorId != null) detail.putAll(fields("actorId", actorId, "actorName", actorName));
+    return detail;
+  }
+
+  private static String encode(Map<String, Object> detail) {
     try {
       return Base64.getUrlEncoder().withoutPadding().encodeToString(JSON.writeValueAsBytes(detail));
     } catch (JacksonException e) {

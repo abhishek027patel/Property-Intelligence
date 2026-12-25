@@ -10,8 +10,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from urllib.parse import urlparse
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -22,9 +21,11 @@ from .db import AiPriceRow, AiRequest, PropertyOwner, WorkspaceView, feature_on,
 from .grounding import PROMPT_VERSION, SYSTEM_PROMPT, build_context, valid_citations
 from .internal import internal_only, pseudonym
 from .llm import TIER_MODEL_ENV, LLMProvider, Message, ProviderNotConfigured, get_provider, route
+from .problems import Problem, forbidden, not_found, problem, register
 from .providers import ProviderError
 from .usage import ai_usage
 
+RELEASED_PROMPTS: frozenset[str] = frozenset()
 __all__ = ["app", "make_sessionmaker"]
 _sessions: sessionmaker[Session] | None = None
 
@@ -53,28 +54,18 @@ def get_session():
         yield session
 
 
-def problem(status: int, code: str, title: str, detail: str | None = None) -> JSONResponse:
-    body = {"type": f"https://docs.property-intelligence.local/problems/{code}", "title": title, "status": status}
-    if detail:
-        body["detail"] = detail
-    return JSONResponse(body, status_code=status, media_type="application/problem+json")
-
-
-@app.exception_handler(HTTPException)
-async def on_http(_request: Request, exc: HTTPException):
-    code = {401: "unauthenticated", 403: "forbidden", 404: "not-found"}.get(exc.status_code, "error")
-    return problem(exc.status_code, code, str(exc.detail))
+register(app)
 
 
 @app.exception_handler(ProviderError)
-async def provider_failed(_request: Request, exc: ProviderError):
+async def provider_failed(request: Request, exc: ProviderError):
     status = exc.status if exc.status in (503, 504) else 502
-    return problem(status, "provider-error", "AI provider error", str(exc))
+    return problem(request, status, "provider-error", "AI provider error", str(exc))
 
 
 @app.exception_handler(ProviderNotConfigured)
-async def not_configured(_request: Request, _exc: ProviderNotConfigured):
-    return problem(503, "not-configured", "AI model provider is not configured",
+async def not_configured(request: Request, _exc: ProviderNotConfigured):
+    return problem(request, 503, "not-configured", "AI model provider is not configured",
                    "Set LLM_PROVIDER (openai, anthropic, gemini or openai-compatible), LLM_API_KEY and the LLM_MODEL_* tier models.")
 
 
@@ -115,11 +106,11 @@ def records_of(workspace: dict) -> list[dict]:
 def assistant(property_id: str, body: AssistantRequest, actor: Actor = Depends(current_actor), session: Session = Depends(get_session),
               provider: LLMProvider = Depends(get_provider)):
     if not feature_on(session, "assistant"):
-        return problem(503, "feature-off", "AI assistant is switched off", "The assistant is not available right now.")
+        raise Problem(503, "feature-off", "AI assistant is switched off", "The assistant is not available right now.")
     stored = session.get(WorkspaceView, property_id)
     # Same rule as the report itself: other customers' properties are not found (SSOT 57).
     if stored is None or not can_see(session, actor, stored):
-        return problem(404, "not-found", "Not found", f"Property {property_id} was not found.")
+        raise not_found(f"Property {property_id}")
     workspace = stored.body
     rule = route("assistant")
     question = body.question.strip()
@@ -131,6 +122,12 @@ def assistant(property_id: str, body: AssistantRequest, actor: Actor = Depends(c
         session.commit()
         return {**prepared, "isSample": True}
 
+    # An AI answer reaches customers only after its evaluation passed for exactly this prompt (SSOT 28). This service still
+    # has the first prompt and answer checks; the monolith's newer ones (assistantRecords, parseAssistantAnswer) and their
+    # evaluation come with it when the assistant is released.
+    if PROMPT_VERSION not in RELEASED_PROMPTS and os.environ.get("AI_ALLOW_UNEVALUATED") != "true":
+        raise Problem(503, "ai-not-released", "The assistant is not ready yet",
+                      "The assistant cannot answer questions yet. Your report and its evidence have the details; our team can help from Help.")
     records = records_of(workspace)
     log = AiRequest(feature="assistant", provider=provider.name, model=rule["model"], prompt_version=PROMPT_VERSION, status="error", property_id=property_id)
     try:
@@ -184,7 +181,7 @@ def _iso(value: str | None) -> str | None:
 def admin_ai_usage(start: str | None = Query(default=None, alias="from"), end: str | None = Query(default=None, alias="to"),
                    actor: Actor = Depends(current_actor), session: Session = Depends(get_session)):
     if not (actor.can("settings.manage") or actor.can("integrations.view")):
-        return problem(403, "forbidden", "Not allowed for this role", "Needs settings.manage.")
+        raise forbidden("settings.manage", "integrations.view")
     calls = [{"feature": r.feature, "provider": r.provider, "model": r.model, "inputTokens": r.input_tokens, "outputTokens": r.output_tokens,
               "latencyMs": r.latency_ms, "status": r.status, "at": _iso(r.created_at.isoformat())} for r in session.scalars(select(AiRequest))]
     prices = [{"provider": p.provider, "model": p.model, "inputPerMillionInr": p.input_per_million_inr, "outputPerMillionInr": p.output_per_million_inr}

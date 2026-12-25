@@ -92,7 +92,14 @@ def test_the_sample_answers_prepared_questions_and_is_public(client):
     assert res.status_code == 200 and res.json()["isSample"] is True
 
 
-def test_not_configured_provider_returns_503_and_is_logged(client):
+def test_no_ai_answer_before_the_evaluation(client):
+    main.app.dependency_overrides[main.get_provider] = lambda: FakeProvider("The roof is fine.")
+    res = ask(client, "P1", "Is the roof waterproof?", ALICE)
+    assert res.status_code == 503 and res.json()["type"].endswith("/ai-not-released")
+
+
+def test_not_configured_provider_returns_503_and_is_logged(client, monkeypatch):
+    monkeypatch.setenv("AI_ALLOW_UNEVALUATED", "true")
     assert ask(client, "P1", "Is the roof waterproof?", ALICE).status_code == 503
     assert ask(client, SAMPLE_ID, "Is this property worth buying?", ALICE).status_code == 200
     assert client.get("/v1/admin/ai-usage", headers=ALICE).status_code == 403
@@ -103,6 +110,7 @@ def test_not_configured_provider_returns_503_and_is_logged(client):
 
 def test_answers_cite_only_this_propertys_records(client, monkeypatch):
     monkeypatch.setenv("LLM_MODEL_MID", "fake-mid")
+    monkeypatch.setenv("AI_ALLOW_UNEVALUATED", "true")
     main.app.dependency_overrides[main.get_provider] = lambda: FakeProvider("Damp on the north wall (F-014); see DOC-014 and F-999.")
     res = ask(client, "P1", "Is there moisture on the wall?", ALICE).json()
     assert [c["id"] for c in res["citations"]] == ["F-014", "DOC-014"]

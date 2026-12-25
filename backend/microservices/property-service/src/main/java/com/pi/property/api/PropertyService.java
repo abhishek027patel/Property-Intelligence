@@ -1,5 +1,10 @@
 package com.pi.property.api;
 
+import com.pi.property.security.Actor;
+import java.util.ArrayList;
+import java.util.Comparator;
+import org.springframework.http.HttpStatus;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.pi.property.domain.Property;
@@ -62,10 +67,16 @@ public class PropertyService {
 
   /** Creates the property and its PropertyCreated event in one transaction. */
   @Transactional
-  public Property create(IntakeRequest req, String actor, String actorName) {
-    properties.findFirstBySourceIgnoreCaseAndMergedIntoIsNull(req.source().trim()).ifPresent(existing -> {
-      throw new DuplicatePropertyException(existing.getId());
-    });
+  public Property create(IntakeRequest req, Actor actor) {
+    // Several buyers often look at the same home. Each gets their own record and report (decided 24 Dec 2026) and never
+    // learns of the other; staff see the likeness as a possible duplicate. Only one's own second entry is refused.
+    boolean customer = actor.is("customer");
+    properties.findBySourceIgnoreCaseAndMergedIntoIsNullOrderByIdAsc(req.source().trim()).stream()
+        .filter(p -> !customer || p.getCreatedBy().equals(actor.id())).findFirst().ifPresent(existing -> {
+          throw new ApiProblem(HttpStatus.CONFLICT, "possible-duplicate", "This property is already there", customer
+              ? "You already added this property (" + existing.getId() + "). You will find it under your properties."
+              : "A property with the same source exists: " + existing.getId() + ".");
+        });
     String id;
     do {
       id = PropertyIds.next(req.city(), Year.now());
@@ -73,8 +84,8 @@ public class PropertyService {
     String type = "Plot / land".equals(req.propertyType()) ? "Plot" : req.propertyType();
     String title = req.bedrooms() == null || req.bedrooms().isBlank() ? type : req.bedrooms().trim() + " BHK " + type;
     Property property = new Property(id, title, type, req.city() == null ? "Location to confirm" : req.city().trim(), req.source().trim(),
-        req.sourceMode(), req.intent(), req.bedrooms(), req.area(), actor, OffsetDateTime.now(), req.consent().acceptedAt());
-    if (actorName != null && !actorName.isBlank()) property.setCreatedByName(actorName.trim());
+        req.sourceMode(), req.intent(), req.bedrooms(), req.area(), actor.id(), OffsetDateTime.now(), req.consent().acceptedAt());
+    if (!actor.name().isBlank()) property.setCreatedByName(actor.name());
     properties.save(property);
     outbox.save(new OutboxEvent("PropertyCreated", id, json(createdPayload(property))));
     return property;
@@ -119,6 +130,13 @@ public class PropertyService {
       ObjectNode records = body.path("records").isObject() ? (ObjectNode) body.get("records") : body.putObject("records");
       records.set("documents", list);
       records.set("missingDocuments", missing);
+      // In order of time, as in the monolith (mergePassport).
+      if (records.path("passport").isArray()) {
+        List<JsonNode> events = new ArrayList<>();
+        records.get("passport").forEach(events::add);
+        events.sort(Comparator.comparing((JsonNode e) -> e.path("date").asString()).thenComparing(e -> e.path("id").asString()));
+        records.set("passport", mapper.createArrayNode().addAll(events));
+      }
       return mapper.writeValueAsString(body);
     } catch (JacksonException e) {
       throw new IllegalStateException("Stored workspace is not valid JSON", e);
@@ -142,9 +160,11 @@ public class PropertyService {
     Map<String, List<JobView>> byProperty = jobs.findByPropertyIdInOrderByRequestedAtDesc(ids).stream()
         .collect(Collectors.groupingBy(JobView::getPropertyId));
     var delivered = workspaces.findAllById(ids).stream().map(Workspace::getPropertyId).collect(Collectors.toSet());
+    Map<String, List<DocumentView>> papers = documents.findByPropertyIdIn(ids).stream().collect(Collectors.groupingBy(DocumentView::getPropertyId));
     boolean online = payOnline();
     return own.stream().map(p -> new CustomerViews.MyProperty(p.getId(), p.getTitle(), p.getLocation(), p.getType(), p.getCreatedAt(),
         delivered.contains(p.getId()),
+        DocumentRules.missing(papers.getOrDefault(p.getId(), List.of()).stream().map(d -> new DocumentRules.Doc(d.getType(), d.getStatus(), true)).toList()),
         byProperty.getOrDefault(p.getId(), List.of()).stream().map(j -> CustomerViews.CustomerJob.from(j, online)).toList()))
         .toList();
   }
@@ -155,16 +175,5 @@ public class PropertyService {
     } catch (JacksonException e) {
       throw new IllegalStateException(e);
     }
-  }
-
-  public static class DuplicatePropertyException extends RuntimeException {
-    private final String existingId;
-
-    public DuplicatePropertyException(String existingId) {
-      super("A property with the same source exists: " + existingId);
-      this.existingId = existingId;
-    }
-
-    public String existingId() { return existingId; }
   }
 }

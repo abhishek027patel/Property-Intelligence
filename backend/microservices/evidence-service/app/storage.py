@@ -12,6 +12,7 @@ Completing an upload reads the stored file back and checks its size and SHA-256 
 import base64
 import hashlib
 import hmac
+import io
 import os
 import re
 import secrets
@@ -54,9 +55,9 @@ class StorageError(Exception):
 
 
 class InvalidUpload(Exception):
-    def __init__(self, status: int, title: str):
+    def __init__(self, status: int, title: str, code: str = "invalid-upload"):
         super().__init__(title)
-        self.status, self.title = status, title
+        self.status, self.title, self.code = status, title, code
 
 
 class ObjectStorage(Protocol):
@@ -67,6 +68,8 @@ class ObjectStorage(Protocol):
     def stat(self, object_key: str) -> StoredObject | None: ...
 
     def read(self, object_key: str) -> Iterator[bytes] | None: ...
+
+    def put(self, object_key: str, content_type: str, data: bytes) -> None: ...
 
     def delete(self, object_key: str) -> None: ...
 
@@ -83,6 +86,9 @@ class NotConfiguredStorage:
         raise StorageNotConfigured("Object storage is not configured")
 
     def read(self, object_key: str) -> Iterator[bytes] | None:
+        raise StorageNotConfigured("Object storage is not configured")
+
+    def put(self, object_key: str, content_type: str, data: bytes) -> None:
         raise StorageNotConfigured("Object storage is not configured")
 
     def delete(self, object_key: str) -> None:
@@ -116,10 +122,10 @@ class LocalDiskStorage:
     def path_for(self, object_key: str) -> Path:
         """Absolute path for a key, refusing anything that would escape the storage folder."""
         if not _valid_key(object_key) or not KEY_PATTERN.fullmatch(object_key):
-            raise InvalidUpload(400, "Invalid object key")
+            raise InvalidUpload(400, "Invalid object key", "invalid-object-key")
         full = (self.root / object_key).resolve()
         if self.root not in full.parents:
-            raise InvalidUpload(400, "Invalid object key")
+            raise InvalidUpload(400, "Invalid object key", "invalid-object-key")
         return full
 
     def sign(self, parts: list[str]) -> str:
@@ -144,14 +150,14 @@ class LocalDiskStorage:
             padded = encoded_key + "=" * (-len(encoded_key) % 4)
             object_key = base64.urlsafe_b64decode(padded.encode()).decode()
         except ValueError as e:
-            raise InvalidUpload(403, "Upload link is not valid") from e
+            raise InvalidUpload(403, "Upload link is not valid", "invalid-signature") from e
         ct, size, expires, sig = (params.get(k, "") for k in ("ct", "size", "expires", "sig"))
         if not (ct and size.isdigit() and expires.isdigit() and sig) or not self.verify(["PUT", object_key, ct, size, expires], sig):
-            raise InvalidUpload(403, "Upload link is not valid")
+            raise InvalidUpload(403, "Upload link is not valid", "invalid-signature")
         if int(expires) < int(self.now()):
-            raise InvalidUpload(403, "Upload link has expired")
+            raise InvalidUpload(403, "Upload link has expired", "expired")
         if content_type.split(";")[0].strip() != ct:
-            raise InvalidUpload(400, f"Content-Type must be {ct}")
+            raise InvalidUpload(400, f"Content-Type must be {ct}", "content-type")
         return object_key, self.write(object_key, body, int(size))
 
     def write(self, object_key: str, body: BinaryIO, max_bytes: int) -> int:
@@ -165,7 +171,7 @@ class LocalDiskStorage:
                 while chunk := body.read(CHUNK):
                     total += len(chunk)
                     if total > max_bytes:
-                        raise InvalidUpload(413, "File is larger than the upload slot allows")
+                        raise InvalidUpload(413, "File is larger than the upload slot allows", "too-large")
                     out.write(chunk)
             temp.replace(target)
             return total
@@ -187,6 +193,9 @@ class LocalDiskStorage:
                     yield chunk
 
         return chunks()
+
+    def put(self, object_key: str, content_type: str, data: bytes) -> None:
+        self.write(object_key, io.BytesIO(data), len(data))
 
     def delete(self, object_key: str) -> None:
         self.path_for(object_key).unlink(missing_ok=True)
@@ -248,9 +257,10 @@ class S3Storage:
         url = self.presign("PUT", object_key, SLOT_SECONDS, {"content-type": content_type})
         return UploadSlot(upload_url=url, expires_at=self.now() + timedelta(seconds=SLOT_SECONDS))
 
-    def _open(self, method: str, object_key: str):
+    def _open(self, method: str, object_key: str, data: bytes | None = None, content_type: str | None = None):
         # The URL is built here from the configured endpoint (http or https), never from user input.
-        request = urllib.request.Request(self.presign(method, object_key, 60), method=method)  # noqa: S310
+        headers = {"content-type": content_type} if content_type else {}
+        request = urllib.request.Request(self.presign(method, object_key, 60, headers), data=data, headers=headers, method=method)  # noqa: S310
         try:
             return self.breaker.run(lambda: urllib.request.urlopen(request, timeout=30),  # noqa: S310
                                     counts=lambda e: not isinstance(e, urllib.error.HTTPError) or unwell(e.code))
@@ -279,6 +289,12 @@ class S3Storage:
         """Streams the object once to measure it and compute its SHA-256 (files are at most 25 MB)."""
         chunks = self.read(object_key)
         return None if chunks is None else _hash_stream(chunks)
+
+    def put(self, object_key: str, content_type: str, data: bytes) -> None:
+        response = self._open("PUT", object_key, data, content_type)
+        if response is None:
+            raise StorageError("The storage service returned 404.")
+        response.close()
 
     def delete(self, object_key: str) -> None:
         response = self._open("DELETE", object_key)

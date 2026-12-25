@@ -210,11 +210,11 @@ def case_outcome(request, actor: Actor, case_id: str):
     with transaction.atomic():
         if body["kind"] == "REFUND":
             if not row.body.get("jobId"):
-                raise Problem(409, "conflict", "Conflict", "This case is not linked to a job.")
+                raise Problem(409, "conflict", "Not allowed in the current state", "This case is not linked to a job.")
             job = JobView.objects.filter(job_id=row.body["jobId"]).first()
             # Same check as START_REFUND in the job workflow, on this service's copy of the job.
             if job is None or job.payment != "PAID":
                 raise Problem(409, "conflict", "Not allowed in the current state", "Only paid jobs can be refunded.")
             OutboxEvent.objects.create(event_type="DisputeRefundDecided", aggregate_id=row.body["jobId"], payload={
-                "caseId": case_id, "jobId": row.body["jobId"], "reason": f"Dispute {case_id}: {body['note'][:200]}", "decidedBy": actor.name or actor.id})
+                "caseId": case_id, "jobId": row.body["jobId"], "reason": f"Dispute {case_id}: {body['note'][:200]}", "decidedBy": actor.id})
         return audited(Response(save(row, case)), f"Dispute outcome: {body['kind']}", case, before)

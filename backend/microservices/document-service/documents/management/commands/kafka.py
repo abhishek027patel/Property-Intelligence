@@ -10,7 +10,7 @@ import threading
 import time
 
 from django.core.management.base import BaseCommand
-from django.db import transaction
+from django.db import close_old_connections, transaction
 from django.utils import timezone
 
 from documents import events
@@ -62,11 +62,17 @@ class Command(BaseCommand):
 
         def relay() -> None:
             while True:
-                relay_once(send)
+                try:
+                    relay_once(send)
+                except Exception:  # the database is away for a moment: this thread must not end for good
+                    log.exception("The outbox was not read; trying again")
+                    close_old_connections()
+                    time.sleep(5)
                 time.sleep(1)
 
         threading.Thread(target=relay, name="outbox-relay", daemon=True).start()
-        consumer = Consumer({"bootstrap.servers": brokers, "group.id": "document-service", "auto.offset.reset": "earliest", "enable.auto.commit": False})
+        consumer = Consumer({"bootstrap.servers": brokers, "group.id": "document-service", "auto.offset.reset": "earliest", "enable.auto.commit": False,
+                             "topic.metadata.refresh.interval.ms": 10_000})  # see NEW_TOPICS_MS in evidence-service
         consumer.subscribe(os.environ.get("KAFKA_CONSUME", "property.events,inspection.events").split(","))
         try:
             while True:

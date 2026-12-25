@@ -1,7 +1,7 @@
 import os
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, BigInteger, DateTime, Integer, String, create_engine
+from sqlalchemy import JSON, BigInteger, DateTime, Integer, String, create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./evidence.db")
@@ -32,6 +32,8 @@ class Evidence(Base):
     created_by: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     stored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    """Why a file was refused (status REFUSED); the file itself is deleted."""
+    refusal: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
 
 class JobView(Base):
@@ -68,4 +70,8 @@ def make_sessionmaker(url: str = DATABASE_URL) -> sessionmaker[Session]:
     connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
     engine = create_engine(url, pool_pre_ping=True, connect_args=connect_args)
     Base.metadata.create_all(engine)
+    # create_all does not add columns to a table that is there already.
+    if "refusal" not in {c["name"] for c in inspect(engine).get_columns("evidence")}:
+        with engine.begin() as db:
+            db.execute(text("alter table evidence add column refusal varchar(300)"))
     return sessionmaker(engine, expire_on_commit=False)

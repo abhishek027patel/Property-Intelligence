@@ -1,5 +1,6 @@
 package com.pi.inspection.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /** The draft QA turns into the customer's Property Health Report (ReportDraft in packages/domain/src/report.ts). */
@@ -9,9 +10,10 @@ public record ReportDraft(String jobId, String propertyId, String propertyTitle,
 
   public record DraftSystem(String system, String coverage, String note) {}
 
-  /** Estimates are whole rupees; an estimate is not a quote. */
+  /** Estimates are whole rupees; an estimate is not a quote. {@code estimateBasis} says how it was made. */
   public record DraftFinding(String id, String title, String system, String location, String summary, String severity, String confidenceBand,
-      String confidenceBasis, String verification, boolean needsQuote, Integer estimateMin, Integer estimateMax, String recommendation,
+      String confidenceBasis, String verification, boolean needsQuote, Integer estimateMin, Integer estimateMax,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String estimateBasis, String recommendation,
       String professionalReview) {}
 
   public ReportDraft withContent(String nextInspectedOn, String nextDecisionSignal, String nextSummary, String nextNextSteps, String nextBasis,

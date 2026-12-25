@@ -29,7 +29,13 @@ public record Actor(String id, String name, String email, List<String> roles) {
 
   /** 403 unless the caller has the permission. */
   public Actor require(String permission) {
-    if (!can(permission)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Needs " + permission);
+    if (!can(permission)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Needs " + permission + ".");
+    return this;
+  }
+
+  /** 403 unless the caller has one of the permissions. */
+  public Actor requireAny(String... permissions) {
+    if (Arrays.stream(permissions).noneMatch(this::can)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Needs " + String.join(" or ", permissions) + ".");
     return this;
   }
 

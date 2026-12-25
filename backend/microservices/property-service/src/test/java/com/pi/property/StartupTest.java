@@ -54,6 +54,10 @@ class StartupTest {
     HttpResponse<String> broken = call("POST", "/v1/properties", "{");
     assertThat(broken.statusCode()).isEqualTo(400);
     assertThat(broken.headers().firstValue("content-type").orElse("")).startsWith("application/problem+json");
+    assertThat(json.readTree(broken.body()).path("type").asString()).endsWith("/invalid-json");
+    HttpResponse<String> again = call("POST", "/v1/properties", INTAKE.formatted("12 MG Road, Indore", true));
+    assertThat(again.statusCode()).isEqualTo(409);
+    assertThat(json.readTree(again.body()).path("type").asString()).endsWith("/possible-duplicate");
 
     var event = outbox.findTop100ByPublishedAtIsNullOrderByIdAsc().stream().filter(e -> e.getAggregateId().equals(id)).findFirst().orElseThrow();
     assertThat(event.getEventType()).isEqualTo("PropertyCreated");

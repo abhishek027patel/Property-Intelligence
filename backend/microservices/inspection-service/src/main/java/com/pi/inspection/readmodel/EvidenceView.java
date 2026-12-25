@@ -5,7 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** A stored photo, copied from EvidenceStored (evidence-service owns the file and its integrity check). */
+/** A stored photo or video, copied from EvidenceStored (evidence-service owns the file and its integrity check). */
 @Entity
 @Table(name = "evidence_view")
 public class EvidenceView {
@@ -16,15 +16,18 @@ public class EvidenceView {
   @Column(name = "stored_at", nullable = false) private String storedAt;
   @Column(name = "created_by", nullable = false) private String createdBy;
 
+  @Column(name = "content_type") private String contentType;
+
   protected EvidenceView() {}
 
-  public EvidenceView(String id, String jobId, String checklistItemId, String fileName, String storedAt, String createdBy) {
+  public EvidenceView(String id, String jobId, String checklistItemId, String fileName, String storedAt, String createdBy, String contentType) {
     this.id = id;
     this.jobId = jobId;
     this.checklistItemId = checklistItemId;
     this.fileName = fileName;
     this.storedAt = storedAt;
     this.createdBy = createdBy;
+    this.contentType = contentType;
   }
 
   public String getId() { return id; }
@@ -32,5 +35,6 @@ public class EvidenceView {
   public String getChecklistItemId() { return checklistItemId; }
   public String getFileName() { return fileName; }
   public String getStoredAt() { return storedAt; }
+  public String getContentType() { return contentType; }
   public String getCreatedBy() { return createdBy; }
 }

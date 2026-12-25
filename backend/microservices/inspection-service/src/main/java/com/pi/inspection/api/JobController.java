@@ -3,7 +3,7 @@ package com.pi.inspection.api;
 import com.pi.inspection.audit.AuditDetail;
 import com.pi.inspection.domain.InspectionJob;
 import com.pi.inspection.domain.JobAction;
-import com.pi.inspection.domain.JobState.JobStatus;
+import com.pi.inspection.payments.PaymentLinks;
 import com.pi.inspection.security.Access;
 import com.pi.inspection.security.Actor;
 import java.util.Map;
@@ -13,8 +13,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,7 +21,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Operations API (OpenAPI: /v1/ops/jobs). The caller comes from the gateway (X-Actor-*); permissions are the shared table
@@ -36,10 +34,20 @@ public class JobController {
     this.service = service;
   }
 
+  private PaymentLinks payments;
+
+  /** Closes a payment link; set by Spring, absent in older unit tests. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setPayments(PaymentLinks payments) {
+    this.payments = payments;
+  }
+
   @GetMapping("/v1/ops/jobs")
-  public List<InspectionJob> list(@RequestParam(required = false) JobStatus status, HttpServletRequest request) {
+  public ResponseEntity<List<InspectionJob>> list(@RequestParam(required = false) String status, HttpServletRequest request) {
     Actor.from(request).require("jobs.view");
-    return service.list(status);
+    if ("current".equals(request.getParameter("view"))) return ResponseEntity.ok(service.current());
+    Paging page = Paging.of(request);
+    return page.answer(service.list(status, page), InspectionJob::getId, j -> j);
   }
 
   @GetMapping("/v1/ops/jobs/{id}")
@@ -49,18 +57,23 @@ public class JobController {
   }
 
   @PostMapping("/v1/ops/jobs/{id}/actions")
-  public InspectionJob act(@PathVariable String id, @RequestBody JobAction action, HttpServletRequest request) {
+  public InspectionJob act(@PathVariable String id, @Valid @RequestBody JobAction action, HttpServletRequest request) {
     Actor actor = Actor.from(request);
     actor.require(Access.JOB_ACTION_PERMISSION.get(JobAction.type(action)));
+    if (action instanceof JobAction.MarkPaid || action instanceof JobAction.MarkRefunded) {
+      throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "record-the-money", "Record the payment or refund itself",
+          "Use /v1/admin/payments with the amount, method and reference. The job follows.");
+    }
     // Inspectors act only on jobs assigned to them (SSOT 140.3): profile id, or the profile's linked Keycloak user.
     if (!actor.can("jobs.view") && !service.isAssignedTo(id, actor.id())) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your job");
+      throw new ApiProblem(HttpStatus.FORBIDDEN, "forbidden", "Not your job", null);
     }
     Map<String, Object> was = AuditDetail.active() ? state(service.get(id)) : null;
-    InspectionJob after = service.apply(id, action, actor.name().isEmpty() ? actor.id() : actor.name());
+    InspectionJob after = service.apply(id, action, actor.id());
+    if (action instanceof JobAction.Cancel && payments != null) payments.close(after); // the customer can no longer pay
     if (AuditDetail.active()) {
       Map<String, Object> now = state(after);
-      if (now != null) now.put("action", action);
+      if (now != null) now.put("action", JobAction.fields(action));
       AuditDetail.describe("Job action " + JobAction.type(action), "job", id, was, now);
     }
     return after;
@@ -84,11 +97,4 @@ public class JobController {
   }
 
   public record NotesRequest(@NotNull @Size(max = 5000) String internalNotes) {}
-
-  @ExceptionHandler(JobService.WorkflowConflict.class)
-  public ProblemDetail conflict(JobService.WorkflowConflict e) {
-    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
-    problem.setTitle("Not allowed in the current state");
-    return problem;
-  }
 }

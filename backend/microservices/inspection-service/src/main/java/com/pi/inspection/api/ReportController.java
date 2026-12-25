@@ -32,7 +32,9 @@ import java.time.OffsetDateTime;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.regex.Matcher;
+import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -60,15 +62,17 @@ public class ReportController {
   private final ChecklistRecordRepository checklists;
   private final OutboxRepository outbox;
   private final ObjectMapper mapper;
+  private final JobService jobService;
 
   public ReportController(ReportRecordRepository reports, InspectionJobRepository jobs, DraftRecordRepository drafts,
-      ChecklistRecordRepository checklists, OutboxRepository outbox, ObjectMapper mapper) {
+      ChecklistRecordRepository checklists, OutboxRepository outbox, ObjectMapper mapper, JobService jobService) {
     this.reports = reports;
     this.jobs = jobs;
     this.drafts = drafts;
     this.checklists = checklists;
     this.outbox = outbox;
     this.mapper = mapper;
+    this.jobService = jobService;
   }
 
   /** What a client may change (editSchema in the monolith). Identity, version and timestamps are set by the server. */
@@ -87,10 +91,11 @@ public class ReportController {
       @NotNull @Size(max = 1000) String confidenceBasis,
       @NotNull @Pattern(regexp = "AI_DETECTED|EVIDENCE_RECORDED|INSPECTOR_OBSERVED|PROFESSIONALLY_VERIFIED") String verification,
       @NotNull Boolean needsQuote, @Min(0) @Max(1_000_000_000) Integer estimateMin, @Min(0) @Max(1_000_000_000) Integer estimateMax,
+      @Size(max = 1200) String estimateBasis,
       @NotNull @Size(max = 2000) String recommendation, @NotNull @Pattern(regexp = "NOT_REQUIRED|REQUIRED|COMPLETED") String professionalReview) {
     DraftFinding toDomain() {
       return new DraftFinding(id, title, system, location, summary, severity, confidenceBand, confidenceBasis, verification, needsQuote,
-          estimateMin, estimateMax, recommendation, professionalReview);
+          estimateMin, estimateMax, estimateBasis, recommendation, professionalReview);
     }
   }
 
@@ -98,19 +103,23 @@ public class ReportController {
 
   public record VersionInfo(int version, String savedAt, String savedBy) {}
 
-  public record ReportView(ReportDraft report, List<String> problems, List<VersionInfo> versions) {}
+  /** Correcting an approved report comes with step 4 of microservices-plan.md; until then there are none to show. */
+  public record ReportView(ReportDraft report, List<String> problems, ReportRules.Correction correction, Object revision, List<Object> corrections,
+      List<Object> corrected, List<VersionInfo> versions) {}
 
   @GetMapping("/v1/admin/reports")
-  public List<Summary> list(HttpServletRequest request) {
+  public ResponseEntity<List<Summary>> list(HttpServletRequest request) {
     requireView(Actor.from(request));
-    return reports.findAll().stream().map(r -> new Summary(r.getJobId(), r.getCurrent().version(), r.getCurrent().updatedAt(),
-        r.getCurrent().updatedBy(), ReportRules.reportProblems(r.getCurrent()).size())).toList();
+    Paging page = Paging.of(request);
+    return page.answer(reports.findByJobIdGreaterThanOrderByJobIdAsc(page.after(), page.limit()), ReportRecord::getJobId, r -> new Summary(r.getJobId(), r.getCurrent().version(), r.getCurrent().updatedAt(),
+        r.getCurrent().updatedBy(), ReportRules.reportProblems(r.getCurrent()).size()));
   }
 
   @GetMapping("/v1/admin/reports/{jobId}")
   public ResponseEntity<ReportView> get(@PathVariable String jobId, HttpServletRequest request) {
     requireView(Actor.from(request));
-    return withEtag(HttpStatus.OK, load(jobId));
+    ReportRecord r = load(jobId);
+    return withEtag(HttpStatus.OK, r, jobs.findById(jobId).map(j -> jobService.correction(j, r.getCurrent())).orElse(null));
   }
 
   @GetMapping("/v1/admin/reports/{jobId}/versions/{version}")
@@ -135,7 +144,7 @@ public class ReportController {
     ReportRecord saved = reports.saveAndFlush(new ReportRecord(draft));
     event("ReportDraftCreated", jobId, Map.of("jobId", jobId));
     AuditDetail.describe("Report draft started", "report", jobId, null, AuditDetail.fields("version", 1));
-    return withEtag(HttpStatus.CREATED, saved);
+    return withEtag(HttpStatus.CREATED, saved, null);
   }
 
   @PutMapping("/v1/admin/reports/{jobId}")
@@ -149,8 +158,8 @@ public class ReportController {
     }
     ReportRecord stored = load(jobId);
     InspectionJob job = jobs.findById(jobId).orElseThrow(() -> ApiProblem.notFound("Report for " + jobId));
-    if (!EDITABLE.contains(job.getStatus())) throw conflict("This report is approved or the job is closed; it can no longer be edited.");
-    if (Long.parseLong(m.group(1)) != stored.getRecordVersion()) throw stale();
+    if (!EDITABLE.contains(job.getStatus())) throw conflict("This report is approved. To change it, report the mistake and have QA accept it.");
+    if (Long.parseLong(m.group(1)) != stored.getRecordVersion() + 1) throw stale();
     ReportDraft current = stored.getCurrent();
     Map<String, Object> before = AuditDetail.fields("version", current.version(), "openChecks", ReportRules.reportProblems(current).size());
     stored.save(current.withContent(body.inspectedOn() == null ? null : body.inspectedOn().toString(), body.decisionSignal(), body.summary(),
@@ -161,15 +170,17 @@ public class ReportController {
       event("ReportDraftSaved", jobId, Map.of("jobId", jobId, "version", saved.getCurrent().version()));
       AuditDetail.describe("Report saved as version " + saved.getCurrent().version(), "report", jobId, before,
           AuditDetail.fields("version", saved.getCurrent().version(), "openChecks", ReportRules.reportProblems(saved.getCurrent()).size()));
-      return withEtag(HttpStatus.OK, saved);
+      return withEtag(HttpStatus.OK, saved, null);
     } catch (ObjectOptimisticLockingFailureException e) {
       throw stale();
     }
   }
 
   /** Open report checks for a job (empty = ready to approve). */
-  public static List<String> readiness(ReportRecordRepository reports, String jobId) {
-    return reports.findById(jobId).map(r -> ReportRules.reportProblems(r.getCurrent())).orElse(List.of("No report draft yet."));
+  public static List<String> readiness(ReportRecordRepository reports, String jobId, Function<ReportDraft, ReportRules.Correction> correction) {
+    return reports.findById(jobId).map(ReportRecord::getCurrent).map(r -> Stream.concat(
+        correction.apply(r) == null ? Stream.empty() : Stream.of(ReportRules.CORRECTION_PROBLEM), ReportRules.reportProblems(r).stream()).toList())
+        .orElse(List.of("No report draft yet."));
   }
 
   /** Findings from the submitted inspection, or from QA items for jobs without an inspector draft (sample jobs). */
@@ -181,13 +192,14 @@ public class ReportController {
     }
     return job.getQa().stream().filter(q -> !"COVERAGE".equals(q.findingId())).map(q -> new DraftFinding(q.findingId(), q.title(), "Structure",
         "", "", List.of("CRITICAL", "HIGH", "MEDIUM", "LOW").contains(q.severity()) ? q.severity() : "MEDIUM", "MEDIUM", "", "INSPECTOR_OBSERVED",
-        false, null, null, "", "NOT_REQUIRED")).toList();
+        false, null, null, null, "", "NOT_REQUIRED")).toList();
   }
 
-  private ResponseEntity<ReportView> withEtag(HttpStatus status, ReportRecord r) {
-    ReportView view = new ReportView(r.getCurrent(), ReportRules.reportProblems(r.getCurrent()),
+  private ResponseEntity<ReportView> withEtag(HttpStatus status, ReportRecord r, ReportRules.Correction correction) {
+    ReportView view = new ReportView(r.getCurrent(), ReportRules.reportProblems(r.getCurrent()), correction, null, status == HttpStatus.CREATED ? null : List.of(),
+        status == HttpStatus.CREATED ? null : List.of(),
         r.getVersions().stream().map(v -> new VersionInfo(v.version(), v.savedAt(), v.savedBy())).toList());
-    return ResponseEntity.status(status).eTag("\"" + r.getRecordVersion() + "\"").body(view);
+    return ResponseEntity.status(status).eTag("\"" + (r.getRecordVersion() + 1) + "\"").body(view);
   }
 
   private void event(String type, String jobId, Map<String, Object> payload) {
@@ -199,9 +211,7 @@ public class ReportController {
   }
 
   private static void requireView(Actor actor) {
-    if (!actor.can("jobs.view") && !actor.can("reports.edit")) {
-      throw new ApiProblem(HttpStatus.FORBIDDEN, "forbidden", "Not allowed for this role", "Needs jobs.view.");
-    }
+    actor.requireAny("jobs.view", "reports.edit");
   }
 
   private ReportRecord load(String jobId) {
@@ -217,7 +227,7 @@ public class ReportController {
   }
 
   private static ApiProblem conflict(String detail) {
-    return new ApiProblem(HttpStatus.CONFLICT, "conflict", "Conflict", detail);
+    return new ApiProblem(HttpStatus.CONFLICT, "conflict", "Not allowed in the current state", detail);
   }
 
   private static ApiProblem stale() {

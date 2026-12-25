@@ -31,7 +31,8 @@ builder.Services.Configure<TransportFailureRateHealthPolicyOptions>(o =>
 // Until then the monolith serves them and records the writes itself, so the gateway does neither.
 var platformLive = config.GetValue<bool>("Platform:Live");
 var auditDb = config["AUDIT_DATABASE_URL"];
-IAuditLog auditLog = string.IsNullOrWhiteSpace(auditDb) ? new MemoryAuditLog() : new PgAuditLog(NpgsqlDataSource.Create(auditDb));
+var platformDb = string.IsNullOrWhiteSpace(auditDb) ? null : NpgsqlDataSource.Create(auditDb);
+IAuditLog auditLog = platformDb is null ? new MemoryAuditLog() : new PgAuditLog(platformDb);
 
 // Staff accounts (Admin · Staff): Keycloak's admin API with the pi-staff-admin client; not connected without its secret
 // (STAFF_ADMIN_CLIENT_SECRET, copied from Keycloak; never in the repository). The same settings as the monolith.
@@ -47,7 +48,12 @@ builder.Services.AddSingleton<IStaffDirectory>(sp => !string.IsNullOrWhiteSpace(
     ? new KeycloakStaffDirectory(sp.GetRequiredService<IHttpClientFactory>().CreateClient("keycloak-admin"), staffAdminUrl,
         config["STAFF_ADMIN_REALM"] ?? (string.IsNullOrEmpty(staffIssuerRealm) ? "pi-staff" : staffIssuerRealm), config["STAFF_ADMIN_CLIENT_ID"] ?? "pi-staff-admin", staffAdminSecret)
     : new NotConfiguredStaffDirectory());
-builder.Services.AddProblemDetails();
+// Every problem the gateway writes itself has the same fields as the services' and the monolith's.
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c =>
+{
+    c.ProblemDetails.Extensions.Remove("traceId");
+    c.ProblemDetails.Extensions["correlationId"] = c.HttpContext.Request.Headers["X-Correlation-Id"].ToString();
+});
 // The real client address from X-Forwarded-For, believed only from trusted proxies (RequestLimits.TrustProxies).
 builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o => RequestLimits.TrustProxies(o, config["TRUSTED_PROXIES"]));
 var requestCounter = new FixedWindowCounter();
@@ -87,11 +93,31 @@ if (authMode == "oidc")
 
 var app = builder.Build();
 app.UseForwardedHeaders();
+IIdempotencyStore idempotency = platformDb is null ? new MemoryIdempotencyStore() : new PgIdempotencyStore(platformDb, app.Logger);
 if (platformLive)
 {
+    if (idempotency is PgIdempotencyStore keys) await keys.Migrate();
     if (auditLog is PgAuditLog pg) await pg.Migrate();
     else app.Logger.LogWarning("AUDIT_DATABASE_URL is not set: the audit log is kept in memory and lost on restart");
 }
+
+// The same security headers as the monolith (http/middleware.ts); an answer may set its own Cache-Control.
+app.Use(async (HttpContext ctx, RequestDelegate next) =>
+{
+    ctx.Response.OnStarting(() =>
+    {
+        var h = ctx.Response.Headers;
+        h.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+        h.StrictTransportSecurity = "max-age=63072000; includeSubDomains";
+        h.XContentTypeOptions = "nosniff";
+        h.XFrameOptions = "DENY";
+        h["Referrer-Policy"] = "no-referrer";
+        h["Cross-Origin-Resource-Policy"] = "same-site";
+        if (string.IsNullOrEmpty(h.CacheControl)) h.CacheControl = "no-store";
+        return Task.CompletedTask;
+    });
+    await next(ctx);
+});
 
 // Correlation id on every request (SSOT 41).
 app.Use(async (HttpContext ctx, RequestDelegate next) =>
@@ -103,7 +129,8 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
     ctx.Response.Headers["X-Correlation-Id"] = id;
     await next(ctx);
 });
-app.UseAddressLimits(requestCounter);
+var limited = config["RATE_LIMITS"] != "off"; // off only for tests: people stay limited in every environment
+if (limited) app.UseAddressLimits(requestCounter);
 
 app.MapGet("/healthz", () => Results.Json(new { status = "ok" }));
 
@@ -128,7 +155,7 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
         if (string.IsNullOrEmpty(role)) role = "customer";
         if (role.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Any(r => !devRoles.Contains(r)))
         {
-            await Results.Problem(statusCode: 401, title: "Unknown role").ExecuteAsync(ctx);
+            await Results.Problem(statusCode: 401, title: "Unknown role", type: Problems + "unauthenticated").ExecuteAsync(ctx);
             return;
         }
         ctx.Request.Headers["X-Actor-Role"] = role;
@@ -138,14 +165,14 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
     {
         if (!ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
         {
-            await Results.Problem(statusCode: 401, title: "Sign in required").ExecuteAsync(ctx);
+            await Results.Problem(statusCode: 401, title: "Sign in required", type: Problems + "unauthenticated").ExecuteAsync(ctx);
             return;
         }
         var staff = await ctx.AuthenticateAsync("staff");
         var result = staff.Succeeded ? staff : await ctx.AuthenticateAsync("customers");
         if (!result.Succeeded || result.Principal is null)
         {
-            await Results.Problem(statusCode: 401, title: "Invalid or expired token").ExecuteAsync(ctx);
+            await Results.Problem(statusCode: 401, title: "Invalid or expired token", type: Problems + "unauthenticated").ExecuteAsync(ctx);
             return;
         }
         var p = result.Principal;
@@ -153,7 +180,7 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
         var roles = staff.Succeeded ? RealmRoles(p).Intersect(staffRoles).ToArray() : ["customer"];
         if (roles.Length == 0)
         {
-            await Results.Problem(statusCode: 403, title: "No platform role on this account").ExecuteAsync(ctx);
+            await Results.Problem(statusCode: 403, title: "No platform role on this account", type: Problems + "forbidden").ExecuteAsync(ctx);
             return;
         }
         ctx.Request.Headers["X-Actor-Role"] = string.Join(',', roles);
@@ -171,16 +198,17 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
     if ((HttpMethods.IsPost(ctx.Request.Method) || HttpMethods.IsPut(ctx.Request.Method))
         && string.IsNullOrEmpty(ctx.Request.Headers["Idempotency-Key"].ToString()))
     {
-        await Results.Problem(statusCode: 400, title: "Idempotency-Key header is required").ExecuteAsync(ctx);
+        await Results.Problem(statusCode: 400, title: "Idempotency-Key header is required", type: Problems + "idempotency-key-required").ExecuteAsync(ctx);
         return;
     }
     await next(ctx);
 });
-app.UseAccountLimits(requestCounter, publicPaths.IsMatch);
+if (limited) app.UseAccountLimits(requestCounter, publicPaths.IsMatch);
 
 if (platformLive)
 {
     app.UseAuditLog(auditLog, app.Logger);
+    app.UseIdempotency(idempotency);
 
     // Who am I (SSOT 140.8): the caller and their permissions, from the same table as every app.
     app.MapGet("/v1/me", (HttpContext ctx) =>
@@ -245,7 +273,7 @@ if (platformLive)
     app.MapPost("/v1/admin/staff", async (HttpContext ctx, IStaffDirectory staff, StaffInviteBody body) =>
     {
         if (!Access.Can(ActorRoles(ctx), "staff.manage")) return Forbidden("staff.manage");
-        if (body.Email is null || body.FirstName is null || body.Roles is null) return Invalid("email, firstName and roles are required.");
+        if (body.Email is null || body.FirstName is null || body.Roles is null) return Missing(("email", body.Email), ("firstName", body.FirstName), ("roles", body.Roles));
         var invite = new StaffInvite(body.Email.Trim(), body.FirstName.Trim(), (body.LastName ?? "").Trim(), body.Roles);
         return await StaffCall(async () =>
         {
@@ -264,7 +292,7 @@ if (platformLive)
     app.MapPut("/v1/admin/staff/{staffId}/roles", async (HttpContext ctx, IStaffDirectory staff, string staffId, StaffRolesBody body) =>
     {
         if (!Access.Can(ActorRoles(ctx), "staff.manage")) return Forbidden("staff.manage");
-        if (body.Roles is null) return Invalid("roles is required.");
+        if (body.Roles is null) return Missing(("roles", null));
         return await StaffCall(async () =>
         {
             var accounts = await staff.List();
@@ -282,7 +310,7 @@ if (platformLive)
     app.MapPut("/v1/admin/staff/{staffId}/enabled", async (HttpContext ctx, IStaffDirectory staff, string staffId, StaffEnabledBody body) =>
     {
         if (!Access.Can(ActorRoles(ctx), "staff.manage")) return Forbidden("staff.manage");
-        if (body.Enabled is not { } enabled) return Invalid("enabled is required.");
+        if (body.Enabled is not { } enabled) return Missing(("enabled", null));
         return await StaffCall(async () =>
         {
             var reason = StaffRules.EnabledChangeProblem(await staff.List(), ctx.Request.Headers["X-Actor-Id"].ToString(), staffId, enabled);
@@ -345,7 +373,8 @@ static async Task<IResult> StaffCall(Func<Task<IResult>> work)
 
 static IResult Refused(string reason) => Results.Problem(statusCode: 409, title: "This change is not allowed", detail: reason, type: Problems + "staff-change-refused");
 
-static IResult Invalid(string detail) => Results.Problem(statusCode: 400, title: "The request is not valid", detail: detail, type: Problems + "validation");
+static IResult Missing(params (string Field, object? Value)[] fields) => Results.Problem(statusCode: 400, title: "Request is not valid", detail: "One or more fields are invalid.",
+    type: Problems + "validation", extensions: new Dictionary<string, object?> { ["errors"] = fields.Where(f => f.Value is null).Select(f => new { field = f.Field, code = "invalid_type", message = "This is required." }).ToArray() });
 
 static string[] ActorRoles(HttpContext ctx) =>
     ctx.Request.Headers["X-Actor-Role"].ToString().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);

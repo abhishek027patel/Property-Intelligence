@@ -26,7 +26,12 @@ public record InspectionDraft(
       @NotNull @Size(max = 4000) String observation,
       @NotNull @Size(max = 20) List<@Size(max = 100) String> photoEvidenceIds,
       @NotNull @Size(max = 40) String measurement,
-      @NotNull @Size(max = 1000) String noEvidenceReason) {}
+      @NotNull @Size(max = 1000) String noEvidenceReason) {
+    /** The same photo named twice is one photo. */
+    public ItemResult {
+      if (photoEvidenceIds != null) photoEvidenceIds = photoEvidenceIds.stream().distinct().toList();
+    }
+  }
 
   public record Room(@NotNull @Size(max = 60) String id, @NotNull @Size(max = 80) String room, @NotNull @Size(max = 10) String lengthM,
       @NotNull @Size(max = 10) String widthM, @NotNull @Size(max = 10) String heightM) {}

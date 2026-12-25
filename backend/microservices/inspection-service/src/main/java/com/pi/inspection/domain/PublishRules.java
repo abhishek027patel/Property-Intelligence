@@ -24,7 +24,10 @@ public final class PublishRules {
 
   public record PropertySummary(String id, String title, String location, String type) {}
 
-  public record StoredEvidence(String id, String checklistItemId, String fileName, String capturedAt, String capturedBy) {}
+  public record StoredEvidence(String id, String checklistItemId, String fileName, String capturedAt, String capturedBy, String contentType) {
+    /** Inspection videos are their own kind, so every viewer shows a player instead of an image. */
+    String kind() { return contentType != null && contentType.startsWith("video/") ? "VIDEO" : "PHOTO"; }
+  }
 
   /** Report findings started from the inspection carry the checklist item in their id (F-item); its photos belong to it. */
   public static String findingIdForChecklistItem(String checklistItemId) {
@@ -71,11 +74,12 @@ public final class PublishRules {
       n.set("confidence", JSON.objectNode().put("band", f.confidenceBand()).put("basis", f.confidenceBasis()));
       n.put("verification", f.verification()).put("issue", "ISSUE_IDENTIFIED");
       n.set("estimate", priced(f) ? JSON.objectNode().put("min", f.estimateMin()).put("max", f.estimateMax()) : JSON.nullNode());
+      if (priced(f) && f.estimateBasis() != null && !f.estimateBasis().isBlank()) n.put("estimateBasis", f.estimateBasis().trim());
       n.put("professionalReview", f.professionalReview()).put("recommendation", f.recommendation());
       ArrayNode photos = n.putArray("evidence");
       for (StoredEvidence e : evidence) {
         if (!findingIdForChecklistItem(e.checklistItemId()).equals(f.id())) continue;
-        photos.addObject().put("id", e.id()).put("kind", "PHOTO").put("caption", e.fileName()).put("capturedAt", e.capturedAt())
+        photos.addObject().put("id", e.id()).put("kind", e.kind()).put("caption", e.fileName()).put("capturedAt", e.capturedAt())
             .put("capturedBy", e.capturedBy()).put("verification", "EVIDENCE_RECORDED").put("contentPath", "/v1/evidence/" + e.id() + "/content");
       }
       ArrayNode chain = n.putArray("conclusionChain");
@@ -113,7 +117,7 @@ public final class PublishRules {
     for (StoredEvidence e : evidence) {
       String findingId = findingIdForChecklistItem(e.checklistItemId());
       boolean related = draft.findings().stream().anyMatch(f -> f.id().equals(findingId));
-      ObjectNode r = evidenceRecords.addObject().put("id", e.id()).put("kind", "PHOTO").put("caption", e.fileName()).put("capturedAt", e.capturedAt())
+      ObjectNode r = evidenceRecords.addObject().put("id", e.id()).put("kind", e.kind()).put("caption", e.fileName()).put("capturedAt", e.capturedAt())
           .put("capturedBy", e.capturedBy()).put("verification", "EVIDENCE_RECORDED").put("location", "Checklist item " + e.checklistItemId());
       if (related) r.put("relatedFindingId", findingId);
       else r.putNull("relatedFindingId");

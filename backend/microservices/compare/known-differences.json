@@ -1,0 +1,16 @@
+{
+  "GET /v1/admin/properties": {
+    "body[].customerName": "The services know the customer's name from intake; the monolith learns it from the first booking."
+  },
+  "GET /v1/admin/properties/{propertyId}": {
+    "body.customerName": "The services know the customer's name from intake; the monolith learns it from the first booking."
+  },
+  "PUT /v1/inspector/jobs/{jobId}/draft": {
+    "body.errors": "A refused draft names the wrong fields on both sides. The monolith also names fields that may be empty but were left out; the service takes left out as empty."
+  },
+  "GET /v1/admin/integrations": {
+    "body[].provider": "The page describes the set-up itself: here PostgreSQL and Kafka on one side, memory on the other.",
+    "body[].configured": "The page describes the set-up itself: here PostgreSQL and Kafka on one side, memory on the other.",
+    "body[].detail": "The page describes the set-up itself: here PostgreSQL and Kafka on one side, memory on the other."
+  }
+}
