@@ -902,3 +902,14 @@ Step 3 of `docs/architecture/microservices-plan.md`. Users still get everything 
 - ✅ **The staff property page gets only what it shows** (monolith and services): job, document and case lists without phone numbers, notes and messages.
 
 Not done: 106 operations have no service yet (steps 4 to 6). Speed was not compared (step 7).
+
+## 69. The core in the services, part 1: Passport and report PDF — 25 Dec 2026
+
+Step 4 of `docs/architecture/microservices-plan.md`. 100 of 192 operations are now in a service, and all 100 answer the same as the monolith.
+
+- ✅ **Passport** in property-service: owner entries and their check by staff, shared links, corrections. Data export, account deletion and merging two records include them.
+- ✅ **Report PDF** in property-service: the same bytes as the monolith's, held by `packages/domain/test/vectors/report-document.json`.
+- ✅ **Fixed for customers now**: a rounded amount lost its last zeros, so ₹99,600 was shown as "₹1k" and ₹19,500 as "₹2k" in reports and screens. The calculation behind it was right.
+- ✅ **Gateway**: shared links, app version checks, page error reports and the image worker no longer need a sign-in there. CI compares the gateway's open addresses with the contract.
+
+Not done in step 4: the buying decision (2), report corrections (5), AI help for staff (4), evidence parts and thumbnails (4), cost library (3), page error reports (1), phone apps (4) and the AI draft of a report (1).
