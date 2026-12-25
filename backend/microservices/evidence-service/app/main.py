@@ -4,6 +4,7 @@ Same rules as the monolith's evidence module: inspectors work only on jobs assig
 are not confirmed), staff who can view jobs see everything, and the customer who booked a job may open its files once
 the report is delivered.
 """
+import base64
 import io
 import os
 import re
@@ -12,6 +13,7 @@ import uuid
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from typing import Literal
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import StreamingResponse
@@ -20,7 +22,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.orm.exc import StaleDataError
 
-from . import cleanup, kafka
+from . import cleanup, internal_client, kafka
 from .actor import Actor, current_actor
 from .audit import describe
 from .db import Evidence, InspectorView, JobView, OutboxEvent, make_sessionmaker, utcnow
@@ -94,6 +96,11 @@ async def invalid_upload(request: Request, exc: InvalidUpload):
     return problem(request, exc.status, exc.code, exc.title, exc.detail)
 
 
+@app.exception_handler(internal_client.Refused)
+async def another_service_refused(request: Request, exc: internal_client.Refused):
+    return problem(request, exc.status, exc.code, exc.title, exc.detail)
+
+
 @app.exception_handler(StaleDataError)
 async def changed_meanwhile(request: Request, _exc: StaleDataError):
     return problem(request, 409, "conflict", "Not allowed in the current state", "This record changed in the meantime. Reload it and try again.")
@@ -142,6 +149,8 @@ def evidence_json(item: Evidence) -> dict:
         body["clearedAt"] = item.cleared_at.isoformat()
     if item.thumbnail:
         body["thumbnail"] = item.thumbnail
+    if item.ai_note:
+        body["aiNote"] = item.ai_note
     return body
 
 
@@ -370,6 +379,44 @@ def job_evidence(job_id: str, actor: Actor = Depends(current_actor), session: Se
     require_any(actor, "jobs.view")
     items = session.scalars(select(Evidence).where(Evidence.job_id == job_id).order_by(Evidence.created_at)).all()
     return [evidence_json(i) for i in items]
+
+
+MAX_CHECKED_BYTES = 15 * 1024 * 1024
+
+
+@app.post("/v1/admin/evidence/{evidence_id}/ai-check")
+def ai_check(evidence_id: str, response: Response, actor: Actor = Depends(current_actor), session: Session = Depends(get_session),
+             storage: ObjectStorage = Depends(get_storage)):
+    """AI photo check (SSOT 84): a note for staff on what a photo shows. ai-service asks the model; the note is kept here,
+    labelled as AI, and never upgrades the evidence."""
+    require_any(actor, "qa.review")
+    internal_client.call("ai", "GET", "/internal/ai/photo-check", timeout=10)  # refused while it is not released
+    item = session.get(Evidence, evidence_id)
+    if item is None or item.status != "STORED":
+        raise not_found(f"Evidence {evidence_id}")
+    if item.content_type not in ("image/jpeg", "image/png"):
+        raise Problem(422, "unsupported-photo", "Only JPEG and PNG photos can be checked", f"{item.id} is {item.content_type}.")
+    session.commit()  # gives the database connection back: the model may take a minute
+    try:
+        shows = internal_client.call("inspection", "GET", f"/internal/jobs/{quote(item.job_id, safe='')}/checklist-items/{quote(item.checklist_item_id, safe='')}", timeout=10)
+    except internal_client.Refused as e:
+        if e.status != 404:
+            raise
+        shows = {"label": item.checklist_item_id, "category": "Unknown", "observation": ""}
+    chunks = storage.read(item.object_key)
+    if chunks is None:
+        raise not_found("Evidence file")
+    photo = bytearray()
+    for chunk in chunks:
+        photo += chunk
+        if len(photo) > MAX_CHECKED_BYTES:
+            raise Problem(413, "photo-too-large", "Photo too large", "Photos over 15 MB cannot be checked.")
+    note = internal_client.call("ai", "POST", "/internal/ai/photo-check", {
+        "jobId": item.job_id, "item": shows, "file": {"mediaType": item.content_type, "base64": base64.b64encode(photo).decode(), "name": item.file_name}})
+    item.ai_note = {**note, "createdAt": utcnow().isoformat()}
+    session.commit()
+    describe(response, "AI photo note prepared", "evidence", item.id, None, {k: note[k] for k in ("matchesItem", "quality", "model")})
+    return evidence_json(item)
 
 
 @app.get("/v1/evidence/{evidence_id}/content")

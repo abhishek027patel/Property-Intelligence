@@ -45,6 +45,7 @@ async function send(side, s) {
 function plain(side, value, key = "") {
   if (Array.isArray(value)) return value.map((v) => plain(side, v, key));
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([k]) => k !== "correlationId" && k !== "instance").map(([k, v]) => [plain(side, k), plain(side, v, k)]));
+  if (key === "medianLatencyMs" && typeof value === "number") return "<milliseconds>";
   if (typeof value !== "string") return value;
   let s = value;
   for (const [id, name] of [...side.names].sort((a, b) => b[0].length - a[0].length)) s = s.replaceAll(id, `<${name}>`);

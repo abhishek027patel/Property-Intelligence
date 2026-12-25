@@ -228,9 +228,18 @@ export async function scenario(step) {
   await act({ type: "SET_QA", findingId: `F-${items[0]}`, decision: "APPROVED", note: "" }, { as: qa, expect: 200, note: "a finding approved" });
   await act({ type: "SET_QA", findingId: "F-NOPE", decision: "APPROVED", note: "" }, { as: qa, note: "an unknown finding" });
   await step("GET /v1/admin/reports/{job}", { as: qa, expect: 404, note: "not started" });
+  await step("POST /v1/admin/reports/{job}/ai-draft", { as: qa, expect: 404, note: "not started" });
   await step("POST /v1/admin/reports/{job}", { as: ops, expect: 403 });
   await step("POST /v1/admin/reports/{job}", { as: qa, expect: 201, save: { tag: "header:etag", started: "report" } });
   await step("POST /v1/admin/reports/{job}", { as: qa, note: "started a second time" });
+  await step("POST /v1/admin/reports/{job}/ai-draft", { as: ops, expect: 403 });
+  await step("POST /v1/admin/reports/{job}/ai-draft", { as: qa, expect: 200, note: "wording by AI" });
+  await step("GET /v1/admin/reports/{job}", { as: qa, expect: 200, note: "the AI's wording is not in it" });
+  await step("POST /v1/admin/evidence/{ev}/ai-check", { as: ops, expect: 403 });
+  await step("POST /v1/admin/evidence/{ev}/ai-check", { as: qa, expect: 200, note: "a photo" });
+  await step("POST /v1/admin/evidence/{evClip}/ai-check", { as: qa, expect: 422, note: "a video" });
+  await step("POST /v1/admin/evidence/{evFake}/ai-check", { as: qa, expect: 404, note: "a refused file" });
+  await step("GET /v1/admin/jobs/{job}/evidence", { as: qa, expect: 200, note: "with an AI note" });
   await step("GET /v1/admin/reports/{job}", { as: qa, expect: 200 });
   // Written from the draft each side started, as the report page does.
   const report = (more = {}) => (vars) => ({
@@ -283,6 +292,7 @@ export async function scenario(step) {
   await step("POST /v1/properties/{pid}/assistant", { as: asha, body: { question: "Is the roof waterproof?" }, note: "a free question" });
   await step("POST /v1/properties/{pid}/assistant", { as: other, body: { question: "Is the roof waterproof?" }, expect: 404 });
   await step("POST /v1/properties/{pid}/assistant", { as: asha, body: { question: "" }, note: "an empty question" });
+  await step("POST /v1/properties/{pid}/assistant", { as: asha, body: { question: "Is the building safe?" }, expect: 200, note: "an answer nobody may give" });
   await step("GET /v1/admin/ai-usage", { as: admin, expect: 200 });
 
   /* ---- The buyer's own figures ---- */
@@ -334,6 +344,22 @@ export async function scenario(step) {
   await step("PUT {docUrl}", { bytes: pdf, type: "application/pdf", expect: 201, note: "a document" });
   await step("POST /v1/documents/{doc}/complete", { as: other, expect: 404 });
   await step("POST /v1/documents/{doc}/complete", { as: asha, expect: 200 });
+
+  /* ---- The AI reads the document; a person decides ---- */
+  await step("PUT /v1/admin/documents/{doc}/ai-review", { as: qa, body: { decision: "accept" }, expect: 422, note: "nothing to decide yet" });
+  await step("POST /v1/admin/documents/{doc}/ai-review", { as: asha, expect: 403 });
+  await step("POST /v1/admin/documents/DOC-NOPE/ai-review", { as: qa, expect: 404 });
+  await step("POST /v1/admin/documents/{doc}/ai-review", { as: qa, expect: 201, save: { read: "fields" } });
+  await step("GET /v1/properties/{pid}/documents", { as: asha, expect: 200, note: "the customer does not see a suggestion" });
+  await step("PUT /v1/admin/documents/{doc}/ai-review", { as: qa, body: { decision: "perhaps" }, expect: 400 });
+  await step("PUT /v1/admin/documents/{doc}/ai-review", { as: qa, body: { decision: "reject", note: "no" }, expect: 422, note: "rejected without a reason" });
+  await step("PUT /v1/admin/documents/{doc}/ai-review", { as: qa, body: { decision: "reject", note: "Reads the wrong page" }, expect: 200, note: "rejected" });
+  await step("POST /v1/admin/documents/{doc}/ai-review", { as: qa, expect: 201, note: "a second reading" });
+  await step("PUT /v1/admin/documents/{doc}/ai-review", { as: qa, body: { decision: "accept", summary: "The title of this flat is clear and marketable." }, expect: 422, note: "a claim nobody may make" });
+  await step("PUT /v1/admin/documents/{doc}/ai-review", { as: qa, body: (v) => ({ decision: "accept", summary: " The deed records the sale of the flat in 2019. ", fields: v.read.map((f) => ({ ...f, value: " Asha Shah " })), note: "Checked with page 1" }), expect: 200, note: "accepted with edits" });
+  await step("PUT /v1/admin/documents/{doc}/ai-review", { as: qa, body: { decision: "accept" }, expect: 422, note: "decided already" });
+  await step("GET /v1/properties/{pid}/documents", { as: asha, expect: 200, note: "with the accepted summary" });
+  await step("GET /v1/properties/{pid}/workspace", { as: asha, expect: 200, note: "with the accepted summary" });
   await step("GET /v1/properties/{pid}/documents", { as: asha, expect: 200 });
   await step("GET /v1/documents/{doc}/content", { as: asha, expect: 200 });
   await step("GET /v1/documents/{doc}/content", { as: other, expect: 404 });
@@ -504,6 +530,23 @@ export async function scenario(step) {
   await step("POST /v1/properties", { as: priya, body: intake("Flat 9, Privacy Towers, Palasia, Indore"), expect: 201, save: { ppid: "id" }, note: "for the privacy part" });
   await step("POST /v1/properties/{ppid}/passport/entries", { as: priya, body: { ...repair, documentIds: [] }, expect: 201, save: { pentry: "id" }, note: "for the privacy part" });
   await step("GET /v1/me/privacy", { as: priya, expect: 200 });
+  /* ---- The phone apps ---- */
+  await step("GET /v1/app-config?app=customer&platform=android&version=1.0.0", { expect: 200 });
+  await step("GET /v1/app-config?app=inspector&platform=ios", { expect: 200, note: "without a version" });
+  await step("GET /v1/app-config?app=design&platform=ios&version=1", { expect: 400 });
+  const phone = { installationId: "install-0001", app: "customer", platform: "android", appVersion: "1.2.0", name: " Pixel 8 ", pushToken: null };
+  await step("POST /v1/me/devices", { as: priya, body: { ...phone, app: "inspector", installationId: "x" }, expect: 422, note: "an app for staff" });
+  await step("POST /v1/me/devices", { as: priya, body: { app: "customer" }, expect: 400, note: "half a phone" });
+  await step("POST /v1/me/devices", { as: priya, body: phone, expect: 201, save: { phone: "id" } });
+  await step("POST /v1/me/devices", { as: priya, body: { ...phone, appVersion: "1.3.0", pushToken: "ExponentPushToken[test]" }, expect: 200, note: "again, newer" });
+  await step("POST /v1/me/devices", { as: ravi, body: { ...phone, app: "inspector", platform: "ios", name: "iPhone" }, expect: 201, note: "an inspector" });
+  await step("GET /v1/me/devices", { as: priya, expect: 200 });
+  await step("DELETE /v1/me/devices/{phone}", { as: asha, expect: 404 });
+  await step("DELETE /v1/me/devices/{phone}", { as: priya, expect: 204 });
+  await step("DELETE /v1/me/devices/{phone}", { as: priya, expect: 204, note: "again" });
+  await step("POST /v1/me/devices", { as: priya, body: phone, expect: 410, note: "after removing it" });
+  await step("GET /v1/me/devices", { as: priya, expect: 200, note: "removed" });
+
   await step("POST /v1/me/data-export", { as: priya, expect: 200, note: "one home" });
   await step("POST /v1/me/data-export", { as: asha, expect: 200, anyOrder: true, note: "a whole history" });
   await step("POST /v1/me/deletion-request", { as: priya, body: { reason: "Bought elsewhere" }, expect: 201, save: { del: "id" } });

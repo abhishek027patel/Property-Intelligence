@@ -9,8 +9,13 @@ services:
   property-service:
     environment: { SEED_SAMPLE_DATA: "false" }
   ai-service:
-    environment: { SEED_SAMPLE_DATA: "false" }
+    environment: &model { SEED_SAMPLE_DATA: "false", LLM_PROVIDER: openai-compatible, LLM_BASE_URL: "http://model:8099/v1", LLM_MODEL: stand-in, AI_ALLOW_UNEVALUATED: "true" }
+  # Answers by fixed rules, so that AI help can be compared without a provider (model.mjs). Tests only.
+  model:
+    image: node:22-alpine
+    command: ["node", "/model.mjs"]
+    volumes: ["./compare/model.mjs:/model.mjs:ro"]
   monolith:
     build: { context: ../.., dockerfile: backend/monolith/Dockerfile }
-    environment: { NODE_ENV: development, STORAGE: memory, AUTH_MODE: dev-header, SEED_SAMPLE_DATA: "false", RATE_LIMITS: "off", PUBLIC_API_URL: "http://localhost:8090", OBJECT_STORAGE_SIGNING_KEY: compare-only }
+    environment: { <<: *model, NODE_ENV: development, STORAGE: memory, AUTH_MODE: dev-header, RATE_LIMITS: "off", PUBLIC_API_URL: "http://localhost:8090", OBJECT_STORAGE_SIGNING_KEY: compare-only }
     ports: ["8090:8080"]

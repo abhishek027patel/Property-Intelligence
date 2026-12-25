@@ -113,6 +113,49 @@ class DocumentApiTests(TestCase):
         self.assertIsNotNone(Document.objects.get(id=left).cleared_at)
         self.assertEqual(self.client.get(f"/v1/documents/{done}/content", **OPS).status_code, 200)
 
+    def test_ai_review_reaches_the_customer_only_after_a_person_accepts_it(self):
+        from . import ai_views
+        from .internal_client import Refused
+
+        doc_id = self.upload()
+        at = f"/v1/admin/documents/{doc_id}/ai-review"
+        read = {"summary": "The deed records a sale in Indore in 2019.", "fields": [{"key": "seller", "label": "Seller", "value": "A. Shah", "page": 1, "quote": "A. Shah"}],
+                "warnings": [], "promptVersion": "document-review-v1", "provider": "p", "model": "m"}
+        asked = []
+
+        def ai(peer, method, path, body=None, timeout=75):
+            asked.append((method, body))
+            return read if method == "POST" else {}
+
+        with mock.patch.object(ai_views.internal_client, "call", side_effect=Refused(503, "ai-not-released", "AI document review is not released", "Review the document by hand.")):
+            no = self.client.post(at, **OPS)
+            self.assertEqual((no.status_code, no.json()["title"]), (503, "AI document review is not released"))
+        with mock.patch.object(ai_views.internal_client, "call", side_effect=ai):
+            self.assertEqual(self.client.post(at, **OWNER).status_code, 403)
+            self.assertEqual(self.client.post(at, **OPS).status_code, 404)  # still uploading
+            self.client.post(f"/v1/documents/{doc_id}/complete", **OWNER)
+            self.assertEqual(self.client.put(at, {"decision": "accept"}, format="json", **OPS).status_code, 422)
+            made = self.client.post(at, **OPS)
+        self.assertEqual((made.status_code, made.json()["state"], asked[-1][1]["file"]["mediaType"]), (201, "AI_SUGGESTED", "application/pdf"))
+        seen = lambda: self.client.get("/v1/properties/P1/documents", **OWNER).json()["documents"][0].get("aiSummary")  # noqa: E731
+        self.assertIsNone(seen())
+        self.assertEqual(self.client.put(at, {"decision": "maybe"}, format="json", **OPS).status_code, 400)
+        done = self.client.put(at, {"decision": "accept", "fields": [{**read["fields"][0], "value": " Asha Shah "}]}, format="json", **OPS)
+        self.assertEqual((done.status_code, done.json()["fields"][0]["value"], done.json()["reviewedBy"]), (200, "Asha Shah", "Ops One"))
+        self.assertEqual(seen()["reviewedBy"], "Ops One")
+        self.assertIn("aiSummary", OutboxEvent.objects.filter(event_type="DocumentChanged").last().payload["customerView"])
+        self.assertEqual(self.client.put(at, {"decision": "accept"}, format="json", **OPS).status_code, 422)  # decided before
+
+    def test_ai_review_rules(self):
+        from .rules import customer_summary, review_decision_problem
+
+        shared = json.loads(VECTORS.with_name("ai-help.json").read_text())
+        for c in shared["decisions"]:
+            with self.subTest(c["name"]):
+                self.assertEqual(review_decision_problem(c["review"], c["decision"]), c["expected"])
+        for c in shared["summaries"]:
+            self.assertEqual(customer_summary(c["review"]), c["expected"])
+
     def test_relay_publishes_in_order(self):
         self.upload()
         doc_id = self.upload()
@@ -246,9 +289,9 @@ class PrivacyApiTests(TestCase):
         def gather(method, customer_id, suffix="", body=None):
             self.calls.append((method, suffix))
             if method == "POST":
-                return {"property": {"propertiesUnlinked": 1}, "inspection": {"jobsAnonymised": 1}, "evidence": {"unlinked": 0}, "ai": {"unlinked": 1}}
+                return {"property": {"propertiesUnlinked": 1}, "inspection": {"jobsAnonymised": 1}, "evidence": {"unlinked": 0}, "ai": {"unlinked": 1}, "notifications": {"devicesErased": 1}}
             return {"property": {"properties": [{"id": "P1"}], "propertyIds": ["P1"]},
-                    "inspection": {"bookings": [{"id": "JOB-1"}], "payments": [], "jobs": self.jobs}, "evidence": {}, "ai": {}}
+                    "inspection": {"bookings": [{"id": "JOB-1"}], "payments": [], "jobs": self.jobs}, "evidence": {}, "ai": {}, "notifications": {"devices": [{"id": "DEV-1"}]}}
 
         p = mock.patch.object(privacy_views.peers, "gather", gather)
         p.start()
@@ -590,3 +633,23 @@ class ClientErrorTests(TestCase):
         with self.assertNoLogs("document-service.client-errors"):
             for wrong in ({}, [], {**self.REPORT, "app": "other"}, {**self.REPORT, "app": ["figma"]}, {**self.REPORT, "path": "/a?token=1"}, {**self.REPORT, "message": 5}):
                 self.assertEqual(APIClient().post("/v1/client-errors", wrong, format="json").status_code, 204)
+
+
+class InternalClientTests(TestCase):
+    def test_a_refusal_keeps_its_words_and_silence_says_try_again(self):
+        import os
+        import urllib.error
+
+        from . import internal_client as c
+
+        with mock.patch.dict(os.environ, {"SERVICE_URLS": "ai=http://ai:1", "INTERNAL_TOKEN": "t"}):
+            c._breakers.clear()
+            with self.assertRaises(c.Refused) as no:
+                c.call("other", "GET", "/x")
+            self.assertEqual(no.exception.code, "not-configured")
+            body = io.BytesIO(b'{"type": "https://x/problems/ai-not-released", "title": "Not released", "detail": "By hand."}')
+            for error, status, code in ((urllib.error.HTTPError("u", 503, "", {}, body), 503, "ai-not-released"), (urllib.error.HTTPError("u", 403, "", {}, io.BytesIO(b"{}")), 503, "service-unavailable"),
+                                        (urllib.error.URLError("away"), 503, "service-unavailable")):
+                with mock.patch("urllib.request.urlopen", side_effect=error), self.assertRaises(c.Refused) as no:
+                    c.call("ai", "GET", "/internal/ai/document-review")
+                self.assertEqual((no.exception.status, no.exception.code), (status, code))

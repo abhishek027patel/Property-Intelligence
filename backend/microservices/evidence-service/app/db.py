@@ -41,6 +41,8 @@ class Evidence(Base):
     cleared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     """The small JPEG from the phone: objectKey, sizeBytes, sha256, status."""
     thumbnail: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    """Staff-only AI note (photo check). Never changes verification."""
+    ai_note: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     """Two changes at once: the second is refused (StaleDataError) instead of silently winning."""
     version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
@@ -84,7 +86,7 @@ def make_sessionmaker(url: str = DATABASE_URL) -> sessionmaker[Session]:
     # create_all does not add columns to a table that is there already.
     there = {c["name"] for c in inspect(engine).get_columns("evidence")}
     added = {"refusal": "varchar(300)", "upload_id": "varchar(1100)", "joined": "boolean", "cleared_at": "timestamp with time zone",
-             "thumbnail": "json", "version": "integer not null default 1"}
+             "thumbnail": "json", "ai_note": "json", "version": "integer not null default 1"}
     with engine.begin() as db:
         for name, kind in added.items():
             if name not in there:

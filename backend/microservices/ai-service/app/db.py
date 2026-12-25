@@ -86,6 +86,21 @@ class FeatureRow(Base):
     enabled: Mapped[bool] = mapped_column(Boolean)
 
 
+_sessions: sessionmaker[Session] | None = None
+
+
+def sessions() -> sessionmaker[Session]:
+    global _sessions
+    if _sessions is None:
+        _sessions = make_sessionmaker(os.environ.get("DATABASE_URL", "sqlite:///./ai.db"))
+    return _sessions
+
+
+def get_session():
+    with sessions()() as session:
+        yield session
+
+
 def feature_on(session: Session, name: str) -> bool:
     row = session.get(FeatureRow, name)
     return True if row is None else row.enabled

@@ -3,20 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Consumes business events from Kafka and sends customer notifications (SSOT 47, A.23).",
+  "description": "Consumes business events from Kafka and sends customer notifications (SSOT 47, A.23); keeps the phones people sign in on (SSOT 141.5).",
   "engines": { "node": ">=22.6" },
   "scripts": {
     "dev": "node --experimental-strip-types --watch src/server.ts",
-    "start": "node dist/server.js",
+    "start": "node dist/backend/microservices/notification-service/src/server.js",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test \"test/**/*.test.ts\""
   },
   "dependencies": {
-    "kafkajs": "^2.2.4"
+    "kafkajs": "^2.2.4",
+    "pg": "^8.13.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.10",
     "typescript": "7.0.2"
   }
 }

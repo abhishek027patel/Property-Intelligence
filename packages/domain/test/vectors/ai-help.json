@@ -1,0 +1,698 @@
+{
+ "draft": {
+  "propertyTitle": "2 BHK Apartment",
+  "location": "Indore",
+  "inspectedOn": null,
+  "systems": [
+   {
+    "system": "Structure",
+    "coverage": "ASSESSED",
+    "note": ""
+   },
+   {
+    "system": "Electrical",
+    "coverage": null,
+    "note": "Meter room locked"
+   }
+  ],
+  "findings": [
+   {
+    "id": "F-STR-01",
+    "title": "Wall crack",
+    "system": "Structure",
+    "location": "",
+    "severity": "HIGH",
+    "verification": "INSPECTOR_OBSERVED",
+    "summary": "Crack of 2 mm.",
+    "confidenceBasis": ""
+   },
+   {
+    "id": "F-PLB-01",
+    "title": "Tap leak",
+    "system": "Plumbing",
+    "location": "Kitchen",
+    "severity": "LOW",
+    "verification": "INSPECTOR_OBSERVED",
+    "summary": "",
+    "confidenceBasis": "Photo"
+   }
+  ]
+ },
+ "draftLines": [
+  "Property: 2 BHK Apartment, Indore. Inspected on: not recorded.",
+  "System Structure: ASSESSED",
+  "System Electrical: coverage not chosen (Meter room locked)",
+  "Finding F-STR-01 | Wall crack | system Structure | location not recorded | severity HIGH | verification INSPECTOR_OBSERVED | observation: Crack of 2 mm. | evidence: none recorded",
+  "Finding F-PLB-01 | Tap leak | system Plumbing | location Kitchen | severity LOW | verification INSPECTOR_OBSERVED | observation: none recorded | evidence: Photo"
+ ],
+ "reportDrafts": [
+  {
+   "name": "usable",
+   "output": "Here it is:\n{\"decisionSignal\":\" Proceed with one check. \",\"summary\":\"A crack was seen in the living room. The electrical system was not assessed.\",\"nextSteps\":\"Ask a structural engineer.\"}\nDone.",
+   "expected": {
+    "decisionSignal": "Proceed with one check.",
+    "summary": "A crack was seen in the living room. The electrical system was not assessed.",
+    "nextSteps": "Ask a structural engineer.",
+    "findings": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "no JSON",
+   "output": "Sorry, I cannot.",
+   "error": "The model did not return JSON."
+  },
+  {
+   "name": "broken JSON",
+   "output": "{\"a\": }",
+   "error": "The model returned invalid JSON."
+  },
+  {
+   "name": "a claim in the summary",
+   "output": "Here it is:\n{\"decisionSignal\":\" Proceed with one check. \",\"summary\":\"A crack was seen in the living room. The electrical system was not assessed. The flat is structurally safe.\",\"nextSteps\":\"Ask a structural engineer.\"}\nDone.",
+   "error": "The summary says \"structurally safe\", which a report cannot claim."
+  },
+  {
+   "name": "a verified claim",
+   "output": "Here it is:\n{\"decisionSignal\":\"Verified by an engineer.\",\"summary\":\"A crack was seen in the living room. The electrical system was not assessed.\",\"nextSteps\":\"Ask a structural engineer.\"}\nDone.",
+   "error": "The decision signal says \"Verified by an engineer\", which a report cannot claim."
+  },
+  {
+   "name": "too short",
+   "output": "Here it is:\n{\"decisionSignal\":\" Proceed with one check. \",\"summary\":\"Fine.\",\"nextSteps\":\"Ask a structural engineer.\"}\nDone.",
+   "error": "The model left out the decision signal, summary or next steps."
+  },
+  {
+   "name": "findings kept and dropped",
+   "output": "Here it is:\n{\"decisionSignal\":\" Proceed with one check. \",\"summary\":\"A crack was seen in the living room. The electrical system was not assessed.\",\"nextSteps\":\"Ask a structural engineer.\",\"warnings\":[\"Look at page 2\",{}],\"findings\":[{\"id\":\"F-STR-01\",\"summary\":\"Crack.\",\"recommendation\":\"Engineer.\",\"confidenceBasis\":4},{\"id\":\"F-STR-01\",\"summary\":\"Again\"},{\"id\":\"F-NOPE\"},{\"summary\":\"no id\"},[],null,{\"id\":\"F-PLB-01\",\"summary\":\"No problems were found.\",\"recommendation\":\"It is guaranteed.\"}]}\nDone.",
+   "expected": {
+    "decisionSignal": "Proceed with one check.",
+    "summary": "A crack was seen in the living room. The electrical system was not assessed.",
+    "nextSteps": "Ask a structural engineer.",
+    "findings": [
+     {
+      "id": "F-STR-01",
+      "summary": "Crack.",
+      "recommendation": "Engineer.",
+      "confidenceBasis": ""
+     }
+    ],
+    "warnings": [
+     "Look at page 2",
+     "Ignored a suggestion for an unknown finding (F-NOPE).",
+     "Ignored a suggestion for an unknown finding (no id).",
+     "Ignored a suggestion for an unknown finding (no id).",
+     "Ignored the suggestion for F-PLB-01: it says \"guaranteed\"."
+    ]
+   }
+  }
+ ],
+ "photoNotes": [
+  {
+   "name": "usable",
+   "output": "Here it is:\n{\"description\":\"A thin crack above the door.\",\"matchesItem\":\"yes\",\"quality\":\"usable\",\"visibleConcerns\":[\"Crack\",5,\" \",\"Damage caused by water\",\"a\",\"b\",\"c\",\"d\",\"e\"]}\nDone.",
+   "expected": {
+    "description": "A thin crack above the door.",
+    "matchesItem": "yes",
+    "quality": "usable",
+    "visibleConcerns": [
+     "Crack",
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "warnings": [
+     "Ignored a concern that says \"caused by\"."
+    ]
+   }
+  },
+  {
+   "name": "a cause",
+   "output": "Here it is:\n{\"description\":\"Damp due to a leaking pipe.\",\"matchesItem\":\"yes\",\"quality\":\"usable\",\"visibleConcerns\":[\"Crack\",5,\" \",\"Damage caused by water\",\"a\",\"b\",\"c\",\"d\",\"e\"]}\nDone.",
+   "error": "The description says \"due to\": a photo note describes what is visible only."
+  },
+  {
+   "name": "reassurance",
+   "output": "Here it is:\n{\"description\":\"There is no damage here.\",\"matchesItem\":\"yes\",\"quality\":\"usable\",\"visibleConcerns\":[\"Crack\",5,\" \",\"Damage caused by water\",\"a\",\"b\",\"c\",\"d\",\"e\"]}\nDone.",
+   "error": "The description says \"no damage\": a photo note describes what is visible only."
+  },
+  {
+   "name": "no description",
+   "output": "Here it is:\n{\"description\":\"Crack\",\"matchesItem\":\"yes\",\"quality\":\"usable\",\"visibleConcerns\":[\"Crack\",5,\" \",\"Damage caused by water\",\"a\",\"b\",\"c\",\"d\",\"e\"]}\nDone.",
+   "error": "The model gave no description."
+  },
+  {
+   "name": "another word",
+   "output": "Here it is:\n{\"description\":\"A thin crack above the door.\",\"matchesItem\":\"yes\",\"quality\":\"good\",\"visibleConcerns\":[\"Crack\",5,\" \",\"Damage caused by water\",\"a\",\"b\",\"c\",\"d\",\"e\"]}\nDone.",
+   "error": "The model did not say whether the photo fits the item and is usable."
+  }
+ ],
+ "documentReviews": [
+  {
+   "name": "usable",
+   "type": "Sale deed",
+   "output": "Here it is:\n{\"summary\":\"The deed records the sale of a flat in Indore in 2019.\",\"fields\":[{\"key\":\"seller\",\"value\":\" A. Shah \",\"page\":1,\"quote\":\"sold by A. Shah\"}],\"warnings\":[\"Page 3 is blurred\",7]}\nDone.",
+   "expected": {
+    "summary": "The deed records the sale of a flat in Indore in 2019.",
+    "fields": [
+     {
+      "key": "seller",
+      "label": "Seller",
+      "value": "A. Shah",
+      "page": 1,
+      "quote": "sold by A. Shah"
+     }
+    ],
+    "warnings": [
+     "Page 3 is blurred"
+    ]
+   }
+  },
+  {
+   "name": "a title claim",
+   "type": "Sale deed",
+   "output": "Here it is:\n{\"summary\":\"The title of this flat is clear and the sale is recorded.\",\"fields\":[{\"key\":\"seller\",\"value\":\" A. Shah \",\"page\":1,\"quote\":\"sold by A. Shah\"}],\"warnings\":[\"Page 3 is blurred\",7]}\nDone.",
+   "error": "The summary makes a claim a document review cannot make: \"title of this flat is clear\"."
+  },
+  {
+   "name": "marketable",
+   "type": "Sale deed",
+   "output": "Here it is:\n{\"summary\":\"It shows a clear and marketable title for the flat.\",\"fields\":[{\"key\":\"seller\",\"value\":\" A. Shah \",\"page\":1,\"quote\":\"sold by A. Shah\"}],\"warnings\":[\"Page 3 is blurred\",7]}\nDone.",
+   "error": "The summary makes a claim a document review cannot make: \"clear and marketable title\"."
+  },
+  {
+   "name": "no summary",
+   "type": "Sale deed",
+   "output": "Here it is:\n{\"fields\":[]}\nDone.",
+   "error": "The model returned no usable summary."
+  },
+  {
+   "name": "details kept and dropped",
+   "type": "Sale deed",
+   "output": "Here it is:\n{\"summary\":\"The deed records the sale of a flat in Indore in 2019.\",\"fields\":[{\"key\":\"seller\",\"value\":\"A\",\"page\":1.5,\"quote\":\"A\"},{\"key\":\"seller\",\"value\":\"B\",\"page\":1,\"quote\":\"B\"},{\"key\":\"buyer\",\"value\":\"C\",\"quote\":\"\"},{\"key\":\"colour\",\"value\":\"x\",\"quote\":\"x\"},{\"value\":\"x\"},{\"key\":null},\"text\",{\"key\":\"area\",\"value\":\"900 sq ft\",\"page\":2,\"quote\":\"900 sq ft\"},{\"key\":\"consideration\",\"value\":\"5\",\"page\":0,\"quote\":\"5\"}],\"warnings\":[\"Page 3 is blurred\",7]}\nDone.",
+   "expected": {
+    "summary": "The deed records the sale of a flat in Indore in 2019.",
+    "fields": [
+     {
+      "key": "seller",
+      "label": "Seller",
+      "value": "A",
+      "page": null,
+      "quote": "A"
+     },
+     {
+      "key": "area",
+      "label": "Area",
+      "value": "900 sq ft",
+      "page": 2,
+      "quote": "900 sq ft"
+     },
+     {
+      "key": "consideration",
+      "label": "Sale amount",
+      "value": "5",
+      "page": null,
+      "quote": "5"
+     }
+    ],
+    "warnings": [
+     "Page 3 is blurred",
+     "Ignored \"Buyer\": no exact words from the document were given.",
+     "Ignored a detail this document type does not use (colour).",
+     "Ignored a detail this document type does not use (undefined).",
+     "Ignored a detail this document type does not use (null)."
+    ]
+   }
+  }
+ ],
+ "workspace": {
+  "property": {
+   "id": "P1",
+   "title": "2 BHK",
+   "location": "Indore"
+  },
+  "report": {
+   "confidence": {
+    "band": "MEDIUM",
+    "basis": "5 of 6 systems"
+   },
+   "systems": [
+    {
+     "system": "Electrical",
+     "coverage": "NOT_ASSESSED",
+     "note": "Locked"
+    },
+    {
+     "system": "Structure",
+     "coverage": "ASSESSED",
+     "note": ""
+    }
+   ],
+   "findings": [
+    {
+     "id": "F-014",
+     "severity": "HIGH",
+     "verification": "INSPECTOR_OBSERVED",
+     "issue": "ISSUE_IDENTIFIED",
+     "title": "Damp wall",
+     "summary": "Reading 28.4% on the north wall."
+    }
+   ]
+  },
+  "records": {
+   "costs": {
+    "lines": [
+     {
+      "label": "Damp repair",
+      "range": {
+       "min": 15000,
+       "max": 28000
+      },
+      "source": "PLATFORM_ESTIMATE"
+     }
+    ]
+   },
+   "documents": [
+    {
+     "id": "DOC-014",
+     "type": "Sale deed",
+     "status": "UPLOADED"
+    }
+   ]
+  }
+ },
+ "contexts": [
+  {
+   "question": "Is there damp?",
+   "expected": "Property P1: 2 BHK, Indore.\nReport confidence: MEDIUM (5 of 6 systems).\nSystem Electrical: NOT_ASSESSED (Locked)\nSystem Structure: ASSESSED\nFinding F-014 [HIGH, INSPECTOR_OBSERVED, ISSUE_IDENTIFIED]: Damp wall — Reading 28.4% on the north wall."
+  },
+  {
+   "question": "What does the repair cost?",
+   "expected": "Property P1: 2 BHK, Indore.\nReport confidence: MEDIUM (5 of 6 systems).\nSystem Electrical: NOT_ASSESSED (Locked)\nSystem Structure: ASSESSED\nFinding F-014 [HIGH, INSPECTOR_OBSERVED, ISSUE_IDENTIFIED]: Damp wall — Reading 28.4% on the north wall.\nCost Damp repair: ₹15000–₹28000 (PLATFORM_ESTIMATE, an estimate)"
+  },
+  {
+   "question": "Who is the owner by the deed?",
+   "expected": "Property P1: 2 BHK, Indore.\nReport confidence: MEDIUM (5 of 6 systems).\nSystem Electrical: NOT_ASSESSED (Locked)\nSystem Structure: ASSESSED\nFinding F-014 [HIGH, INSPECTOR_OBSERVED, ISSUE_IDENTIFIED]: Damp wall — Reading 28.4% on the north wall.\nDocument DOC-014 Sale deed: UPLOADED"
+  }
+ ],
+ "answers": [
+  {
+   "name": "with a record",
+   "output": "There is damp on the north wall (F-014).\nAsk an engineer.",
+   "question": "Is there damp?",
+   "expected": {
+    "headline": "There is damp on the north wall (F-014).",
+    "body": "There is damp on the north wall (F-014).\nAsk an engineer.",
+    "citations": [
+     {
+      "id": "F-014",
+      "label": "Damp wall",
+      "findingId": "F-014"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an unknown record",
+   "output": "See F-999 for the damp wall.",
+   "question": "Is there damp?",
+   "error": "The answer names records that do not exist: F-999."
+  },
+  {
+   "name": "an invented figure",
+   "output": "It costs ₹50,000 to repair.",
+   "question": "What does the repair cost?",
+   "error": "The answer has figures that are not in the records: 50000."
+  },
+  {
+   "name": "a figure from the records",
+   "output": "Between ₹15,000 and ₹28000, an estimate.",
+   "question": "What does the repair cost?",
+   "expected": {
+    "headline": "Between ₹15,000 and ₹28000, an estimate.",
+    "body": "Between ₹15,000 and ₹28000, an estimate.",
+    "citations": []
+   }
+  },
+  {
+   "name": "safe",
+   "output": "The building is safe. Buy it.",
+   "question": "Is it safe?",
+   "error": "The answer says \"is safe\", which nobody may claim."
+  },
+  {
+   "name": "a refusal, not a claim",
+   "output": "I cannot say that the title is clear. Ask a lawyer about DOC-014.",
+   "question": "Is the title clear?",
+   "expected": {
+    "headline": "I cannot say that the title is clear. Ask a lawyer about DOC-014.",
+    "body": "I cannot say that the title is clear. Ask a lawyer about DOC-014.",
+    "citations": [
+     {
+      "id": "DOC-014",
+      "label": "Sale deed"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a document nobody asked about",
+   "output": "See DOC-014 for the rest.",
+   "question": "Is there damp?",
+   "expected": {
+    "headline": "See DOC-014 for the rest.",
+    "body": "See DOC-014 for the rest.",
+    "citations": [
+     {
+      "id": "DOC-014",
+      "label": "Sale deed"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a loan",
+   "output": "You are eligible for a home loan.",
+   "question": "Can I get a loan?",
+   "error": "The answer says \"eligible for a home loan\", which nobody may claim."
+  },
+  {
+   "name": "nothing",
+   "output": " ok ",
+   "question": "Is there damp?",
+   "error": "The model gave no answer."
+  },
+  {
+   "name": "a denial in another sentence",
+   "output": "I cannot see the roof. The flat is certified.",
+   "question": "Is the roof fine?",
+   "error": "The answer says \"certified\", which nobody may claim."
+  }
+ ],
+ "decisions": [
+  {
+   "name": "nothing to decide",
+   "review": null,
+   "decision": {
+    "decision": "accept"
+   },
+   "expected": "There is no AI review for this document yet."
+  },
+  {
+   "name": "accepted",
+   "review": {
+    "state": "AI_SUGGESTED",
+    "promptVersion": "v1",
+    "provider": "p",
+    "model": "m",
+    "createdAt": "2026-12-26T00:00:00.000Z",
+    "summary": "The deed records a sale in 2019.",
+    "fields": [
+     {
+      "key": "seller",
+      "label": "Seller",
+      "value": "A. Shah",
+      "page": 1,
+      "quote": "sold by A. Shah"
+     }
+    ],
+    "warnings": [],
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "reviewNote": null
+   },
+   "decision": {
+    "decision": "accept"
+   },
+   "expected": null
+  },
+  {
+   "name": "rejected without a reason",
+   "review": {
+    "state": "AI_SUGGESTED",
+    "promptVersion": "v1",
+    "provider": "p",
+    "model": "m",
+    "createdAt": "2026-12-26T00:00:00.000Z",
+    "summary": "The deed records a sale in 2019.",
+    "fields": [
+     {
+      "key": "seller",
+      "label": "Seller",
+      "value": "A. Shah",
+      "page": 1,
+      "quote": "sold by A. Shah"
+     }
+    ],
+    "warnings": [],
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "reviewNote": null
+   },
+   "decision": {
+    "decision": "reject",
+    "note": " no "
+   },
+   "expected": "Say briefly why the suggestion is rejected."
+  },
+  {
+   "name": "rejected",
+   "review": {
+    "state": "AI_SUGGESTED",
+    "promptVersion": "v1",
+    "provider": "p",
+    "model": "m",
+    "createdAt": "2026-12-26T00:00:00.000Z",
+    "summary": "The deed records a sale in 2019.",
+    "fields": [
+     {
+      "key": "seller",
+      "label": "Seller",
+      "value": "A. Shah",
+      "page": 1,
+      "quote": "sold by A. Shah"
+     }
+    ],
+    "warnings": [],
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "reviewNote": null
+   },
+   "decision": {
+    "decision": "reject",
+    "note": "Wrong page"
+   },
+   "expected": null
+  },
+  {
+   "name": "decided before",
+   "review": {
+    "state": "REVIEWED",
+    "promptVersion": "v1",
+    "provider": "p",
+    "model": "m",
+    "createdAt": "2026-12-26T00:00:00.000Z",
+    "summary": "The deed records a sale in 2019.",
+    "fields": [
+     {
+      "key": "seller",
+      "label": "Seller",
+      "value": "A. Shah",
+      "page": 1,
+      "quote": "sold by A. Shah"
+     }
+    ],
+    "warnings": [],
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "reviewNote": null
+   },
+   "decision": {
+    "decision": "reject",
+    "note": "Wrong page"
+   },
+   "expected": "This review has already been decided. Prepare a new one to change it."
+  },
+  {
+   "name": "a short summary",
+   "review": {
+    "state": "AI_SUGGESTED",
+    "promptVersion": "v1",
+    "provider": "p",
+    "model": "m",
+    "createdAt": "2026-12-26T00:00:00.000Z",
+    "summary": "The deed records a sale in 2019.",
+    "fields": [
+     {
+      "key": "seller",
+      "label": "Seller",
+      "value": "A. Shah",
+      "page": 1,
+      "quote": "sold by A. Shah"
+     }
+    ],
+    "warnings": [],
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "reviewNote": null
+   },
+   "decision": {
+    "decision": "accept",
+    "summary": "Short."
+   },
+   "expected": "The summary is too short."
+  },
+  {
+   "name": "a claim",
+   "review": {
+    "state": "AI_SUGGESTED",
+    "promptVersion": "v1",
+    "provider": "p",
+    "model": "m",
+    "createdAt": "2026-12-26T00:00:00.000Z",
+    "summary": "The deed records a sale in 2019.",
+    "fields": [
+     {
+      "key": "seller",
+      "label": "Seller",
+      "value": "A. Shah",
+      "page": 1,
+      "quote": "sold by A. Shah"
+     }
+    ],
+    "warnings": [],
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "reviewNote": null
+   },
+   "decision": {
+    "decision": "accept",
+    "summary": "The sale is legally valid as recorded here."
+   },
+   "expected": "The summary cannot say \"legally valid\": a document review is not a legal title guarantee."
+  },
+  {
+   "name": "an empty detail",
+   "review": {
+    "state": "AI_SUGGESTED",
+    "promptVersion": "v1",
+    "provider": "p",
+    "model": "m",
+    "createdAt": "2026-12-26T00:00:00.000Z",
+    "summary": "The deed records a sale in 2019.",
+    "fields": [
+     {
+      "key": "seller",
+      "label": "Seller",
+      "value": "A. Shah",
+      "page": 1,
+      "quote": "sold by A. Shah"
+     }
+    ],
+    "warnings": [],
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "reviewNote": null
+   },
+   "decision": {
+    "decision": "accept",
+    "fields": [
+     {
+      "key": "seller",
+      "label": "Seller",
+      "value": "  ",
+      "page": 1,
+      "quote": "sold by A. Shah"
+     }
+    ]
+   },
+   "expected": "\"Seller\" is empty. Remove it or fill it in."
+  }
+ ],
+ "summaries": [
+  {
+   "review": {
+    "state": "AI_SUGGESTED",
+    "promptVersion": "v1",
+    "provider": "p",
+    "model": "m",
+    "createdAt": "2026-12-26T00:00:00.000Z",
+    "summary": "The deed records a sale in 2019.",
+    "fields": [
+     {
+      "key": "seller",
+      "label": "Seller",
+      "value": "A. Shah",
+      "page": 1,
+      "quote": "sold by A. Shah"
+     }
+    ],
+    "warnings": [],
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "reviewNote": null
+   },
+   "expected": null
+  },
+  {
+   "review": {
+    "state": "REJECTED",
+    "promptVersion": "v1",
+    "provider": "p",
+    "model": "m",
+    "createdAt": "2026-12-26T00:00:00.000Z",
+    "summary": "The deed records a sale in 2019.",
+    "fields": [
+     {
+      "key": "seller",
+      "label": "Seller",
+      "value": "A. Shah",
+      "page": 1,
+      "quote": "sold by A. Shah"
+     }
+    ],
+    "warnings": [],
+    "reviewedBy": "QA",
+    "reviewedAt": null,
+    "reviewNote": null
+   },
+   "expected": null
+  },
+  {
+   "review": {
+    "state": "REVIEWED",
+    "promptVersion": "v1",
+    "provider": "p",
+    "model": "m",
+    "createdAt": "2026-12-26T00:00:00.000Z",
+    "summary": "The deed records a sale in 2019.",
+    "fields": [
+     {
+      "key": "seller",
+      "label": "Seller",
+      "value": "A. Shah",
+      "page": 1,
+      "quote": "sold by A. Shah"
+     }
+    ],
+    "warnings": [],
+    "reviewedBy": "Asha",
+    "reviewedAt": null,
+    "reviewNote": null
+   },
+   "expected": {
+    "summary": "The deed records a sale in 2019.",
+    "fields": [
+     {
+      "label": "Seller",
+      "value": "A. Shah",
+      "page": 1
+     }
+    ],
+    "reviewedBy": "Asha",
+    "label": "Prepared with AI from the document and checked by our team. This is not a legal title review."
+   }
+  }
+ ]
+}

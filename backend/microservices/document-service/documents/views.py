@@ -16,6 +16,7 @@ from .actor import Actor, actor_from
 from .audit import describe
 from .domain_data import DOCUMENT_TYPES
 from .events import document_changed
+from .internal_client import Refused
 from .models import Document, PropertyView
 from .problems import field_errors, problem
 from .rules import STATUSES, missing_documents, status_change_problem, to_property_document
@@ -56,6 +57,8 @@ def handled(view):
             return view(request, actor, *args, **kwargs)
         except Problem as e:
             return problem(e.status, e.code, e.title, e.detail, e.errors, request)
+        except Refused as e:
+            return problem(e.status, e.code, e.title, e.detail, request=request)
         except StorageNotConfigured:
             return problem(503, "storage-not-configured", "Object storage is not configured", request=request)
         except StorageError as e:
