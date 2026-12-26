@@ -28,6 +28,12 @@ test("a booking goes there and back whole, and its copies say the same", () => {
   assert.deepEqual(rows.slice(1).map((r) => [r.db, r.table, r.row.status]), [["property", "job_view", "SCHEDULED"], ["documents", "documents_jobview", "SCHEDULED"], ["evidence", "job_view", "SCHEDULED"]]);
 });
 
+test("a moment that a Java service wrote as a number comes back as text", () => {
+  const { row } = kind("operations.jobs").out({ id: "JOB-1", version: 1, data: job, updated_at: "" }, facts)[0]!;
+  const back = kind("operations.jobs").back({ ...row, audit: [{ at: 1798303139.0336497, actor: "Ops", action: "Payment recorded" }], returned: { at: 1798303139, reason: "Blurred" } });
+  assert.deepEqual([back.audit, back.returned], [[{ at: "2026-12-26T16:38:59.033Z", actor: "Ops", action: "Payment recorded" }], { at: "2026-12-26T16:38:59.000Z", reason: "Blurred" }]);
+});
+
 test("a field without a place is found, and named without its content", () => {
   const more = { ...job, secretWish: "a lift" }, k = kind("operations.jobs");
   const again = k.back(k.out({ id: "JOB-1", version: 1, data: more, updated_at: "" }, facts)[0]!.row);

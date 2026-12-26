@@ -15,13 +15,19 @@ export type Facts = { customerNames: Map<string, string>; pinned: Map<string, { 
 
 const iso = (v: unknown) => (v === null || v === undefined ? null : new Date(String(v)).toISOString());
 const day = (v: unknown) => (v === null || v === undefined ? null : String(v).slice(0, 10));
+/** The Java services write a moment inside JSON as seconds since 1970; the monolith and our apps read it as text. */
+function moments(v: unknown, key = ""): unknown {
+  if (Array.isArray(v)) return v.map((x) => moments(x, key));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, moments(x, k)]));
+  return typeof v === "number" && /^at$|At$/.test(key) ? new Date(Math.floor(v * 1000)).toISOString() : v;
+}
 /** Leaves out what is not there, as the monolith does. */
 const some = (o: Json) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined));
 const row = (db: Service, table: string, key: string, r: Json): Row => ({ db, table, key, row: r });
 
 /** A record kept as it is, with columns beside it to look for. */
 function body(from: string, db: Service, table: string, columns: (d: Json, s: Stored) => Json, copies: (d: Json, s: Stored, f: Facts) => Row[] = () => []): Kind {
-  return { from, own: { db, table }, id: "id", out: (s, f) => [row(db, table, "id", { id: s.id, body: s.data, ...columns(s.data, s) }), ...copies(s.data, s, f)], back: (r) => r.body as Json };
+  return { from, own: { db, table }, id: "id", out: (s, f) => [row(db, table, "id", { id: s.id, body: s.data, ...columns(s.data, s) }), ...copies(s.data, s, f)], back: (r) => moments(r.body) as Json };
 }
 /** The same table on both sides: services that run the monolith's own modules. */
 const same = (table: string, db: Service, to = table): Kind => ({ from: table, own: { db, table: to }, id: "id", out: (s) => [row(db, to, "id", { ...s })], back: (r) => r.data as Json });
@@ -88,15 +94,15 @@ export const KINDS: Kind[] = [
     },
     back: (r) => ({
       id: r.id, propertyId: r.property_id, propertyTitle: r.property_title, city: r.city, customerName: r.customer_name, product: r.product, priceInr: r.price_inr, payment: r.payment, status: r.status,
-      requestedAt: iso(r.requested_at), scheduledAt: iso(r.scheduled_at), inspectorId: r.inspector_id, customerNotes: r.customer_notes, internalNotes: r.internal_notes, qa: r.qa, audit: r.audit,
+      requestedAt: iso(r.requested_at), scheduledAt: iso(r.scheduled_at), inspectorId: r.inspector_id, customerNotes: r.customer_notes, internalNotes: r.internal_notes, qa: r.qa, audit: moments(r.audit),
       ...some({ customerId: r.customer_id }), customerEmail: r.customer_email, customerPhone: r.customer_phone, whatsappOptIn: r.whatsapp_opt_in, accessContact: r.access_contact,
       ...some({ listPriceInr: r.list_price_inr }), discountInr: r.discount_inr, offer: r.offer_id === null ? null : { id: r.offer_id, label: r.offer_label, code: r.offer_code },
-      ...some({ returned: r.returned, paymentReview: r.payment_review, paymentLink: r.payment_link_id === null ? null : { id: r.payment_link_id, url: r.payment_link_url, expiresAt: iso(r.payment_link_expires_at) } }),
+      ...some({ returned: moments(r.returned), paymentReview: moments(r.payment_review), paymentLink: r.payment_link_id === null ? null : { id: r.payment_link_id, url: r.payment_link_url, expiresAt: iso(r.payment_link_expires_at) } }),
     }),
   },
   {
     from: "inspection.drafts", own: { db: "inspection", table: "drafts" }, id: "job_id",
-    out: (s) => [row("inspection", "drafts", "job_id", { job_id: s.id, body: s.data, version: java(s) })], back: (r) => r.body as Json,
+    out: (s) => [row("inspection", "drafts", "job_id", { job_id: s.id, body: s.data, version: java(s) })], back: (r) => moments(r.body) as Json,
   },
   body("inspection.checklists", "inspection", "checklists", (d, s) => ({ family: d.family, status: d.status, record_version: java(s) })),
   {
@@ -105,7 +111,7 @@ export const KINDS: Kind[] = [
       job_id: s.id, current: d.current, versions: d.versions, corrections: d.corrections ?? [], correction_waiting: d.correctionWaiting ?? false, last_correction_at: d.lastCorrectionAt ?? null, revision: d.revision ?? null,
       corrected: d.corrected ?? [], record_version: s.version - 1,
     })],
-    back: (r) => ({ current: r.current, versions: r.versions, corrections: r.corrections, correctionWaiting: r.correction_waiting, corrected: r.corrected, ...some({ lastCorrectionAt: r.last_correction_at, revision: r.revision }) }),
+    back: (r) => moments({ current: r.current, versions: r.versions, corrections: r.corrections, correctionWaiting: r.correction_waiting, corrected: r.corrected, ...some({ lastCorrectionAt: r.last_correction_at, revision: r.revision }) }) as Json,
   },
   {
     from: "inspectors.profiles", own: { db: "inspection", table: "inspectors" }, id: "id",
