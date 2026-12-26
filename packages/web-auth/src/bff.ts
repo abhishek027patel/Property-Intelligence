@@ -73,14 +73,25 @@ function claims(jwt: string): Record<string, unknown> {
     return {};
   }
 }
+/** A place on this site only. Judged by the address a browser makes of it: browsers drop tabs and turn "\" into "/". */
 function safePath(path: string | null): string {
-  return path && path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\") ? path : "/";
+  const here = "http://here.invalid";
+  if (!path?.startsWith("/") || !URL.canParse(path, here)) return "/";
+  const url = new URL(path, here);
+  const clean = url.pathname + url.search + url.hash;
+  return url.origin === here && !clean.startsWith("//") ? clean : "/";
 }
 function parseCookies(header: string | null): Map<string, string> {
   const map = new Map<string, string>();
   for (const part of (header ?? "").split(";")) {
     const i = part.indexOf("=");
-    if (i > 0) map.set(part.slice(0, i).trim(), decodeURIComponent(part.slice(i + 1).trim()));
+    if (i <= 0) continue;
+    const value = part.slice(i + 1).trim();
+    try {
+      map.set(part.slice(0, i).trim(), decodeURIComponent(value));
+    } catch {
+      map.set(part.slice(0, i).trim(), value); // another tool's cookie, such as "50%"
+    }
   }
   return map;
 }

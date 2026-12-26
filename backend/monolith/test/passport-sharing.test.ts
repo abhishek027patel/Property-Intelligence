@@ -10,6 +10,8 @@ import { createApp, memoryStores, seedSampleData } from "../src/app.ts";
 import type { Config } from "../src/config.ts";
 import { createIntegrations } from "../src/platform/integrations.ts";
 import type { PropertyWorkspace } from "../src/domain/property.ts";
+import { OidcVerifier } from "../src/modules/identity/oidc.ts";
+import { fakeIssuer } from "./helpers/fake-issuer.ts";
 import type { SharedPassportView } from "../src/domain/passport-sharing.ts";
 
 process.env.NODE_ENV = "test";
@@ -123,4 +125,24 @@ test("owners ask for corrections; staff decide; an accepted correction shows on 
   assert.match(e.corrections[0].text, /March 2024/);
   const mine = await call("GET", `/v1/properties/${propertyId}/passport/corrections`, "customer", owner);
   assert.equal(mine.body[0].status, "ACCEPTED");
+});
+
+test("with real sign-in on, a shared link opens without an account and everything else needs one", async () => {
+  const owner = "cust-real-sign-in";
+  const { propertyId } = await propertyWithReport(owner);
+  const made = await call("POST", `/v1/properties/${propertyId}/passport/shares`, "customer", owner, { recipientName: "Bank", relationship: "Lender", scope: "PASSPORT", includeDocuments: false, days: 7, consent: true });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const issuer = "http://kc.test/realms/pi-customers", kc = fakeIssuer(issuer);
+  const { app } = createApp({ ...config, authMode: "oidc", oidc: { ...config.oidc, customerIssuer: issuer } }, stores, createIntegrations(config), { verifiers: { staff: null, customer: new OidcVerifier({ issuer, audience: "pi-api", fetcher: kc.fetcher }) } });
+  const srv = app.listen(0);
+  try {
+    await new Promise((resolve) => srv.once("listening", resolve));
+    const at = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/v1`;
+    assert.equal((await fetch(`${at}/shared/passport/${tokenOf(made.body.url)}`)).status, 200);
+    assert.equal((await fetch(`${at}/shared/passport/${"x".repeat(43)}`)).status, 404);
+    assert.equal((await fetch(`${at}/properties/${propertyId}/passport/shares`)).status, 401);
+    assert.equal((await fetch(`${at}/properties/${propertyId}`)).status, 401);
+  } finally {
+    srv.close();
+  }
 });

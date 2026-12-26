@@ -1065,3 +1065,7 @@ An independent review and a recheck found 23 problems (ISS-035 to ISS-057). Fixe
 - ✅ **An inspection can no longer be erased by a second device** (ISS-037). A device says which server copy its draft was made from (`If-Match`), and the server refuses any other. Clocks no longer decide. Both apps begin with the server's copy and never send an untouched one. When the two really differ, the inspector chooses.
 - ✅ **The phone app can submit** (ISS-042). A draft with a check-in starts the inspection, also when it was made offline.
 - ✅ **One way to submit** (ISS-038): the general job action no longer goes around the completeness and photo checks.
+- ✅ **Shared Passport links open without an account** when real sign-in is on (ISS-043). Tested with sign-in on; before, only the development mode was tested.
+- ✅ **Sign-in stays on our site** whatever return address is given (ISS-039), another tool's damaged cookie no longer breaks it (ISS-040), and its test no longer fails by chance (ISS-041).
+- ✅ **Kubernetes: the web apps can reach their Keycloak** (ISS-044). Labels and network rules did not match; CI now checks that every rule and service finds a pod. Still not tried on a real cluster.
+- ✅ **A long database change can finish** (ISS-056): the 15-second limit for requests no longer applies to it, and the API gets 15 minutes to start.
