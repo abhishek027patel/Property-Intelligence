@@ -1,6 +1,6 @@
 # The switch to the microservices, and the way back
 
-**Not decided. The monolith serves users.** The owner wants the services checked, not switched on (26 Dec 2026). This page says how a switch would go; CI rehearses it on every change to a backend (`backend/microservices/compare/rehearse.mjs`), with test data only.
+**Not decided. The monolith serves users.** The owner wants the services checked, not switched on (26 Dec 2026). This page says how a switch would go; CI rehearses it on every change to a backend (`node backend/microservices/compare/compare.mjs --rehearse`), with test data only.
 
 ## What moves
 

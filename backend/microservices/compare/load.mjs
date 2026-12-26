@@ -3,9 +3,6 @@
 // It adds homes, so it is for local copies and staging only: another address is refused unless LOAD_TEST_HOST names it.
 // The callers are development headers (AUTH_MODE=dev-header) and RATE_LIMITS=off, or the limits are what gets measured.
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 const targets = process.argv.slice(2), USERS = Number(process.env.USERS ?? 50), SECONDS = Number(process.env.SECONDS ?? 30);
 if (!targets.length) throw new Error("Say which address to test.");
@@ -63,8 +60,5 @@ for (const r of results) {
   lines.push("", `## ${r.base}`, "", "| | Requests | Half within | 95% within |", "|---|---|---|---|", ...r.operations.map((o) => `| ${o.name} | ${o.requests} | ${o.p50} ms | ${o.p95} ms |`));
   if (r.examples.length) lines.push("", `Failed, for example: ${r.examples.join("; ")}`);
 }
-const out = join(dirname(fileURLToPath(import.meta.url)), "results");
-mkdirSync(out, { recursive: true });
-writeFileSync(join(out, "load.md"), `${lines.join("\n")}\n`);
 console.log(lines.join("\n"));
 if (results.some((r) => r.failed)) process.exitCode = 1;
