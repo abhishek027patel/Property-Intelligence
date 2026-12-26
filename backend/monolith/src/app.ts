@@ -5,7 +5,7 @@ import type { OpsJob } from "./domain/operations.ts";
 import type { PropertyWorkspace } from "./domain/property.ts";
 import type { InspectorProfile } from "./domain/inspectors.ts";
 import { reportCorrectionsRouter } from "./modules/reports/corrections-module.ts";
-import { authenticate, correlationId, cors, errorHandler, notFoundHandler, requestLog, securityHeaders } from "./http/middleware.ts";
+import { type Actor, authenticate, correlationId, cors, errorHandler, notFoundHandler, requestLog, securityHeaders } from "./http/middleware.ts";
 import { evidenceRouter, type EvidenceRecord } from "./modules/evidence/evidence-module.ts";
 import { inspectionRouter, toRulesDraft } from "./modules/inspection/inspection-module.ts";
 import { inspectionCorrection, reportFindingsFromInspection } from "./domain/inspection-handoff.ts";
@@ -46,6 +46,8 @@ import { auditWrites, registerAuditCheck, MemoryAuditLog, PgAuditLog, type Audit
 import { EventBus, KafkaPublisherNotConfigured, NoopPublisher } from "./platform/events.ts";
 import { idempotency, type IdempotencyStore } from "./http/idempotency.ts";
 import { recordAiCall, recordDatabases, recordDomainEvent } from "./platform/metrics.ts";
+import type { Account, ArchivedPerson } from "./domain/accounts.ts";
+import { accountsRouter, createAccounts, type Accounts } from "./modules/accounts/accounts-module.ts";
 import type { ConsentRecord, DeletionRequest } from "./domain/privacy.ts";
 import { consentGate, privacyRouter } from "./modules/privacy/privacy-module.ts";
 import type { Integrations } from "./platform/integrations.ts";
@@ -120,6 +122,8 @@ export type Stores = {
   products: AggregateStore<Product>;
   consents: AggregateStore<ConsentRecord>;
   deletionRequests: AggregateStore<DeletionRequest>;
+  accounts: AggregateStore<Account>;
+  archive: AggregateStore<ArchivedPerson>;
 } & VendorStores;
 
 export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryAuditLog } {
@@ -151,6 +155,8 @@ export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryA
     products: new MemoryStore(outbox),
     consents: new MemoryStore(outbox),
     deletionRequests: new MemoryStore(outbox),
+    accounts: new MemoryStore(outbox),
+    archive: new MemoryStore(outbox),
     vendors: new MemoryStore(outbox),
     quoteRequests: new MemoryStore(outbox),
     quotes: new MemoryStore(outbox),
@@ -197,6 +203,8 @@ export function postgresStores(db: Databases): Stores {
     products: new PgStore(at("catalog"), "catalog.products"),
     consents: new PgStore(at("privacy"), "privacy.consents"),
     deletionRequests: new PgStore(at("privacy"), "privacy.deletion_requests"),
+    accounts: new PgStore(at("privacy"), "privacy.accounts"),
+    archive: new PgStore(at("privacy"), "privacy.archive"),
     vendors: new PgStore(at("partners"), "partners.vendors"),
     quoteRequests: new PgStore(at("partners"), "partners.quote_requests"),
     quotes: new PgStore(at("partners"), "partners.quotes"),
@@ -282,7 +290,7 @@ export function createApp(
   stores: Stores,
   integrations: Integrations,
   options: { verifiers?: Parameters<typeof authenticate>[1]; rateLimitStore?: RateLimitStore; idempotencyStore?: IdempotencyStore } = {},
-): { app: Express; relay: OutboxRelay; bus: EventBus } {
+): { app: Express; relay: OutboxRelay; bus: EventBus; accounts: Accounts | null } {
   const bus = new EventBus(config.eventBroker.brokers ? new KafkaPublisherNotConfigured() : new NoopPublisher());
   registerNotifications(bus, integrations.notifier, { jobs: stores.opsJobs, customerAppUrl: config.customerAppUrl });
   if (integrations.push) {
@@ -332,6 +340,10 @@ export function createApp(
   app.use(appConfigRouter(config.mobile ?? DEFAULT_MOBILE));
   app.use(authenticate(config, options.verifiers));
   app.use(limits.byUser);
+  const accounts = config.accounts?.enabled
+    ? createAccounts({ rules: config.accounts.rules, accounts: stores.accounts, archive: stores.archive, requests: stores.deletionRequests, jobs: stores.opsJobs, properties: stores.properties, payments: stores.payments, audit: stores.audit, email: integrations.email ?? null, customerAppUrl: config.customerAppUrl })
+    : null;
+  if (accounts) app.use((_req, res, next) => { accounts.visit(res.locals.actor as Actor); next(); });
   app.use(auditWrites(stores.audit));
   app.use(idempotency(options.idempotencyStore));
   app.use(propertyRouter({ properties: stores.properties, workspaces: stores.workspaces, documents: stores.documents, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportCorrections: stores.passportCorrections }));
@@ -388,7 +400,8 @@ export function createApp(
   app.use(inspectorsRouter({ inspectors: stores.inspectors, jobs: stores.opsJobs }));
   app.use(supportRouter({ cases: stores.cases, jobs: stores.opsJobs }));
   app.use(devicesRouter({ devices: stores.devices }));
-  app.use(privacyRouter({ consents: stores.consents, requests: stores.deletionRequests, policies, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportShares: stores.passportShares, passportCorrections: stores.passportCorrections, reports: stores.reports, designs: stores.designs, designVersions: stores.designVersions, designImages: stores.designImages, designRenders: stores.designRenders, devices: stores.devices, quoteRequests: stores.quoteRequests, vendorProjects: stores.vendorProjects, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
+  app.use(accountsRouter({ accounts: stores.accounts, archive: stores.archive, service: accounts, emailConnected: Boolean(integrations.email) }));
+  app.use(privacyRouter({ accounts, consents: stores.consents, requests: stores.deletionRequests, policies, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportShares: stores.passportShares, passportCorrections: stores.passportCorrections, reports: stores.reports, designs: stores.designs, designVersions: stores.designVersions, designImages: stores.designImages, designRenders: stores.designRenders, devices: stores.devices, quoteRequests: stores.quoteRequests, vendorProjects: stores.vendorProjects, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
   app.use(staffRouter({ ...(integrations.staff ? { directory: integrations.staff } : {}) }));
   app.use(documentsRouter({ audit: stores.audit, documents: stores.documents, properties: stores.properties, storage: integrations.storage, scanner, features }));
   app.use(documentReviewRouter({ documents: stores.documents, storage: integrations.storage, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
@@ -443,5 +456,5 @@ export function createApp(
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return { app, relay, bus };
+  return { app, relay, bus, accounts };
 }

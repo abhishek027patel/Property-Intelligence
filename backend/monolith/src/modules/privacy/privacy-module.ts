@@ -41,6 +41,7 @@ import type { PaymentRecord } from "../payments/payments-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 import { eraseEntry, type PassportEntry } from "../../domain/passport-entries.ts";
 import { deviceView, type Device } from "../../domain/mobile.ts";
+import type { Accounts } from "../accounts/accounts-module.ts";
 
 /**
  * Privacy (SSOT 57, 59; DPDP Act): consent per purpose, the customer's data export, account deletion.
@@ -76,6 +77,8 @@ export type PrivacyDeps = {
   vendorProjects?: AggregateStore<Project>;
   payments: AggregateStore<PaymentRecord>;
   storage: ObjectStorage;
+  /** Unused accounts and the locked archive; null while switched off (then a deletion erases at once). */
+  accounts?: Accounts | null;
 };
 
 const consentSchema = z.object({ purpose: z.enum(["service", "ai-training"]), granted: z.boolean() });
@@ -108,6 +111,13 @@ export function privacyRouter(deps: PrivacyDeps) {
   const ownReports = async (customerId: string) => (deps.reports ? deps.reports.getMany((await findEvery(deps.jobs, { customerId })).map((j) => j.id)) : []);
 
   async function planFor(customerId: string) {
+    const plan = await fullPlan(customerId);
+    const rules = deps.accounts?.rules;
+    if (!rules) return plan;
+    return { ...plan, retain: [{ what: "Name, contact details and address", why: `Moved to the locked archive for ${rules.archiveDays} days; with a payment, name and contact details for ${rules.billingYears} financial years. Then erased by itself.` }, ...plan.retain] };
+  }
+
+  async function fullPlan(customerId: string) {
     const propertyIds = await ownPropertyIds(customerId);
     const [jobs, cases, documents, consents] = await Promise.all([findEvery(deps.jobs, { customerId }), findEvery(deps.cases, { customerId }), ownDocuments(propertyIds), findEvery(deps.consents, { customerId })]);
     const entries = deps.passportEntries ? (await findEvery(deps.passportEntries, { ownerId: customerId })).filter((e) => e.data.status !== "ERASED").length : 0;
@@ -138,6 +148,74 @@ export function privacyRouter(deps: PrivacyDeps) {
     };
   }
 
+  /**
+   * Carries out the deletion. Safe to run again after a partial failure: everything already anonymised no longer
+   * matches the customer, and the request stays RECEIVED until every step has succeeded.
+   */
+  async function carryOut(id: string, by: string, correlationId: string | null = null): Promise<DeletionRequest> {
+    const stored = await deps.requests.get(id);
+    if (!stored) throw notFound(`Deletion request ${id}`);
+    if (stored.data.status !== "RECEIVED") throw conflict(`This request is already ${stored.data.status.toLowerCase()}.`);
+    const customerId = stored.data.customerId;
+    const plan = await planFor(customerId);
+    if (plan.holds.length) throw new ProblemError(409, "deletion-on-hold", "Deletion must wait", plan.holds.join(" "), plan.holds.map((message) => ({ field: "holds", code: "open", message })));
+    await deps.accounts?.lockAway(id, customerId);
+
+    const propertyIds = await ownPropertyIds(customerId);
+    for (const d of await ownDocuments(propertyIds)) {
+      if (d.data.objectKey === "") continue;
+      await deps.storage.delete(d.data.objectKey);
+      await deps.documents.save(d.id, eraseDocument(d.data), d.version);
+    }
+    // Before the jobs, which say whose reports they are. What was decided stays with the report; the customer's words do not.
+    for (const r of await ownReports(customerId)) {
+      const mine = (c: ReportCorrection) => c.from === "CUSTOMER" && c.byId === customerId;
+      if (r.data.corrections?.some(mine)) await deps.reports?.save(r.id, { ...r.data, corrections: r.data.corrections.map((c) => (mine(c) ? { ...c, byId: pseudonym(id), byName: "Deleted customer", wrong: "", suggestion: "" } : c)) }, r.version);
+    }
+    for (const j of await findEvery(deps.jobs, { customerId })) await deps.jobs.save(j.id, anonymiseJob(j.data, id), j.version);
+    for (const c of await findEvery(deps.cases, { customerId })) await deps.cases.save(c.id, anonymiseCase(c.data, id), c.version);
+    for (const p of await findEvery(deps.properties, { createdBy: customerId })) await deps.properties.save(p.id, { ...p.data, createdBy: pseudonym(id) }, p.version);
+    for (const c of await findEvery(deps.consents, { customerId })) await deps.consents.save(c.id, { ...c.data, customerId: pseudonym(id) }, c.version);
+    if (deps.passportEntries) {
+      for (const e of await findEvery(deps.passportEntries, { ownerId: customerId })) if (e.data.status !== "ERASED") await deps.passportEntries.save(e.id, { ...eraseEntry(e.data), ownerId: pseudonym(id) }, e.version);
+    }
+    if (deps.passportShares) {
+      const at = new Date().toISOString();
+      for (const x of await findEvery(deps.passportShares, { ownerId: customerId })) {
+        await deps.passportShares.save(x.id, { ...x.data, ownerId: pseudonym(id), recipientName: "", views: [], revokedAt: x.data.revokedAt ?? at, status: "ERASED" }, x.version);
+      }
+    }
+    if (deps.passportCorrections) {
+      // The decision stays with the property record; the owner's link to it and their words do not.
+      for (const x of await findEvery(deps.passportCorrections, { ownerId: customerId })) {
+        await deps.passportCorrections.save(x.id, { ...x.data, ownerId: pseudonym(id), text: "", documentIds: [], status: x.data.status === "OPEN" ? "WITHDRAWN" : x.data.status }, x.version);
+      }
+    }
+    if (deps.decisionInputs) {
+      for (const f of await findEvery(deps.decisionInputs, { ownerId: customerId })) await deps.decisionInputs.save(f.id, { ...f.data, ownerId: pseudonym(id), inputs: null, status: "ERASED" }, f.version);
+    }
+    await studio?.erase(customerId, pseudonym(id));
+    if (deps.devices) {
+      for (const d of await findEvery(deps.devices, { userId: customerId })) {
+        await deps.devices.save(d.id, { ...d.data, userId: pseudonym(id), installationId: d.id, name: "Deleted device", pushToken: null, status: "REMOVED", removedAt: d.data.removedAt ?? new Date().toISOString(), removedBy: d.data.removedBy && d.data.removedBy !== customerId ? d.data.removedBy : "privacy" }, d.version);
+      }
+    }
+    if (deps.quoteRequests) {
+      for (const r of await findEvery(deps.quoteRequests, { customerId })) await deps.quoteRequests.save(r.id, { ...r.data, customerId: pseudonym(id), ...(r.data.design ? { design: { ...r.data.design, parts: r.data.design.parts.map((p) => ({ ...p, rooms: [] })) } } : {}) }, r.version);
+    }
+    if (deps.vendorProjects) {
+      for (const p of await findEvery(deps.vendorProjects, { customerId })) {
+        await deps.vendorProjects.save(p.id, { ...p.data, customerId: pseudonym(id), customerContact: { name: "Deleted customer", phone: null, email: null, sharedAt: p.data.customerContact.sharedAt } }, p.version);
+      }
+    }
+
+    const next: DeletionRequest = { ...stored.data, customerName: "Deleted customer", status: "COMPLETED", closedAt: new Date().toISOString(), closedBy: by, outcome: plan.counts };
+    await deps.requests.save(id, next, stored.version, [newEvent("CustomerDataDeleted", "privacy", id, { requestId: id, ...plan.counts }, correlationId)]);
+    await deps.accounts?.markDeleted(customerId);
+    return next;
+  }
+  deps.accounts?.connect({ holds: async (customerId) => (await planFor(customerId)).holds, erase: carryOut });
+
   /* ---------- customer ---------- */
 
   router.get("/v1/me/privacy", requireRole("customer"), async (_req, res) => {
@@ -151,6 +229,7 @@ export function privacyRouter(deps: PrivacyDeps) {
       consents: currentConsents(all, actor.id),
       needsAcceptance: needsAcceptance(all, actor.id, policies),
       deletionRequest: mine[0] ?? null,
+      ...(deps.accounts ? { kept: { archiveDays: deps.accounts.rules.archiveDays, billingYears: deps.accounts.rules.billingYears } } : {}),
     });
   });
 
@@ -214,6 +293,8 @@ export function privacyRouter(deps: PrivacyDeps) {
       requestedAt: new Date().toISOString(), closedAt: null, closedBy: null, outcome: null,
     };
     await deps.requests.save(request.id, request, 0, [newEvent("DeletionRequested", "privacy", request.id, { requestId: request.id }, res.locals.correlationId)]);
+    // The request counts, not the message about it.
+    await deps.accounts?.askedForDeletion({ id: actor.id, name: actor.name, email: actor.email ?? null }).catch((error: unknown) => console.error(JSON.stringify({ level: "error", msg: "deletion message not queued", error: String(error) })));
     auditDetail(res, { action: "Account deletion requested", entityType: "deletion-request", entityId: request.id });
     res.status(201).json(request);
   });
@@ -243,72 +324,10 @@ export function privacyRouter(deps: PrivacyDeps) {
     res.json({ request: stored.data, plan: stored.data.status === "RECEIVED" ? await planFor(stored.data.customerId) : null });
   });
 
-  /**
-   * Carries out the deletion. Safe to run again after a partial failure: everything already anonymised no longer
-   * matches the customer, and the request stays RECEIVED until every step has succeeded.
-   */
   router.post("/v1/admin/privacy/requests/:requestId/complete", staff, async (req, res) => {
-    const actor = res.locals.actor as Actor;
-    const id = param(req, "requestId");
-    const stored = await deps.requests.get(id);
-    if (!stored) throw notFound(`Deletion request ${id}`);
-    if (stored.data.status !== "RECEIVED") throw conflict(`This request is already ${stored.data.status.toLowerCase()}.`);
-    const customerId = stored.data.customerId;
-    const plan = await planFor(customerId);
-    if (plan.holds.length) throw new ProblemError(409, "deletion-on-hold", "Deletion must wait", plan.holds.join(" "), plan.holds.map((message) => ({ field: "holds", code: "open", message })));
-
-    const propertyIds = await ownPropertyIds(customerId);
-    for (const d of await ownDocuments(propertyIds)) {
-      if (d.data.objectKey === "") continue;
-      await deps.storage.delete(d.data.objectKey);
-      await deps.documents.save(d.id, eraseDocument(d.data), d.version);
-    }
-    // Before the jobs, which say whose reports they are. What was decided stays with the report; the customer's words do not.
-    for (const r of await ownReports(customerId)) {
-      const mine = (c: ReportCorrection) => c.from === "CUSTOMER" && c.byId === customerId;
-      if (r.data.corrections?.some(mine)) await deps.reports?.save(r.id, { ...r.data, corrections: r.data.corrections.map((c) => (mine(c) ? { ...c, byId: pseudonym(id), byName: "Deleted customer", wrong: "", suggestion: "" } : c)) }, r.version);
-    }
-    for (const j of await findEvery(deps.jobs, { customerId })) await deps.jobs.save(j.id, anonymiseJob(j.data, id), j.version);
-    for (const c of await findEvery(deps.cases, { customerId })) await deps.cases.save(c.id, anonymiseCase(c.data, id), c.version);
-    for (const p of await findEvery(deps.properties, { createdBy: customerId })) await deps.properties.save(p.id, { ...p.data, createdBy: pseudonym(id) }, p.version);
-    for (const c of await findEvery(deps.consents, { customerId })) await deps.consents.save(c.id, { ...c.data, customerId: pseudonym(id) }, c.version);
-    if (deps.passportEntries) {
-      for (const e of await findEvery(deps.passportEntries, { ownerId: customerId })) if (e.data.status !== "ERASED") await deps.passportEntries.save(e.id, { ...eraseEntry(e.data), ownerId: pseudonym(id) }, e.version);
-    }
-    if (deps.passportShares) {
-      const at = new Date().toISOString();
-      for (const x of await findEvery(deps.passportShares, { ownerId: customerId })) {
-        await deps.passportShares.save(x.id, { ...x.data, ownerId: pseudonym(id), recipientName: "", views: [], revokedAt: x.data.revokedAt ?? at, status: "ERASED" }, x.version);
-      }
-    }
-    if (deps.passportCorrections) {
-      // The decision stays with the property record; the owner's link to it and their words do not.
-      for (const x of await findEvery(deps.passportCorrections, { ownerId: customerId })) {
-        await deps.passportCorrections.save(x.id, { ...x.data, ownerId: pseudonym(id), text: "", documentIds: [], status: x.data.status === "OPEN" ? "WITHDRAWN" : x.data.status }, x.version);
-      }
-    }
-    if (deps.decisionInputs) {
-      for (const f of await findEvery(deps.decisionInputs, { ownerId: customerId })) await deps.decisionInputs.save(f.id, { ...f.data, ownerId: pseudonym(id), inputs: null, status: "ERASED" }, f.version);
-    }
-    await studio?.erase(customerId, pseudonym(id));
-    if (deps.devices) {
-      for (const d of await findEvery(deps.devices, { userId: customerId })) {
-        await deps.devices.save(d.id, { ...d.data, userId: pseudonym(id), installationId: d.id, name: "Deleted device", pushToken: null, status: "REMOVED", removedAt: d.data.removedAt ?? new Date().toISOString(), removedBy: d.data.removedBy && d.data.removedBy !== customerId ? d.data.removedBy : "privacy" }, d.version);
-      }
-    }
-    if (deps.quoteRequests) {
-      for (const r of await findEvery(deps.quoteRequests, { customerId })) await deps.quoteRequests.save(r.id, { ...r.data, customerId: pseudonym(id), ...(r.data.design ? { design: { ...r.data.design, parts: r.data.design.parts.map((p) => ({ ...p, rooms: [] })) } } : {}) }, r.version);
-    }
-    if (deps.vendorProjects) {
-      for (const p of await findEvery(deps.vendorProjects, { customerId })) {
-        await deps.vendorProjects.save(p.id, { ...p.data, customerId: pseudonym(id), customerContact: { name: "Deleted customer", phone: null, email: null, sharedAt: p.data.customerContact.sharedAt } }, p.version);
-      }
-    }
-
-    const next: DeletionRequest = { ...stored.data, customerName: "Deleted customer", status: "COMPLETED", closedAt: new Date().toISOString(), closedBy: actor.name, outcome: plan.counts };
-    await deps.requests.save(id, next, stored.version, [newEvent("CustomerDataDeleted", "privacy", id, { requestId: id, ...plan.counts }, res.locals.correlationId)]);
-    auditDetail(res, { action: "Customer data deleted", entityType: "deletion-request", entityId: id, after: plan.counts });
-    res.json({ request: next, nextStep: `Delete the sign-in account in Keycloak (realm pi-customers, user id ${customerId}).` });
+    const id = param(req, "requestId"), next = await carryOut(id, (res.locals.actor as Actor).name, res.locals.correlationId as string);
+    auditDetail(res, { action: "Customer data deleted", entityType: "deletion-request", entityId: id, after: next.outcome });
+    res.json({ request: next, nextStep: `Delete the sign-in account in Keycloak (realm pi-customers, user id ${next.customerId}).` });
   });
 
   return router;

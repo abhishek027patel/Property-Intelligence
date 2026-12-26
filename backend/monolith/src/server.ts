@@ -50,9 +50,10 @@ if (config.seedSampleData) await seedSampleData(stores);
 else await ensureChecklist(stores).catch((error: unknown) => console.warn(JSON.stringify({ level: "warn", msg: "first checklist not added", error: String(error) })));
 
 const integrations = createIntegrations(config);
-const { app, relay } = createApp(config, stores, integrations, { rateLimitStore, ...(idempotencyStore ? { idempotencyStore } : {}) });
+const { app, relay, accounts } = createApp(config, stores, integrations, { rateLimitStore, ...(idempotencyStore ? { idempotencyStore } : {}) });
 relay.start();
 const stopCleanup = startUploadCleanup({ ...stores, storage: integrations.storage });
+const stopAccounts = accounts?.start();
 const server = app.listen(config.port, () => {
   console.log(JSON.stringify({ level: "info", msg: "listening", port: config.port, storage: config.storage }));
 });
@@ -60,6 +61,7 @@ const server = app.listen(config.port, () => {
 async function shutdown(signal: string) {
   console.log(JSON.stringify({ level: "info", msg: "shutting down", signal }));
   stopCleanup();
+  stopAccounts?.();
   const settled = relay.stop();
   server.close(async () => {
     await settled; // events still waiting are picked up by another copy, or at the next start

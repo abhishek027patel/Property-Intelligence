@@ -2,6 +2,7 @@
 import { LLM_PROVIDERS, type LlmProviderName } from "./platform/llm-providers.ts";
 import { databaseUrls, envName, type DatabaseUrls } from "./platform/databases.ts";
 import type { MobileConfig } from "./modules/mobile/mobile-module.ts";
+import { ACCOUNT_RULES, accountRuleProblems, type AccountRules } from "./domain/accounts.ts";
 import { compareVersions, isVersion } from "./domain/mobile.ts";
 
 export type Config = {
@@ -100,6 +101,8 @@ export type Config = {
    * unless AI_ALLOW_UNEVALUATED=true, which is for development and tests only, never production.
    */
   ai?: { allowUnevaluated: boolean };
+  /** Accounts nobody uses (accounts.ts): off unless ACCOUNT_LIFECYCLE_ENABLED=true. Optional so hand-built test configs stay short. */
+  accounts?: { enabled: boolean; rules: AccountRules };
   /**
    * Design Studio (SSOT 137): off unless STUDIO_ENABLED=true. While off, its routes answer 404. Optional so hand-built
    * test configs stay short; loadConfig always sets it.
@@ -153,6 +156,18 @@ function paymentConfig(): Config["paymentGateway"] {
     if (missing.length) throw new Error(`PAYMENT_PROVIDER=razorpay needs ${missing.join(", ")}`);
   }
   return cfg;
+}
+
+function accountsConfig(): NonNullable<Config["accounts"]> {
+  const rules: AccountRules = {
+    inactiveDays: Number(env("ACCOUNT_INACTIVE_DAYS") ?? ACCOUNT_RULES.inactiveDays),
+    deleteAfterDays: Number(env("ACCOUNT_DELETE_AFTER_DAYS") ?? ACCOUNT_RULES.deleteAfterDays),
+    archiveDays: Number(env("ACCOUNT_ARCHIVE_DAYS") ?? ACCOUNT_RULES.archiveDays),
+    billingYears: Number(env("ACCOUNT_BILLING_YEARS") ?? ACCOUNT_RULES.billingYears),
+  };
+  const problems = accountRuleProblems(rules);
+  if (problems.length) throw new Error(`ACCOUNT_* settings: ${problems.join(" ")}`);
+  return { enabled: env("ACCOUNT_LIFECYCLE_ENABLED") === "true", rules };
 }
 
 export const studioConfig = () => ({ enabled: env("STUDIO_ENABLED") === "true", aiDailyLimit: Number(env("DESIGN_AI_DAILY_LIMIT") ?? 40), render: renderConfig() });
@@ -281,6 +296,7 @@ export function loadConfig(): Config {
     database: { poolMax: positiveInt("DB_POOL_MAX", areaUrls.urls && new Set(Object.values(areaUrls.urls)).size > 1 ? 5 : 20), statementTimeoutMs: positiveInt("DB_STATEMENT_TIMEOUT_MS", 15_000) },
     ai: { allowUnevaluated: env("AI_ALLOW_UNEVALUATED") === "true" },
     studio: studioConfig(),
+    accounts: accountsConfig(),
     mobile: mobileConfig(),
     push: { provider: env("PUSH_PROVIDER") === "expo" ? "expo" : null, accessToken: env("EXPO_ACCESS_TOKEN") },
   };

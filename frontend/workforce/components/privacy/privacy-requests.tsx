@@ -6,12 +6,16 @@ import { formatDateTime } from "@pi/domain/format";
 import { api, ApiError } from "@/lib/api/client";
 import { useApi, usingApi, useApiList } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
+import { useStaffRole } from "@/lib/auth/roles";
+import UnusedAccounts from "./unused-accounts";
+import LockedArchive from "./locked-archive";
 import { TableScroll } from "@/components/shell/table-scroll";
 
 const statusText: Record<DeletionRequest["status"], string> = { RECEIVED: "To do", COMPLETED: "Completed", CANCELLED: "Cancelled by the customer" };
 
 /** Account deletion requests (SSOT 59, DPDP Act). privacy.manage: platform and security admins. */
 export default function PrivacyRequests() {
+  const { can } = useStaffRole();
   const { data, error, reload } = useApiList<DeletionRequest>("/v1/admin/privacy/requests");
   const [openId, setOpenId] = useState<string | null>(null);
   if (!usingApi) return <NeedsApi title="Privacy requests" />;
@@ -27,7 +31,7 @@ export default function PrivacyRequests() {
         <tbody>
           {data?.map((r) => (
             <tr key={r.id}>
-              <td className="ops-mono">{r.id}</td>
+              <td className="ops-mono">{r.id}{r.source === "INACTIVITY" ? " (unused account)" : ""}</td>
               <td>{r.customerName}</td>
               <td>{formatDateTime(r.requestedAt)}</td>
               <td><span className={`ops-pill ${r.status === "RECEIVED" ? "ops-pill--warn" : "ops-pill--ok"}`}>{statusText[r.status]}</span></td>
@@ -38,6 +42,8 @@ export default function PrivacyRequests() {
         </tbody>
       </table></TableScroll>
       {openId && <RequestDetail key={openId} id={openId} onDone={reload} />}
+      <UnusedAccounts />
+      {can("privacy.archive") && <LockedArchive />}
     </main>
   );
 }

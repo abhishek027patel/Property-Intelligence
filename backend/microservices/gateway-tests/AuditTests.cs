@@ -59,7 +59,7 @@ public sealed class PlatformTests(LiveGateway gateway) : IClassFixture<LiveGatew
         var me = await As("security_admin", "sec-1", "Sec One").GetFromJsonAsync<JsonElement>("/v1/me");
         Assert.Equal("sec-1", me.GetProperty("id").GetString());
         Assert.Equal("Sec One", me.GetProperty("name").GetString());
-        Assert.Equal(new string?[] { "audit.export", "audit.view", "integrations.view", "privacy.manage" },
+        Assert.Equal(new string?[] { "audit.export", "audit.view", "integrations.view", "privacy.archive", "privacy.manage" },
             me.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()).ToArray());
         var customer = await As("customer", "c-1").GetFromJsonAsync<JsonElement>("/v1/me");
         Assert.Empty(customer.GetProperty("permissions").EnumerateArray());

@@ -30,6 +30,8 @@ export type MyPrivacy = {
   consents: Record<ConsentPurpose, ConsentRecord | null>;
   needsAcceptance: boolean;
   deletionRequest: DeletionRequest | null;
+  /** How long a locked archive keeps what the law asks for, once deletions work that way (accounts.ts). */
+  kept?: { archiveDays: number; billingYears: number };
 };
 export type MyProperty = PropertySummary & { createdAt: string; reportAvailable: boolean; jobs: CustomerJob[]; /** Documents still usually needed. */ missingDocuments?: MissingDocument[] };
 

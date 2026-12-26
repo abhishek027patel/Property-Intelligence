@@ -36,6 +36,8 @@ export type Permission =
   | "settings.manage"
   | "integrations.view"
   | "privacy.manage"
+  /** Open what is kept of a deleted customer (accounts.ts). Every view is recorded with its reason. */
+  | "privacy.archive"
   | "staff.manage"
   // Vendors (SSOT 37, A.22): see vendors, record checks and approvals, start quote requests for customers, settle project disputes.
   | "vendors.view"
@@ -65,7 +67,7 @@ const grants: Record<Role, readonly Permission[]> = {
   inspector_lead: ["jobs.view", "jobs.schedule", "inspectors.view", "inspectors.manage", "inspector_app.use", "checklists.approve"],
   inspector: ["inspector_app.use"],
   platform_admin: ["jobs.view", "reports.edit", "inspectors.view", "inspectors.manage", "audit.view", "customers.view", "checklists.manage", "analytics.view", "settings.manage", "integrations.view", "privacy.manage", "staff.manage", "vendors.view", "vendors.verify", "catalog.manage", "catalog.publish"],
-  security_admin: ["audit.view", "audit.export", "integrations.view", "privacy.manage"],
+  security_admin: ["audit.view", "audit.export", "integrations.view", "privacy.manage", "privacy.archive"],
   // A vendor manager checks and approves vendors and settles project disputes; they do not see inspection work.
   vendor_manager: ["vendors.view", "vendors.verify", "quotes.manage", "vendor_projects.resolve", "audit.view", "customers.view", "catalog.manage"],
   customer: [],

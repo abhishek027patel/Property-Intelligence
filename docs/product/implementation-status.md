@@ -924,7 +924,7 @@ Step 4 of `docs/architecture/microservices-plan.md`. 108 of 192 operations are n
 
 Not done in step 4: AI help for staff (4), evidence parts and thumbnails (4), cost library (3), page error reports (1) and phone apps (4).
 
-**On hold (owner, 25 Dec 2026): account deactivation and deletion.** The owner has a full plan and wants to be reminded at the end of the build. Nothing changes until then. Noted so far: accounts of everyone without a sign-in for 90 days are deactivated and then soft deleted, with name, contact details, address, reports, payments and audit log kept; not while a pass or yearly plan is valid (the app has neither yet). Legal check: deletion that the person asks for must stay real erasure (DPDP Act 2023, sections 8(7) and 12; App Store guideline 5.1.1(v)); to be confirmed by a lawyer.
+**Decided on 26 Dec 2026 and built for customers: see section 75.** Until then: **on hold (owner, 25 Dec 2026): account deactivation and deletion.** The owner has a full plan and wants to be reminded at the end of the build. Nothing changes until then. Noted so far: accounts of everyone without a sign-in for 90 days are deactivated and then soft deleted, with name, contact details, address, reports, payments and audit log kept; not while a pass or yearly plan is valid (the app has neither yet). Legal check: deletion that the person asks for must stay real erasure (DPDP Act 2023, sections 8(7) and 12; App Store guideline 5.1.1(v)); to be confirmed by a lawyer.
 
 ## 71. The core in the services, part 3: uploads in parts, thumbnails, cost library, page errors — 26 Dec 2026
 
@@ -980,3 +980,19 @@ Step 6 of `docs/architecture/microservices-plan.md` is complete: all 192 operati
 Not done here: the image worker with the services on a real machine, and any real AI model.
 
 **Found by the comparison, and fixed in both:** PostgreSQL gives stored JSON back with its fields in its own order, and a few checks compared the text of it. So a new price alone sent a published product back to be checked, an AI document review accepted as it was could be logged as edited, and the chat could not see that a floor already had the finish asked for. They now compare the values (`@pi/domain/same`).
+
+## 75. Unused accounts and the locked archive — 26 Dec 2026
+
+Decided by the owner on 26 Dec 2026 (the plan that was on hold in section 70). Built for customers in the monolith; **switched off** (`ACCOUNT_LIFECYCLE_ENABLED`) until the owner turns it on. Rules and their tests: `packages/domain/src/accounts.ts`.
+
+- ✅ **Deactivated after 90 days without a sign-in, deleted 1 year later.** Warnings by e-mail 30 and 7 days before, and 48 hours before a deletion, then a message when it happened. Without its warning nothing happens; one that goes out late moves the date. Signing in opens the account again.
+- ✅ **Nothing is sent or done while something is open**: a booking, a case, a vendor project, or a paid plan (`paidUntil`; the platform sells no pass or yearly plan yet).
+- ✅ **The time starts when this is switched on**, also for customers from before.
+- ✅ **Locked archive** for every deletion: name, contact details and address for 1 year; name and contact details of paid bookings for 8 financial years. Each part is erased by itself. Only a security admin opens it (`privacy.archive`), with a reason; who looked is saved before anything is shown.
+- ✅ **A request to delete is confirmed by e-mail**, and so is the deletion.
+- ✅ Staff app, Privacy requests: accounts that could not be warned or are held, deactivated accounts, the archive.
+- ✅ Logs stay as they are (owner's decision).
+
+Not done: staff and vendor accounts (they have their own sign-in realms); deleting the sign-in account in Keycloak, which stays a step for staff; the same in the microservices.
+
+👤 Before switching it on: an e-mail provider; a lawyer's answer on the periods, on names in the audit log and on addresses in reports; the privacy notice must say all this. Nightly backups keep erased data up to 35 days longer.
