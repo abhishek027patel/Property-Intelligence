@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { DOCUMENT_TYPES, type DocumentType } from '@pi/domain/documents'
 import type { ProductSetting } from '@pi/domain/settings'
 import { PRODUCTS } from '@pi/domain/operations'
+import { todayInIndia } from '@pi/domain/format'
 import { formatInr } from '@pi/domain/trust'
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, FileText, Link2, MapPin, X } from 'lucide-react'
 import { CUSTOMER_ACCOUNTS } from '@/lib/config'
@@ -181,7 +182,7 @@ function BookStep({ propertyId, uploadNote }: { propertyId: string; uploadNote: 
       setBusy(false)
     }
   }
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayInIndia()
   if (done !== null) return <div className="intake-step success-step"><div className="success-orbit"><CheckCircle2 size={28} /></div><StepLabel>INSPECTION REQUESTED</StepLabel><h2>Your property is<br /><em>coming into focus.</em></h2><p className="intake-lead">We confirm payment and an inspection time with you. You can pay online from your dashboard when online payment is available.</p><div className="success-grid"><div><StepLabel>PROPERTY ID</StepLabel><b>{propertyId}</b></div><div><StepLabel>PRODUCT</StepLabel><b>{product} · {formatInr(done)}</b></div></div><Link className="intake-report" href="/dashboard">Go to your properties <ArrowRight size={16} /></Link></div>
   return (
     <form className="intake-step" onSubmit={(e) => void submit(e)}>

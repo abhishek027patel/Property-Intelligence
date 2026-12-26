@@ -6,6 +6,9 @@ export function formatDate(iso: string): string {
   );
 }
 
+/** The date in India, as YYYY-MM-DD. In UTC it is still yesterday until 5:30 in the morning. */
+export const todayInIndia = (now: number | Date = Date.now()) => new Date(Number(now) + 5.5 * 3_600_000).toISOString().slice(0, 10);
+
 export function formatDateTime(iso: string): string {
   return new Intl.DateTimeFormat("en-IN", {
     day: "numeric",

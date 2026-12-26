@@ -8,6 +8,9 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { createApp, memoryStores, seedSampleData } from "../src/app.ts";
 import type { Config } from "../src/config.ts";
+import express from "express";
+import { todayInIndia } from "../src/domain/format.ts";
+import { catalogRouter } from "../src/modules/catalog/catalog-module.ts";
 import { boxGlb } from "../../../packages/domain/test/helpers/box-glb.ts";
 import { SharedCache } from "../src/platform/cache.ts";
 import { createIntegrations } from "../src/platform/integrations.ts";
@@ -47,7 +50,7 @@ async function call(method: string, path: string, o: { body?: unknown; role?: st
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null };
 }
-const day = new Date().toISOString().slice(0, 10);
+const day = todayInIndia();
 /** Synthetic product. */
 const sofa = { name: "Test sofa", type: "SOFA", brand: null, width: 2000, depth: 900, height: 800, sizeSource: "Measured in a test", description: "", variants: [{ id: "grey", name: "Grey", colour: "#8A8D91" }], prices: [{ amountInr: 40000, city: "Indore", source: "Told by a test shop", checkedOn: day }], seller: null, rights: { basis: "CC0", author: "Test maker", sourceUrl: "https://example.com/sofa", proof: "Private proof note", checkedOn: day, endsOn: null } };
 
@@ -158,5 +161,20 @@ test("the published list is read from the database once, then kept", async () =>
     assert.deepEqual([reads, again.body], [1, first.body]);
   } finally {
     stores.products.find = find;
+  }
+});
+
+test("shortly after midnight in India, today's date is not in the future", async () => {
+  // 00:30 on 27 December in India is still the evening of the 26th in UTC.
+  const app = express().use(express.json(), (_req, res, next) => { res.locals.actor = { id: "u", name: "Test staff", email: null, roles: ["platform_admin"] }; next(); });
+  app.use(catalogRouter({ products: memoryStores().products, storage: createIntegrations(config).storage, scanner: createIntegrations(config).scanner!, studio: true, now: () => new Date("2026-12-26T19:00:00Z") }));
+  app.use((error: { status?: number }, _req: express.Request, res: express.Response, _next: express.NextFunction) => { res.status(error.status ?? 500).end(); });
+  const night = app.listen(0);
+  await new Promise((r) => night.once("listening", r));
+  try {
+    const add = async (date: string) => (await call("POST", "/v1/admin/design-products", { at: urlOf(night), body: { ...sofa, prices: [{ ...sofa.prices[0], checkedOn: date }], rights: { ...sofa.rights, checkedOn: date } } })).status;
+    assert.deepEqual([await add("2026-12-27"), await add("2026-12-28")], [201, 422]);
+  } finally {
+    night.close();
   }
 });

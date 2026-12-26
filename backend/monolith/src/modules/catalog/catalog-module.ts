@@ -3,6 +3,7 @@ import { Router, type RequestHandler, type Response } from "express";
 import { z } from "zod";
 import { can } from "../../domain/access.ts";
 import { editProduct, moveProduct, PRODUCT_LIMITS, PRODUCT_MOVES, PRODUCT_STATUSES, PRODUCT_TYPES, productMove, productProblems, withModel, publishProblems, RIGHTS_KEYS, searchProducts, shownProduct, isShown, modelFit, type ModelFile, type Product, type ProductInput, type ProductModel, type ProductMove, type ProductSearch, type ShownProduct } from "../../domain/catalog.ts";
+import { todayInIndia } from "../../domain/format.ts";
 import { checkGlb, MODEL_LIMITS, MODEL_QUALITIES, modelProblems, type ModelQuality } from "../../domain/glb.ts";
 import { param, parse, requirePermission, requireRole, type Actor } from "../../http/middleware.ts";
 import { notFound, ProblemError } from "../../http/problem.ts";
@@ -37,7 +38,7 @@ const qualityIn = (q: string): ModelQuality => { if (q === "phone" || q === "ful
 
 /** Published products by id, as customers may see them; the others are left out. */
 export const shownProducts = (store: AggregateStore<Product>, now: () => Date = () => new Date()) => async (ids: readonly string[], city: string | null): Promise<ShownProduct[]> => {
-  const today = now().toISOString().slice(0, 10), found = await Promise.all([...new Set(ids)].map((id) => store.get(id)));
+  const today = todayInIndia(now()), found = await Promise.all([...new Set(ids)].map((id) => store.get(id)));
   return found.flatMap((s) => (s && isShown(s.data, today) ? [shownProduct(s.data, city, today)] : []));
 };
 
@@ -48,7 +49,7 @@ export const shownProducts = (store: AggregateStore<Product>, now: () => Date = 
  */
 export function catalogRouter(deps: { products: AggregateStore<Product>; cache?: Cache; storage: ObjectStorage; scanner: MalwareScanner; studio: boolean; now?: () => Date }) {
   const router = Router(), now = deps.now ?? (() => new Date());
-  const today = () => now().toISOString().slice(0, 10);
+  const today = () => todayInIndia(now());
   const cache = deps.cache ?? noCache, publishedKey = (type: string) => `catalog:${type}`;
   /** Every change goes through here, so the kept list of its kind (and the list of all) is read again. */
   const save = async (id: string, next: Product, version: number, events: DomainEvent[], was?: Product) => {
