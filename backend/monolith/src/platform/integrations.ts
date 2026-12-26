@@ -224,13 +224,14 @@ export function createIntegrations(config: Config): Integrations {
 
 export type Http = (service: Service) => typeof fetch;
 
-function createSignInRemovers(config: Config, http: Http): NonNullable<Integrations["signIns"]> {
+/** This and the next are also used by account-service. */
+export function createSignInRemovers(config: Pick<Config, "signInAdmin">, http: Http): NonNullable<Integrations["signIns"]> {
   const of = (a: SignInAdmin | undefined, secretName: string) =>
     a?.baseUrl && a.clientSecret ? keycloakRemover(new KeycloakAdmin({ baseUrl: a.baseUrl, realm: a.realm, clientId: a.clientId, clientSecret: a.clientSecret }, secretName, http("Customer and vendor sign-ins"))) : undefined;
   return { customer: of(config.signInAdmin?.customer, "CUSTOMER_ADMIN_CLIENT_SECRET"), vendor: of(config.signInAdmin?.vendor, "PARTNER_ADMIN_CLIENT_SECRET") };
 }
 
-function createStaffDirectory(config: Config, http: Http): StaffDirectory {
+export function createStaffDirectory(config: Pick<Config, "staffAdmin">, http: Http): StaffDirectory {
   const s = config.staffAdmin;
   return s?.baseUrl && s.clientSecret ? new KeycloakStaffDirectory({ baseUrl: s.baseUrl, realm: s.realm, clientId: s.clientId, clientSecret: s.clientSecret }, http("Staff accounts")) : new NotConfiguredStaffDirectory();
 }
@@ -255,7 +256,7 @@ function createPayments(config: Config, http: Http): PaymentGateway {
   return new NotConfiguredPayments();
 }
 
-function createEmail(config: Config, http: Http): Notifier | null {
+export function createEmail(config: { notifications: Pick<Config["notifications"], "email"> }, http: Http): Notifier | null {
   const { provider, apiKey, from } = config.notifications.email;
   return provider && apiKey && from ? new EmailNotifier(provider, { apiKey, from, fetch: http("Email") }) : null;
 }

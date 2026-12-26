@@ -25,6 +25,7 @@
     "python:ai-service": ["@domain", "@fixtures", "backend/microservices/ai-service/**", "backend/microservices/evidence-service/app/actor.py"],
     "node:notification-service": ["@js", "@domain", "backend/microservices/notification-service/**"],
     "node:design-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/design-service/**"],
+    "node:account-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/account-service/**"],
     "dotnet:gateway": ["backend/microservices/gateway/**", "backend/microservices/gateway-tests/**"],
     "compare": ["@domain", "@fixtures", "backend/microservices/**", "backend/monolith/**", "backend/contracts/**"],
     "kong": ["@domain", "@fixtures", "backend/microservices/**", "backend/contracts/**"],
@@ -44,7 +45,8 @@
     "docker:evidence-service": ["backend/microservices/evidence-service/**"],
     "docker:ai-service": ["backend/microservices/ai-service/**"],
     "docker:notification-service": ["@js", "@domain", "backend/microservices/notification-service/**"],
-    "docker:design-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/design-service/**"]
+    "docker:design-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/design-service/**"],
+    "docker:account-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/account-service/**"]
   },
   "matrices": {
     "python": {
@@ -67,7 +69,8 @@
       "evidence-service": { "app": "evidence-service", "context": "backend/microservices/evidence-service", "file": "backend/microservices/evidence-service/Dockerfile", "args": "" },
       "ai-service": { "app": "ai-service", "context": "backend/microservices/ai-service", "file": "backend/microservices/ai-service/Dockerfile", "args": "" },
       "notification-service": { "app": "notification-service", "file": "backend/microservices/notification-service/Dockerfile", "args": "" },
-      "design-service": { "app": "design-service", "file": "backend/microservices/design-service/Dockerfile", "args": "" }
+      "design-service": { "app": "design-service", "file": "backend/microservices/design-service/Dockerfile", "args": "" },
+      "account-service": { "app": "account-service", "file": "backend/microservices/account-service/Dockerfile", "args": "" }
     }
   }
 }

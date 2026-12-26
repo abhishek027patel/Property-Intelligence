@@ -19,7 +19,7 @@ const profiles = [["fine", {}], ["nothing", { businessName: " a ", contactName: 
 
 const people = { new: vendor(), approved: approved(), "approved, licensed": approved({ licences: [licence()] }), "licence over": approved({ licences: [old] }), "licence without an end": approved({ licences: [licence({ expiresOn: null })] }),
   "ends today": approved({ licences: [licence({ expiresOn: TODAY })] }), suspended: approved({ suspended }), "with papers": vendor({ documents: [doc("GST certificate")] }), "with a licence paper": vendor({ documents: [doc("Trade licence")] }),
-  verified: vendor({ businessVerified: check }) };
+  verified: vendor({ businessVerified: check }), "not in use": approved({ dormantSince: NOW }) };
 const states = Object.entries(people).flatMap(([name, x]) => [0, 3].map((done) => ({ vendor: name, done, expected: v.vendorStates(x, done, TODAY) })));
 const eligible = Object.entries(people).flatMap(([name, x]) => [["Waterproofing", "indore"], ["Electrical", "Indore"], ["Painting", "Bhopal"]].map(([category, city]) => ({ vendor: name, category, city, expected: v.leadEligibilityProblems(x, category, city, TODAY), standing: v.standingProblem(x, category, TODAY) })));
 const decisions = Object.entries(people).flatMap(([name, x]) => [{ type: "VERIFY_BUSINESS", note: " GST matches " }, { type: "VERIFY_BUSINESS", note: "ok" }, { type: "ADD_LICENCE", category: "Electrical", number: " EL-9 ", authority: " The board ", expiresOn: "2027-06-01", note: "Seen it" },
@@ -83,5 +83,12 @@ const projects = [...states2, { ...disputed, completion: [] }];
 const problems = projects.map((_, i) => tries.map((_, j) => ["vendor", "customer", "staff"].map((actor) => v.projectActionProblem(projects[i], tries[j], actor, TODAY))));
 const passport = [states2.at(-1), { ...states2.at(-1), category: "Carpentry", warranty: null, invoices: [] }, project].map((p) => ({ project: p, expected: v.projectToPassportEvent(p) }));
 
-writeFileSync(new URL("./vendors.json", import.meta.url), `${JSON.stringify({ today: TODAY, decidedAt: NOW, people, request, quote, crowd: crowd[0], profiles, states, eligible, decisions, contact, requests, matches, leads, statuses, quotes, accepts, against, steps, projects, tries, problems, passport, disclosure: v.QUOTE_DISCLOSURE,
+/* Deleting a vendor's account: what holds it, the plan, and what is left. */
+const accountQuotes = [[], [quote], [{ ...quote, validUntil: "2026-12-19" }], [{ ...quote, status: "WITHDRAWN" }]];
+const accounts = [[project], [states2.at(-1)], [{ ...states2.at(-1), warranty: null }], [{ ...project, status: "CANCELLED" }], []].flatMap((ps) => accountQuotes.map((qs) => ({ projects: ps, quotes: qs,
+  staying: v.vendorAccountHolds(ps, qs, TODAY, false), plan: v.vendorDeletionPlan(people["with papers"], ps, qs, qs.length, TODAY) })));
+const erased = Object.keys(people).map((name) => ({ vendor: name, expected: v.erasedVendor(people[name], NOW) }));
+const noVendor = v.vendorDeletionPlan(null, [], [], 0, TODAY);
+
+writeFileSync(new URL("./vendors.json", import.meta.url), `${JSON.stringify({ accounts, erased, noVendor, today: TODAY, decidedAt: NOW, people, request, quote, crowd: crowd[0], profiles, states, eligible, decisions, contact, requests, matches, leads, statuses, quotes, accepts, against, steps, projects, tries, problems, passport, disclosure: v.QUOTE_DISCLOSURE,
   lists: { categories: v.SERVICE_CATEGORIES, documents: v.VENDOR_DOCUMENT_KINDS, leadDays: v.LEAD_DAYS, invited: v.MAX_INVITED, photos: v.MAX_SHARED_PHOTOS } }).replace(/("(?:people|request|profiles|states|eligible|decisions|contact|requests|matches|leads|statuses|quotes|accepts|against|steps|projects|tries|problems|passport|lists)":)/g, "\n$1")}\n`);

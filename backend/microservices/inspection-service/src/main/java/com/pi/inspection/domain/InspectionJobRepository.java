@@ -19,6 +19,12 @@ public interface InspectionJobRepository extends JpaRepository<InspectionJob, St
   /** Everything staff may still have to act on, however many, plus finished jobs requested since a day. */
   @Query("select j from InspectionJob j where j.status not in :finished or j.payment = :refundDue or j.requestedAt >= :since order by j.requestedAt desc")
   List<InspectionJob> current(@Param("finished") Collection<JobStatus> finished, @Param("refundDue") PaymentStatus refundDue, @Param("since") OffsetDateTime since);
+  /** Everybody who booked and still has an account, oldest booking first. */
+  @Query("select new com.pi.inspection.domain.InspectionJobRepository$Customer(j.customerId, j.customerName, j.customerEmail) from InspectionJob j where j.customerId is not null and j.customerId not like 'deleted:%' order by j.requestedAt")
+  List<Customer> customers();
+
+  record Customer(String id, String name, String email) {}
+
   List<InspectionJob> findByPropertyId(String propertyId);
   List<InspectionJob> findByCustomerIdOrderByRequestedAtAsc(String customerId);
   List<InspectionJob> findByPropertyIdAndStatusIn(String propertyId, Collection<JobStatus> statuses);

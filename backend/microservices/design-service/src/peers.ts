@@ -1,41 +1,13 @@
 import type { CostItem } from "../../../monolith/src/domain/cost-library.ts";
 import type { RoomDimension } from "../../../monolith/src/domain/inspection.ts";
 import type { Finding } from "../../../monolith/src/domain/property.ts";
-import { ProblemError } from "../../../monolith/src/http/problem.ts";
 import type { DesignProperties, DesignProperty, ReportSource } from "../../../monolith/src/modules/design/design-report-source.ts";
 import type { AiRequestLog } from "../../../monolith/src/modules/intelligence/intelligence-module.ts";
-import { CircuitBreaker, guardedFetch } from "../../../monolith/src/platform/circuit-breaker.ts";
 import type { LlmProvider, LlmRequest, LlmResponse } from "../../../monolith/src/platform/integrations.ts";
+import { away, type Ask } from "../../../monolith/src/platform/service-kit.ts";
 import type { AggregateStore, Stored } from "../../../monolith/src/platform/store.ts";
 
-export type PeerName = "property" | "inspection" | "documents" | "ai";
-type Ask = (method: "GET" | "POST", path: string, body?: unknown) => Promise<unknown>;
-
-const away = () => new ProblemError(503, "service-unavailable", "This is not available right now", "Another part of the platform did not answer. Try again in a minute.");
-
-/**
- * The other services' /internal addresses, which no gateway passes on; INTERNAL_TOKEN is the second lock. Each has its own
- * circuit breaker. "Not found" is an answer (null); anything else that is not an answer means "away".
- */
-export function peers(urls: Partial<Record<PeerName, string>>, token: string, inner: typeof fetch = fetch): Record<PeerName, Ask> {
-  const one = (name: PeerName): Ask => {
-    const send = guardedFetch(new CircuitBreaker(`${name} service`), inner);
-    return async (method, path, body) => {
-      const base = urls[name];
-      if (!base || !token) throw new ProblemError(503, "not-configured", "This is not set up yet", `SERVICE_URLS needs the ${name} service, and INTERNAL_TOKEN must be set.`);
-      let res: Response;
-      try {
-        res = await send(`${base}${path}`, { method, headers: { "x-internal-token": token, ...(body === undefined ? {} : { "content-type": "application/json" }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(name === "ai" ? 65_000 : 10_000), redirect: "error" });
-        if (res.status === 404) return null;
-        if (res.ok) return await res.json();
-      } catch {
-        throw away();
-      }
-      throw away();
-    };
-  };
-  return { property: one("property"), inspection: one("inspection"), documents: one("documents"), ai: one("ai") };
-}
+export const PEERS = ["property", "inspection", "documents", "ai"] as const;
 
 const stored = <T extends { id: string }>(data: T): Stored<T> => ({ id: data.id, version: 1, data });
 const at = encodeURIComponent;

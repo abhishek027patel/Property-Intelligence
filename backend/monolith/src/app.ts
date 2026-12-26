@@ -342,9 +342,9 @@ export function createApp(
   app.use(appConfigRouter(config.mobile ?? DEFAULT_MOBILE));
   app.use(authenticate(config, options.verifiers));
   app.use(limits.byUser);
-  const vendorDeps = { vendors: stores.vendors, projects: stores.vendorProjects, quotes: stores.quotes, files: stores.partnerFiles, archive: stores.archive, storage: integrations.storage, now: () => new Date().toISOString() };
+  const vendorDeps = { vendors: stores.vendors, projects: stores.vendorProjects, quotes: stores.quotes, files: stores.partnerFiles, storage: integrations.storage, now: () => new Date().toISOString() };
   const accounts = config.accounts?.enabled
-    ? createAccounts({ rules: config.accounts.rules, accounts: stores.accounts, archive: stores.archive, requests: stores.deletionRequests, jobs: stores.opsJobs, properties: stores.properties, payments: stores.payments, audit: stores.audit, email: integrations.email ?? null,
+    ? createAccounts({ rules: config.accounts.rules, accounts: stores.accounts, archive: stores.archive, audit: stores.audit, email: integrations.email ?? null,
         appUrls: { customer: config.customerAppUrl, vendor: config.partnerAppUrl ?? "http://localhost:3003", staff: config.staffAppUrl ?? "http://localhost:3002" },
         kinds: [
           vendorAccounts(vendorDeps),

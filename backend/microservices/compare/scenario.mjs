@@ -877,6 +877,37 @@ export async function scenario(step) {
   await step("GET /v1/admin/properties/{ppid}", { as: ops, expect: 200, note: "of a deleted customer" });
   await step("GET /v1/admin/passport/entries", { as: qa, expect: 200, note: "after a deletion" });
 
+  await step("POST /v1/admin/privacy/requests/{del2}/sign-in-removed", { as: ops, expect: 403 });
+  await step("POST /v1/admin/privacy/requests/{del2}/sign-in-removed", { as: security, expect: 200, note: "by hand: Keycloak is not connected" });
+  await step("POST /v1/admin/privacy/requests/{del2}/sign-in-removed", { as: security, expect: 409, note: "a second time" });
+
+  /* ---- A vendor deletes their account; unused accounts and the locked archive ---- */
+  const leaving = who("vendor", "kc-vendor-c", "Works C");
+  await step("GET /v1/partner/me/privacy", { as: vendor, expect: 200, note: "with work that holds it" });
+  await step("GET /v1/partner/me/privacy", { as: leaving, expect: 200, note: "not registered yet" });
+  await step("GET /v1/partner/me/privacy", { as: asha, expect: 403 });
+  await step("POST /v1/partner/me", { as: leaving, body: { ...business, businessName: "Closing Works", gstin: null }, expect: 201, save: { vendorC: "id" }, note: "for the privacy part" });
+  await step("POST /v1/partner/me/deletion-request", { as: leaving, body: { reason: 5 }, expect: 400, note: "a wrong reason" });
+  await step("POST /v1/partner/me/deletion-request", { as: leaving, body: { reason: "Closing the shop" }, expect: 201, save: { vdel: "id" } });
+  await step("POST /v1/partner/me/deletion-request", { as: leaving, body: {}, expect: 409, note: "a second one" });
+  await step("POST /v1/partner/me/deletion-request/cancel", { as: leaving, expect: 200 });
+  await step("POST /v1/partner/me/deletion-request/cancel", { as: leaving, expect: 404, note: "nothing to cancel" });
+  await step("POST /v1/partner/me/deletion-request", { as: leaving, body: {}, expect: 201, save: { vdel2: "id" }, note: "after a cancelled one" });
+  await step("GET /v1/partner/me/privacy", { as: leaving, expect: 200, note: "asked" });
+  await step("GET /v1/admin/privacy/requests/{vdel2}", { as: security, expect: 200, note: "a vendor's" });
+  await step("POST /v1/admin/privacy/requests/{vdel2}/sign-in-removed", { as: security, expect: 409, note: "before the deletion" });
+  await step("POST /v1/admin/privacy/requests/{vdel2}/complete", { as: security, expect: 200, note: "a vendor's" });
+  await step("GET /v1/partner/me", { as: leaving, expect: 404, note: "after deletion" });
+  await step("GET /v1/admin/accounts", { as: security, expect: 200 });
+  await step("GET /v1/admin/accounts?show=deactivated", { as: admin, expect: 200, note: "deactivated" });
+  await step("GET /v1/admin/accounts", { as: ops, expect: 403 });
+  await step("GET /v1/admin/privacy/archive", { as: security, expect: 200, anyOrder: true });
+  await step("GET /v1/admin/privacy/archive", { as: admin, expect: 403 });
+  for (const [request, whose] of [["del2", "a customer"], ["vdel2", "a vendor"]]) await step(`POST /v1/admin/privacy/archive/ARC-{${request}}/open`, { as: security, body: { reason: "Checking the archive" }, expect: 200, note: whose });
+  await step("POST /v1/admin/privacy/archive/ARC-{del2}/open", { as: security, body: { reason: "look" }, expect: 400, note: "without a good reason" });
+  await step("POST /v1/admin/privacy/archive/ARC-{del2}/open", { as: admin, body: { reason: "Checking the archive" }, expect: 403 });
+  await step("POST /v1/admin/privacy/archive/ARC-DEL-NONE/open", { as: security, body: { reason: "Checking the archive" }, expect: 404 });
+
   /* ---- Numbers, staff and the log at the end ---- */
   await new Promise((r) => setTimeout(r, 15_000)); // the monolith keeps these numbers for 15 seconds
   await step("GET /v1/admin/metrics", { as: ops, expect: 200, note: "at the end" });

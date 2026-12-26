@@ -8,6 +8,7 @@
     "ai": {"host": "ai-service", "port": 8085},
     "notifications": {"host": "notification-service", "port": 8086},
     "design": {"host": "design-service", "port": 8087},
+    "accounts": {"host": "account-service", "port": 8088},
     "monolith": {"host": "host.docker.internal", "port": 8090, "localPort": 8080}
   },
   "groups": {
@@ -153,9 +154,9 @@
     {"op": "POST /v1/me/data-export", "cluster": "documents", "group": "privacy"},
     {"op": "POST /v1/me/deletion-request", "cluster": "documents", "group": "privacy"},
     {"op": "POST /v1/me/deletion-request/cancel", "cluster": "documents", "group": "privacy"},
-    {"op": "GET /v1/admin/accounts", "cluster": "documents", "group": "privacy"},
-    {"op": "GET /v1/admin/privacy/archive", "cluster": "documents", "group": "privacy"},
-    {"op": "POST /v1/admin/privacy/archive/{archiveId}/open", "cluster": "documents", "group": "privacy"},
+    {"op": "GET /v1/admin/accounts", "cluster": "accounts", "group": "privacy"},
+    {"op": "GET /v1/admin/privacy/archive", "cluster": "accounts", "group": "privacy"},
+    {"op": "POST /v1/admin/privacy/archive/{archiveId}/open", "cluster": "accounts", "group": "privacy"},
     {"op": "POST /v1/admin/privacy/requests/{requestId}/sign-in-removed", "cluster": "documents", "group": "privacy"},
     {"op": "GET /v1/partner/me/privacy", "cluster": "documents", "group": "privacy"},
     {"op": "POST /v1/partner/me/deletion-request", "cluster": "documents", "group": "privacy"},

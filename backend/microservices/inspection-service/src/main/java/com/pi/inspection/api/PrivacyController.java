@@ -107,6 +107,22 @@ public class PrivacyController {
         latest.stream().map(InspectionJob::getCustomerEmail).filter(e -> e != null && !e.isBlank()).findFirst().orElse(null));
   }
 
+  /** For account-service: everybody who booked, with the name and e-mail of the latest booking that has one. */
+  @GetMapping("/internal/customers")
+  public Map<String, Object> customers(@RequestHeader(value = "X-Internal-Token", required = false) String given) {
+    token.check(given);
+    Map<String, Map<String, Object>> known = new LinkedHashMap<>();
+    jobs.customers().forEach(c -> {
+      Map<String, Object> before = known.get(c.id());
+      Map<String, Object> person = new LinkedHashMap<>();
+      person.put("id", c.id());
+      person.put("name", c.name() != null ? c.name() : "Customer");
+      person.put("email", c.email() != null && !c.email().isBlank() ? c.email() : before == null ? null : before.get("email"));
+      known.put(c.id(), person);
+    });
+    return Map.of("customers", List.copyOf(known.values()));
+  }
+
   /** Idempotent: a second call finds nothing linked to the customer any more. */
   @PostMapping("/internal/privacy/customers/{customerId}/erase")
   @Transactional

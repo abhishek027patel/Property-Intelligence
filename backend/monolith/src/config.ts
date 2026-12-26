@@ -123,7 +123,7 @@ function env(name: string): string | null {
 }
 
 /** Keycloak's base URL and realm come from the issuer (…/realms/pi-staff), unless set explicitly (<PREFIX>_KEYCLOAK_URL, _REALM, _CLIENT_ID). */
-function signInAdmin(prefix: string, issuer: string | null, internalBaseUrl: string | null, realm: string, clientId: string): SignInAdmin {
+export function signInAdmin(prefix: string, issuer: string | null, internalBaseUrl: string | null, realm: string, clientId: string): SignInAdmin {
   const match = issuer?.match(/^(https?:\/\/.+?)\/realms\/([^/]+)\/?$/);
   return {
     baseUrl: (env(`${prefix}_KEYCLOAK_URL`) ?? internalBaseUrl ?? match?.[1] ?? null)?.replace(/\/$/, "") ?? null,
@@ -141,7 +141,7 @@ function llmConfig(): Config["llm"] {
   return { provider: provider as LlmProviderName | null, apiKey: env("LLM_API_KEY"), model, baseUrl: env("LLM_BASE_URL") };
 }
 
-function notificationConfig(): Config["notifications"] {
+export function notificationConfig(): Config["notifications"] {
   const email = env("NOTIFY_EMAIL_PROVIDER");
   if (email && !["resend", "sendgrid", "postmark"].includes(email)) throw new Error(`NOTIFY_EMAIL_PROVIDER must be resend, sendgrid or postmark, got "${email}"`);
   if (email && (!env("NOTIFY_EMAIL_API_KEY") || !env("NOTIFY_EMAIL_FROM"))) throw new Error("NOTIFY_EMAIL_PROVIDER needs NOTIFY_EMAIL_API_KEY and NOTIFY_EMAIL_FROM");
@@ -165,7 +165,8 @@ function paymentConfig(): Config["paymentGateway"] {
   return cfg;
 }
 
-function accountsConfig(): NonNullable<Config["accounts"]> {
+/** Also used by account-service, like the next two. */
+export function accountsConfig(): NonNullable<Config["accounts"]> {
   const rules: AccountRules = {
     inactiveDays: Number(env("ACCOUNT_INACTIVE_DAYS") ?? ACCOUNT_RULES.inactiveDays),
     deleteAfterDays: Number(env("ACCOUNT_DELETE_AFTER_DAYS") ?? ACCOUNT_RULES.deleteAfterDays),

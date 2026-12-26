@@ -4,7 +4,7 @@
 #   docker compose -f backend/microservices/docker-compose.yml -f backend/microservices/compare/compose.yml up --build -d
 services:
   gateway:
-    environment: { RATE_LIMITS: "off" }
+    environment: { RATE_LIMITS: "off", ACCOUNT_LIFECYCLE_ENABLED: "true" }
     volumes: ["./compare/appsettings.json:/app/appsettings.json:ro"]
   property-service:
     environment: { SEED_SAMPLE_DATA: "false" }
@@ -13,6 +13,11 @@ services:
   # The Studio is compared open, though it is closed for users.
   design-service:
     environment: &studio { STUDIO_ENABLED: "true", MALWARE_SCANNER: "off", RENDER_WORKER_TOKEN: compare-only-token-of-the-image-worker, NODE_ENV: development }
+  # So are the rules for unused accounts and the locked archive. Without e-mail nothing happens to an account by itself.
+  account-service:
+    environment: &accounts { ACCOUNT_LIFECYCLE_ENABLED: "true" }
+  document-service:
+    environment: { ACCOUNT_LIFECYCLE_ENABLED: "true" }
   # Answers by fixed rules, so that AI help can be compared without a provider (model.mjs). Tests only.
   model:
     image: node:22-alpine
@@ -20,5 +25,5 @@ services:
     volumes: ["./compare/model.mjs:/model.mjs:ro"]
   monolith:
     build: { context: ../.., dockerfile: backend/monolith/Dockerfile }
-    environment: { <<: [*model, *studio], STORAGE: memory, AUTH_MODE: dev-header, RATE_LIMITS: "off", PUBLIC_API_URL: "http://localhost:8090", OBJECT_STORAGE_SIGNING_KEY: compare-only }
+    environment: { <<: [*model, *studio, *accounts], STORAGE: memory, AUTH_MODE: dev-header, RATE_LIMITS: "off", PUBLIC_API_URL: "http://localhost:8090", OBJECT_STORAGE_SIGNING_KEY: compare-only }
     ports: ["8090:8080"]

@@ -42,6 +42,10 @@ urlpatterns += [
     path("v1/admin/privacy/requests", privacy_views.requests_list),
     path("v1/admin/privacy/requests/<str:request_id>", privacy_views.request_detail),
     path("v1/admin/privacy/requests/<str:request_id>/complete", privacy_views.request_complete),
+    path("v1/admin/privacy/requests/<str:request_id>/sign-in-removed", privacy_views.sign_in_removed),
+    path("v1/partner/me/privacy", privacy_views.vendor_privacy),
+    path("v1/partner/me/deletion-request", privacy_views.vendor_deletion_request),
+    path("v1/partner/me/deletion-request/cancel", privacy_views.vendor_deletion_cancel),
 ]
 
 urlpatterns += [
@@ -64,4 +68,12 @@ urlpatterns += [path("v1/admin/documents/<str:document_id>/ai-review", ai_views.
 urlpatterns += [
     path("internal/cost-items", internal_views.cost_items),
     path("internal/designs/<str:design_id>/open-quotes", internal_views.open_quotes),
+    path("internal/accounts/owners", internal_views.account_owners),
+    path("internal/accounts/holds", internal_views.account_holds),
+    path("internal/vendors", internal_views.vendor_people),
+    path("internal/vendors/dormant", internal_views.vendor_dormant),
+    path("internal/deletions/prepare", internal_views.deletion_prepare),
+    path("internal/deletions/carry-out", internal_views.deletion_carry_out),
+    path("internal/deletions/sign-ins-left", internal_views.sign_ins_left),
+    path("internal/deletions/sign-in-removed", internal_views.deletion_sign_in_removed),
 ]

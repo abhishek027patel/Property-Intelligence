@@ -76,7 +76,7 @@ export default function LockedArchive() {
               <h3>Billing</h3>
               <ul>
                 {person.billing.contacts.map((c) => <li key={`${c.name}|${c.email}|${c.phone}`}>{[c.name, c.email, c.phone].filter(Boolean).join(", ")}</li>)}
-                {person.billing.payments.map((p) => <li key={p.id}>{p.kind === "PAYMENT" ? "Payment" : "Refund"} of {formatInr(p.amountInr)} on {formatDateTime(p.recordedAt)} for {p.jobId}</li>)}
+                {person.billing.payments.map((p) => <li key={`${p.jobId}|${p.recordedAt}|${p.kind}`}>{p.kind === "PAYMENT" ? "Payment" : "Refund"} of {formatInr(p.amountInr)} on {formatDateTime(p.recordedAt)} for {p.jobId}</li>)}
               </ul>
             </>
           )}

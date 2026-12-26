@@ -45,9 +45,9 @@ import type { PaymentRecord } from "../payments/payments-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 import { eraseEntry, type PassportEntry } from "../../domain/passport-entries.ts";
 import { deviceView, type Device } from "../../domain/mobile.ts";
-import { accountKey } from "../../domain/accounts.ts";
+import { accountKey, type ArchiveInput } from "../../domain/accounts.ts";
 import type { VendorPrivacy } from "../accounts/account-kinds.ts";
-import type { Accounts } from "../accounts/accounts-module.ts";
+import type { Accounts, AccountSource } from "../accounts/accounts-module.ts";
 
 /**
  * Privacy (SSOT 57, 59; DPDP Act): consent per purpose, the customer's data export, account deletion.
@@ -199,10 +199,12 @@ export function privacyRouter(deps: PrivacyDeps) {
     const plan = await planOf(stored.data);
     if (plan.holds.length) throw new ProblemError(409, "deletion-on-hold", "Deletion must wait", plan.holds.join(" "), plan.holds.map((message) => ({ field: "holds", code: "open", message })));
     if (stored.data.audience === "vendor") {
-      await deps.vendorAccounts!.erase(signInId(stored.data), id, deps.accounts?.rules ?? null);
+      const material = await deps.vendorAccounts!.material(signInId(stored.data), id);
+      if (material) await deps.accounts?.lockAway(customerId, material);
+      await deps.vendorAccounts!.erase(signInId(stored.data));
       return finish(stored, "Deleted vendor", plan.counts, by, correlationId);
     }
-    await deps.accounts?.lockAway(id, customerId);
+    await deps.accounts?.lockAway(customerId, await archiveMaterial(id, customerId, stored.data.customerName));
 
     const propertyIds = await ownPropertyIds(customerId);
     for (const d of await ownDocuments(propertyIds)) {
@@ -261,7 +263,46 @@ export function privacyRouter(deps: PrivacyDeps) {
     await deps.accounts?.markDeleted(stored.data.customerId);
     return (await removeSignInLater(id)) ?? next;
   }
-  deps.accounts?.connect({ holds: async (customerId) => (await planFor(customerId)).holds, erase: carryOut });
+  async function archiveMaterial(requestId: string, customerId: string, name: string): Promise<ArchiveInput> {
+    const [jobs, properties] = await Promise.all([findEvery(deps.jobs, { customerId }), findEvery(deps.properties, { createdBy: customerId })]);
+    const payments = (await Promise.all(jobs.map((j) => findEvery(deps.payments, { jobId: j.id })))).flat();
+    return {
+      requestId, name, email: null,
+      bookings: jobs.map(({ data: j }) => ({ jobId: j.id, name: j.customerName, email: j.customerEmail ?? null, phone: j.customerPhone ?? null, accessContact: j.accessContact ?? "" })),
+      payments: payments.map(({ data: p }) => ({ jobId: p.jobId, kind: p.kind, amountInr: p.amountInr, recordedAt: p.recordedAt })),
+      properties: properties.map(({ data: p }) => ({ id: p.id, address: p.source })),
+    };
+  }
+
+  /** What the part that looks after unused accounts asks (accounts-module.ts). */
+  const source: AccountSource = {
+    async customers() {
+      const known = new Map<string, { id: string; name: string; email: string | null }>();
+      for (const { data: p } of await findEvery(deps.properties, {})) if (p.createdBy) known.set(p.createdBy, { id: p.createdBy, name: "Customer", email: null });
+      for (const j of (await findEvery(deps.jobs, {})).map((x) => x.data).sort((a, b) => a.requestedAt.localeCompare(b.requestedAt))) {
+        if (j.customerId) known.set(j.customerId, { id: j.customerId, name: j.customerName, email: j.customerEmail ?? known.get(j.customerId)?.email ?? null });
+      }
+      return [...known.values()];
+    },
+    async holds({ id, audience }, deleting) {
+      const asked = (await deps.requests.find({ customerId: id, status: "RECEIVED" })).some((r) => r.data.source !== "INACTIVITY") ? ["This person asked for deletion; staff carry it out."] : [];
+      return [...asked, ...(audience === "vendor" ? await deps.vendorAccounts!.holds(id.slice("vendor:".length), deleting) : (await planFor(id)).holds)];
+    },
+    async remove({ id: customerId, audience, name, lastSeenAt }) {
+      const requests = await deps.requests.find({ customerId });
+      // Stopped just before the end last time: everything is erased, only the account does not say so yet.
+      if (requests.some((r) => r.data.status === "COMPLETED" && (r.data.closedAt ?? "") >= lastSeenAt)) return;
+      const open = requests.find((r) => r.data.status === "RECEIVED"), id = open?.id ?? `DEL-${randomUUID().slice(0, 8).toUpperCase()}`;
+      if (!open) {
+        await deps.requests.save(id, {
+          id, customerId, customerName: name, reason: `Nobody has signed in since ${lastSeenAt.slice(0, 10)}.`, status: "RECEIVED", requestedAt: new Date().toISOString(),
+          closedAt: null, closedBy: null, outcome: null, source: "INACTIVITY", ...(audience === "vendor" ? { audience } : {}),
+        }, 0);
+      }
+      await carryOut(id, "Automatic");
+    },
+  };
+  deps.accounts?.connect(source);
 
   /* ---------- customer ---------- */
 

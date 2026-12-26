@@ -31,3 +31,7 @@ What happens while a connection is away: the property report's notes are missing
 - One set of rules for the website, the monolith and the service.
 - The monolith's `design` module can move across largely as it is; the work is in the four connections.
 - Going back: the gateway sends the `design` group to the monolith again. Both use the same tables, so no data is converted.
+
+## Also used for (26 Dec 2026)
+
+`account-service`, for the same reason: the rules for unused accounts and the archive are new, exist once, and are TypeScript. What such a service needs besides the module is in `backend/monolith/src/platform/service-kit.ts`.

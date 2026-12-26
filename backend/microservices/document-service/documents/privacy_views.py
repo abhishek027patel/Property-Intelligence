@@ -10,12 +10,13 @@ import uuid
 
 from django.db import transaction
 from django.http import JsonResponse
+from partners import accounts as vendor_accounts
 from partners import privacy as partners
 from rest_framework import serializers
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from . import peers, views
+from . import accounts, internal_client, peers, views
 from . import privacy_rules as rules
 from .actor import Actor
 from .audit import describe
@@ -34,8 +35,17 @@ class ConsentBody(serializers.Serializer):
     granted = serializers.BooleanField()
 
 
+class Text(serializers.CharField):
+    """Only text: Django REST framework would also take a number."""
+
+    def to_internal_value(self, data):
+        if not isinstance(data, str):
+            self.fail("invalid")
+        return super().to_internal_value(data)
+
+
 class DeletionBody(serializers.Serializer):
-    reason = serializers.CharField(max_length=1000, allow_blank=True, required=False, default="")
+    reason = Text(max_length=1000, allow_blank=True, required=False, default="")
 
 
 def policies() -> dict:
@@ -79,7 +89,7 @@ def my_privacy(request, actor: Actor):
     requests = sorted((r.body for r in DeletionRequest.objects.filter(customer_id=actor.id)), key=lambda r: r["requestedAt"], reverse=True)
     p = policies()
     return Response({"policies": p, "purposes": rules.CONSENT_PURPOSES, "consents": rules.current_consents(mine, actor.id),
-                     "needsAcceptance": rules.needs_acceptance(mine, actor.id, p), "deletionRequest": requests[0] if requests else None})
+                     "needsAcceptance": rules.needs_acceptance(mine, actor.id, p), "deletionRequest": requests[0] if requests else None, **accounts.kept()})
 
 
 @api_view(["POST"])
@@ -130,39 +140,79 @@ def my_data_export(request, actor: Actor):
     return describe(response, "Personal data exported by the customer", "customer", actor.id)
 
 
+def ask_for_deletion(request, actor: Actor, audience: str) -> Response:
+    """The same for customers and vendors."""
+    key = accounts.key_of(audience, actor.id)
+    body = parsed(DeletionBody, request.data)
+    reason = rules.deletion_request_problem([r.body for r in DeletionRequest.objects.filter(customer_id=key)], key)
+    if reason:
+        raise Problem(409, "conflict", "Not allowed in the current state", reason)
+    req = accounts.new_request(key, audience, actor.name, body["reason"].strip())
+    accounts.tell_asked(req, request.headers.get("X-Actor-Email") or None)
+    return describe(Response(req, status=201), "Account deletion requested", "deletion-request", req["id"])
+
+
+def take_back(actor: Actor, audience: str) -> Response:
+    row = DeletionRequest.objects.filter(customer_id=accounts.key_of(audience, actor.id), status="RECEIVED").first()
+    if row is None:
+        raise not_found("Open deletion request")
+    row.body = {**row.body, "status": "CANCELLED", "closedAt": now(), "closedBy": audience.title()}
+    row.status = "CANCELLED"
+    row.save()
+    return describe(Response(row.body), f"Account deletion request cancelled by the {audience}", "deletion-request", row.id)
+
+
 @api_view(["POST"])
 @handled
 def my_deletion_request(request, actor: Actor):
     require_customer(actor)
-    body = parsed(DeletionBody, request.data)
-    reason = rules.deletion_request_problem([r.body for r in DeletionRequest.objects.filter(customer_id=actor.id)], actor.id)
-    if reason:
-        raise Problem(409, "conflict", "Not allowed in the current state", reason)
-    req = {"id": f"DEL-{uuid.uuid4().hex[:8].upper()}", "customerId": actor.id, "customerName": actor.name, "reason": body["reason"].strip(),
-           "status": "RECEIVED", "requestedAt": now(), "closedAt": None, "closedBy": None, "outcome": None}
-    with transaction.atomic():
-        DeletionRequest.objects.create(id=req["id"], customer_id=actor.id, status=req["status"], body=req)
-        OutboxEvent.objects.create(event_type="DeletionRequested", aggregate_id=req["id"], payload={"requestId": req["id"]})
-    return describe(Response(req, status=201), "Account deletion requested", "deletion-request", req["id"])
+    return ask_for_deletion(request, actor, "customer")
 
 
 @api_view(["POST"])
 @handled
 def my_deletion_cancel(request, actor: Actor):
     require_customer(actor)
-    row = DeletionRequest.objects.filter(customer_id=actor.id, status="RECEIVED").first()
-    if row is None:
-        raise not_found("Open deletion request")
-    row.body = {**row.body, "status": "CANCELLED", "closedAt": now(), "closedBy": "Customer"}
-    row.status = "CANCELLED"
-    row.save()
-    return describe(Response(row.body), "Account deletion request cancelled by the customer", "deletion-request", row.id)
+    return take_back(actor, "customer")
+
+
+# ---------- vendor ----------
+
+
+def require_vendor(actor: Actor) -> None:
+    if "vendor" not in actor.roles:
+        raise Problem(403, "forbidden", "Not allowed for this role")
+
+
+@api_view(["GET"])
+@handled
+def vendor_privacy(request, actor: Actor):
+    """What a deletion would do, and the vendor's latest request."""
+    require_vendor(actor)
+    key = accounts.key_of("vendor", actor.id)
+    requests = sorted((r.body for r in DeletionRequest.objects.filter(customer_id=key)), key=lambda r: r["requestedAt"], reverse=True)
+    plan = plan_of(key, "vendor")[0]
+    return Response({"deletionRequest": requests[0] if requests else None, **{k: plan[k] for k in ("holds", "erase", "retain")}})
+
+
+@api_view(["POST"])
+@handled
+def vendor_deletion_request(request, actor: Actor):
+    require_vendor(actor)
+    return ask_for_deletion(request, actor, "vendor")
+
+
+@api_view(["POST"])
+@handled
+def vendor_deletion_cancel(request, actor: Actor):
+    require_vendor(actor)
+    return take_back(actor, "vendor")
 
 
 # ---------- staff ----------
 
 
-def plan_for(customer_id: str) -> tuple[dict, set[str]]:
+def plan_for(customer_id: str) -> tuple[dict, dict]:
     """The deletion plan (privacy.ts deletionPlan) from this service's data and the other services' parts."""
     try:
         parts = peers.gather("GET", customer_id)
@@ -183,7 +233,14 @@ def plan_for(customer_id: str) -> tuple[dict, set[str]]:
         **partners.export(customer_id),
         "designs": parts.get("design", {}).get("deletion"),
     })
-    return plan, property_ids
+    return accounts.with_archive(plan, "customer"), parts
+
+
+def plan_of(key: str, audience: str) -> tuple[dict, dict]:
+    """The plan for a person's request, and what the other services hold (customers only)."""
+    if audience == "vendor":
+        return accounts.with_archive(vendor_accounts.plan(accounts.bare(key), accounts.today()), "vendor"), {}
+    return plan_for(key)
 
 
 @api_view(["GET"])
@@ -206,22 +263,27 @@ def load(request_id: str) -> DeletionRequest:
 def request_detail(request, actor: Actor, request_id: str):
     require(actor, "privacy.manage")
     row = load(request_id)
-    return Response({"request": row.body, "plan": plan_for(row.customer_id)[0] if row.status == "RECEIVED" else None})
+    return Response({"request": row.body, "plan": plan_of(row.customer_id, accounts.audience_of(row))[0] if row.status == "RECEIVED" else None})
 
 
-@api_view(["POST"])
-@handled
-def request_complete(request, actor: Actor, request_id: str):
-    """Carries out the deletion across every service (see the module comment for retries)."""
-    require(actor, "privacy.manage")
-    row = load(request_id)
+def carry_out(row: DeletionRequest, by: str, archived: bool = False) -> dict:
+    """Carries out the deletion across every service (see the module comment for retries). `archived`: account-service, which
+    asks for this one, has put away what must be kept."""
     if row.status != "RECEIVED":
         raise Problem(409, "conflict", "Not allowed in the current state", f"This request is already {row.status.lower()}.")
-    customer_id = row.customer_id
-    plan, property_ids = plan_for(customer_id)
+    key, audience, request_id = row.customer_id, accounts.audience_of(row), row.id
+    plan, parts = plan_of(key, audience)
     if plan["holds"]:
         raise Problem(409, "deletion-on-hold", "Deletion must wait", " ".join(plan["holds"]),
                       [{"field": "holds", "code": "open", "message": m} for m in plan["holds"]])
+    if not archived:
+        accounts.archive(row, parts)
+    if audience == "vendor":
+        vendor_accounts.erase(accounts.bare(key), views.get_storage(), now())
+        with transaction.atomic():
+            finish(row, "Deleted vendor", by, plan["counts"])
+        return row.body
+    customer_id, property_ids = key, set(parts.get("property", {}).get("propertyIds", []))
     pseudonym = rules.pseudonym(request_id)
 
     # 1. Documents first: they are found through the customer's properties, which the next step unlinks.
@@ -251,9 +313,44 @@ def request_complete(request, actor: Actor, request_id: str):
             consent.save()
         PropertyView.objects.filter(created_by=customer_id).update(created_by=pseudonym)
         JobView.objects.filter(customer_id=customer_id).update(customer_id=pseudonym)
-        row.body = {**row.body, "customerName": rules.DELETED_NAME, "status": "COMPLETED", "closedAt": now(), "closedBy": actor.name, "outcome": plan["counts"]}
-        row.status = "COMPLETED"
-        row.save()
-        OutboxEvent.objects.create(event_type="CustomerDataDeleted", aggregate_id=request_id, payload={"requestId": request_id, **plan["counts"]})
-    response = Response({"request": row.body, "nextStep": f"Delete the sign-in account in Keycloak (realm pi-customers, user id {customer_id})."})
-    return describe(response, "Customer data deleted", "deletion-request", request_id, after=plan["counts"])
+        finish(row, rules.DELETED_NAME, by, plan["counts"])
+    return row.body
+
+
+def finish(row: DeletionRequest, name: str, by: str, counts: dict) -> None:
+    row.body = {**row.body, "customerName": name, "status": "COMPLETED", "closedAt": now(), "closedBy": by, "outcome": counts}
+    row.status = "COMPLETED"
+    row.save()
+    OutboxEvent.objects.create(event_type="CustomerDataDeleted", aggregate_id=row.id, payload={"requestId": row.id, **counts})
+
+
+@api_view(["POST"])
+@handled
+def request_complete(request, actor: Actor, request_id: str):
+    require(actor, "privacy.manage")
+    row = load(request_id)
+    carry_out(row, actor.name)
+    accounts.finished(row)
+    vendor = accounts.audience_of(row) == "vendor"
+    response = Response({"request": row.body, "nextStep": accounts.next_step(row)})
+    return describe(response, "Vendor data deleted" if vendor else "Customer data deleted", "deletion-request", request_id, after=row.body["outcome"])
+
+
+@api_view(["POST"])
+@handled
+def sign_in_removed(request, actor: Actor, request_id: str):
+    """Tries again to remove the sign-in; where Keycloak is not connected, records that a person removed it by hand."""
+    require(actor, "privacy.manage")
+    row = load(request_id)
+    if row.status != "COMPLETED":
+        raise Problem(409, "conflict", "Not allowed in the current state", "Carry out the deletion first.")
+    if row.body.get("signInRemovedAt"):
+        raise Problem(409, "conflict", "Not allowed in the current state", "The sign-in is already removed.")
+    again = accounts.used_again(row)
+    answer = internal_client.call("accounts", "POST", "/internal/sign-ins/remove", {"id": row.customer_id, "audience": accounts.audience_of(row), "again": again}, timeout=15)
+    if answer["connected"] and again:
+        raise Problem(409, "conflict", "Not allowed in the current state", "This sign-in was used for a new account after the deletion. Check it in Keycloak.")
+    if answer["problem"]:
+        raise Problem(502, "identity-provider", "The sign-in service did not remove it", answer["problem"])
+    accounts.mark_removed(row, actor.name if answer["removed"] else f"{actor.name}, by hand")
+    return describe(Response({"request": row.body, "nextStep": accounts.next_step(row)}), "Sign-in removed after a deletion", "deletion-request", request_id)

@@ -192,7 +192,7 @@ public sealed class PgAuditLog(NpgsqlDataSource db) : IAuditLog
     {
         await using var cmd = db.CreateCommand(
             "insert into audit_log (id, at, actor_id, actor_name, action, entity_type, entity_id, before, after, correlation_id) " +
-            "values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10)");
+            "values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10) on conflict do nothing");
         cmd.Parameters.AddWithValue(Guid.Parse(r.Id));
         cmd.Parameters.AddWithValue(DateTimeOffset.Parse(r.At, System.Globalization.CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue(r.ActorId);
