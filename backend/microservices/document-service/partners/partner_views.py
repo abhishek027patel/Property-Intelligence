@@ -322,7 +322,7 @@ def ask_vendors(asked: Row) -> None:
     Invitation.objects.bulk_create(Invitation(request_id=asked["id"], vendor_id=v) for v in asked["invitedVendorIds"])
 
 
-def create_request(prop: PropertyView, data, started_by: str) -> Response:
+def create_request(prop: PropertyView, data, started_by: str, email: str | None = None) -> Response:
     """Asks up to five vendors who can do the work, in an order that favours nobody."""
     body = bodies.read(bodies.REQUEST, data)
     finding = None
@@ -342,7 +342,8 @@ def create_request(prop: PropertyView, data, started_by: str) -> Response:
         raise Problem(422, "no-vendors", "No approved vendors yet",
                       f"No approved {category.lower()} vendors work in {prop.location} yet. Your platform estimate still applies; we will add vendors there.")
     asked = {
-        "id": request_id, "propertyId": prop.id, "customerId": prop.created_by, "startedBy": started_by, "findingId": body["findingId"], "category": category, "city": prop.location,
+        "id": request_id, "propertyId": prop.id, "customerId": prop.created_by,
+        "customerEmail": email, "startedBy": started_by, "findingId": body["findingId"], "category": category, "city": prop.location,
         "propertyType": prop.type, "title": body["title"].strip(), "scope": body["scope"].strip(), "sharedEvidence": [{"id": e["id"], "label": e["caption"]} for e in photos if e["id"] in wanted],
         "estimate": finding.get("estimate") if finding else None, "estimateBasis": finding.get("estimateBasis") if finding else None, "consentAt": at,
         "invitedVendorIds": [v["id"] for v in invited], "status": "OPEN", "createdAt": at, "expiresAt": rules.add_days(at, rules.LEAD_DAYS), "acceptedQuoteId": None, "closedReason": None,
@@ -362,7 +363,7 @@ def customer_quote_requests(request, actor: Actor, property_id: str):
     if prop is None:
         raise not_found(f"Property {property_id}")
     if request.method == "POST":
-        return create_request(prop, request.data, "customer")
+        return create_request(prop, request.data, "customer", request.headers.get("X-Actor-Email") or None)
     return Response([customer_view(r) for r in newest(QuoteRequest.objects.filter(property_id=prop.id))])
 
 
@@ -381,7 +382,7 @@ def customer_design_requests(request, actor: Actor, design_id: str):
         rates = [c.body for c in CostItem.objects.all() if c.body["active"] and c.body.get("design")]
         homes = [{"id": p.id, "type": p.type, "location": p.location} for p in PropertyView.objects.filter(created_by=actor.id)]
         return create_design_request(actor, design_id, design_service("/internal/quote-ask", {
-            "ownerId": actor.id, "designId": design_id, "request": request.data, "rates": rates, "properties": homes}))
+            "ownerId": actor.id, "designId": design_id, "request": request.data, "rates": rates, "properties": homes}), request.headers.get("X-Actor-Email") or None)
     design_service("/internal/design-owner", {"ownerId": actor.id, "designId": design_id})
     requests = newest(QuoteRequest.objects.filter(design_id=design_id, customer_id=actor.id))
     projects = Project.objects.filter(customer_id=actor.id, request_id__in=[r["id"] for r in requests]).order_by("id")
@@ -390,7 +391,7 @@ def customer_design_requests(request, actor: Actor, design_id: str):
     return response
 
 
-def create_design_request(actor: Actor, design_id: str, ask: Row) -> Response:
+def create_design_request(actor: Actor, design_id: str, ask: Row, email: str | None) -> Response:
     category, city, at, request_id = ask["category"], ask["city"], now(), short_id("QR")
     mine = QuoteRequest.objects.filter(design_id=design_id, customer_id=actor.id)
     if any(r.body["category"] == category and rules.request_status(r.body, at) == "OPEN" for r in mine):
@@ -398,7 +399,7 @@ def create_design_request(actor: Actor, design_id: str, ask: Row) -> Response:
     invited = rules.match_vendors([v.body for v in Vendor.objects.filter(approved=True)], request_id, category, city, today())
     if not invited:
         raise Problem(422, "no-vendors", "No approved makers yet", f"No approved {category.lower()} makers work in {city} yet. You can download the parts list and share it yourself.")
-    asked = {**ask, "id": request_id, "customerId": actor.id, "startedBy": "customer", "findingId": None, "sharedEvidence": [], "consentAt": at, "invitedVendorIds": [v["id"] for v in invited],
+    asked = {**ask, "id": request_id, "customerId": actor.id, "customerEmail": email, "startedBy": "customer", "findingId": None, "sharedEvidence": [], "consentAt": at, "invitedVendorIds": [v["id"] for v in invited],
              "status": "OPEN", "createdAt": at, "expiresAt": rules.add_days(at, rules.LEAD_DAYS), "acceptedQuoteId": None, "closedReason": None}
     version = ask["design"]["version"]
     with transaction.atomic(using=PARTNERS):

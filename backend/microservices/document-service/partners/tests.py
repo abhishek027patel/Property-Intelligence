@@ -257,7 +257,7 @@ class PartnerApiTests(TestCase):
         self.assertEqual((asked["invitedCount"], asked["estimate"]), (1, FINDING["estimate"]))
         self.assertNotIn("invitedVendorIds", asked)
         lead = self.send("get", "/partner/leads", A)[0]
-        for hidden in ("customerId", "estimate", "estimateBasis", "invitedVendorIds"):
+        for hidden in ("customerId", "customerEmail", "estimate", "estimateBasis", "invitedVendorIds"):
             self.assertNotIn(hidden, lead)
         self.assertEqual(self.send("get", f"/partner/leads/{asked['id']}/evidence/E-1/content", A), b"photo")
         self.send("get", f"/partner/leads/{asked['id']}/evidence/E-2/content", A, expect=404)
@@ -396,7 +396,7 @@ class MessageSourceTests(TestCase):
         self.assertEqual(self.ask("lead", "QR-1", "wrong").status_code, 403)
         self.assertEqual(self.ask("lead", "QR-1").json(), {"category": "Waterproofing", "city": "Indore", "vendors": [
             {"name": "Mina", "email": "V-2@example.test"}, {"name": "Vik Rao", "email": "V-1@example.test"}, {"name": "Gone", "email": None}]})
-        self.assertEqual(self.ask("quote", "Q-1").json(), {"title": "Wall", "vendorName": "Rao Works", "fromDesign": False, "customerId": "asha"})
+        self.assertEqual(self.ask("quote", "Q-1").json(), {"title": "Wall", "vendorName": "Rao Works", "fromDesign": False, "customerId": "asha", "customerEmail": None})
         self.assertEqual(self.ask("project", "PRJ-1").json(), {"title": "Wall", "vendor": {"name": "Vik Rao", "email": "V-1@example.test"}})
         row.put({**request, "status": "CLOSED"})
         Quote.objects.get(id="Q-1").put({"id": "Q-1", "requestId": "QR-1", "vendorId": "V-1", "vendorName": "Rao Works", "status": "WITHDRAWN"})

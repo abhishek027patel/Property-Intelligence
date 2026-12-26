@@ -1077,3 +1077,7 @@ An independent review and a recheck found 23 problems (ISS-035 to ISS-057). Fixe
 - ✅ **What could not be assessed reaches QA and the report** (ISS-046). Each system starts with the inspector's coverage and reasons, and a report that says more was assessed cannot be approved.
 - ✅ **No ₹0 for repairs that nobody priced** (ISS-047): it says "None priced".
 - ✅ **Every text the customer reads is checked for guarantees**, and "professionally verified" needs a completed review by a named professional (ISS-052).
+- ✅ **Deleting an account also clears the inspector's copy** of the contact and notes (ISS-048). A test now searches every record for the deleted customer.
+- ✅ **A phone's notifications go only to who is signed in on it** (ISS-053): signing out stops them, and a new sign-in takes them over.
+- ✅ **Trying again after a lost answer is the same request** (ISS-054) on the web and in the phone apps, so nothing is asked for twice.
+- ✅ **Studio customers without a booking get an e-mail when a quote arrives** (ISS-057), at the address they were signed in with. Vendors never see it, and deletion erases it.

@@ -44,9 +44,10 @@ export function registerMessages(bus: EventBus, deps: { notifier: Notifier; push
   const quotes: QuoteSource = {
     lead: async (id) => (await documents("POST", "/internal/messages/lead", { id })) as Awaited<ReturnType<QuoteSource["lead"]>>,
     async quote(id) {
-      const q = (await documents("POST", "/internal/messages/quote", { id })) as { title: string; vendorName: string; fromDesign: boolean; customerId: string } | null;
+      const q = (await documents("POST", "/internal/messages/quote", { id })) as { title: string; vendorName: string; fromDesign: boolean; customerId: string; customerEmail?: string | null } | null;
       if (!q) return null;
-      return { title: q.title, vendorName: q.vendorName, fromDesign: q.fromDesign, customer: (await inspection("POST", "/internal/messages/customer", { id: q.customerId })) as Person | null };
+      const booked = (await inspection("POST", "/internal/messages/customer", { id: q.customerId })) as Person | null;
+      return { title: q.title, vendorName: q.vendorName, fromDesign: q.fromDesign, customer: booked?.email ? booked : q.customerEmail ? { name: "", email: q.customerEmail } : null };
     },
     project: async (id) => (await documents("POST", "/internal/messages/project", { id })) as Awaited<ReturnType<QuoteSource["project"]>>,
   };

@@ -88,6 +88,11 @@ test("devices: check in, list without tokens, remove; a removed device must sign
   assert.equal((await call("GET", "/v1/me/devices", "inspector", undefined, { "x-actor-id": "INS-01" })).body.length, 0, "only your own devices");
   assert.equal((await call("DELETE", `/v1/me/devices/${first.body.id}`, "inspector", undefined, { "x-actor-id": "INS-01" })).status, 404);
 
+  // Somebody else signs in on this phone: its messages are theirs from now on, not both's.
+  await call("POST", "/v1/me/devices", "inspector", device, me);
+  assert.equal((await call("POST", "/v1/me/devices", "inspector", device, { "x-actor-id": "INS-02" })).body.notifications, true);
+  assert.equal((await call("GET", "/v1/me/devices", "inspector", undefined, me)).body[0].notifications, false);
+
   assert.equal((await call("DELETE", `/v1/me/devices/${first.body.id}`, "inspector", undefined, me)).status, 204);
   const removed = await call("POST", "/v1/me/devices", "inspector", device, me);
   assert.equal(removed.status, 410);
