@@ -86,6 +86,9 @@ public final class PublishRules {
       ArrayNode chain = n.putArray("conclusionChain");
       chain.addObject().put("label", "Observation").put("text", f.summary());
       chain.addObject().put("label", "Finding").put("text", f.title());
+      if ("COMPLETED".equals(f.professionalReview()) && f.professional() != null && !f.professional().isBlank()) {
+        chain.addObject().put("label", "Professional review").put("text", f.professional().trim());
+      }
       chain.addObject().put("label", "Source").put("text", "Inspection on " + (draft.inspectedOn() == null ? "the inspection date" : draft.inspectedOn())
           + ", QA-approved report version " + draft.version());
     }

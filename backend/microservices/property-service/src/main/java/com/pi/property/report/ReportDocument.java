@@ -98,7 +98,7 @@ public record ReportDocument(String title, String subtitle, List<Block> blocks, 
     }
 
     blocks.add(new Heading("Estimated remediation"));
-    blocks.add(new Paragraph(range(r.path("remediation")) + ". " + text(r, "remediationNote"), false));
+    blocks.add(new Paragraph((r.path("remediation").path("max").asDouble() > 0 ? range(r.path("remediation")) : "None priced") + ". " + text(r, "remediationNote"), false));
     if (!r.path("actions").isEmpty()) {
       blocks.add(new Heading("Recommended actions"));
       blocks.add(new Bullets(stream(r.path("actions")).sorted(Comparator.comparingDouble(a -> a.path("order").asDouble()))

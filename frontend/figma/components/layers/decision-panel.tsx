@@ -18,7 +18,7 @@ import {
 import { formatDateTime } from "@pi/domain/format";
 import type { PropertyWorkspace } from "@pi/domain/property";
 import { sampleDecision } from "@pi/domain/sample-decision";
-import { confidenceLabel, formatInrRange } from "@pi/domain/trust";
+import { confidenceLabel, formatInrRange, repairsText } from "@pi/domain/trust";
 import { customerApi, errorText } from "@/lib/customer/api";
 import "@/styles/decision.css";
 
@@ -89,7 +89,7 @@ function Negotiation({ d }: { d: Decision }) {
     <section className="dec-negotiation" aria-labelledby="dec-neg">
       <h3 id="dec-neg">Negotiation view</h3>
       <p>{negotiationStatusText[n.status]}</p>
-      {n.comparableRange && <p>Comparable sales ({n.comparableCount}{n.sizeAdjusted ? ", per square foot" : ""}): {formatInrRange(n.comparableRange)} · Estimated repairs: {formatInrRange(n.remediation)}</p>}
+      {n.comparableRange && <p>Comparable sales ({n.comparableCount}{n.sizeAdjusted ? ", per square foot" : ""}): {formatInrRange(n.comparableRange)} · Estimated repairs: {repairsText(n.remediation)}</p>}
       {n.indicativeRange && <p className="dec-range">Indicative range: <strong>{formatInrRange(n.indicativeRange)}</strong> <span className="dec-kind">{statementKindLabel.RECOMMENDATION}</span></p>}
       <p className="dec-small">How it is worked out: {n.formula} Confidence: {confidenceLabel[n.confidence.band]} ({n.confidence.basis}).</p>
       <p className="dec-small">{NEGOTIATION_DISCLAIMER}</p>

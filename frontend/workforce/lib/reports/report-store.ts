@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { emptyDraft, reportProblems, type ReportDraft } from "@pi/domain/report";
+import { emptyDraft, reportProblems, type DraftSystem, type ReportDraft } from "@pi/domain/report";
 import type { OpsJob } from "@pi/domain/operations";
 import type { Severity } from "@pi/domain/trust";
 import { sampleReportDraft } from "@/lib/sample/sample-report";
@@ -17,7 +17,7 @@ import { api, apiEvery, ApiError, usingApi } from "@/lib/api/client";
 
 export type ReportSummary = { jobId: string; version: number; updatedAt: string; updatedBy: string; openChecks: number };
 export type VersionInfo = { version: number; savedAt: string; savedBy: string };
-type Entry = { report: ReportDraft | null; etag: string | null; versions: VersionInfo[]; /** The inspection was corrected after this report was last saved. */ correction?: InspectionCorrection | null; after?: Corrections; loaded: boolean; error: string | null };
+type Entry = { report: ReportDraft | null; etag: string | null; versions: VersionInfo[]; /** The inspection was corrected after this report was last saved. */ correction?: InspectionCorrection | null; /** Coverage as the inspector recorded it. */ inspected?: DraftSystem[] | null; after?: Corrections; loaded: boolean; error: string | null };
 type State = { summaries: Record<string, ReportSummary>; summariesLoaded: boolean; byJob: Record<string, Entry> };
 /** Mistakes reported after approval, and the copy being corrected (then `report` is that copy). */
 type Corrections = { revision: { openedAt: string; openedBy: string; approvedVersion: number } | null; corrections: ReportCorrection[] };
@@ -87,7 +87,7 @@ async function loadSummaries() {
   }
 }
 
-type ApiReport = { report: ReportDraft; problems: string[]; versions: VersionInfo[]; correction?: InspectionCorrection | null } & Partial<Corrections>;
+type ApiReport = { report: ReportDraft; problems: string[]; versions: VersionInfo[]; correction?: InspectionCorrection | null; inspected?: DraftSystem[] | null } & Partial<Corrections>;
 const correctionsOf = (d: ApiReport): Corrections => ({ revision: d.revision ?? null, corrections: d.corrections ?? [] });
 
 function setEntry(jobId: string, entry: Entry) {
@@ -101,7 +101,7 @@ function setEntry(jobId: string, entry: Entry) {
 async function loadReport(jobId: string) {
   try {
     const { data, etag } = await api<ApiReport>(`/v1/admin/reports/${encodeURIComponent(jobId)}`);
-    setEntry(jobId, { report: data.report, etag, versions: data.versions, correction: data.correction ?? null, after: correctionsOf(data), loaded: true, error: null });
+    setEntry(jobId, { report: data.report, etag, versions: data.versions, correction: data.correction ?? null, inspected: data.inspected ?? null, after: correctionsOf(data), loaded: true, error: null });
   } catch (e) {
     const missing = e instanceof ApiError && e.status === 404;
     setEntry(jobId, { report: null, etag: null, versions: [], loaded: true, error: missing ? null : reason(e) });
@@ -165,7 +165,7 @@ export function useReport(jobId: string) {
           body: { inspectedOn, decisionSignal, summary, nextSteps, basis, systems, findings },
           headers: current?.etag ? { "if-match": current.etag } : {},
         });
-        setEntry(draft.jobId, { report: data.report, etag, versions: data.versions, after: correctionsOf(data), loaded: true, error: null });
+        setEntry(draft.jobId, { report: data.report, etag, versions: data.versions, inspected: current?.inspected ?? null, after: correctionsOf(data), loaded: true, error: null });
         return { ok: true };
       } catch (e) {
         return { ok: false, reason: reason(e) };
@@ -183,6 +183,7 @@ export function useReport(jobId: string) {
     report: entry?.report ?? null,
     versions: entry?.versions ?? [],
     correction: entry?.correction ?? null,
+    inspected: entry?.inspected ?? null,
     revision: entry?.after?.revision ?? null,
     corrections: entry?.after?.corrections ?? [],
     ready: usingApi ? entry?.loaded === true : true,

@@ -93,10 +93,10 @@ public class ReportController {
       @NotNull @Pattern(regexp = "AI_DETECTED|EVIDENCE_RECORDED|INSPECTOR_OBSERVED|PROFESSIONALLY_VERIFIED") String verification,
       @NotNull Boolean needsQuote, @Min(0) @Max(1_000_000_000) Integer estimateMin, @Min(0) @Max(1_000_000_000) Integer estimateMax,
       @Size(max = 1200) String estimateBasis,
-      @NotNull @Size(max = 2000) String recommendation, @NotNull @Pattern(regexp = "NOT_REQUIRED|REQUIRED|COMPLETED") String professionalReview) {
+      @NotNull @Size(max = 2000) String recommendation, @NotNull @Pattern(regexp = "NOT_REQUIRED|REQUIRED|COMPLETED") String professionalReview, @Size(max = 200) String professional) {
     DraftFinding toDomain() {
       return new DraftFinding(id, title, system, location, summary, severity, confidenceBand, confidenceBasis, verification, needsQuote,
-          estimateMin, estimateMax, estimateBasis, recommendation, professionalReview);
+          estimateMin, estimateMax, estimateBasis, recommendation, professionalReview, professional);
     }
   }
 
@@ -107,7 +107,7 @@ public class ReportController {
   /** For the editor: a corrected copy is being made, and of which approved version. */
   public record RevisionView(String openedAt, String openedBy, int approvedVersion) {}
 
-  public record ReportView(ReportDraft report, List<String> problems, ReportRules.Correction correction, RevisionView revision,
+  public record ReportView(ReportDraft report, List<String> problems, List<DraftSystem> inspected, ReportRules.Correction correction, RevisionView revision,
       List<ReportCorrection> corrections, List<ReportCorrection.Corrected> corrected, List<VersionInfo> versions) {}
 
   @GetMapping("/v1/admin/reports")
@@ -122,7 +122,9 @@ public class ReportController {
   public ResponseEntity<ReportView> get(@PathVariable String jobId, HttpServletRequest request) {
     requireView(Actor.from(request));
     ReportRecord r = load(jobId);
-    return withEtag(HttpStatus.OK, r, r.getRevision() != null ? null : jobs.findById(jobId).map(j -> jobService.correction(j, r.getCurrent())).orElse(null));
+    if (r.getRevision() != null) return withEtag(HttpStatus.OK, r, null); // a correction is QA's own decision, with a note the customer reads
+    InspectionJob job = jobs.findById(jobId).orElse(null);
+    return withEtag(HttpStatus.OK, r, job == null ? null : jobService.correction(job, r.getCurrent()), job == null ? null : jobService.inspected(job));
   }
 
   @GetMapping("/v1/admin/reports/{jobId}/versions/{version}")
@@ -144,6 +146,8 @@ public class ReportController {
     // The inspection date in India, whatever offset the database returns.
     String inspectedOn = job.getScheduledAt() == null ? null : InspectorRules.istDate(job.getScheduledAt());
     draft = draft.withFindings(inspectedOn, findingsFor(job));
+    List<DraftSystem> inspected = jobService.inspected(job);
+    if (inspected != null) draft = draft.withSystems(inspected);
     ReportRecord saved = reports.saveAndFlush(new ReportRecord(draft));
     event("ReportDraftCreated", jobId, Map.of("jobId", jobId));
     AuditDetail.describe("Report draft started", "report", jobId, null, AuditDetail.fields("version", 1));
@@ -180,9 +184,10 @@ public class ReportController {
   }
 
   /** Open report checks for a job (empty = ready to approve). */
-  public static List<String> readiness(ReportRecordRepository reports, String jobId, Function<ReportDraft, ReportRules.Correction> correction) {
-    return reports.findById(jobId).map(ReportRecord::getCurrent).map(r -> Stream.concat(
-        correction.apply(r) == null ? Stream.empty() : Stream.of(ReportRules.CORRECTION_PROBLEM), ReportRules.reportProblems(r).stream()).toList())
+  public static List<String> readiness(ReportRecordRepository reports, String jobId, Function<ReportDraft, ReportRules.Correction> correction, List<DraftSystem> inspected) {
+    return reports.findById(jobId).map(ReportRecord::getCurrent).map(r -> Stream.of(
+        correction.apply(r) == null ? List.<String>of() : List.of(ReportRules.CORRECTION_PROBLEM), ReportRules.reportProblems(r),
+        ReportRules.coverageProblems(r, inspected)).flatMap(List::stream).toList())
         .orElse(List.of("No report draft yet."));
   }
 
@@ -195,13 +200,17 @@ public class ReportController {
     }
     return job.getQa().stream().filter(q -> !"COVERAGE".equals(q.findingId())).map(q -> new DraftFinding(q.findingId(), q.title(), "Structure",
         "", "", List.of("CRITICAL", "HIGH", "MEDIUM", "LOW").contains(q.severity()) ? q.severity() : "MEDIUM", "MEDIUM", "", "INSPECTOR_OBSERVED",
-        false, null, null, null, "", "NOT_REQUIRED")).toList();
+        false, null, null, null, "", "NOT_REQUIRED", null)).toList();
   }
 
   private ResponseEntity<ReportView> withEtag(HttpStatus status, ReportRecord r, ReportRules.Correction correction) {
+    return withEtag(status, r, correction, null);
+  }
+
+  private ResponseEntity<ReportView> withEtag(HttpStatus status, ReportRecord r, ReportRules.Correction correction, List<DraftSystem> inspected) {
     boolean started = status == HttpStatus.CREATED;
     ReportCorrection.Revision revision = r.getRevision();
-    ReportView view = new ReportView(r.draft(), ReportRules.reportProblems(r.draft()), correction,
+    ReportView view = new ReportView(r.draft(), Stream.concat(ReportRules.reportProblems(r.draft()).stream(), ReportRules.coverageProblems(r.draft(), inspected).stream()).toList(), inspected, correction,
         revision == null ? null : new RevisionView(revision.openedAt(), revision.openedBy(), r.getCurrent().version()),
         started ? null : r.getCorrections(), started ? null : r.getCorrected(),
         r.getVersions().stream().map(v -> new VersionInfo(v.version(), v.savedAt(), v.savedBy())).toList());

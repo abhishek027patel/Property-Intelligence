@@ -10,8 +10,9 @@ import { actorCan, param, parse, requireRole, type Actor } from "../../http/midd
 import { conflict, notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
-import { saveTogether, type AggregateStore } from "../../platform/store.ts";
+import { findEvery, saveTogether, type AggregateStore } from "../../platform/store.ts";
 import type { EvidenceRecord } from "../evidence/evidence-module.ts";
+import type { ApiDraft } from "../../domain/inspection-sync.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 import type { ReportRecord } from "../reports/reports-module.ts";
 import type { PaymentGateway } from "../../platform/integrations.ts";
@@ -294,7 +295,7 @@ export async function upsertInspectionJob(
  * never happens without a report to show. Returns null for jobs on the sample property (left untouched).
  */
 export async function prepareDelivery(
-  stores: { reports: AggregateStore<ReportRecord>; properties: AggregateStore<PropertyRecord>; workspaces: AggregateStore<PropertyWorkspace>; evidence: AggregateStore<EvidenceRecord> },
+  stores: { reports: AggregateStore<ReportRecord>; properties: AggregateStore<PropertyRecord>; workspaces: AggregateStore<PropertyWorkspace>; evidence: AggregateStore<EvidenceRecord>; drafts: AggregateStore<ApiDraft> },
   job: OpsJob,
 ): Promise<null | (() => Promise<void>)> {
   const existing = await stores.workspaces.get(job.propertyId);
@@ -312,14 +313,16 @@ export async function prepareDelivery(
 }
 
 /** What the customer sees of a job: its approved report with the evidence behind it. */
-export async function buildWorkspace(stores: { properties: AggregateStore<PropertyRecord>; evidence: AggregateStore<EvidenceRecord> }, job: OpsJob, report: ReportRecord): Promise<PropertyWorkspace> {
+export async function buildWorkspace(stores: { properties: AggregateStore<PropertyRecord>; evidence: AggregateStore<EvidenceRecord>; drafts: AggregateStore<ApiDraft> }, job: OpsJob, report: ReportRecord): Promise<PropertyWorkspace> {
   const property = await stores.properties.get(job.propertyId);
   if (!property) throw new ProblemError(422, "no-property", "The property record is missing");
   // Corrected after delivery: the report keeps its date of issue. Corrected before it: the customer never saw the other one.
   const delivered = job.audit.findLast((a) => a.action === "Report delivered to customer")?.at;
   const corrections = delivered ? (report.corrected ?? []).filter((c) => c.at > delivered).map(({ at, version, text }) => ({ at, version, text })) : [];
   // In the order the photos arrived; the store gives them by id, which is random.
-  const evidence = (await stores.evidence.find({ jobId: job.id, status: "STORED" })).map((e) => e.data).sort((a, b) => (a.storedAt ?? "").localeCompare(b.storedAt ?? "") || a.id.localeCompare(b.id));
+  // Only what the submitted inspection lists: a photo the inspector removed may show a person or a private paper.
+  const inspection = await stores.drafts.get(job.id), listed = inspection ? new Set(Object.values(inspection.data.results).flatMap((r) => r.photoEvidenceIds)) : null;
+  const evidence = (await findEvery(stores.evidence, { jobId: job.id, status: "STORED" })).map((e) => e.data).filter((e) => !listed || listed.has(e.id)).sort((a, b) => (a.storedAt ?? "").localeCompare(b.storedAt ?? "") || a.id.localeCompare(b.id));
   return publishWorkspace({
     draft: report.current,
     property: { id: property.data.id, title: property.data.title, location: property.data.location, type: property.data.type },

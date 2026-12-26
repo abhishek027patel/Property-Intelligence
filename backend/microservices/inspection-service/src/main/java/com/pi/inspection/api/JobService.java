@@ -90,7 +90,7 @@ public class JobService {
     if (action instanceof JobAction.Schedule schedule) checkSchedule(job, schedule);
     if (action instanceof JobAction.Approve) {
       // SSOT 140.4: a report is approved only when its draft passes every readiness check.
-      List<String> problems = ReportController.readiness(reports, id, r -> correction(job, r));
+      List<String> problems = ReportController.readiness(reports, id, r -> correction(job, r), inspected(job));
       if (!problems.isEmpty()) {
         throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "report-not-ready", "Report is not ready to approve", problems.size() + " check(s) open.",
             problems.stream().map(m -> new ApiProblem.FieldError("report", "not-ready", m)).toList());
@@ -126,7 +126,11 @@ public class JobService {
   Map<String, Object> publication(InspectionJob job, ReportRecord report) {
     PropertyView property = properties.findById(job.getPropertyId()).orElseThrow(() -> new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT,
         "no-property", "The property record is missing", null));
+    // Only what the submitted inspection lists: a photo the inspector removed may show a person or a private paper.
+    java.util.Set<String> listed = drafts == null ? null : drafts.findById(job.getId())
+        .map(d -> d.getBody().results().values().stream().flatMap(r -> r.photoEvidenceIds().stream()).collect(java.util.stream.Collectors.toSet())).orElse(null);
     List<PublishRules.StoredEvidence> stored = evidence.findByJobIdOrderByStoredAtAscIdAsc(job.getId()).stream()
+        .filter(e -> listed == null || listed.contains(e.getId()))
         .map(e -> new PublishRules.StoredEvidence(e.getId(), e.getChecklistItemId(), e.getFileName(), e.getStoredAt(), e.getCreatedBy(), e.getContentType())).toList();
     // Corrected after delivery: the report keeps its date of issue. Corrected before it: the customer never saw the other one.
     OffsetDateTime delivered = deliveredAt(job);
@@ -176,6 +180,13 @@ public class JobService {
     if (drafts == null || job.getChecklistId() == null) return null;
     return drafts.findById(job.getId()).map(DraftRecord::getBody)
         .flatMap(d -> checklists.findById(job.getChecklistId()).map(c -> ReportRules.correction(report, d, c.getBody().items()))).orElse(null);
+  }
+
+  /** Coverage as the inspector recorded it, or null without a submitted inspection. */
+  public List<ReportDraft.DraftSystem> inspected(InspectionJob job) {
+    if (drafts == null || job.getChecklistId() == null) return null;
+    return drafts.findById(job.getId()).map(DraftRecord::getBody).filter(d -> d.submittedAt() != null)
+        .flatMap(d -> checklists.findById(job.getChecklistId()).map(c -> ReportRules.coverageFromInspection(d, c.getBody().items()))).orElse(null);
   }
 
   private DraftRecordRepository drafts;

@@ -36,7 +36,7 @@ class ReportCorrectionTest {
 
   @TestFactory
   Stream<DynamicTest> sharedCases() {
-    List<DraftFinding> findings = List.of(new DraftFinding("F-1", "Crack", "Structure", "", "", "LOW", "LOW", "", "INSPECTOR_OBSERVED", false, null, null, null, "", "NOT_REQUIRED"));
+    List<DraftFinding> findings = List.of(new DraftFinding("F-1", "Crack", "Structure", "", "", "LOW", "LOW", "", "INSPECTOR_OBSERVED", false, null, null, null, "", "NOT_REQUIRED", null));
     return Stream.of(
         each("problems", c -> assertThat(ReportCorrection.problems(c.path("input").path("about").asString(), c.path("input").path("wrong").asString(),
             c.path("input").path("suggestion").asString(), findings, c.path("waiting").asInt())).isEqualTo(texts(c.path("expected")))),

@@ -1,5 +1,5 @@
 import type { CostIntelligence, CostSource, OwnershipCostItem } from "@pi/domain/property";
-import { confidenceLabel, formatInr, formatInrRange, sumRanges } from "@pi/domain/trust";
+import { confidenceLabel, formatInr, formatInrRange, repairsText, sumRanges } from "@pi/domain/trust";
 import { formatDate } from "@pi/domain/format";
 import type { ReactNode } from "react";
 import SectionTitle from "./section-title";
@@ -132,7 +132,7 @@ export default function CostsView({ costs, quotes, decision, isSample = false }:
           </div>
           <div>
             <dt>Estimated repairs</dt>
-            <dd>{formatInrRange(negotiation.remediation)}</dd>
+            <dd>{repairsText(negotiation.remediation)}</dd>
           </div>
           <div>
             <dt>Comparable evidence</dt>

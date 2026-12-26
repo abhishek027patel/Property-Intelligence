@@ -3,7 +3,7 @@ import { Router } from "express";
 import { CORRECTION_PROBLEM, type InspectionCorrection } from "../../domain/inspection-handoff.ts";
 import { z } from "zod";
 import type { OpsJob } from "../../domain/operations.ts";
-import { emptyDraft, reportProblems, SYSTEMS, type DraftFinding, type ReportDraft } from "../../domain/report.ts";
+import { coverageProblems, emptyDraft, reportProblems, SYSTEMS, type DraftFinding, type DraftSystem, type ReportDraft } from "../../domain/report.ts";
 import { CORRECTABLE, type ReportCorrection, type ReportCorrectionNote } from "../../domain/report-corrections.ts";
 import type { Severity } from "../../domain/trust.ts";
 import { param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
@@ -65,6 +65,7 @@ const findingSchema: z.ZodType<DraftFinding> = z.object({
   estimateBasis: text(1200).optional(),
   recommendation: text(2000),
   professionalReview: z.enum(["NOT_REQUIRED", "REQUIRED", "COMPLETED"]),
+  professional: text(200).optional(),
 });
 
 /** What a client may change. Identity, version and timestamps are set by the server. */
@@ -90,6 +91,8 @@ export function reportsRouter(deps: {
   jobs: AggregateStore<OpsJob>;
   /** Findings pre-filled from the submitted inspection, or null if the job has no inspector draft (sample jobs). */
   inspectionFindings?: (jobId: string) => Promise<DraftFinding[] | null>;
+  /** Coverage as the inspector recorded it, or null without an inspection. */
+  inspected?: (jobId: string) => Promise<DraftSystem[] | null>;
   /** How the latest inspection differs from an older report draft, or null when the report is up to date. */
   correction?: (report: ReportDraft) => Promise<InspectionCorrection | null>;
 }) {
@@ -108,9 +111,12 @@ export function reportsRouter(deps: {
     const stored = await deps.reports.get(param(req, "jobId"));
     if (!stored) throw notFound(`Report for ${param(req, "jobId")}`);
     res.setHeader("etag", `"${stored.version}"`);
+    // A correction to an approved report is QA's own decision, with a note the customer reads.
+    const inspected = stored.data.revision ? null : ((await deps.inspected?.(stored.id)) ?? null);
     res.json({
       report: draftOf(stored.data),
-      problems: reportProblems(draftOf(stored.data)),
+      problems: [...reportProblems(draftOf(stored.data)), ...coverageProblems(draftOf(stored.data), inspected)],
+      inspected,
       correction: stored.data.revision ? null : ((await deps.correction?.(stored.data.current)) ?? null),
       ...corrections(stored.data),
       versions: stored.data.versions.map(({ version, savedAt, savedBy }) => ({ version, savedAt, savedBy })),
@@ -136,6 +142,7 @@ export function reportsRouter(deps: {
     const draft = emptyDraft(jobId, job.data.propertyId, job.data.propertyTitle, job.data.city, actor.name);
     draft.inspectedOn = job.data.scheduledAt ? job.data.scheduledAt.slice(0, 10) : null;
     const fromInspection = deps.inspectionFindings ? await deps.inspectionFindings(jobId) : null;
+    draft.systems = (await deps.inspected?.(jobId)) ?? draft.systems;
     draft.findings = fromInspection ?? job.data.qa.filter((q) => q.findingId !== "COVERAGE").map((q) => ({
       id: q.findingId, title: q.title, system: "Structure", location: "", summary: "",
       severity: (["CRITICAL", "HIGH", "MEDIUM", "LOW"].includes(q.severity) ? q.severity : "MEDIUM") as Severity,
@@ -183,8 +190,8 @@ export function reportsRouter(deps: {
   return router;
 }
 
-export async function reportReadiness(reports: AggregateStore<ReportRecord>, jobId: string, correction: (report: ReportDraft) => Promise<InspectionCorrection | null>): Promise<string[]> {
+export async function reportReadiness(reports: AggregateStore<ReportRecord>, jobId: string, correction: (report: ReportDraft) => Promise<InspectionCorrection | null>, inspected: (jobId: string) => Promise<DraftSystem[] | null>): Promise<string[]> {
   const stored = await reports.get(jobId);
   if (!stored) return ["No report draft yet."];
-  return [...((await correction(stored.data.current)) ? [CORRECTION_PROBLEM] : []), ...reportProblems(stored.data.current)];
+  return [...((await correction(stored.data.current)) ? [CORRECTION_PROBLEM] : []), ...reportProblems(stored.data.current), ...coverageProblems(stored.data.current, await inspected(jobId))];
 }

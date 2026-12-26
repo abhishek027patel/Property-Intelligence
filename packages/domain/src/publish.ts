@@ -69,6 +69,7 @@ export function publishWorkspace(input: {
     conclusionChain: [
       { label: "Observation", text: f.summary },
       { label: "Finding", text: f.title },
+      ...(f.professionalReview === "COMPLETED" && f.professional?.trim() ? [{ label: "Professional review" as const, text: f.professional.trim() }] : []),
       { label: "Source", text: `Inspection on ${draft.inspectedOn ?? "the inspection date"}, QA-approved report version ${draft.version}` },
     ],
   }));

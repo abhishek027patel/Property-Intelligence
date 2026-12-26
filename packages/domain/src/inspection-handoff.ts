@@ -4,7 +4,7 @@
  */
 import type { ChecklistItem, InspectionDraft, ReturnedWork } from "./inspection.ts";
 import type { OpsJob, QaFindingReview } from "./operations.ts";
-import type { DraftFinding, ReportDraft } from "./report.ts";
+import { SYSTEMS, type DraftFinding, type DraftSystem, type ReportDraft } from "./report.ts";
 
 export const NO_FINDINGS_ID = "COVERAGE";
 
@@ -52,6 +52,20 @@ export function reportFindingsFromInspection(draft: InspectionDraft, checklist: 
     recommendation: "",
     professionalReview: "NOT_REQUIRED",
   }));
+}
+
+/**
+ * Each system's coverage as the inspector recorded it, with the reasons. Part of a system not seen makes it limited. A
+ * system the checklist does not have (documents) stays for QA to choose.
+ */
+export function coverageFromInspection(draft: InspectionDraft, checklist: ChecklistItem[]): DraftSystem[] {
+  return SYSTEMS.map((system) => {
+    const items = checklist.filter((c) => c.category === system).map((c) => ({ label: c.label, coverage: draft.results[c.id]?.coverage ?? "NOT_ASSESSED", reason: draft.results[c.id]?.coverageReason.trim() ?? "" }));
+    if (items.length === 0) return { system, coverage: null, note: "" };
+    const less = items.filter((i) => i.coverage !== "ASSESSED"), kinds = new Set(items.map((i) => i.coverage));
+    const coverage = less.length === 0 ? "ASSESSED" : kinds.size === 1 ? items[0]!.coverage : items.some((i) => i.coverage === "ASSESSED" || i.coverage === "LIMITED") ? "LIMITED" : "NOT_ASSESSED";
+    return { system, coverage, note: less.map((i) => (i.reason ? `${i.label}: ${i.reason}` : i.label)).join("; ").slice(0, 1000) };
+  });
 }
 
 /** What the inspector has to correct, or null when the inspection is not back with them. */

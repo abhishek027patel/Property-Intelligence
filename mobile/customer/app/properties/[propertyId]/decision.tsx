@@ -17,7 +17,7 @@ import {
 } from "@pi/domain/decision";
 import { formatDateTime } from "@pi/domain/format";
 import { sampleDecision, sampleDecisionInputs } from "@pi/domain/sample-decision";
-import { confidenceLabel, formatInrRange } from "@pi/domain/trust";
+import { confidenceLabel, formatInrRange, repairsText } from "@pi/domain/trust";
 import { useResource } from "@pi/mobile-kit/api";
 import type { ApiError } from "@pi/mobile-kit/api-core";
 import { color, space, type } from "@pi/mobile-kit/theme";
@@ -96,7 +96,7 @@ function Result({ d }: { d: Decision }) {
       <View style={[card, { borderColor: color.blue }]}>
         <Text style={type.heading} accessibilityRole="header">Negotiation view</Text>
         <Text style={type.body}>{negotiationStatusText[n.status]}</Text>
-        {n.comparableRange && <Text style={type.body}>Comparable sales ({n.comparableCount}{n.sizeAdjusted ? ", per square foot" : ""}): {formatInrRange(n.comparableRange)} · estimated repairs {formatInrRange(n.remediation)}</Text>}
+        {n.comparableRange && <Text style={type.body}>Comparable sales ({n.comparableCount}{n.sizeAdjusted ? ", per square foot" : ""}): {formatInrRange(n.comparableRange)} · estimated repairs {repairsText(n.remediation)}</Text>}
         {n.indicativeRange && (
           <View style={{ gap: 2 }}>
             <Kind label={statementKindLabel.RECOMMENDATION} />

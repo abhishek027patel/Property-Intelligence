@@ -8,7 +8,7 @@ import { reportCorrectionsRouter } from "./modules/reports/corrections-module.ts
 import { type Actor, authenticate, correlationId, cors, errorHandler, notFoundHandler, requestLog, securityHeaders } from "./http/middleware.ts";
 import { evidenceRouter, type EvidenceRecord } from "./modules/evidence/evidence-module.ts";
 import { inspectionRouter, toRulesDraft } from "./modules/inspection/inspection-module.ts";
-import { inspectionCorrection, reportFindingsFromInspection } from "./domain/inspection-handoff.ts";
+import { coverageFromInspection, inspectionCorrection, reportFindingsFromInspection } from "./domain/inspection-handoff.ts";
 import { intelligenceRouter, type AiRequestLog } from "./modules/intelligence/intelligence-module.ts";
 import { registerNotifications } from "./modules/notifications/notifications-module.ts";
 import { quoteSource, registerQuoteMessages } from "./modules/notifications/quote-messages.ts";
@@ -392,11 +392,15 @@ export function createApp(
     const draft = await stores.drafts.get(report.jobId);
     return draft?.data.submittedAt ? inspectionCorrection(report, toRulesDraft(draft.data), await checklistFor(report.jobId)) : null;
   };
+  const inspected = async (jobId: string) => {
+    const draft = await stores.drafts.get(jobId);
+    return draft?.data.submittedAt ? coverageFromInspection(toRulesDraft(draft.data), await checklistFor(jobId)) : null;
+  };
   app.use(
     operationsRouter({
       jobs: stores.opsJobs,
       inspectors: stores.inspectors,
-      reportReadiness: (jobId) => reportReadiness(stores.reports, jobId, correction),
+      reportReadiness: (jobId) => reportReadiness(stores.reports, jobId, correction, inspected),
       prepareDelivery: (job) => prepareDelivery(stores, job),
       onCancelled: (job) => closePaymentLink(integrations.payments, job),
       prepareSchedule: async (job) => upsertInspectionJob(stores, job, await currentChecklistId()),
@@ -407,6 +411,7 @@ export function createApp(
       reports: stores.reports,
       jobs: stores.opsJobs,
       correction,
+      inspected,
       inspectionFindings: async (jobId) => {
         const draft = await stores.drafts.get(jobId);
         return draft?.data.submittedAt ? reportFindingsFromInspection(toRulesDraft(draft.data), await checklistFor(jobId)) : null;

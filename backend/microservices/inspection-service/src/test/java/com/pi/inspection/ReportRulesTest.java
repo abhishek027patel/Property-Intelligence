@@ -57,4 +57,23 @@ class ReportRulesTest {
       assertThat(actual).isEqualTo(c.path("expected"));
     }));
   }
+
+  @TestFactory
+  Stream<DynamicTest> coverageFromInspection() {
+    JsonNode spec = VECTORS.path("coverageFromInspection");
+    List<Checklist.Item> checklist = MAPPER.convertValue(spec.path("checklist"), new TypeReference<>() {});
+    return cases(spec.path("cases")).map(c -> DynamicTest.dynamicTest(c.path("name").asString(), () -> {
+      JsonNode actual = MAPPER.valueToTree(ReportRules.coverageFromInspection(MAPPER.convertValue(c.path("draft"), InspectionDraft.class), checklist));
+      assertThat(actual).isEqualTo(c.path("expected"));
+    }));
+  }
+
+  @TestFactory
+  Stream<DynamicTest> coverageProblems() {
+    return cases(VECTORS.path("coverageProblems")).map(c -> DynamicTest.dynamicTest(c.path("name").asString(), () -> {
+      List<ReportDraft.DraftSystem> inspected = c.path("inspected").isNull() ? null : MAPPER.convertValue(c.path("inspected"), new TypeReference<>() {});
+      List<String> expected = MAPPER.convertValue(c.path("expected"), new TypeReference<>() {});
+      assertThat(ReportRules.coverageProblems(MAPPER.convertValue(c.path("draft"), ReportDraft.class), inspected)).containsExactlyElementsOf(expected);
+    }));
+  }
 }
