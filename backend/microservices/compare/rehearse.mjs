@@ -31,7 +31,10 @@ const EVENTS = [["property", "outbox"], ["inspection", "outbox"], ["documents", 
 const settleServices = () => until("the services' events", () => EVENTS.every(([d, t]) => sql(d, `select count(*) from ${t} where published_at is null`) === "0"));
 
 const reads = JSON.parse(readFileSync(join(here, "results/reads.json"), "utf8"));
-async function readEverything(when) {
+/** The audit log first: opening some of the other pages is itself recorded, on each side with an id of its own. */
+const isAudit = (r) => r.op === "GET /v1/admin/audit";
+reads.sort((a, b) => Number(isAudit(b)) - Number(isAudit(a)));
+async function readEverything(when, reads) {
   const wrong = [];
   for (const r of reads) {
     const s = { ...r, method: "GET" };
@@ -53,6 +56,8 @@ try {
   compose("up", "-d", "--no-deps", ...app);
   const checks = [["operations", "/v1/ops/jobs"], ["operations", "/v1/admin/properties"], ["qa", "/v1/admin/documents"], ["platform_admin", "/v1/admin/ai-usage"], ["operations", "/v1/admin/jobs/JOB-0/evidence"], ["vendor_manager", "/v1/admin/design-products"], ["vendor_manager", "/v1/admin/vendors"], ["security_admin", "/v1/admin/accounts"], ["customer", "/v1/me/devices"]];
   for (const [role, path] of checks) await until(path, async () => { const r = await fetch(services.base + path, { headers: { "x-actor-role": role, "x-actor-id": "rehearsal" } }); if (r.status >= 500) await sleep(9000); return r.status < 500; });
+  // The Studio asks once a minute whether AI may be used.
+  await until("AI at the Studio", async () => (await send(services, { method: "GET", path: "/v1/designs", as: { role: "customer", id: "rehearsal" } })).body.ai === true);
   say(`Empty services started in ${Math.round((Date.now() - started) / 1000)} s.`);
 
   await settleMonolith();
@@ -66,7 +71,7 @@ try {
   say(`Moved ${changes(first).length} kinds of records and the files in ${((Date.now() - moved) / 1000).toFixed(1)} s.`);
   const again = changes(move("to-services"));
   if (again.length) { failed++; say(`- WRONG a second move changed ${again.join(", ")}`); }
-  failed += await readEverything("After the move");
+  failed += await readEverything("After the move", reads);
 
   // People work in the services: a new home and booking, a call note, a rate, a message to support, a vendor's profile.
   const customer = { role: "customer", id: "cust-rehearsal", name: "Nila Rao", email: "nila@example.test" }, ops = { role: "operations", id: "ops-1", name: "Person ops-1" };
@@ -75,6 +80,9 @@ try {
     if (r.status >= 300 || r.status === 0) throw new Error(`${method} ${path} in the services: ${r.status} ${show(r.body)}`);
     return r;
   };
+  const admin = { role: "platform_admin", id: "admin-1", name: "Person admin-1" }, settings = await work("GET", "/v1/admin/settings", admin);
+  await work("PUT", "/v1/admin/settings", admin, { ...settings.body, features: { ...settings.body.features, bookings: true } }, { "if-match": settings.headers.etag });
+  await until("bookings open", async () => (await send(services, { method: "GET", path: "/v1/site" })).body.features.bookings === true);
   const home = (await work("POST", "/v1/properties", customer, { sourceMode: "address", source: "Flat 9, Rehearsal Court, Pune", propertyType: "Apartment", intent: "Considering purchase", city: "Pune", bedrooms: "3", area: "1400 sq ft", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } })).body.id;
   await until("the new home at the other services", async () => (await send(services, { method: "GET", path: `/v1/properties/${home}/documents`, as: customer })).status === 200);
   const job = (await work("POST", `/v1/properties/${home}/inspection-requests`, customer, { product: "Inspection + Report", notes: "Ring twice", accessContact: "Guard", preferredDates: ["2027-05-10"], phone: "98765 43211", whatsappOptIn: false, acceptPolicies: true })).body;
@@ -87,9 +95,9 @@ try {
   try { move("to-services"); } catch (e) { refused = String(e.status); }
   if (refused !== "1") { failed++; say("- WRONG a move into services where people worked was not refused"); }
   await settleServices();
-  const back = Date.now(), wrote = changes(move("to-monolith"));
+  const back = Date.now(), wrote = changes(move("to-monolith", "--overwrite")); // the pages read above were recorded in the monolith too
   say(`Moved back in ${((Date.now() - back) / 1000).toFixed(1)} s: ${wrote.join(", ")}.`);
-  failed += await readEverything("After going back");
+  failed += await readEverything("After going back", reads.filter((r) => !isAudit(r)));
 } catch (error) {
   failed++;
   say(`STOPPED ${error.stack}`);
