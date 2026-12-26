@@ -21,25 +21,28 @@ type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- an
 const material = (requestId: string) => ({ requestId, name: "Asha Rao", email: null, bookings: [{ jobId: "J1", name: "Asha Rao", email: "asha@example.test", phone: null, accessContact: "" }], properties: [{ id: "P1", address: "12 Lake Road" }], payments: [] });
 const asked: { path: string; body: Json }[] = [];
 let holds: string[] = [], dormant: string | null = null, gatewayAway = false, done = false;
+function answerTo(path: string, body: Json): unknown {
+  switch (path) {
+    case "/internal/accounts/owners": return { ids: ["c-1", "c-2"] };
+    case "/internal/customers": return { customers: [{ id: "c-1", name: "Asha Rao", email: "asha@example.test" }] };
+    case "/internal/vendors": return { people: [{ id: "v-1", name: "Ravi", email: "ravi@example.test", off: dormant !== null }] };
+    case "/internal/vendors/dormant": { dormant = body.since; return { done: true }; }
+    case "/internal/accounts/holds": return { holds: body.id === "vendor:v-1" && body.deleting ? ["The warranty for VP-1 runs until 2099-01-01."] : [] };
+    case "/internal/deletions/prepare": return done ? { done: true } : { done: false, requestId: "DEL-0000ABCD", holds, material: material("DEL-0000ABCD") };
+    case "/internal/deletions/carry-out": { done = true; return { holds: [] }; }
+    case "/internal/deletions/sign-ins-left": return { left: [{ requestId: "DEL-0000ABCD", id: "c-1", audience: "customer", again: false, closedAt: "2099-01-01" }, { requestId: "DEL-0000ABCE", id: "vendor:v-9", audience: "vendor", again: true, closedAt: "2099-01-01" }] };
+    case "/internal/deletions/sign-in-removed": return { done: true };
+    case "/internal/audit": return gatewayAway ? null : { recorded: true };
+    default: return null;
+  }
+}
 const others = createServer(async (req, res) => {
   const parts: Buffer[] = [];
   for await (const p of req) parts.push(p as Buffer);
   const path = req.url!, body = parts.length ? JSON.parse(Buffer.concat(parts).toString()) : null;
   assert.equal(req.headers["x-internal-token"], TOKEN);
   asked.push({ path, body });
-  const answers = new Map<string, () => unknown>(Object.entries({
-    "/internal/accounts/owners": () => ({ ids: ["c-1", "c-2"] }),
-    "/internal/customers": () => ({ customers: [{ id: "c-1", name: "Asha Rao", email: "asha@example.test" }] }),
-    "/internal/vendors": () => ({ people: [{ id: "v-1", name: "Ravi", email: "ravi@example.test", off: dormant !== null }] }),
-    "/internal/vendors/dormant": () => { dormant = body.since; return { done: true }; },
-    "/internal/accounts/holds": () => ({ holds: body.id === "vendor:v-1" && body.deleting ? ["The warranty for VP-1 runs until 2099-01-01."] : [] }),
-    "/internal/deletions/prepare": () => (done ? { done: true } : { done: false, requestId: "DEL-0000ABCD", holds, material: material("DEL-0000ABCD") }),
-    "/internal/deletions/carry-out": () => { done = true; return { holds: [] }; },
-    "/internal/deletions/sign-ins-left": () => ({ left: [{ requestId: "DEL-0000ABCD", id: "c-1", audience: "customer", again: false, closedAt: "2099-01-01" }, { requestId: "DEL-0000ABCE", id: "vendor:v-9", audience: "vendor", again: true, closedAt: "2099-01-01" }] }),
-    "/internal/deletions/sign-in-removed": () => ({ done: true }),
-    "/internal/audit": () => (gatewayAway ? null : { recorded: true }),
-  }));
-  const reply = answers.get(path), answer = reply ? reply() : null;
+  const answer = answerTo(path, body);
   res.writeHead(answer ? 200 : 500, { "content-type": "application/json" }).end(JSON.stringify(answer ?? {}));
 });
 
