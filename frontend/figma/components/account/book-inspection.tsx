@@ -9,7 +9,7 @@ import { formatInr } from "@pi/domain/trust";
 import { quoteAll, type BookingQuote } from "@pi/web-auth/customer";
 import { customerApi, errorText } from "@/lib/customer/api";
 
-const fallback: ProductSetting[] = Object.entries(PRODUCTS).map(([name, p]) => ({ name, ...p, cityPrices: [], available: true }));
+const fallback: ProductSetting[] = Object.entries(PRODUCTS).filter(([, p]) => p.available).map(([name, p]) => ({ name, ...p, cityPrices: [] }));
 
 /**
  * Book an inspection for a property the customer added (SSOT 84). Prices come from the admin's settings: the price in

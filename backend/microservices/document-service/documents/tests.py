@@ -434,7 +434,7 @@ class SettingsApiTests(TestCase):
         res = self.client.get("/v1/admin/settings", **ADMIN)
         self.assertEqual(res["ETag"], '"0"')
         self.assertEqual(res.json()["products"][0]["priceInr"], 8999)
-        self.assertEqual(len(self.client.get("/v1/products", **ALICE).json()), 2)
+        self.assertEqual(len(self.client.get("/v1/products", **ALICE).json()), 1)
         self.assertEqual(self.client.get("/v1/products").status_code, 401)
         self.assertEqual(self.client.get("/v1/admin/settings", **OPS).status_code, 403)
 
@@ -481,7 +481,7 @@ class SettingsApiTests(TestCase):
         older = {"products": [{k: p[k] for k in ("name", "priceInr", "description", "available")} for p in saved["products"]], "aiPrices": []}
         again = self.client.put("/v1/admin/settings", older, format="json", HTTP_IF_MATCH='"1"', **ADMIN).json()
         self.assertEqual((again["cities"], again["offers"][0]["id"], again["products"][2]["cityPrices"][0]["priceInr"]), (["Indore", "Pune"], "O1", 10900))
-        self.assertEqual(len(self.client.get("/v1/products", **ALICE).json()), 3)
+        self.assertEqual(len(self.client.get("/v1/products", **ALICE).json()), 2)
 
     def test_new_policy_versions_ask_customers_to_accept_again(self):
         self.client.post("/v1/me/consents", {"purpose": "service", "granted": True}, format="json", **ALICE)

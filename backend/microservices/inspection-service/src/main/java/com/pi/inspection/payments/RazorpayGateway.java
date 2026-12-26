@@ -25,7 +25,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Razorpay Payment Links (India: UPI, cards, net banking, wallets), plain HTTPS without an SDK — the same calls as the
- * monolith's razorpay.ts. Create: POST /v1/payment_links (paise, reference_id = job id). Confirm: webhook
+ * monolith's razorpay.ts. Create: POST /v1/payment_links (paise, reference_id = job id and a part that makes it unique: Razorpay takes each once). Confirm: webhook
  * payment_link.paid, HMAC-SHA256 of the raw body in X-Razorpay-Signature. Keys come only from the environment and never
  * appear in errors.
  */
@@ -51,7 +51,7 @@ public class RazorpayGateway implements PaymentGateway {
 
   public PaymentLink createPaymentLink(LinkRequest in) {
     ObjectNode body = mapper.createObjectNode().put("amount", (long) in.amountInr() * 100).put("currency", "INR").put("accept_partial", false)
-        .put("reference_id", in.jobId()).put("description", in.description().substring(0, Math.min(2048, in.description().length())));
+        .put("reference_id", in.jobId() + "." + java.util.UUID.randomUUID().toString().substring(24)).put("description", in.description().substring(0, Math.min(2048, in.description().length())));
     ObjectNode customer = body.putObject("customer").put("name", in.customerName().substring(0, Math.min(100, in.customerName().length())));
     if (in.customerEmail() != null) customer.put("email", in.customerEmail());
     body.putObject("notify").put("sms", false).put("email", false);
@@ -122,7 +122,7 @@ public class RazorpayGateway implements PaymentGateway {
     JsonNode link = b.path("payload").path("payment_link").path("entity");
     if (!link.hasNonNull("id") || !link.hasNonNull("reference_id")) return null;
     JsonNode payment = b.path("payload").path("payment").path("entity");
-    return new WebhookEvent(link.get("id").asString(), link.get("reference_id").asString(), (int) Math.round(link.path("amount_paid").asDouble(0) / 100),
+    return new WebhookEvent(link.get("id").asString(), link.get("reference_id").asString().split("\\.")[0], (int) Math.round(link.path("amount_paid").asDouble(0) / 100),
         payment.hasNonNull("id") ? payment.get("id").asString() : link.get("id").asString(), payment.hasNonNull("method") ? payment.get("method").asString() : null);
   }
 }

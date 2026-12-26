@@ -17,7 +17,7 @@ import type { ReportDraft } from "./domain/report.ts";
 import { operationsRouter } from "./modules/operations/operations-module.ts";
 import { currentWorkspace, propertyRouter, type PropertyRecord } from "./modules/property/property-module.ts";
 import { adminRouter } from "./modules/admin/admin-module.ts";
-import { customerRouter, prepareDelivery, buildWorkspace, upsertInspectionJob } from "./modules/customer/customer-module.ts";
+import { customerRouter, prepareDelivery, buildWorkspace, upsertInspectionJob, type BookingSlot } from "./modules/customer/customer-module.ts";
 import { inspectorsRouter } from "./modules/inspectors/inspectors-module.ts";
 import { closePaymentLink, paymentsRouter, paymentWebhookRouter, type PaymentRecord } from "./modules/payments/payments-module.ts";
 import { reportReadiness, reportsRouter, type ReportRecord } from "./modules/reports/reports-module.ts";
@@ -99,6 +99,7 @@ export type Stores = {
   inspectionJobs: AggregateStore<InspectionJob>;
   drafts: AggregateStore<DraftData>;
   opsJobs: AggregateStore<OpsJob>;
+  bookingSlots: AggregateStore<BookingSlot>;
   evidence: AggregateStore<EvidenceRecord>;
   reports: AggregateStore<ReportRecord>;
   payments: AggregateStore<PaymentRecord>;
@@ -139,6 +140,7 @@ export function memoryStores(): Stores & { aiLog: AiRequestLog[]; audit: MemoryA
     inspectionJobs: new MemoryStore(outbox),
     drafts: new MemoryStore(outbox),
     opsJobs: new MemoryStore(outbox),
+    bookingSlots: new MemoryStore(outbox),
     evidence: new MemoryStore(outbox),
     reports: new MemoryStore(outbox),
     payments: new MemoryStore(outbox),
@@ -187,6 +189,7 @@ export function postgresStores(db: Databases): Stores {
     inspectionJobs: new PgStore(at("inspection"), "inspection.jobs"),
     drafts: new PgStore(at("inspection"), "inspection.drafts"),
     opsJobs: new PgStore(at("operations"), "operations.jobs"),
+    bookingSlots: new PgStore(at("operations"), "operations.booking_slots"),
     evidence: new PgStore(at("evidence"), "evidence.items"),
     reports: new PgStore(at("reports"), "reports.drafts"),
     payments: new PgStore(at("operations"), "payments.records"),
@@ -384,7 +387,7 @@ export function createApp(
   const currentChecklistId = async () => publishedVersion((await stores.checklists.list()).map((c) => c.data), "RES")?.id ?? "RES-V0";
   app.use(inspectionRouter({ jobs: stores.inspectionJobs, drafts: stores.drafts, checklistFor, opsJobs: stores.opsJobs, inspectors: stores.inspectors, storedPhotos: async (jobId) => new Map((await findEvery(stores.evidence, { jobId, status: "STORED" })).map((e) => [e.id, e.data.checklistItemId])) }));
   const policies = async () => (await currentSettings(stores.settings)).data.policies;
-  app.use(customerRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, documents: stores.documents, payments: integrations.payments, customerAppUrl: config.customerAppUrl, settings: platformSettings, consent: consentGate({ consents: stores.consents, policies }) }));
+  app.use(customerRouter({ properties: stores.properties, workspaces: stores.workspaces, jobs: stores.opsJobs, slots: stores.bookingSlots, documents: stores.documents, payments: integrations.payments, customerAppUrl: config.customerAppUrl, settings: platformSettings, consent: consentGate({ consents: stores.consents, policies }) }));
   const correction = async (report: ReportDraft) => {
     const draft = await stores.drafts.get(report.jobId);
     return draft?.data.submittedAt ? inspectionCorrection(report, toRulesDraft(draft.data), await checklistFor(report.jobId)) : null;

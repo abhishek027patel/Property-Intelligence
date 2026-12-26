@@ -15,8 +15,8 @@ const job: Json = {
 test("every table of the monolith has a place in the services, or is known to stay", () => {
   const root = new URL("../../../monolith/migrations/", import.meta.url), tables = new Set<string>();
   for (const area of readdirSync(root)) for (const file of readdirSync(new URL(`${area}/`, root))) for (const [, name] of readFileSync(new URL(`${area}/${file}`, root), "utf8").matchAll(/create (?:unlogged )?table if not exists ([a-z_.]+)/g)) tables.add(name!);
-  // Written with the job; sent before the move; only for requests that are under way.
-  const stay = ["inspection.jobs", "platform.outbox", "platform.idempotency_keys", "platform.rate_limits"];
+  // Written with the job; sent before the move; only for requests that are under way (inspection-service takes a lock).
+  const stay = ["operations.booking_slots", "inspection.jobs", "platform.outbox", "platform.idempotency_keys", "platform.rate_limits"];
   assert.deepEqual([...tables].filter((t) => !stay.includes(t)).sort(), [...KINDS.map((k) => k.from), ...LOGS.map((l) => l.from)].sort());
   for (const t of tables) assert.ok(AREA_OF[t.split(".")[0]!], t);
 });

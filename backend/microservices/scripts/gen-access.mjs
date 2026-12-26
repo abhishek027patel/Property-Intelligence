@@ -75,8 +75,8 @@ def can(roles: list[str], permission: str) -> bool:
   if (!policyVersions) throw new Error("privacy.ts: DRAFT_POLICIES not found");
   const opsSrc = readFileSync(join(root, "..", "..", "packages", "domain", "src", "operations.ts"), "utf8");
   const productBlock = opsSrc.slice(opsSrc.indexOf("export const PRODUCTS"), opsSrc.indexOf("\n};", opsSrc.indexOf("export const PRODUCTS")));
-  const productDefaults = [...productBlock.matchAll(/"([^"]+)":\s*\{\s*priceInr:\s*([\d_]+),\s*description:\s*"([^"]+)",\s*siteVisit:\s*(true|false)/g)]
-    .map((m) => [m[1], Number(m[2].replace(/_/g, "")), m[3], m[4] === "true"]);
+  const productDefaults = [...productBlock.matchAll(/"([^"]+)":\s*\{\s*priceInr:\s*([\d_]+),\s*description:\s*"([^"]+)",\s*siteVisit:\s*(true|false),\s*available:\s*(true|false)/g)]
+    .map((m) => [m[1], Number(m[2].replace(/_/g, "")), m[3], m[4] === "true", m[5] === "true"]);
   if (productDefaults.length < 2) throw new Error("operations.ts: PRODUCTS not found");
   const typesSrc = docs.slice(docs.indexOf("DOCUMENT_TYPES = ["), docs.indexOf("] as const"));
   const types = [...typesSrc.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
@@ -114,7 +114,7 @@ POLICIES: dict = {"termsVersion": ${q(policyVersions[1])}, "privacyNoticeVersion
 
 # PRODUCTS in packages/domain/src/operations.ts: the default products and prices until an admin changes them.
 PRODUCTS: tuple[dict, ...] = (
-${productDefaults.map(([n, p, d, v]) => `    {"name": ${q(n)}, "priceInr": ${p}, "description": ${q(d)}, "siteVisit": ${v ? "True" : "False"}},`).join("\n")}
+${productDefaults.map(([n, p, d, v, a]) => `    {"name": ${q(n)}, "priceInr": ${p}, "description": ${q(d)}, "siteVisit": ${v ? "True" : "False"}, "available": ${a ? "True" : "False"}},`).join("\n")}
 )
 
 # packages/domain/src/cost-library.ts: the units of a rate, and what a rate can price in the Design Studio (its name and units).

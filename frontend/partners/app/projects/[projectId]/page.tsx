@@ -1,7 +1,7 @@
 "use client";
 
 import { use, useState } from "react";
-import { actualCostInr, invoicedInr, type ProjectAction } from "@pi/domain/vendors";
+import { actualCostInr, gstWords, invoicedInr, type ProjectAction } from "@pi/domain/vendors";
 import Chip from "@/components/chip";
 import Registered from "@/components/registered";
 import Shell from "@/components/shell";
@@ -157,7 +157,7 @@ function Invoices({ p, run }: { p: ProjectView; run: Run }) {
         <p className="pp-empty">No invoices yet.</p>
       )}
       <p className="pp-muted" style={{ marginTop: 10 }}>
-        Invoiced {inr(invoicedInr({ ...p, customerId: "" }))} of {inr(p.contractInr)} before GST.{actual !== null ? ` The customer recorded ${inr(actual)} as paid.` : ""} Payments are made directly
+        Invoiced {inr(invoicedInr({ ...p, customerId: "" }))} of {inr(p.contractInr)} {gstWords(p)}.{actual !== null ? ` The customer recorded ${inr(actual)} as paid.` : ""} Payments are made directly
         to you; the platform does not handle them.
       </p>
       {canAdd && (
@@ -303,7 +303,7 @@ function Project({ projectId }: { projectId: string }) {
       <h1 className="pp-title">{p.title}</h1>
       <div className="pp-meta" style={{ marginTop: 12 }}>
         <Chip label={label} tone={tone} />
-        <span>Agreed price {inr(p.contractInr)}</span>
+        <span>Agreed price {inr(p.contractInr)} {gstWords(p)}</span>
         <span>{p.warrantyMonths ? `${p.warrantyMonths}-month warranty: ${p.warrantyTerms}` : "No warranty"}</span>
       </div>
       {message && (

@@ -87,6 +87,9 @@ public class BookingService {
       outbox.save(new OutboxEvent("PoliciesAccepted", customer.id(), json(accepted)));
     }
 
+    // Always in this order, so that two bookings cannot wait for each other.
+    jobs.takeTurns("property:" + propertyId);
+    settings.offers().stream().filter(o -> o.maxUses() != null).map(o -> "offer:" + o.id()).sorted().forEach(jobs::takeTurns);
     jobs.findByPropertyIdAndStatusIn(propertyId, OPEN).stream().findFirst().ifPresent(open -> {
       throw new ApiProblem(HttpStatus.CONFLICT, "conflict", "Not allowed in the current state",
           "An inspection is already in progress for this property (" + open.getId() + ").");

@@ -436,7 +436,7 @@ export default function HomePage() {
                   <h3>{plan.title}</h3>
                   <p>{plan.text}</p>
                   <strong><PlanPrice product={plan.title} fallback={plan.price} /></strong>
-                  <ButtonLink href={INTAKE_PATH}>{plan.cta}</ButtonLink>
+                  {plan.cta && <ButtonLink href={INTAKE_PATH}>{plan.cta}</ButtonLink>}
                 </article>
               );
             })}
