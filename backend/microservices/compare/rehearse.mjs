@@ -44,6 +44,7 @@ async function readEverything(when, reads) {
 /** `reads`: every page that was read in the comparison, as { op, path, as }. Says whether all went well. */
 export async function rehearse(reads) {
   mode.exact = true;
+  for (const side of sides) side.names.clear();
   reads.sort((a, b) => Number(isAudit(b)) - Number(isAudit(a)));
   let failed = 0;
   try {
