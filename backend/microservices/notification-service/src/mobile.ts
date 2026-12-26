@@ -67,6 +67,8 @@ export function mobileRoutes(router: Router, devices: DeviceStore, config: Mobil
       const next: Device = existing
         ? { ...existing.data, platform: input.platform, appVersion: input.appVersion, name: input.name.trim(), pushToken: input.pushToken, lastSeenAt: at }
         : { id: `DEV-${randomUUID()}`, userId: actor.id, ...input, name: input.name.trim(), status: "ACTIVE", createdAt: at, lastSeenAt: at, removedAt: null, removedBy: null };
+      // A notification address belongs to a phone, not to a person: whoever signed in on it before gets no more messages here.
+      if (next.pushToken) for (const other of await devices.withToken(next.pushToken)) if (other.data.id !== next.id && !(await devices.save({ ...other.data, pushToken: null }, other.version))) throw changed();
       if (await devices.save(next, existing?.version ?? 0)) return { status: existing ? 200 : 201, body: deviceView(next) };
     }
     throw changed();

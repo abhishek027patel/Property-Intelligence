@@ -1,5 +1,8 @@
 import * as AuthSession from "expo-auth-session";
+import { randomUUID } from "expo-crypto";
+import { joinUrl } from "./api-core";
 import { kit } from "./config";
+import { checkInBody } from "./device";
 import { KEYS, secure } from "./secure";
 import { needsRefresh, parseTokens, tokensFrom, type Tokens } from "./session-core";
 
@@ -34,9 +37,20 @@ export async function storeTokens(t: Tokens | null): Promise<void> {
   else await secure.remove(KEYS.tokens);
 }
 
-/** Forget the session on this phone and revoke the refresh token (best effort). Everyone listening is told why. */
+/**
+ * Forget the session on this phone and revoke the refresh token (best effort). Everyone listening is told why. When the
+ * person chose it, the server first forgets where to send this phone's messages, so the next one does not get them.
+ */
 export async function endSession(why: string | null): Promise<void> {
-  const refreshToken = (await loadTokens())?.refreshToken;
+  const tokens = await loadTokens(), refreshToken = tokens?.refreshToken, { apiUrl } = kit();
+  if (why === null && tokens && apiUrl) {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 3000);
+    await fetch(joinUrl(apiUrl, "/v1/me/devices"), {
+      method: "POST", signal: stop.signal, body: JSON.stringify(await checkInBody()),
+      headers: { authorization: `Bearer ${tokens.accessToken}`, "content-type": "application/json", "idempotency-key": randomUUID() },
+    }).catch(() => undefined);
+    clearTimeout(timer);
+  }
   await storeTokens(null);
   for (const fn of signedOutListeners) fn(why);
   const d = await getDiscovery();

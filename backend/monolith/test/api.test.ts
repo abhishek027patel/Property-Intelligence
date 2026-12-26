@@ -9,6 +9,7 @@ import type { Server } from "node:http";
 import { createApp, memoryStores, seedSampleData } from "../src/app.ts";
 import type { Config } from "../src/config.ts";
 import { createIntegrations, type LogNotifier } from "../src/platform/integrations.ts";
+import type { AggregateStore } from "../src/platform/store.ts";
 import type { OutboxRelay } from "../src/platform/outbox-relay.ts";
 import { OidcVerifier } from "../src/modules/identity/oidc.ts";
 import { fakeIssuer } from "./helpers/fake-issuer.ts";
@@ -784,7 +785,13 @@ test("privacy: consent at booking, data export, deletion waits for open work, th
   assert.equal((await call("POST", `/v1/admin/privacy/requests/${rid}/complete`, "security_admin")).status, 409);
 
   const jobId = booked.body.id as string;
+  const money = (kind: string) => call("POST", "/v1/admin/payments", "operations", { jobId, kind, amountInr: 8999, method: "UPI", reference: `UTR-PRIV-${kind}` });
+  assert.equal((await money("PAYMENT")).status, 201);
+  // Planning the visit copies the contact into the inspector's app.
+  assert.equal((await call("POST", `/v1/ops/jobs/${jobId}/actions`, "operations", { type: "SCHEDULE", inspectorId: "INS-01", scheduledAt: "2027-06-15T10:00:00+05:30" })).status, 200);
+  assert.match((await stores.inspectionJobs.get(jobId))!.data.accessContact, /98111 22222/);
   assert.equal((await call("POST", `/v1/ops/jobs/${jobId}/actions`, "operations", { type: "CANCEL", reason: "Customer withdrew" })).status, 200);
+  assert.equal((await money("REFUND")).status, 201);
   const done = await call("POST", `/v1/admin/privacy/requests/${rid}/complete`, "security_admin");
   assert.equal(done.status, 200);
   assert.deepEqual(done.body.request.outcome, { jobsAnonymised: 1, casesAnonymised: 0, documentsErased: 1, propertiesUnlinked: 1, consentsUnlinked: 2 });
@@ -800,6 +807,12 @@ test("privacy: consent at booking, data export, deletion waits for open work, th
   assert.notEqual(file.status, 200, "the file is gone");
   const audit = (await call("GET", `/v1/admin/audit?entityId=${rid}`, "security_admin")).body as { action: string }[];
   assert.ok(audit.some((a) => a.action === "Customer data deleted"));
+  // Wherever it was copied to: no record still says who the customer is. (The audit log is kept on its own rules.)
+  for (const [name, store] of Object.entries(stores)) {
+    if (typeof (store as { list?: unknown }).list !== "function" || name === "audit") continue;
+    const left = (await (store as AggregateStore<unknown>).list()).map((r) => JSON.stringify(r)).filter((r) => /98111 ?22222|98765 ?11111|priya/i.test(r));
+    assert.deepEqual(left, [], name);
+  }
 });
 
 test("Admin: products, city prices, offers, cities, the banner and switches are saved; older bodies keep them", async () => {

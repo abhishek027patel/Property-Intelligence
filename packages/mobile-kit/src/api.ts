@@ -2,12 +2,15 @@ import { randomUUID } from "expo-crypto";
 import Storage from "expo-sqlite/kv-store";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./auth";
+import { retryKeys } from "@pi/domain/retry-keys";
 import { apiError, joinUrl, offlineError, type ApiError } from "./api-core";
 import { kit } from "./config";
 import { loadTokens } from "./tokens";
 
 type Init = { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; headers?: Record<string, string> };
 export type Call = <T>(path: string, init?: Init) => Promise<T>;
+
+const keys = retryKeys(randomUUID);
 
 /**
  * API calls with the signed-in person's token; writes carry an Idempotency-Key so a retry never repeats them.
@@ -21,6 +24,7 @@ export function makeCall(getToken: () => Promise<string | null>, onUnauthorized:
     // No token: either signed out, or it expired while offline (the session is kept until it can be refreshed).
     if (!token) throw (await loadTokens()) ? offlineError() : apiError(401, null);
     const method = init.method ?? "GET";
+    const request = method === "GET" ? null : JSON.stringify([method, path, init.headers ?? null, init.body ?? null]);
     let res: Response;
     try {
       res = await fetch(joinUrl(apiUrl, path), {
@@ -29,7 +33,7 @@ export function makeCall(getToken: () => Promise<string | null>, onUnauthorized:
           accept: "application/json",
           authorization: `Bearer ${token}`,
           ...(init.body === undefined ? {} : { "content-type": "application/json" }),
-          ...(method === "GET" ? {} : { "idempotency-key": randomUUID() }),
+          ...(method === "GET" ? {} : { "idempotency-key": keys.keyFor(request!) }),
           ...init.headers,
         },
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -37,6 +41,7 @@ export function makeCall(getToken: () => Promise<string | null>, onUnauthorized:
     } catch {
       throw offlineError();
     }
+    if (request) keys.answered(request, res.status);
     const text = await res.text();
     let body: unknown = null;
     try {

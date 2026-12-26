@@ -226,6 +226,8 @@ export type QuoteRequest = {
   propertyId: string | null;
   /** Never shown to vendors until the customer accepts a quote. */
   customerId: string;
+  /** Where to write that a quote came in: a customer of the Design Studio may have no booking with an address. */
+  customerEmail?: string | null;
   startedBy: "customer" | "staff";
   findingId: string | null;
   /** The design this request came from, and its parts (SSOT 137.10); both absent for a finding. */
@@ -252,10 +254,10 @@ export type QuoteRequest = {
 };
 
 /** What a vendor sees of a lead: no customer id, and the estimate is left out so quotes are the vendor's own price. */
-export type Lead = Omit<QuoteRequest, "customerId" | "estimate" | "estimateBasis" | "invitedVendorIds" | "consentAt" | "design" | "designId"> & { design: Omit<DesignScope, "designId" | "version"> | null };
+export type Lead = Omit<QuoteRequest, "customerId" | "customerEmail" | "estimate" | "estimateBasis" | "invitedVendorIds" | "consentAt" | "design" | "designId"> & { design: Omit<DesignScope, "designId" | "version"> | null };
 
 export function leadView(request: QuoteRequest): Lead {
-  const { customerId: _c, estimate: _e, estimateBasis: _b, invitedVendorIds: _i, consentAt: _a, designId: _d, design, ...lead } = request;
+  const { customerId: _c, customerEmail: _m, estimate: _e, estimateBasis: _b, invitedVendorIds: _i, consentAt: _a, designId: _d, design, ...lead } = request;
   return { ...lead, design: design ? { approximate: design.approximate, parts: design.parts } : null };
 }
 

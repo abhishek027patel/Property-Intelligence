@@ -1,3 +1,5 @@
+import { retryKeys } from "@pi/domain/retry-keys";
+
 /** JSON API client for the web apps: Idempotency-Key on writes, RFC 9457 problems as ApiError. */
 
 export class ApiError extends Error {
@@ -17,6 +19,8 @@ type Problem = { type?: string; title?: string; detail?: string; errors?: { mess
 type Init = { method?: string; body?: unknown; /** Sent as it is, with its own type, instead of `body`. */ file?: Blob; headers?: Record<string, string>; as?: "json" | "blob" };
 export type ApiCall = <T>(path: string, init?: Init) => Promise<{ data: T; etag: string | null; /** More rows follow: pass it as `cursor`. */ next?: string | null }>;
 
+const keys = retryKeys(() => crypto.randomUUID());
+
 export function createApiClient(config: { baseUrl: string | null; authHeaders: () => Promise<Record<string, string>> }): ApiCall {
   return async function api<T>(path: string, init: Init = {}) {
     if (!config.baseUrl) throw new ApiError(0, "The API is not configured.", []);
@@ -24,7 +28,9 @@ export function createApiClient(config: { baseUrl: string | null; authHeaders: (
     const headers: Record<string, string> = { accept: init.as === "blob" ? "*/*" : "application/json", ...init.headers };
     if (init.body !== undefined) headers["content-type"] = "application/json";
     if (init.file) headers["content-type"] = init.file.type;
-    if (method === "POST" || method === "PUT") headers["idempotency-key"] ??= crypto.randomUUID();
+    // A file's content is not looked at, so each one sent is a new request.
+    const request = (method === "POST" || method === "PUT") && !headers["idempotency-key"] ? JSON.stringify([method, path, init.headers ?? null, init.file ? crypto.randomUUID() : (init.body ?? null)]) : null;
+    if (request) headers["idempotency-key"] = keys.keyFor(request);
     Object.assign(headers, await config.authHeaders());
     let res: Response;
     try {
@@ -32,6 +38,7 @@ export function createApiClient(config: { baseUrl: string | null; authHeaders: (
     } catch {
       throw new ApiError(0, "Cannot reach the service. Check your connection.", []);
     }
+    if (request) keys.answered(request, res.status);
     const type = res.headers.get("content-type") ?? "";
     if (!res.ok) {
       const problem: Problem = type.includes("json") ? ((await res.json()) as Problem) : {};
