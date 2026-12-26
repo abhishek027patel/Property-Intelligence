@@ -52,7 +52,7 @@ services:
       - ./gateway-kong/kong.yml:/kong/kong.yml:ro
     ports: ["8000:8000"]
     extra_hosts: ["host.docker.internal:host-gateway"]
-    depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service, notification-service, design-service]
+    depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service, notification-service, design-service, account-service]
 
   gateway:
     build: { context: gateway }
@@ -67,12 +67,19 @@ services:
       ReverseProxy__Clusters__ai__Destinations__d1__Address: http://ai-service:8085
       ReverseProxy__Clusters__notifications__Destinations__d1__Address: http://notification-service:8086
       ReverseProxy__Clusters__design__Destinations__d1__Address: http://design-service:8087
+      ReverseProxy__Clusters__accounts__Destinations__d1__Address: http://account-service:8088
+      # Unused accounts: the gateway tells account-service who used theirs, and takes its audit entries on a port of its own
+      # that is not published.
+      ACCOUNT_LIFECYCLE_ENABLED: ${ACCOUNT_LIFECYCLE_ENABLED:-false}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
+      INTERNAL_PORT: "8091"
+      ASPNETCORE_HTTP_PORTS: "8080;8091"
       # Strangler: every operation not yet in a service goes to backend/monolith, which implements the whole contract.
       # Run it beside this stack with PORT=8090 (the gateway already uses 8080).
       ReverseProxy__Clusters__monolith__Destinations__d1__Address: http://host.docker.internal:8090
     ports: ["8080:8080"]
     extra_hosts: ["host.docker.internal:host-gateway"]
-    depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service, design-service]
+    depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service, design-service, account-service]
 
   property-service:
     build: { context: property-service }
@@ -110,7 +117,9 @@ services:
       AUTH_MODE: dev-header
       # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
-      SERVICE_URLS: property=http://property-service:8081,inspection=http://inspection-service:8082,evidence=http://evidence-service:8084,ai=http://ai-service:8085,notifications=http://notification-service:8086,design=http://design-service:8087
+      SERVICE_URLS: property=http://property-service:8081,inspection=http://inspection-service:8082,evidence=http://evidence-service:8084,ai=http://ai-service:8085,notifications=http://notification-service:8086,design=http://design-service:8087,accounts=http://account-service:8088
+      # The same as on account-service.
+      ACCOUNT_LIFECYCLE_ENABLED: ${ACCOUNT_LIFECYCLE_ENABLED:-false}
       <<: *db
       POSTGRES_HOST: postgres
       POSTGRES_DB: documents
@@ -206,6 +215,21 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       redpanda: { condition: service_healthy }
+
+  # Unused accounts, the locked archive and removing sign-ins (packages/domain/src/accounts.ts). It runs the monolith's accounts module.
+  account-service:
+    build: { context: ../.., dockerfile: backend/microservices/account-service/Dockerfile }
+    environment:
+      ACCOUNT_LIFECYCLE_ENABLED: ${ACCOUNT_LIFECYCLE_ENABLED:-false}
+      DATABASE_URL: postgresql://pi:pi@postgres:5432/account
+      # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
+      SERVICE_URLS: inspection=http://inspection-service:8082,documents=http://document-service:8083,gateway=http://gateway:8091
+      # E-mail (NOTIFY_EMAIL_PROVIDER, _API_KEY, _FROM), Keycloak (OIDC_*_ISSUER; STAFF_, CUSTOMER_ and PARTNER_ADMIN_CLIENT_SECRET),
+      # the periods (ACCOUNT_*) and CUSTOMER_, PARTNER_ and STAFF_APP_URL: as in the monolith. Without e-mail nobody is
+      # warned, so nothing happens to any account.
+    depends_on:
+      postgres: { condition: service_healthy }
 
 volumes:
   pgdata:

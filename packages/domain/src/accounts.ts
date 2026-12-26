@@ -151,7 +151,7 @@ export const heldAccount = (a: Account, problem: string): Account => ({ ...a, se
 /* ---------------- The locked archive ---------------- */
 
 export type ArchivedContact = { name: string; email: string | null; phone: string | null };
-export type ArchivedPayment = { id: string; jobId: string; kind: "PAYMENT" | "REFUND"; amountInr: number; recordedAt: string };
+export type ArchivedPayment = { jobId: string; kind: "PAYMENT" | "REFUND"; amountInr: number; recordedAt: string };
 export type ArchivedBusiness = { vendorId: string; name: string; gstin: string | null; cities: string[] };
 /** The parts are erased at different times. `status` says whether anything is left. */
 export type ArchivedPerson = {
@@ -174,7 +174,8 @@ export function billingUntil(iso: string, years: number): string {
   return new Date(`${endsIn + years}-04-01T00:00:00+05:30`).toISOString();
 }
 
-type ArchiveInput = {
+/** What the parts of the platform know of a person, before it is erased. */
+export type ArchiveInput = {
   requestId: string;
   name: string;
   email: string | null;

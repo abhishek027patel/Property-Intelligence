@@ -35,14 +35,14 @@ const stores = memoryStores(), integrations = createIntegrations(config(true));
 const member = (id: string, roles: StaffAccount["roles"], enabled = true): StaffAccount => ({ id, email: `${id}@example.test`, firstName: id, lastName: "", roles, enabled, invitePending: false, createdAt: null });
 const directory = new MemoryStaffDirectory([member("s-admin", ["platform_admin"]), member("s-ops", ["operations"]), member("s-off", ["qa"], false)]);
 const email = { send: async (n: Notification) => { if (!mailWorks) throw new Error("mail server away"); mails.push(n); } };
-const vendorDeps = { vendors: stores.vendors, projects: stores.vendorProjects, quotes: stores.quotes, files: stores.partnerFiles, archive: stores.archive, storage: integrations.storage, now: () => new Date(clock).toISOString() };
+const vendorDeps = { vendors: stores.vendors, projects: stores.vendorProjects, quotes: stores.quotes, files: stores.partnerFiles, storage: integrations.storage, now: () => new Date(clock).toISOString() };
 const signedOut: string[] = [];
 let keycloakWorks = true;
 const remover = (realm: string) => ({ remove: async (id: string) => { if (!keycloakWorks) throw new Error("Keycloak away"); signedOut.push(`${realm}/${id}`); } });
 const signIns = { customer: remover("customers"), vendor: remover("partners") };
 /** The same parts as in app.ts, with a clock that the test moves. */
 const accounts = createAccounts({
-  rules: ACCOUNT_RULES, accounts: stores.accounts, archive: stores.archive, requests: stores.deletionRequests, jobs: stores.opsJobs, properties: stores.properties, payments: stores.payments, audit: stores.audit,
+  rules: ACCOUNT_RULES, accounts: stores.accounts, archive: stores.archive, audit: stores.audit,
   email, appUrls: { customer: "http://localhost:3000", vendor: "http://localhost:3003", staff: "http://localhost:3002" }, now: () => new Date(clock),
   kinds: [
     vendorAccounts(vendorDeps),

@@ -296,7 +296,7 @@ class PrivacyApiTests(TestCase):
             if method == "POST":
                 return {"property": {"propertiesUnlinked": 1}, "inspection": {"jobsAnonymised": 1}, "evidence": {"unlinked": 0}, "ai": {"unlinked": 1}, "notifications": {"devicesErased": 1}}
             return {"property": {"properties": [{"id": "P1"}], "propertyIds": ["P1"]},
-                    "inspection": {"bookings": [{"id": "JOB-1"}], "payments": [], "jobs": self.jobs}, "evidence": {}, "ai": {}, "notifications": {"devices": [{"id": "DEV-1"}]}}
+                    "inspection": {"bookings": [{"id": "JOB-1", "name": "Alice"}], "payments": [], "jobs": self.jobs}, "evidence": {}, "ai": {}, "notifications": {"devices": [{"id": "DEV-1"}]}}
 
         p = mock.patch.object(privacy_views.peers, "gather", gather)
         p.start()
@@ -329,7 +329,7 @@ class PrivacyApiTests(TestCase):
         self.assertIn("attachment", res["Content-Disposition"])
         body = json.loads(res.content)
         self.assertEqual(body["properties"], [{"id": "P1"}])
-        self.assertEqual(body["bookings"], [{"id": "JOB-1"}])
+        self.assertEqual([b["id"] for b in body["bookings"]], ["JOB-1"])
         self.assertEqual(body["account"]["id"], "alice")
 
     def test_export_without_peers_is_503(self):
@@ -368,6 +368,31 @@ class PrivacyApiTests(TestCase):
         self.assertEqual(PropertyView.objects.get(id="P1").created_by, pseudonym)
         self.assertTrue(OutboxEvent.objects.filter(event_type="CustomerDataDeleted").exists())
         self.assertEqual(self.client.post(f"/v1/admin/privacy/requests/{request_id}/complete", **PRIVACY_ADMIN).status_code, 409)
+
+    @mock.patch.dict("os.environ", {"ACCOUNT_LIFECYCLE_ENABLED": "true"})
+    def test_what_must_be_kept_is_put_away_before_anything_is_erased(self):
+        from . import accounts
+
+        told: list[tuple[str, dict]] = []
+
+        def account_service(peer, method, path, body=None, timeout=75, theirs=False):
+            told.append((path, body))
+            if self.away and path == "/internal/archive":
+                raise accounts.Refused(503, "service-unavailable", "This is not available right now", "")
+            return {"connected": True, "removed": True, "problem": None}
+
+        self.away = True
+        with mock.patch.object(accounts.internal_client, "call", account_service):
+            request_id = self.client.post("/v1/me/deletion-request", {}, format="json", **ALICE).json()["id"]
+            self.assertEqual(self.client.get("/v1/me/privacy", **ALICE).json()["kept"], {"archiveDays": 365, "billingYears": 8})
+            self.assertEqual(self.client.post(f"/v1/admin/privacy/requests/{request_id}/complete", **PRIVACY_ADMIN).status_code, 503)
+            self.assertNotIn(("POST", "/erase"), self.calls)
+            self.away = False
+            done = self.client.post(f"/v1/admin/privacy/requests/{request_id}/complete", **PRIVACY_ADMIN)
+        self.assertEqual(done.json()["request"]["signInRemovedBy"], "Automatic")
+        self.assertIn("Nothing", done.json()["nextStep"])
+        self.assertEqual([p for p, _ in told], ["/internal/accounts/asked", "/internal/archive", "/internal/archive", "/internal/deletions/finished"])
+        self.assertEqual([b["jobId"] for b in told[2][1]["material"]["bookings"]], ["JOB-1"])
 
     def test_a_customer_can_cancel_an_open_request(self):
         self.client.post("/v1/me/deletion-request", {}, format="json", **ALICE)

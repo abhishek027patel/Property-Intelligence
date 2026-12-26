@@ -90,6 +90,7 @@ def _lacks_licence(v: Row, category: str, today: str) -> bool:
 def lead_eligibility_problems(v: Row, category: str, city: str, today: str) -> list[str]:
     return [message for wrong, message in (
         (v["suspended"], "Suspended."),
+        (v.get("dormantSince") or v.get("deletedAt"), "The account is not in use."),
         (not v["businessVerified"], "Business not verified yet."),
         (not v["platformApproved"], "Not approved yet."),
         (category not in v["categories"], f"Does not offer {category}."),
@@ -419,3 +420,40 @@ def project_to_passport_event(p: Row) -> Row:
         "actualCost": sum(i["amountInr"] + i["gstInr"] for i in paid) if paid else None, "documents": [c["fileId"] for c in p["completion"]], "evidenceCount": len(p["completion"]),
         "warranty": f"{w['months']} months, until {w['endsOn']}: {w['terms']}" if w else None,
     }
+
+
+# ---------- unused accounts, and deleting one ----------
+
+
+def vendor_account_holds(projects: list[Row], quotes: list[Row], today: str, deleting: bool) -> list[str]:
+    """What keeps an unused vendor account as it is. A running warranty only stops its deletion: the customer may need the vendor."""
+    return [
+        *(f"Project {p['id']} is still open." for p in projects if p["status"] not in ("COMPLETION_CONFIRMED", "CANCELLED")),
+        *(f"Quote {q['id']} waits for the customer until {q['validUntil']}." for q in quotes if q["status"] == "SUBMITTED" and q["validUntil"] >= today),
+        *(f"The warranty for {p['id']} runs until {p['warranty']['endsOn']}." for p in projects
+          if deleting and p["status"] == "COMPLETION_CONFIRMED" and p["warranty"] and p["warranty"]["endsOn"] >= today),
+    ]
+
+
+def vendor_deletion_plan(vendor: Row | None, projects: list[Row], quotes: list[Row], credentials: int, today: str) -> Row:
+    """What deleting a vendor's account does, as staff and the vendor see it first. `credentials`: files uploaded for checks."""
+    own = bool(vendor and not vendor.get("deletedAt"))
+
+    def many(n: int, what: str) -> str:
+        return f"{n} {what}{'' if n == 1 else 's'}"
+
+    return {
+        "holds": vendor_account_holds(projects, quotes, today, True) if own else [],
+        "erase": ["Business profile: contact person, phone, e-mail, GSTIN, description, licences and our checks of them.", f"{many(credentials, 'file')} uploaded for our checks."] if own else [],
+        "anonymise": [],
+        "retain": [{"what": f"{many(len(projects), 'project')} and {many(len(quotes), 'quote')}, with the business name, invoices and warranty",
+                    "why": "They are the customers' records of work on their homes."}] if own else [],
+        "counts": {"jobsAnonymised": 0, "casesAnonymised": 0, "documentsErased": credentials if own else 0, "propertiesUnlinked": 0, "consentsUnlinked": 0},
+    }
+
+
+def erased_vendor(v: Row, at: str) -> Row:
+    """The record without anything about a person. Projects keep the business name: the customer's record of who did the work."""
+    return {"id": v["id"], "userId": f"deleted:{v['id']}", "email": None, "businessName": "Deleted vendor", "contactName": "Deleted vendor", "phone": "", "gstin": None,
+            "categories": v["categories"], "cities": v["cities"], "yearsInBusiness": None, "about": "", "createdAt": v["createdAt"], "updatedAt": at, "documents": [],
+            "businessVerified": None, "licences": [], "platformApproved": None, "suspended": None, "dormantSince": None, "deletedAt": at}

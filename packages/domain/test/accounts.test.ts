@@ -61,7 +61,7 @@ test("billing records stay for eight whole financial years, India time", () => {
 
 test("the archive erases each part in its time", () => {
   const booking = { jobId: "J1", name: "Asha Rao", email: "asha@example.test", phone: "+919800000000", accessContact: "Guard" };
-  const input = { requestId: "DEL-1", name: "Asha Rao", email: "asha@example.test", bookings: [booking, { ...booking, jobId: "J2", phone: "+919811111111" }], properties: [{ id: "P1", address: "12 Lake Road" }], payments: [{ id: "PAY-1", jobId: "J1", kind: "PAYMENT" as const, amountInr: 8999, recordedAt: START }] };
+  const input = { requestId: "DEL-1", name: "Asha Rao", email: "asha@example.test", bookings: [booking, { ...booking, jobId: "J2", phone: "+919811111111" }], properties: [{ id: "P1", address: "12 Lake Road" }], payments: [{ jobId: "J1", kind: "PAYMENT" as const, amountInr: 8999, recordedAt: START }] };
   const locked = archivePerson(input, RULES, START);
   assert.deepEqual(locked.billing!.contacts, [{ name: "Asha Rao", email: "asha@example.test", phone: "+919800000000" }], "only the booking that was paid");
   assert.equal(eraseDue(locked, day(364)), null);

@@ -136,6 +136,27 @@ if (limited) app.UseAddressLimits(requestCounter);
 
 app.MapGet("/healthz", () => Results.Json(new { status = "ok" }));
 
+// Unused accounts: who used theirs (Accounts.cs). Off like the rest of it, unless ACCOUNT_LIFECYCLE_ENABLED=true.
+var internalToken = config["INTERNAL_TOKEN"];
+var accountsUrl = config["ReverseProxy:Clusters:accounts:Destinations:d1:Address"]?.TrimEnd('/');
+var visits = config["ACCOUNT_LIFECYCLE_ENABLED"] == "true" && !string.IsNullOrEmpty(accountsUrl) && !string.IsNullOrEmpty(internalToken)
+    ? new AccountVisits(new HttpClient { Timeout = TimeSpan.FromSeconds(5) }, accountsUrl, internalToken, app.Logger, TimeProvider.System)
+    : null;
+
+// What a service did by itself, for the audit log. Only on INTERNAL_PORT, which is never published; the token is the second lock.
+var internalPort = config.GetValue<int?>("INTERNAL_PORT");
+if (platformLive && internalPort is not null)
+{
+    app.MapPost("/internal/audit", async (HttpContext ctx, JsonElement body) =>
+    {
+        if (ctx.Connection.LocalPort != internalPort) return Results.NotFound();
+        if (!InternalAudit.TokenFits(ctx.Request.Headers["X-Internal-Token"].ToString(), internalToken)) return Results.Problem(statusCode: 403, title: "Internal calls only", type: Problems + "forbidden");
+        if (InternalAudit.Read(body) is not { } entry) return Results.Problem(statusCode: 400, title: "Not an audit entry", type: Problems + "validation");
+        await auditLog.Append(entry);
+        return Results.Json(new { recorded = true });
+    });
+}
+
 // Operations without a user token (contract: security: []; scripts/parity.mjs compares the two): the Razorpay webhook (HMAC
 // signature on the body), local-storage uploads (signed URL), shared Passport links (the secret in the address), the image
 // worker (its own token), and what everyone may read or report: site settings, app versions, page errors.
@@ -203,6 +224,7 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
         await Results.Problem(statusCode: 503, title: $"Unknown AUTH_MODE {authMode}").ExecuteAsync(ctx);
         return;
     }
+    visits?.Seen(ctx);
 
     if ((HttpMethods.IsPost(ctx.Request.Method) || HttpMethods.IsPut(ctx.Request.Method))
         && string.IsNullOrEmpty(ctx.Request.Headers["Idempotency-Key"].ToString()))

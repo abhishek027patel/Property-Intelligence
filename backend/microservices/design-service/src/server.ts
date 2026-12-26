@@ -9,9 +9,10 @@ import { createPool, migrate } from "../../../monolith/src/platform/db.ts";
 import { EventBus, type DomainEvent } from "../../../monolith/src/platform/events.ts";
 import { createScanner, createStorage } from "../../../monolith/src/platform/integrations.ts";
 import { OutboxRelay } from "../../../monolith/src/platform/outbox-relay.ts";
+import { peers, serviceUrls } from "../../../monolith/src/platform/service-kit.ts";
 import { MemoryOutbox, MemoryStore, PgOutbox, PgStore, type Outbox } from "../../../monolith/src/platform/store.ts";
 import { createApp, followMerge, type Stores } from "./app.ts";
-import { openQuotes, peers, propertySource, RemoteDesignAi, rateSource, reportSource, type PeerName } from "./peers.ts";
+import { openQuotes, PEERS, propertySource, RemoteDesignAi, rateSource, reportSource } from "./peers.ts";
 
 const env = (name: string) => process.env[name]?.trim() || null;
 const log = (level: "info" | "warn" | "error", msg: string, more: object = {}) => console[level](JSON.stringify({ level, msg, ...more }));
@@ -36,8 +37,7 @@ async function openStores(): Promise<{ stores: Stores; outboxes: Outbox[]; pools
 }
 
 const { stores, outboxes, pools } = await openStores();
-const urls = Object.fromEntries((env("SERVICE_URLS") ?? "").split(",").filter((p) => p.includes("=")).map((p) => [p.slice(0, p.indexOf("=")).trim(), p.slice(p.indexOf("=") + 1).trim().replace(/\/+$/, "")])) as Partial<Record<PeerName, string>>;
-const internalToken = env("INTERNAL_TOKEN") ?? "", ask = peers(urls, internalToken), ai = new RemoteDesignAi(ask.ai, DESIGN_CHANGE_PROMPT_VERSION);
+const internalToken = env("INTERNAL_TOKEN") ?? "", ask = peers(PEERS, serviceUrls(env("SERVICE_URLS")), internalToken), ai = new RemoteDesignAi(ask.ai, DESIGN_CHANGE_PROMPT_VERSION);
 const studio = studioConfig();
 
 const app = createApp({

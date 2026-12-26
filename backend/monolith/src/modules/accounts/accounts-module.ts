@@ -3,19 +3,15 @@ import { Router } from "express";
 import { z } from "zod";
 import {
   accountKey, addNotice, archivePerson, audienceOf, deactivated, deletedAccount, eraseDue, heldAccount, mailSent, newAccount, nextStageOn, nextStep, seenAccount,
-  type Account, type AccountRules, type AccountStep, type ArchivedPayment, type ArchivedPerson, type Audience,
+  type Account, type AccountRules, type AccountStep, type ArchiveInput, type ArchivedPerson, type Audience,
 } from "../../domain/accounts.ts";
 import { isStaff } from "../../domain/access.ts";
-import type { OpsJob } from "../../domain/operations.ts";
-import type { DeletionRequest } from "../../domain/privacy.ts";
 import { param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
 import { pageParams, setNextCursor } from "../../http/paging.ts";
 import { notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail, type AuditLog } from "../../platform/audit.ts";
 import type { Notifier } from "../../platform/integrations.ts";
 import { findEvery, type AggregateStore, type Stored } from "../../platform/store.ts";
-import type { PaymentRecord } from "../payments/payments-module.ts";
-import type { PropertyRecord } from "../property/property-module.ts";
 import type { AccountKind } from "./account-kinds.ts";
 import { accountMail } from "./account-mails.ts";
 
@@ -31,11 +27,7 @@ export type AccountDeps = {
   rules: AccountRules;
   accounts: AggregateStore<Account>;
   archive: AggregateStore<ArchivedPerson>;
-  requests: AggregateStore<DeletionRequest>;
-  jobs: AggregateStore<OpsJob>;
-  properties: AggregateStore<PropertyRecord>;
-  payments: AggregateStore<PaymentRecord>;
-  audit: AuditLog;
+  audit: Pick<AuditLog, "append">;
   /** Sends e-mail and says so when it could not; null when no provider is connected. */
   email: Notifier | null;
   /** Where each signs in. */
@@ -47,8 +39,15 @@ export type AccountDeps = {
   now?: () => Date;
 };
 
-/** What the privacy module does for this one; given later, because each needs the other. */
-export type AccountActions = { holds: (customerId: string) => Promise<string[]>; erase: (requestId: string, by: string) => Promise<unknown> };
+/** What this module asks the rest of the platform: in the monolith its own records, in account-service the other services. */
+export type AccountSource = {
+  /** Customers who booked or added a property, with what is known of them. */
+  customers(): Promise<{ id: string; name: string; email: string | null }[]>;
+  /** What is still open for this person, also a deletion they asked for themselves. */
+  holds(a: { id: string; audience: "customer" | "vendor" }, deleting: boolean): Promise<string[]>;
+  /** Makes the deletion request and carries it out, archive first. Safe to run again; throws `deletion-on-hold` when something was opened. */
+  remove(a: { id: string; audience: "customer" | "vendor"; name: string; lastSeenAt: string }): Promise<void>;
+};
 
 const SENDING_LEASE_MS = 60 * 60 * 1000;
 /** The address of a deleted customer is kept for the last message, but not for ever. */
@@ -63,7 +62,7 @@ const log = (level: "info" | "error", msg: string, more: object = {}) => { if (p
 export function createAccounts(deps: AccountDeps) {
   const { accounts, archive, rules } = deps;
   const now = () => (deps.now?.() ?? new Date()).toISOString();
-  let actions: AccountActions | null = null;
+  let source: AccountSource | null = null;
   const seenToday = new Map<string, string>();
   let started = false;
 
@@ -119,14 +118,10 @@ export function createAccounts(deps: AccountDeps) {
 
   /** Customers from before this was switched on: their time starts today. */
   async function addKnownCustomers(): Promise<number> {
-    const known = new Map<string, { name: string; email: string | null }>();
-    for (const p of await findEvery(deps.properties, {})) if (p.data.createdBy) known.set(p.data.createdBy, { name: "Customer", email: null });
-    for (const j of (await findEvery(deps.jobs, {})).map((x) => x.data).sort((a, b) => a.requestedAt.localeCompare(b.requestedAt))) {
-      if (j.customerId) known.set(j.customerId, { name: j.customerName, email: j.customerEmail ?? known.get(j.customerId)?.email ?? null });
-    }
+    const known = new Map((await source!.customers()).map((c) => [c.id, c]));
     const ids = [...known.keys()].filter((id) => !id.startsWith("deleted:")), there = await accounts.existing(ids);
     let added = 0;
-    for (const id of ids) if (!there.has(id) && (await save({ id, version: 0, data: null as never }, newAccount({ id, ...known.get(id)!, at: now() })))) added++;
+    for (const id of ids) if (!there.has(id) && (await save({ id, version: 0, data: null as never }, newAccount({ ...known.get(id)!, id, at: now() })))) added++;
     return added;
   }
 
@@ -156,12 +151,10 @@ export function createAccounts(deps: AccountDeps) {
   }
 
   async function holdsOf(a: Account, deleting: boolean): Promise<string[]> {
-    const customerId = a.id, kind = kindOf(a);
-    const until = await deps.paidUntil?.(customerId), holds = until && until > now() ? [`A paid plan runs until ${until.slice(0, 10)}.`] : [];
-    const own = (await deps.requests.find({ customerId, status: "RECEIVED" })).some((r) => r.data.source !== "INACTIVITY");
-    const asked = own ? ["This person asked for deletion; staff carry it out."] : [];
-    if (audienceOf(a) !== "customer") return kind ? [...asked, ...(await kind.holds(bare(a), deleting))] : ["This kind of account is not looked after here."];
-    return [...holds, ...asked, ...(await actions!.holds(customerId))];
+    const audience = audienceOf(a);
+    if (audience === "staff") return kindOf(a)?.holds?.(bare(a)) ?? ["This kind of account is not looked after here."];
+    const until = audience === "customer" ? await deps.paidUntil?.(a.id) : null;
+    return [...(until && until > now() ? [`A paid plan runs until ${until.slice(0, 10)}.`] : []), ...(await source!.holds({ id: a.id, audience }, deleting))];
   }
 
   async function send(row: Stored<Account>, step: Extract<AccountStep, { do: "NOTIFY" | "WARN" }>): Promise<Stored<Account> | null> {
@@ -181,24 +174,17 @@ export function createAccounts(deps: AccountDeps) {
   }
 
   async function remove(row: Stored<Account>): Promise<void> {
-    const customerId = row.id, claimed = await save(row, { ...row.data, state: "DELETING", sendingSince: now() });
-    if (!claimed) return;
-    // Stopped between the last two saves: everything is erased, only the account does not say so yet.
-    if ((await deps.requests.find({ customerId, status: "COMPLETED" })).some((r) => (r.data.closedAt ?? "") >= row.data.lastSeenAt)) return markDeleted(customerId);
-    const [open] = await deps.requests.find({ customerId, status: "RECEIVED" });
-    const request: DeletionRequest = open?.data ?? {
-      id: `DEL-${randomUUID().slice(0, 8).toUpperCase()}`, customerId, customerName: row.data.name, reason: `Nobody has signed in since ${row.data.lastSeenAt.slice(0, 10)}.`,
-      status: "RECEIVED", requestedAt: now(), closedAt: null, closedBy: null, outcome: null, source: "INACTIVITY", ...(audienceOf(row.data) === "vendor" ? { audience: "vendor" as const } : {}),
-    };
-    if (!open) await deps.requests.save(request.id, request, 0);
+    const audience = audienceOf(row.data), claimed = await save(row, { ...row.data, state: "DELETING", sendingSince: now() });
+    if (!claimed || audience === "staff") return;
     try {
-      await actions!.erase(request.id, "Automatic");
+      await source!.remove({ id: row.id, audience, name: row.data.name, lastSeenAt: row.data.lastSeenAt });
     } catch (e) {
       // Something was opened a moment ago. Anything else is tried again.
       if (e instanceof ProblemError && e.code === "deletion-on-hold") return void (await save(claimed, heldAccount({ ...claimed.data, state: "DEACTIVATED" }, e.message)));
       throw e;
     }
-    await note("Account deleted: not used", row.data, { requestId: request.id });
+    await note("Account deleted: not used", row.data);
+    await markDeleted(row.id);
   }
 
   /** Does what is due for one account. */
@@ -283,20 +269,16 @@ export function createAccounts(deps: AccountDeps) {
   }
 
   /** Puts what must be kept into the archive. First, before anything is erased; run again, the first copy stays. */
-  async function lockAway(requestId: string, customerId: string): Promise<void> {
-    const id = `ARC-${requestId}`;
-    if (await archive.get(id)) return;
-    const [jobs, properties, account] = await Promise.all([findEvery(deps.jobs, { customerId }), findEvery(deps.properties, { createdBy: customerId }), accounts.get(customerId)]);
-    const bookings = jobs.map(({ data: j }) => ({ jobId: j.id, name: j.customerName, email: j.customerEmail ?? null, phone: j.customerPhone ?? null, accessContact: j.accessContact ?? "" }));
-    const payments: ArchivedPayment[] = (await Promise.all(jobs.map((j) => findEvery(deps.payments, { jobId: j.id })))).flat().map(({ data: p }) => ({ id: p.id, jobId: p.jobId, kind: p.kind, amountInr: p.amountInr, recordedAt: p.recordedAt }));
-    const name = account?.data.name ?? jobs.at(-1)?.data.customerName ?? "Customer";
-    await archive.save(id, archivePerson({ requestId, name, email: account?.data.email ?? null, bookings, payments, properties: properties.map(({ data: p }) => ({ id: p.id, address: p.source })) }, rules, now()), 0);
+  async function lockAway(key: string, material: ArchiveInput): Promise<void> {
+    const entry = archivePerson({ ...material, email: material.email ?? (await accounts.get(key))?.data.email ?? null }, rules, now());
+    if (!(await archive.get(entry.id))) await archive.save(entry.id, entry, 0);
   }
 
-  async function markDeleted(customerId: string): Promise<void> {
+  /** `before`: only an account that nobody has used since then. */
+  async function markDeleted(customerId: string, before?: string): Promise<void> {
     for (let attempt = 0; attempt < 3; attempt++) {
       const row = await accounts.get(customerId);
-      if (!row || row.data.state === "DELETED" || (await save(row, deletedAccount(row.data, now())))) return;
+      if (!row || row.data.state === "DELETED" || (before && row.data.lastSeenAt > before) || (await save(row, deletedAccount(row.data, now())))) return;
     }
   }
 
@@ -311,7 +293,7 @@ export function createAccounts(deps: AccountDeps) {
 
   return {
     rules, visit, seen, sweep, sendWaiting, lockAway, markDeleted, askedForDeletion, view,
-    connect(a: AccountActions) { actions = a; },
+    connect(s: AccountSource) { source = s; },
     /** A few minutes after the start, then messages every ten minutes and the rest every six hours. */
     start(): () => void {
       let last = 0, running = false;

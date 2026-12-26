@@ -1,0 +1,29 @@
+{
+  "name": "@pi/account-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Unused accounts, the locked archive and removing sign-ins (packages/domain/src/accounts.ts). Runs the monolith's accounts module; this package is what connects it to the other services.",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "dev": "node --experimental-strip-types --watch src/server.ts",
+    "start": "node dist/backend/microservices/account-service/src/server.js",
+    "build": "tsc -p tsconfig.build.json && node build-migrations.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@opentelemetry/api": "^1.9.0",
+    "express": "^5.1.0",
+    "pg": "^8.13.1",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.10",
+    "typescript": "7.0.2"
+  }
+}

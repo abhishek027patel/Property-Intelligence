@@ -39,6 +39,12 @@ class RuleTests(SimpleTestCase):
             self.assertEqual(rules.vendor_decision_problem(v, c["decision"], TODAY), c["problem"], c)
             if c["after"]:
                 self.assertEqual(rules.apply_vendor_decision(v, c["decision"], "VM", V["decidedAt"]), c["after"])
+        for c in V["accounts"]:
+            self.assertEqual(rules.vendor_account_holds(c["projects"], c["quotes"], TODAY, False), c["staying"])
+            self.assertEqual(rules.vendor_deletion_plan(PEOPLE["with papers"], c["projects"], c["quotes"], len(c["quotes"]), TODAY), c["plan"])
+        self.assertEqual(rules.vendor_deletion_plan(None, [], [], 0, TODAY), V["noVendor"])
+        for c in V["erased"]:
+            self.assertEqual(rules.erased_vendor(PEOPLE[c["vendor"]], V["decidedAt"]), c["expected"])
         lists = V["lists"]
         self.assertEqual([lists["categories"], lists["documents"], lists["leadDays"], lists["invited"], lists["photos"]],
                          [rules.SERVICE_CATEGORIES, rules.VENDOR_DOCUMENT_KINDS, rules.LEAD_DAYS, rules.MAX_INVITED, rules.MAX_SHARED_PHOTOS])
@@ -83,6 +89,7 @@ def who(role: str, user: str) -> dict:
 
 
 OWNER, STRANGER, MANAGER, OPS = who("customer", "alice"), who("customer", "bob"), who("vendor_manager", "vm"), who("operations", "ops")
+ADMIN = who("security_admin", "sec")
 A, B = who("vendor", "va"), who("vendor", "vb")
 PROFILE = {"businessName": "Sample Works", "contactName": "Sample Owner", "phone": "+919876543210", "gstin": None, "categories": ["Waterproofing"], "cities": ["Indore"], "yearsInBusiness": 6, "about": "Synthetic"}
 ASK = {"findingId": "F-1", "category": "Waterproofing", "title": "Fix the damp wall", "scope": "Find the source of moisture and repair the wall.", "sharedEvidenceIds": ["E-1"], "consent": True}
@@ -99,6 +106,7 @@ class PartnerApiTests(TestCase):
 
     def setUp(self):
         self.asked_design = []
+        self.accounts = {}
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.storage = LocalDiskStorage(tmp.name, "http://api.test", "k" * 32)
@@ -113,6 +121,8 @@ class PartnerApiTests(TestCase):
         if peer == "inspection":
             self.assertEqual(path, "/internal/customers/alice/properties/P1/contact")
             return {"phone": "+919800000000", "email": "alice@example.test"}
+        if peer == "accounts":
+            return self.accounts[path]
         if peer == "design":
             self.asked_design.append((method, path, body))
             if body["designId"] == "DES-9":
@@ -159,6 +169,64 @@ class PartnerApiTests(TestCase):
         self.send("post", f"/quote-requests/{asked}/accept", OWNER, {"quoteId": first["id"]}, 409)
         self.asked = asked
         return self.send("post", f"/quote-requests/{asked}/accept", OWNER, {"quoteId": self.second["id"]}, 201)
+
+    def test_a_vendor_deletes_their_account(self):
+        vendor = self.approved(A)
+        paper = PartnerFile.objects.get(vendor_id=vendor)
+        row = Vendor.objects.get(id=vendor)
+        Project.add({"id": "PRJ-9", "requestId": self.a_request(vendor), "quoteId": "Q-9", "vendorId": vendor, "vendorName": "Sample Works", "customerId": "alice", "propertyId": "P1", "status": "IN_PROGRESS", "warranty": None})
+        held = self.send("get", "/partner/me/privacy", A)
+        self.assertEqual(held["holds"], ["Project PRJ-9 is still open."])
+        self.assertIsNone(held["deletionRequest"])
+        self.send("get", "/partner/me/privacy", OWNER, expect=403)
+        first = self.send("post", "/partner/me/deletion-request", A, {"reason": "closing"}, 201)
+        self.assertEqual([first["customerId"], first["audience"]], ["vendor:va", "vendor"])
+        self.send("post", "/partner/me/deletion-request", A, {}, 409)
+        self.assertEqual(self.send("post", "/partner/me/deletion-request/cancel", A)["closedBy"], "Vendor")
+        again = self.send("post", "/partner/me/deletion-request", A, {}, 201)["id"]
+        self.send("post", f"/admin/privacy/requests/{again}/complete", ADMIN, expect=409)
+        project = Project.objects.get(id="PRJ-9")
+        project.put({**project.body, "status": "CANCELLED"})
+        self.assertEqual(len(self.send("get", f"/admin/privacy/requests/{again}", ADMIN)["plan"]["erase"]), 2)
+        self.accounts = {"/internal/deletions/finished": {"connected": False, "removed": False, "problem": None}, "/internal/sign-ins/remove": {"connected": False, "removed": False, "problem": None}}
+        done = self.send("post", f"/admin/privacy/requests/{again}/complete", ADMIN)
+        self.assertIn("realm pi-partners, user id va", done["nextStep"])
+        self.assertEqual(done["request"]["customerName"], "Deleted vendor")
+        self.assertIsNone(self.storage.read(paper.body["objectKey"]))
+        row.refresh_from_db()
+        self.assertEqual([row.user_id, row.body["contactName"], row.approved], [f"deleted:{vendor}", "Deleted vendor", False])
+        by_hand = self.send("post", f"/admin/privacy/requests/{again}/sign-in-removed", ADMIN)
+        self.assertIn("by hand", by_hand["request"]["signInRemovedBy"])
+        self.send("post", f"/admin/privacy/requests/{again}/sign-in-removed", ADMIN, expect=409)
+
+    def a_request(self, vendor: str) -> str:
+        return QuoteRequest.add({"id": "QR-9", "customerId": "alice", "propertyId": "P1"})["id"]
+
+    @mock.patch.dict("os.environ", {"INTERNAL_TOKEN": "secret", "ACCOUNT_LIFECYCLE_ENABLED": "true"})
+    def test_an_unused_vendor_account(self):
+        """What account-service asks, one question after the other."""
+        vendor = self.approved(A)
+
+        def ask(method, path, body=None):
+            res = getattr(self.client, method)(f"/internal{path}", body, format="json", **OTHER_SERVICE)
+            self.assertEqual(res.status_code, 200, res.content)
+            return res.json()
+
+        self.assertEqual(self.client.get("/internal/vendors").status_code, 403)
+        self.assertEqual(ask("get", "/vendors")["people"], [{"id": "va", "name": "Sample Owner", "email": None, "off": False}])
+        ask("post", "/vendors/dormant", {"userId": "va", "since": "2027-04-01T00:00:00.000Z"})
+        self.assertTrue(ask("get", "/vendors")["people"][0]["off"])
+        self.assertEqual(rules.lead_eligibility_problems(Vendor.objects.get(id=vendor).body, "Waterproofing", "Indore", TODAY), ["The account is not in use."])
+        who = {"id": "vendor:va", "audience": "vendor"}
+        self.assertEqual(ask("post", "/accounts/holds", {**who, "deleting": True}), {"holds": []})
+        ready = ask("post", "/deletions/prepare", {**who, "name": "Sample Owner", "lastSeenAt": "2020-01-01T00:00:00.000Z"})
+        self.assertEqual([ready["material"]["phone"], ready["material"]["business"]["vendorId"]], ["+919876543210", vendor])
+        self.assertEqual(ask("post", "/deletions/carry-out", {"requestId": ready["requestId"]}), {"holds": []})
+        self.assertEqual(ask("post", "/deletions/prepare", {**who, "name": "x", "lastSeenAt": "2020-01-01T00:00:00.000Z"}), {"done": True})
+        self.assertEqual([(r["requestId"], r["again"]) for r in ask("get", "/deletions/sign-ins-left")["left"]], [(ready["requestId"], False)])
+        ask("post", "/deletions/sign-in-removed", {"requestId": ready["requestId"]})
+        self.assertEqual(ask("get", "/deletions/sign-ins-left")["left"], [])
+        self.assertEqual(ask("get", "/vendors")["people"], [])
 
     def test_who_may_do_what(self):
         self.send("get", "/partner/me", A, expect=404)

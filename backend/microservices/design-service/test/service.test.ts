@@ -11,7 +11,8 @@ import { LocalDiskStorage } from "../../../monolith/src/platform/local-storage.t
 import { NoScanner } from "../../../monolith/src/platform/malware.ts";
 import { MemoryOutbox, MemoryStore } from "../../../monolith/src/platform/store.ts";
 import { createApp, followMerge, type Stores } from "../src/app.ts";
-import { openQuotes, peers, propertySource, RemoteDesignAi, rateSource, reportSource } from "../src/peers.ts";
+import { peers } from "../../../monolith/src/platform/service-kit.ts";
+import { openQuotes, PEERS, propertySource, RemoteDesignAi, rateSource, reportSource } from "../src/peers.ts";
 
 process.env.NODE_ENV = "test";
 const TOKEN = "between-services", OWNER = "cust-1";
@@ -42,7 +43,7 @@ let busy = "", base = "", stores: Stores, ai: RemoteDesignAi, server: Server;
 
 const memory = (): Stores => { const o = new MemoryOutbox(); return { designs: new MemoryStore(o), versions: new MemoryStore(o), images: new MemoryStore(o), renders: new MemoryStore(o), products: new MemoryStore(o) }; };
 async function start(enabled: boolean, own = memory()) {
-  const url = `http://127.0.0.1:${(others.address() as AddressInfo).port}`, ask = peers({ property: url, inspection: url, documents: url, ai: url }, TOKEN), model = new RemoteDesignAi(ask.ai, DESIGN_CHANGE_PROMPT_VERSION);
+  const url = `http://127.0.0.1:${(others.address() as AddressInfo).port}`, ask = peers(PEERS, { property: url, inspection: url, documents: url, ai: url }, TOKEN), model = new RemoteDesignAi(ask.ai, DESIGN_CHANGE_PROMPT_VERSION);
   const app = createApp({
     studio: { enabled, aiDailyLimit: 1, render: { token: "w".repeat(32), perDay: 5 } }, customerAppUrl: "http://site.test", internalToken: TOKEN, stores: own, counter: new MemoryRateLimitStore(), ai: model,
     storage: new LocalDiskStorage({ root: mkdtempSync(join(tmpdir(), "pi-design-")), publicBaseUrl: "http://api.test", signingKey: "k".repeat(32) }), scanner: new NoScanner("off"),

@@ -1,14 +1,12 @@
-import { timingSafeEqual } from "node:crypto";
-import express, { type Express, type NextFunction, type Request, type Response } from "express";
+import express, { type Express } from "express";
 import { z } from "zod";
 import type { Product } from "../../../monolith/src/domain/catalog.ts";
-import { isRole } from "../../../monolith/src/domain/access.ts";
 import type { CostItem } from "../../../monolith/src/domain/cost-library.ts";
 import type { DesignImage } from "../../../monolith/src/domain/design-images.ts";
 import { RENDER_LIMITS, type DesignRender } from "../../../monolith/src/domain/design-renders.ts";
 import type { Design, DesignVersion } from "../../../monolith/src/domain/design.ts";
-import { correlationId, errorHandler, notFoundHandler, param, parse, requestLog, type Actor } from "../../../monolith/src/http/middleware.ts";
-import { notFound, ProblemError } from "../../../monolith/src/http/problem.ts";
+import { correlationId, errorHandler, notFoundHandler, param, parse, requestLog } from "../../../monolith/src/http/middleware.ts";
+import { notFound } from "../../../monolith/src/http/problem.ts";
 import type { RateLimitStore } from "../../../monolith/src/http/rate-limit-store.ts";
 import { catalogRouter, shownProducts } from "../../../monolith/src/modules/catalog/catalog-module.ts";
 import { createDesignAssistant } from "../../../monolith/src/modules/design/design-assistant.ts";
@@ -22,6 +20,7 @@ import type { AiRequestLog } from "../../../monolith/src/modules/intelligence/in
 import type { DomainEvent } from "../../../monolith/src/platform/events.ts";
 import type { LlmProvider, ObjectStorage } from "../../../monolith/src/platform/integrations.ts";
 import type { MalwareScanner } from "../../../monolith/src/platform/malware.ts";
+import { describeForAudit, internalOnly, signedIn } from "../../../monolith/src/platform/service-kit.ts";
 import { findEvery, type AggregateStore } from "../../../monolith/src/platform/store.ts";
 
 export type Stores = { designs: AggregateStore<Design>; versions: AggregateStore<DesignVersion>; images: AggregateStore<DesignImage>; renders: AggregateStore<DesignRender>; products: AggregateStore<Product> };
@@ -41,27 +40,6 @@ export type Deps = {
   ai: LlmProvider & { readonly ready: boolean; log: (entry: AiRequestLog) => Promise<void> };
 };
 
-/** The caller, as the gateway passes it from a verified token; this service is reachable through the gateway only. */
-function signedIn(req: Request, res: Response, next: NextFunction) {
-  const id = req.header("x-actor-id")?.trim(), roles = (req.header("x-actor-role") ?? "").split(",").map((r) => r.trim()).filter(isRole);
-  if (!id || !roles.length) return next(new ProblemError(401, "unauthenticated", "Sign in required"));
-  res.locals.actor = { id, name: req.header("x-actor-name")?.trim() || id, email: req.header("x-actor-email") || null, roles } satisfies Actor;
-  next();
-}
-
-/** Tells the gateway's audit log what a request did (auditDetail in the modules). The gateway takes the header out again. */
-function describeForAudit(_req: Request, res: Response, next: NextFunction) {
-  const write = res.writeHead.bind(res) as (...args: unknown[]) => Response;
-  res.writeHead = ((...args: unknown[]) => {
-    const d = res.locals.audit as Record<string, unknown> | undefined;
-    if (d && res.statusCode < 400) res.setHeader("x-audit-detail", Buffer.from(JSON.stringify({ before: null, after: null, ...d })).toString("base64url"));
-    return write(...args);
-  }) as typeof res.writeHead;
-  next();
-}
-
-const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-
 /** The Studio's API: the monolith's design and catalogue modules, with other services where they used the monolith's records. */
 export function createApp(deps: Deps): Express {
   const { stores, storage, scanner, studio } = deps, { enabled } = studio;
@@ -75,10 +53,7 @@ export function createApp(deps: Deps): Express {
   const renders = { enabled, workerToken: studio.render.token, perDay: studio.render.perDay || RENDER_LIMITS.perDay, designs: stores.designs, versions: stores.versions, renders: stores.renders, products: shownProducts(stores.products), catalog: stores.products, storage };
   app.use(renderWorkerRouter(renders));
   app.use(express.json({ limit: "512kb" }));
-  app.use("/internal", (req, _res, next) => {
-    if (!deps.internalToken) return next(new ProblemError(503, "not-configured", "INTERNAL_TOKEN is not configured"));
-    next(same(req.header("x-internal-token") ?? "", deps.internalToken) ? undefined : new ProblemError(403, "forbidden", "Internal calls only"));
-  });
+  app.use("/internal", internalOnly(deps.internalToken));
   app.use(internalRoutes(deps));
   app.use("/v1", signedIn, describeForAudit);
 

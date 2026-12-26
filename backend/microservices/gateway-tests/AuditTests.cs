@@ -184,6 +184,40 @@ public sealed class RecorderTests
     public void CsvCellsNeverRunAsFormulas(string value, string expected) => Assert.Equal(expected, Audit.CsvCell(value));
 
     [Fact]
+    public void AServiceWritesOnlyAsThePlatform()
+    {
+        static JsonElement Entry(string json) => JsonDocument.Parse(json).RootElement;
+        var id = Guid.NewGuid().ToString();
+        var read = InternalAudit.Read(Entry($$"""{"id":"{{id}}","at":"2027-04-01T06:00:00.000Z","actorId":"adm-1","actorName":"A person","action":"Account deactivated: not used","entityType":"customer","entityId":"c-1","before":null,"after":{"lastSeenAt":"x"},"correlationId":null}"""));
+        Assert.NotNull(read);
+        Assert.Equal(("system", "Automatic", id), (read.ActorId, read.ActorName, read.Id));
+        Assert.Null(InternalAudit.Read(Entry("""{"id":"x","at":"2027-04-01T06:00:00.000Z","action":"a","entityType":"b","entityId":"c"}""")));
+        Assert.Null(InternalAudit.Read(Entry("[]")));
+        Assert.True(InternalAudit.TokenFits("secret", "secret"));
+        Assert.False(InternalAudit.TokenFits("", ""));
+        Assert.False(InternalAudit.TokenFits("other", "secret"));
+    }
+
+    [Fact]
+    public void EachPersonIsNamedOnceADay()
+    {
+        var clock = new Clock();
+        var visits = new AccountVisits(new HttpClient(), "http://accounts", "t", Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, clock);
+        Assert.NotNull(visits.Due("u-1", "Asha", "", ["customer"]));
+        Assert.Null(visits.Due("u-1", "Asha", "", ["customer"]));
+        Assert.NotNull(visits.Due("u-1", "Works", "", ["vendor"]));
+        Assert.Null(visits.Due("job", "", "", ["system"]));
+        clock.Now = clock.Now.AddDays(1);
+        Assert.NotNull(visits.Due("u-1", "Asha", "", ["customer"]));
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now = new(2027, 1, 1, 6, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
     public void BrokenDetailIsIgnored()
     {
         Assert.Null(Audit.DecodeDetail("not base64 !!"));

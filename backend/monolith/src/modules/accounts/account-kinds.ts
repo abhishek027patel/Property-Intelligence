@@ -1,4 +1,4 @@
-import { archivePerson, type AccountRules, type ArchivedPerson, type Audience } from "../../domain/accounts.ts";
+import type { ArchiveInput, Audience } from "../../domain/accounts.ts";
 import type { DeletionPlan } from "../../domain/privacy.ts";
 import { enabledChangeProblem } from "../../domain/staff.ts";
 import { erasedVendor, vendorAccountHolds, vendorDeletionPlan, type Project, type Quote, type Vendor } from "../../domain/vendors.ts";
@@ -12,7 +12,8 @@ export type AccountKind = {
   audience: Exclude<Audience, "customer">;
   /** Everybody with such an account; `off` when it is already closed elsewhere. Null when the list cannot be had now. */
   people(): Promise<{ id: string; name: string; email: string | null; off: boolean }[] | null>;
-  holds(id: string, deleting: boolean): Promise<string[]>;
+  /** Staff only: a vendor's reasons come with the deletion plan (AccountSource). */
+  holds?(id: string): Promise<string[]>;
   close(id: string, at: string): Promise<void>;
   open(id: string): Promise<void>;
 };
@@ -21,7 +22,7 @@ const indiaDay = (at: string) => new Date(Date.parse(at) + 5.5 * 3_600_000).toIS
 
 export type VendorAccountDeps = {
   vendors: AggregateStore<Vendor>; projects: AggregateStore<Project>; quotes: AggregateStore<Quote>; files: AggregateStore<PartnerFile>;
-  archive: AggregateStore<ArchivedPerson>; storage: ObjectStorage; now: () => string;
+  storage: ObjectStorage; now: () => string;
 };
 
 export function vendorAccounts(deps: VendorAccountDeps): AccountKind {
@@ -32,12 +33,6 @@ export function vendorAccounts(deps: VendorAccountDeps): AccountKind {
   return {
     audience: "vendor",
     people: async () => (await findEvery(deps.vendors, {})).filter((v) => !v.data.deletedAt).map(({ data: v }) => ({ id: v.userId, name: v.contactName, email: v.email, off: Boolean(v.dormantSince) })),
-    async holds(id, deleting) {
-      const v = await vendorOf(deps, id);
-      if (!v) return [];
-      const [projects, quotes] = await Promise.all([findEvery(deps.projects, { vendorId: v.id }), findEvery(deps.quotes, { vendorId: v.id, status: "SUBMITTED" })]);
-      return vendorAccountHolds(projects.map((p) => p.data), quotes.map((q) => q.data), indiaDay(deps.now()), deleting);
-    },
     close: setDormant,
     open: (id) => setDormant(id, null),
   };
@@ -49,21 +44,27 @@ const vendorOf = async (deps: Pick<VendorAccountDeps, "vendors">, userId: string
 export function vendorPrivacy(deps: VendorAccountDeps) {
   const uploads = (vendorId: string) => findEvery(deps.files, { vendorId, purpose: "credential" });
   return {
+    async holds(userId: string, deleting: boolean): Promise<string[]> {
+      const v = await vendorOf(deps, userId);
+      if (!v) return [];
+      const [projects, quotes] = await Promise.all([findEvery(deps.projects, { vendorId: v.id }), findEvery(deps.quotes, { vendorId: v.id, status: "SUBMITTED" })]);
+      return vendorAccountHolds(projects.map((p) => p.data), quotes.map((q) => q.data), indiaDay(deps.now()), deleting);
+    },
+    /** What must be kept of the vendor for a while. Null: they never registered a business, or it is erased. */
+    async material(userId: string, requestId: string): Promise<ArchiveInput | null> {
+      const v = (await vendorOf(deps, userId))?.data;
+      return v ? { requestId, name: v.contactName, email: v.email, phone: v.phone, business: { vendorId: v.id, name: v.businessName, gstin: v.gstin, cities: v.cities }, bookings: [], properties: [], payments: [] } : null;
+    },
     known: async (userId: string) => (await vendorOf(deps, userId)) !== null,
     async plan(userId: string): Promise<DeletionPlan> {
       const v = await vendorOf(deps, userId);
       const [projects, quotes, files] = v ? await Promise.all([findEvery(deps.projects, { vendorId: v.id }), findEvery(deps.quotes, { vendorId: v.id }), uploads(v.id)]) : [[], [], []];
       return vendorDeletionPlan(v?.data ?? null, projects.map((p) => p.data), quotes.map((q) => q.data), files.filter((f) => !f.data.clearedAt).length, indiaDay(deps.now()));
     },
-    /** With `rules`, what must be kept goes into the locked archive first. Safe to run again. */
-    async erase(userId: string, requestId: string, rules: AccountRules | null): Promise<void> {
+    /** Safe to run again. */
+    async erase(userId: string): Promise<void> {
       const v = await vendorOf(deps, userId), at = deps.now();
       if (!v) return; // never registered a business, or erased in an earlier try
-      const key = `ARC-${requestId}`;
-      if (rules && !(await deps.archive.get(key))) {
-        const { businessName: name, gstin, cities, phone, contactName, email } = v.data;
-        await deps.archive.save(key, archivePerson({ requestId, name: contactName, email, phone, business: { vendorId: v.id, name, gstin, cities }, bookings: [], properties: [], payments: [] }, rules, at), 0);
-      }
       // Invoices and completion photos belong to the customer's project and stay.
       for (const f of await uploads(v.id)) {
         if (f.data.clearedAt) continue;
