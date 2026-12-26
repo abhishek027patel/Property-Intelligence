@@ -2,8 +2,8 @@
  * Property documents (SSOT 21): statuses, what a resale purchase usually needs, and review rules.
  * Document review is evidence intelligence, not a title guarantee (SSOT 21, 22).
  */
-import type { DocumentStatus, MissingDocument } from "./property.ts";
-import type { AiDocumentReview } from "./ai-document-review.ts";
+import type { DocumentStatus, MissingDocument, PropertyDocument } from "./property.ts";
+import { customerSummary, type AiDocumentReview } from "./ai-document-review.ts";
 
 export const DOCUMENT_TYPES = [
   "Sale deed",
@@ -76,4 +76,21 @@ export function statusChangeProblem(doc: StoredDocument, to: DocumentStatus, not
 export function missingDocuments(docs: StoredDocument[]): MissingDocument[] {
   const usable = new Set(docs.filter((d) => d.stored && d.status !== "EXPIRED" && d.status !== "INCOMPLETE").map((d) => d.type));
   return EXPECTED_FOR_RESALE.filter((e) => !usable.has(e.type)).map((e) => ({ type: e.type, why: e.why }));
+}
+
+/** The customer-facing shape used in the workspace's Documents section. */
+export function toPropertyDocument(d: StoredDocument): PropertyDocument {
+  const last = d.notes[d.notes.length - 1];
+  const aiSummary = customerSummary(d.aiReview);
+  return {
+    id: d.id,
+    type: d.type,
+    status: d.status,
+    source: d.reviewer ? `Uploaded by you · reviewed by ${d.reviewer}` : "Uploaded by you",
+    documentDate: d.documentDate,
+    relatedEvent: "",
+    extraction: d.status === "UPLOADED" ? "Not started" : "Complete",
+    ...(last ? { note: last.text } : {}),
+    ...(aiSummary ? { aiSummary } : {}),
+  };
 }

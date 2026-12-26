@@ -30,7 +30,7 @@ builder.Services.Configure<TransportFailureRateHealthPolicyOptions>(o =>
 // Until then the monolith serves them and records the writes itself, so the gateway does neither.
 var platformLive = config.GetValue<bool>("Platform:Live");
 var auditDb = config["AUDIT_DATABASE_URL"];
-var platformDb = string.IsNullOrWhiteSpace(auditDb) ? null : NpgsqlDataSource.Create(auditDb);
+var platformDb = string.IsNullOrWhiteSpace(auditDb) ? null : NpgsqlDataSource.Create(PoolOf(auditDb));
 IAuditLog auditLog = platformDb is null ? new MemoryAuditLog() : new PgAuditLog(platformDb);
 
 // Staff accounts (Admin · Staff): Keycloak's admin API with the pi-staff-admin client; not connected without its secret
@@ -434,6 +434,14 @@ static IEnumerable<string> RealmRoles(ClaimsPrincipal p)
 
 public partial class Program
 {
+    /// <summary>A few connections are enough for the audit log and repeated requests; the library's own limit is 100 for each copy.</summary>
+    private static string PoolOf(string connection)
+    {
+        var settings = new NpgsqlConnectionStringBuilder(connection);
+        if (settings.MaxPoolSize == 100) settings.MaxPoolSize = 10;
+        return settings.ConnectionString;
+    }
+
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
     private const string Problems = "https://docs.property-intelligence.local/problems/";
 

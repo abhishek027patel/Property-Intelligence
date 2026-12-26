@@ -3,7 +3,7 @@ import hmac
 import os
 
 from partners import accounts as vendor_accounts
-from partners.models import QuoteRequest
+from partners.models import Project, Quote, QuoteRequest, Vendor
 from partners.rules import request_status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -135,3 +135,39 @@ def deletion_sign_in_removed(request):
     if not row.body.get("signInRemovedAt"):
         accounts.mark_removed(row, "Automatic")
     return Response({"done": True})
+
+
+# ---------- notification-service: what a message about a quote needs, as it is now (QuoteSource in the monolith) ----------
+
+
+def _person(vendor: Vendor | None) -> dict:
+    b = vendor.body if vendor else {}
+    return {"name": b.get("contactName", ""), "email": None if b.get("deletedAt") else b.get("email")}
+
+
+@api_view(["POST"])
+@internal_only
+def message_lead(request):
+    """Who was asked to quote, in the order they were invited. Nothing about the customer. 404 once it is closed."""
+    r = QuoteRequest.objects.filter(id=str(request.data["id"])).first()
+    if r is None or request_status(r.body, now()) != "OPEN":
+        return Response(status=404)
+    vendors = Vendor.objects.in_bulk(r.body["invitedVendorIds"])
+    return Response({"category": r.body["category"], "city": r.body["city"], "vendors": [_person(vendors.get(v)) for v in r.body["invitedVendorIds"]]})
+
+
+@api_view(["POST"])
+@internal_only
+def message_quote(request):
+    q = Quote.objects.select_related("request").filter(id=str(request.data["id"]), status="SUBMITTED").first()
+    if q is None:
+        return Response(status=404)
+    r = q.request.body
+    return Response({"title": r["title"], "vendorName": q.body["vendorName"], "fromDesign": bool(r.get("designId")), "customerId": r["customerId"]})
+
+
+@api_view(["POST"])
+@internal_only
+def message_project(request):
+    p = Project.objects.filter(id=str(request.data["id"])).first()
+    return Response({"title": p.body["title"], "vendor": _person(Vendor.objects.filter(id=p.vendor_id).first())}) if p else Response(status=404)

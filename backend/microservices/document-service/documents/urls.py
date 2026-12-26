@@ -69,6 +69,9 @@ urlpatterns += [path("v1/admin/documents/<str:document_id>/ai-review", ai_views.
 urlpatterns += [
     path("internal/cost-items", internal_views.cost_items),
     path("internal/designs/<str:design_id>/open-quotes", internal_views.open_quotes),
+    path("internal/messages/lead", internal_views.message_lead),
+    path("internal/messages/quote", internal_views.message_quote),
+    path("internal/messages/project", internal_views.message_project),
     path("internal/accounts/owners", internal_views.account_owners),
     path("internal/accounts/holds", internal_views.account_holds),
     path("internal/vendors", internal_views.vendor_people),

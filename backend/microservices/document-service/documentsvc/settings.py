@@ -37,7 +37,9 @@ def postgres(name: str, before: str = "POSTGRES_") -> dict:
         return os.environ.get(f"{before}{key}") or os.environ.get(f"POSTGRES_{key}") or default
 
     return {"ENGINE": "django.db.backends.postgresql", "HOST": of("HOST", ""), "PORT": of("PORT", "5432"),
-            "NAME": os.environ.get(f"{before}DB") or name, "USER": of("USER", "pi"), "PASSWORD": of("PASSWORD", "")}
+            "NAME": os.environ.get(f"{before}DB") or name, "USER": of("USER", "pi"), "PASSWORD": of("PASSWORD", ""),
+            # Connections are kept and shared by the threads of one process; a request waits at most 5 s for a free one.
+            "OPTIONS": {"pool": {"min_size": 1, "max_size": int(os.environ.get("DB_POOL_MAX", "5")), "timeout": 5}}}
 
 
 # Vendors' records are kept apart from the customers' documents (ADR-005): partners/router.py sends each to its own.

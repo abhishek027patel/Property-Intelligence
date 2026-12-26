@@ -490,16 +490,27 @@ class SettingsApiTests(TestCase):
         self.assertEqual(self.client.put("/v1/admin/settings", body, format="json", HTTP_IF_MATCH='"0"', **ADMIN).status_code, 200)
         self.assertTrue(self.client.get("/v1/me/privacy", **ALICE).json()["needsAcceptance"])
 
+    def test_a_home_added_a_moment_ago_is_known_before_its_event(self):
+        from . import peers
+
+        new = {"propertyId": "PI-NEW", "title": "2 BHK", "location": "Pune", "type": "Apartment", "createdBy": "alice"}
+        with mock.patch.object(peers, "new_property", lambda id: new if id == "PI-NEW" else None):
+            self.assertEqual(self.client.get("/v1/properties/PI-NEW/documents", **ALICE).status_code, 200)
+            self.assertEqual(self.client.get("/v1/properties/PI-NEW/documents", **{**ALICE, "HTTP_X_ACTOR_ID": "bob"}).status_code, 404)
+            self.assertEqual(self.client.get("/v1/properties/PI-404/documents", **ALICE).status_code, 404)
+
     def test_integrations_show_what_each_service_reports_and_who_did_not_answer(self):
         from . import peers, settings_views
 
         answers = {"inspection": [{"area": "Online payment", "provider": "none", "configured": False, "detail": "Operations record payments manually"}],
                    "evidence": peers.PeerError("evidence", "did not respond"),
-                   "ai": [{"area": "AI model", "provider": "anthropic", "configured": True, "detail": "Model m"}]}
+                   "ai": [{"area": "AI model", "provider": "anthropic", "configured": True, "detail": "Model m"}],
+                   "notifications": [{"area": "WhatsApp", "provider": "whatsapp-cloud", "configured": True, "detail": "Approved templates"}]}
         with mock.patch.object(settings_views.peers, "peers", lambda: {"x": "y"}), mock.patch.object(settings_views.peers, "ask_each", lambda path, names: answers):
             rows = {r["area"]: r for r in self.client.get("/v1/admin/integrations", **ADMIN).json()}
         self.assertEqual(rows["AI model"]["provider"], "anthropic")
         self.assertEqual(rows["File storage"]["detail"], "evidence-service did not answer")
+        self.assertEqual([rows["WhatsApp"]["configured"], rows["Email"]["provider"]], [True, "unknown"])
         self.assertEqual(len(rows), 11)
         self.assertEqual(self.client.get("/v1/admin/integrations", **ALICE).status_code, 403)
 

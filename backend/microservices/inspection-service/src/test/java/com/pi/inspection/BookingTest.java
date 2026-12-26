@@ -45,7 +45,7 @@ class BookingTest {
   private final OutboxRepository outbox = mock(OutboxRepository.class);
   private final ObjectMapper mapper = new ObjectMapper();
   private final com.pi.inspection.readmodel.PricingViewRepository pricingViews = mock(com.pi.inspection.readmodel.PricingViewRepository.class);
-  private final BookingService service = new BookingService(jobs, properties, policies, new com.pi.inspection.domain.PricingSettings(pricingViews, mapper),
+  private final BookingService service = new BookingService(jobs, new com.pi.inspection.readmodel.PropertySource(properties, "", "", mapper), policies, new com.pi.inspection.domain.PricingSettings(pricingViews, mapper),
       consents, outbox, mapper);
 
   /** The pricing copy as SettingsChanged last sent it. */

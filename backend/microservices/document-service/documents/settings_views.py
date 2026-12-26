@@ -205,7 +205,7 @@ def admin_settings(request, actor: Actor):
     return describe(etag(Response(nxt), version), "Platform settings changed", "settings", SETTINGS_ID, summary(data), summary(nxt))
 
 
-_OWNED = {"inspection": "Online payment", "evidence": "File storage", "ai": "AI model"}
+_OWNED = {"inspection": ("Online payment",), "evidence": ("File storage",), "ai": ("AI model",), "notifications": ("Email", "WhatsApp", "Phone notifications")}
 
 
 def _sign_in() -> dict:
@@ -224,13 +224,12 @@ def admin_integrations(request, actor: Actor):
     require(actor, "integrations.view")
     answers = peers.ask_each("/internal/integrations", peers.INTEGRATIONS) if peers.peers() else {}
     owned = {}
-    for name, area in _OWNED.items():
+    for name, areas in _OWNED.items():
         answer = answers.get(name)
-        if isinstance(answer, list) and answer:
-            owned[area] = answer[0]
-        else:
-            owned[area] = {"area": area, "provider": "unknown", "configured": False,
-                           "detail": f"{name}-service did not answer" if answer is not None else "SERVICE_URLS is not set"}
+        known = {row.get("area"): row for row in answer} if isinstance(answer, list) else {}
+        detail = f"{name}-service did not answer" if answer is not None else "SERVICE_URLS is not set"
+        for area in areas:
+            owned[area] = known.get(area) or {"area": area, "provider": "unknown", "configured": False, "detail": detail}
     postgres = bool(os.environ.get("POSTGRES_HOST"))
     kafka = os.environ.get("KAFKA_ENABLED", "").lower() == "true"
     staff, scanner = bool(os.environ.get("STAFF_ADMIN_CONNECTED")), os.environ.get("MALWARE_SCANNER") or "not-configured"
@@ -241,12 +240,11 @@ def admin_integrations(request, actor: Actor):
         owned["File storage"],
         owned["AI model"],
         owned["Online payment"],
-        # notification-service writes messages to its log; no email or WhatsApp provider is connected yet.
-        {"area": "Email", "provider": "none", "configured": False, "detail": "Messages are logged, not sent"},
-        {"area": "WhatsApp", "provider": "none", "configured": False, "detail": "Not sent"},
+        owned["Email"],
+        owned["WhatsApp"],
         {"area": "Event broker", "provider": "Kafka" if kafka else "outbox only", "configured": kafka,
          "detail": "Transactional outbox → Kafka" if kafka else "Events wait in the outbox until Kafka is enabled"},
-        {"area": "Phone notifications", "provider": "none", "configured": False, "detail": "Logged, not sent"},
+        owned["Phone notifications"],
         # Used by the gateway (staff accounts) and by this and the evidence service (uploads); set the same for all.
         {"area": "Staff accounts", "provider": "Keycloak" if staff else "none", "configured": staff,
          "detail": "Invited and changed on the Staff page" if staff else "Managed in Keycloak itself"},

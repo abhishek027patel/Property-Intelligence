@@ -14,7 +14,7 @@ import com.pi.inspection.readmodel.ConsentViewRepository;
 import com.pi.inspection.readmodel.PolicyView;
 import com.pi.inspection.readmodel.PolicyViewRepository;
 import com.pi.inspection.readmodel.PropertyView;
-import com.pi.inspection.readmodel.PropertyViewRepository;
+import com.pi.inspection.readmodel.PropertySource;
 import com.pi.inspection.security.Actor;
 import java.security.SecureRandom;
 import java.time.LocalDate;
@@ -38,14 +38,14 @@ public class BookingService {
       java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(java.time.ZoneOffset.UTC);
 
   private final InspectionJobRepository jobs;
-  private final PropertyViewRepository properties;
+  private final PropertySource properties;
   private final PolicyViewRepository policies;
   private final PricingSettings pricing;
   private final ConsentViewRepository consents;
   private final OutboxRepository outbox;
   private final ObjectMapper mapper;
 
-  public BookingService(InspectionJobRepository jobs, PropertyViewRepository properties, PolicyViewRepository policies,
+  public BookingService(InspectionJobRepository jobs, PropertySource properties, PolicyViewRepository policies,
       PricingSettings pricing, ConsentViewRepository consents, OutboxRepository outbox, ObjectMapper mapper) {
     this.jobs = jobs;
     this.properties = properties;
@@ -58,7 +58,7 @@ public class BookingService {
 
   @Transactional
   public InspectionJob book(String propertyId, BookingRequest body, Actor customer) {
-    PropertyView property = properties.findById(propertyId).filter(p -> p.getCreatedBy().equals(customer.id()))
+    PropertyView property = properties.find(propertyId).filter(p -> p.getCreatedBy().equals(customer.id()))
         .orElseThrow(() -> ApiProblem.notFound("Property " + propertyId));
     OffsetDateTime now = OffsetDateTime.now();
     Pricing.Settings settings = pricing.current();
@@ -121,7 +121,7 @@ public class BookingService {
 
   /** The quote for the customer's own property, and whether it can be booked now. */
   public Map<String, Object> quoteFor(String propertyId, String product, String coupon, Actor customer) {
-    PropertyView property = properties.findById(propertyId).filter(p -> p.getCreatedBy().equals(customer.id()))
+    PropertyView property = properties.find(propertyId).filter(p -> p.getCreatedBy().equals(customer.id()))
         .orElseThrow(() -> ApiProblem.notFound("Property " + propertyId));
     Pricing.Settings settings = pricing.current();
     Pricing.Quote price = quote(settings, product, property.getLocation(), coupon);

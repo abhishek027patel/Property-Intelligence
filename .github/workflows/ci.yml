@@ -84,7 +84,7 @@ jobs:
       - name: Browser checks
         run: |
           # The Studio is switched off by default (every page 404); it is switched on here so its pages are checked.
-          STUDIO_ENABLED=true pnpm --filter "./frontend/${{ matrix.app }}" start > /tmp/app.log 2>&1 &
+          pnpm --filter "./frontend/${{ matrix.app }}" start > /tmp/app.log 2>&1 &
           cd e2e && npm install --no-audit --no-fund --no-package-lock --loglevel=error
           node check.mjs "${{ matrix.app }}"
 
@@ -417,11 +417,21 @@ jobs:
         run: |
           node backend/microservices/compare/operations.mjs gateway > backend/microservices/compare/appsettings.json
           docker compose up --build -d --quiet-pull 2>&1 | tail -40
-      - name: The same requests to both
-        run: node backend/microservices/compare/compare.mjs
+      - uses: pnpm/action-setup@v6
+      - name: The same requests to both, then a rehearsal of the switch and of going back
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile --filter @pi/data-move
+          node backend/microservices/compare/compare.mjs --rehearse | tee /tmp/rehearsal.txt
+      - name: Load on both (50 people for 20 seconds; no answer may fail)
+        shell: bash
+        env: { USERS: "50", SECONDS: "20" }
+        run: node backend/microservices/compare/load.mjs http://localhost:8090 http://localhost:8080 | tee /tmp/load.txt
       - name: Every difference
         if: always()
-        run: cat backend/microservices/compare/results/differences.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: |
+          sed -n "/^# Monolith/,\$p" /tmp/rehearsal.txt >> "$GITHUB_STEP_SUMMARY" || true
+          cat /tmp/load.txt >> "$GITHUB_STEP_SUMMARY" || true
       - name: What the services logged
         if: failure()
         run: docker compose ps -a; docker compose logs --no-color --tail 60 | cut -c1-400
@@ -540,21 +550,21 @@ jobs:
       - name: Render kustomize overlays and validate against the Kubernetes schemas
         run: |
           for f in devops/kubernetes/overlays/local/*.env.example; do cp "$f" "${f%.example}"; done
-          # Production as it will be with the Studio open, so that the switch works on the day it is needed.
-          cp -r devops/kubernetes/overlays/production devops/kubernetes/overlays/production-studio
-          sed -i 's|^  # - ../../components/studio|  - ../../components/studio|' devops/kubernetes/overlays/production-studio/kustomization.yaml
-          for dir in base overlays/local overlays/production overlays/production-studio; do
+          # Production as it would be with the Studio closed again, so that the switch works if it is ever needed.
+          cp -r devops/kubernetes/overlays/production devops/kubernetes/overlays/production-closed
+          sed -i 's|^  - ../../components/studio|  # &|' devops/kubernetes/overlays/production-closed/kustomization.yaml
+          for dir in base overlays/local overlays/production overlays/production-closed; do
             echo "== $dir"
             kubectl kustomize "devops/kubernetes/$dir" > "/tmp/k8s-${dir//\//-}.yaml"
             docker run --rm -i ghcr.io/yannh/kubeconform:v0.6.7-alpine -strict -summary - < "/tmp/k8s-${dir//\//-}.yaml"
           done
-          # Everything has its namespace; the Studio is closed in production and opened by its component.
+          # Everything has its namespace; the Studio is open in production and closed without its component.
           ruby -ryaml -e '
             docs = ->(f) { YAML.load_stream(File.read("/tmp/k8s-overlays-#{f}.yaml")).compact }
-            closed, open = docs["production"], docs["production-studio"]
+            closed, open = docs["production-closed"], docs["production"]
             [closed, open].each { |all| all.each { |d| abort("no namespace: #{d["kind"]} #{d["metadata"]["name"]}") unless d["kind"] == "Namespace" || d["metadata"]["namespace"] == "property-intelligence" } }
             config = ->(all) { all.find { |d| d["kind"] == "ConfigMap" && d["metadata"]["name"] == "pi-api-config" }["data"] }
-            abort("the Studio is open") if config[closed]["STUDIO_ENABLED"] || closed.any? { |d| d["metadata"]["name"] =~ /studio|render/ }
+            abort("the Studio is open") if config[closed]["STUDIO_ENABLED"] != "false" || closed.any? { |d| d["metadata"]["name"] =~ /studio|render/ }
             abort("the Studio is not opened") unless config[open]["STUDIO_ENABLED"] == "true" && config[open]["CORS_ORIGINS"].include?("https://studio.example.com")
             urls = ->(all) { all.select { |d| d["kind"] == "Deployment" && d["metadata"]["name"] =~ /^(backend-api|frontend-)/ }.to_h { |d| [d["metadata"]["name"], (d["spec"]["template"]["spec"]["containers"][0]["env"] || []).find { |e| e["name"] == "REDIS_URL" }&.fetch("value")] } }
             abort("an app has no Redis login: #{urls[open]}") if urls[open].size < 6 || urls[open].values.any?(&:nil?)

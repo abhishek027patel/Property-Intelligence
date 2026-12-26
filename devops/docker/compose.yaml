@@ -4,7 +4,7 @@
 #   KEYCLOAK_ADMIN_PASSWORD=... docker compose -f devops/docker/compose.yaml --profile backend --profile identity up --build
 #
 # Figma frontend → http://localhost:3000, v0 → http://localhost:3001, workforce → http://localhost:3002,
-# partner portal → http://localhost:3003,
+# partner portal → http://localhost:3003, Design Studio → http://localhost:3004,
 # API → http://localhost:8080, Keycloak for customers → http://localhost:8180, for staff → http://localhost:8181
 # (see devops/keycloak/README.md).
 #
@@ -26,6 +26,7 @@ services:
         # Local uploads go to the API on http://localhost:8080 (signed storage URLs).
         CSP_UPLOAD_ORIGINS: ${CSP_UPLOAD_ORIGINS:-http://localhost:8080}
         NEXT_PUBLIC_OIDC_CLIENT_ID: ${CUSTOMER_OIDC_CLIENT_ID:-pi-customer-web}
+        NEXT_PUBLIC_STUDIO_URL: ${STUDIO_URL-http://localhost:3004}
     image: pi-frontend-figma:local
     ports:
       - "3000:3000"
@@ -50,6 +51,7 @@ services:
         # Local uploads go to the API on http://localhost:8080 (signed storage URLs).
         CSP_UPLOAD_ORIGINS: ${CSP_UPLOAD_ORIGINS:-http://localhost:8080}
         NEXT_PUBLIC_OIDC_CLIENT_ID: ${CUSTOMER_OIDC_CLIENT_ID:-pi-customer-web}
+        NEXT_PUBLIC_STUDIO_URL: ${STUDIO_URL-http://localhost:3004}
     image: pi-frontend-v0:local
     ports:
       - "3001:3000"
@@ -107,22 +109,21 @@ services:
       OIDC_INTERNAL_URL: http://keycloak-partners:8080
     restart: unless-stopped
 
-  # --- profile "studio": the Design Studio (SSOT 137), not open yet. Needs STUDIO_ENABLED=true here and on the API ---
+  # The Design Studio (SSOT 137). STUDIO_ENABLED=false closes it, here and on the API.
   frontend-studio:
-    profiles: [studio]
     build:
       context: ../..
       dockerfile: devops/docker/frontend.Dockerfile
       args:
         APP: studio
-        NEXT_PUBLIC_API_URL: ${STUDIO_API_URL:-}
-        NEXT_PUBLIC_OIDC_ISSUER: ${STUDIO_OIDC_ISSUER:-}
+        NEXT_PUBLIC_API_URL: ${STUDIO_API_URL:-${CUSTOMER_API_URL:-}}
+        NEXT_PUBLIC_OIDC_ISSUER: ${STUDIO_OIDC_ISSUER:-${CUSTOMER_OIDC_ISSUER:-}}
         NEXT_PUBLIC_OIDC_CLIENT_ID: ${STUDIO_OIDC_CLIENT_ID:-pi-customer-web}
     image: pi-frontend-studio:local
     ports:
       - "3004:3000"
     environment:
-      STUDIO_ENABLED: ${STUDIO_ENABLED:-false}
+      STUDIO_ENABLED: ${STUDIO_ENABLED:-true}
       BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
       # Sign-in sessions (ADR-007); used once sign-in is on. Its own login: it cannot read another site's sessions.
       REDIS_URL: redis://studio:${REDIS_PASSWORD:-pi-redis-local-only}@redis:6379
@@ -202,7 +203,7 @@ services:
       OIDC_PARTNER_ISSUER: http://localhost:8182/realms/pi-partners
       OIDC_PARTNER_INTERNAL_URL: http://keycloak-partners:8080
       CORS_ORIGINS: http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003,http://localhost:3004
-      STUDIO_ENABLED: ${STUDIO_ENABLED:-false}
+      STUDIO_ENABLED: ${STUDIO_ENABLED:-true}
       # Unused accounts: warned, deactivated, deleted (packages/domain/src/accounts.ts). Needs an e-mail provider.
       ACCOUNT_LIFECYCLE_ENABLED: ${ACCOUNT_LIFECYCLE_ENABLED:-false}
       # File storage — your choice: local (this server's disk, default) or s3 (any S3-compatible cloud bucket).
@@ -236,6 +237,7 @@ services:
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
       CUSTOMER_APP_URL: http://localhost:3000
       PARTNER_APP_URL: http://localhost:3003
+      STUDIO_APP_URL: http://localhost:3004
       STAFF_APP_URL: http://localhost:3002
       # Customer messages (optional). Email: resend | sendgrid | postmark. WhatsApp: whatsapp-cloud (approved templates).
       NOTIFY_EMAIL_PROVIDER: ${NOTIFY_EMAIL_PROVIDER:-}

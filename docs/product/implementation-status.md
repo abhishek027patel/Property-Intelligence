@@ -1018,3 +1018,42 @@ Asked for by the owner; the SSOT recommends it. Decision and limits: ADR-007. Op
 Stays in PostgreSQL: records, idempotency keys, audit log, events, payments and the daily AI allowance.
 
 👤 For production: a managed Redis with a standby (or accept some seconds of "try again" when the one in the cluster restarts), and the `pi-redis-secrets` secret. Not measured yet: how much the cache saves; that belongs to the load test (step 7 of the microservices plan).
+
+## 77. The Design Studio is open — 26 Dec 2026
+
+Decided by the owner on 26 Dec 2026. Where earlier sections say "switched off", this replaces it.
+
+- ✅ Open by default on the website and in the API (monolith and design-service), in Docker Compose and in the production setup. `STUDIO_ENABLED=false` closes it again; CI checks both.
+- ✅ The customer sites link to it (footer, and the account menu in the Figma site) when `NEXT_PUBLIC_STUDIO_URL` is set.
+
+What customers get without further keys: chat by fixed rules, plans, 3D, parts, lights, photos kept with a design once the virus check is on. Free-form chat needs an AI provider and a passed evaluation; photo-quality images need the image worker; real products and prices need the first catalogue entries and cost rates. Each of these says so on the screen until then.
+
+## 78. Messages: quotes, and the same in the microservices — 26 Dec 2026
+
+First part of step 7 of `docs/architecture/microservices-plan.md`. The monolith keeps serving users (owner, 26 Dec 2026: "Don't switch to microservices yet just check it").
+
+- ✅ **E-mails about quotes**, in the monolith and the services: each invited vendor hears of a new lead (trade and city only, never the customer), the customer of a quote that came in, the vendor of an accepted quote. Nothing is sent about what is no longer true.
+- ✅ **notification-service really sends** e-mail, WhatsApp and phone notifications, with the same providers, words and rules as the monolith, because it runs the monolith's module. An event is kept first and told once; when a provider or a service is away, the message waits. It asks for addresses when a message goes out and keeps none.
+- ✅ The integrations page of the services shows which providers are connected.
+
+Not done: a customer who asks for a quote on a design and never booked an inspection gets no e-mail, because the platform has no address for them. They see the quote in the Studio.
+
+👤 Needs an e-mail provider and key, and a check with real messages. `STUDIO_APP_URL` makes messages about design quotes point to the Studio.
+
+## 79. Moving the data, and the switch rehearsed — 26 Dec 2026
+
+Second part of step 7. Nothing is switched; the monolith serves users.
+
+- ✅ **`backend/microservices/data-move`** copies every record between the monolith's and the services' databases, in both directions, and can be run again. It refuses to lose a field, to undo work, or to leave messages unsent.
+- ✅ **CI rehearses the switch** after the comparison: empty services, the move, every page that was read in the comparison read again on both sides, work in the services, the way back, and everything read again.
+- ✅ How a switch and the way back would go: `docs/architecture/microservices-switch.md`.
+
+- ✅ **Load test** (`backend/microservices/compare/load.mjs`): many customers and some staff at once. CI runs it small on both backends and fails when an answer fails. It refuses addresses that are not local unless staging is named.
+
+Not done: the load test on staging, which is what says how many users a real server can serve.
+
+What the first load test found in the services, and what was changed:
+
+- ✅ document-service answered in 700 ms under load, and some answers failed. It now keeps its database connections and works on 16 requests at once (`WEB_WORKERS`, `WEB_THREADS`, `DB_POOL_MAX`).
+- ✅ The gateway holds at most 10 database connections instead of 100.
+- ✅ Booking or uploading right after adding a home could say "not found" until the event arrived. The service now asks property-service in that moment.

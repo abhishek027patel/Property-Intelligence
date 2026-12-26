@@ -42,5 +42,5 @@ def ai_usage(calls: list[dict[str, Any]], prices: list[dict[str, Any]], start: s
             "failed": sum(1 for c in group if c["status"] == "error"), "inputTokens": inp, "outputTokens": out,
             "medianLatencyMs": median([c["latencyMs"] for c in group if c["latencyMs"] is not None]), "estimatedCostInr": cost,
         })
-    rows.sort(key=lambda r: -r["calls"])
+    rows.sort(key=lambda r: (-r["calls"], f"{r['feature']}|{r['provider']}|{r['model']}"))
     return {"rows": rows, "totalEstimatedCostInr": _round(total, 2), "unpricedCalls": unpriced}

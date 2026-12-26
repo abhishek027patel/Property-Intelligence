@@ -12,6 +12,7 @@ from rest_framework import serializers
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
+from . import peers
 from .actor import Actor, actor_from
 from .audit import describe
 from .domain_data import DOCUMENT_TYPES
@@ -95,9 +96,15 @@ def parsed(serializer_class, data) -> dict:
     return body.validated_data
 
 
+def just_added(property_id: str) -> PropertyView | None:
+    """People upload right after they add their home, sometimes before its event is here. Not saved: the event does that."""
+    p = peers.new_property(property_id)
+    return PropertyView(id=p["propertyId"], title=p["title"], location=p["location"], created_by=p["createdBy"], type=p["type"]) if p else None
+
+
 def property_for(actor: Actor, property_id: str) -> PropertyView:
     """The owner, or staff who review documents; anyone else gets 404 (ids are not confirmed)."""
-    prop = PropertyView.objects.filter(id=property_id).first()
+    prop = PropertyView.objects.filter(id=property_id).first() or just_added(property_id)
     if prop is None or (prop.created_by != actor.id and not actor.can("documents.review")):
         raise not_found(f"Property {property_id}")
     return prop

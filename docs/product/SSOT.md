@@ -5669,7 +5669,7 @@ MEASURE IN REAL USAGE
 
 **Owner decisions, 21 Dec 2026:**
 
-- Building starts now, ahead of the plan, **behind a switch that stays off** (`STUDIO_ENABLED`) until the owner judges the Studio complete. While off, its pages and API answer as if they did not exist.
+- Building starts now, ahead of the plan, **behind a switch that stays off** (`STUDIO_ENABLED`) until the owner judges the Studio complete. While off, its pages and API answer as if they did not exist. **Opened by the owner on 26 Dec 2026**; `STUDIO_ENABLED=false` closes it again.
 - **Two applications in one repository:** a standalone Design Studio that anyone can use without an inspection, and the same Studio as a feature of Property Intelligence for linked properties. One customer account; using a property's report in a design needs the owner's agreement.
 - **No custom-trained model for now** (Section 137.17 is set aside): only existing AI services, open-source models or third-party APIs, behind the provider-neutral port.
 - The Studio is chat first: the customer describes changes in a chat beside the design; every result is a saved version that opens again without being generated twice.

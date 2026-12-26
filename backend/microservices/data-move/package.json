@@ -1,0 +1,24 @@
+{
+  "name": "@pi/data-move",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Moves the platform's records between the monolith's databases and the services', in both directions (docs/architecture/microservices-switch.md).",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "move": "node --experimental-strip-types src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.11.10",
+    "typescript": "7.0.2"
+  }
+}

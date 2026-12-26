@@ -39,7 +39,7 @@ export function notificationsFor(job: OpsJob, template: TemplateName, customerAp
   return out;
 }
 
-export function registerNotifications(bus: EventBus, notifier: Notifier, deps: { jobs: AggregateStore<OpsJob>; customerAppUrl: string }): void {
+export function registerNotifications(bus: EventBus, notifier: Notifier, deps: { jobs: Pick<AggregateStore<OpsJob>, "get">; customerAppUrl: string }): void {
   for (const [eventType, template] of Object.entries(TEMPLATES)) {
     // One subscriber per channel: when WhatsApp has to wait, the e-mail that went out is not sent again.
     for (const [name, channel] of [["customer-messages", "email"], ["customer-whatsapp", "whatsapp"]] as const) bus.subscribe(eventType, name, async (event) => {

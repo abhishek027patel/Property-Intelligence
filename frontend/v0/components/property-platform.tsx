@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { watchNav } from '@pi/web-motion/nav'
+import { STUDIO_URL } from '@/lib/config'
 import { WordFill } from '@/components/motion/word-fill'
 import { ArrowDownRight, ArrowUpRight, Check, ChevronRight, Circle, Crosshair, FileText, Menu, MoveHorizontal, Search, ShieldCheck, Sparkles, X } from 'lucide-react'
 
@@ -93,7 +94,7 @@ export function PropertyPlatform() {
       <section className="lifecycle-section" id="how-it-works"><div className="lifecycle-stage"><Label>THE PROPERTY LIFECYCLE / 13</Label><h2>One property.<br /><span>Every possibility.</span></h2><div className="lifecycle-window"><div className="lifecycle">{['Discover', 'Inspect', 'Understand', 'Decide', 'Transform', 'Manage', 'Verify'].map((x, i) => <div key={x}><span>0{i + 1}</span><strong>{x}</strong>{i < 6 && <ArrowDownRight size={17} />}</div>)}</div></div><a className="next-link" href="#get-started">Next: get started <ArrowDownRight size={15} /></a></div></section>
 
       <section className="final-cta" id="get-started"><div><Label>PROPERTY INTELLIGENCE PLATFORM</Label><WordFill lines={[{ text: 'Before you buy' }, { text: 'the property,' }, { text: 'understand', muted: true }, { text: 'the property.', muted: true }]} /></div><div className="final-actions"><a className="button button-light" href="#analyze">Get a property report <ArrowUpRight size={16} /></a><a className="text-link" href="#intelligence">Explore Property Intelligence <ArrowUpRight size={15} /></a></div></section>
-      <footer><a className="brand" href="#top"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></a><div className="footer-links"><div><Label>PRODUCT</Label><a href="#buyers">For buyers</a><a href="#for-sellers">For sellers</a><a href="#intelligence">Services</a></div><div><Label>EXPLORE</Label><a href="#resources">Resources</a><a href="#passport">Property Passport</a><a href="#evidence">Evidence layer</a></div><div><Label>COMPANY</Label><a href="#about">About</a><a href="#contact">Contact</a><a href="#privacy">Privacy</a></div></div><div className="footer-bottom"><span>© 2026 Property Intelligence Platform</span><span>FROM PROPERTY TO POSSIBILITY <ArrowUpRight size={13} /></span></div></footer>
+      <footer><a className="brand" href="#top"><span className="brand-mark"><span /></span><span>PROPERTY<br /><b>INTELLIGENCE</b></span></a><div className="footer-links"><div><Label>PRODUCT</Label><a href="#buyers">For buyers</a><a href="#for-sellers">For sellers</a><a href="#intelligence">Services</a></div><div><Label>EXPLORE</Label><a href="#resources">Resources</a><a href="#passport">Property Passport</a><a href="#evidence">Evidence layer</a>{STUDIO_URL && <a href={STUDIO_URL}>Design Studio</a>}</div><div><Label>COMPANY</Label><a href="#about">About</a><a href="#contact">Contact</a><a href="#privacy">Privacy</a></div></div><div className="footer-bottom"><span>© 2026 Property Intelligence Platform</span><span>FROM PROPERTY TO POSSIBILITY <ArrowUpRight size={13} /></span></div></footer>
     </main>
   )
 }

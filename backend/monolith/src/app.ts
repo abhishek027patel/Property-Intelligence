@@ -11,6 +11,7 @@ import { inspectionRouter, toRulesDraft } from "./modules/inspection/inspection-
 import { inspectionCorrection, reportFindingsFromInspection } from "./domain/inspection-handoff.ts";
 import { intelligenceRouter, type AiRequestLog } from "./modules/intelligence/intelligence-module.ts";
 import { registerNotifications } from "./modules/notifications/notifications-module.ts";
+import { quoteSource, registerQuoteMessages } from "./modules/notifications/quote-messages.ts";
 import { registerCustomerPush, registerInspectorPush } from "./modules/notifications/mobile-push.ts";
 import type { ReportDraft } from "./domain/report.ts";
 import { operationsRouter } from "./modules/operations/operations-module.ts";
@@ -296,6 +297,7 @@ export function createApp(
 ): { app: Express; relay: OutboxRelay; bus: EventBus; accounts: Accounts | null; retrySignIns: () => Promise<void> } {
   const bus = new EventBus(config.eventBroker.brokers ? new KafkaPublisherNotConfigured() : new NoopPublisher());
   registerNotifications(bus, integrations.notifier, { jobs: stores.opsJobs, customerAppUrl: config.customerAppUrl });
+  registerQuoteMessages(bus, integrations.notifier, quoteSource({ requests: stores.quoteRequests, quotes: stores.quotes, vendors: stores.vendors, projects: stores.vendorProjects, jobs: stores.opsJobs }), { customer: config.customerAppUrl, partner: config.partnerAppUrl ?? "http://localhost:3003", studio: config.studioAppUrl ?? null });
   if (integrations.push) {
     registerInspectorPush(bus, integrations.push, { jobs: stores.opsJobs, inspectors: stores.inspectors, devices: stores.devices });
     registerCustomerPush(bus, integrations.push, { jobs: stores.opsJobs, devices: stores.devices });

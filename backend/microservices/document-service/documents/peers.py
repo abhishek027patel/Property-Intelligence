@@ -29,7 +29,7 @@ class NotConfigured(Exception):
 # Services holding customer data: every one must answer an export or an erasure.
 PRIVACY = ("property", "inspection", "evidence", "ai", "notifications", "design")
 # Services that own an integration (payments, file storage, the AI model).
-INTEGRATIONS = ("inspection", "evidence", "ai")
+INTEGRATIONS = ("inspection", "evidence", "ai", "notifications")
 
 
 _breakers: dict[str, CircuitBreaker] = {}
@@ -61,6 +61,17 @@ def _call(peer: str, base: str, method: str, path: str, body: dict | None) -> di
         raise PeerError(peer, f"returned {e.code}") from e
     except OSError as e:
         raise PeerError(peer, "did not respond") from e
+
+
+def new_property(property_id: str) -> dict[str, Any] | None:
+    """What PropertyCreated will say about a property whose event has not arrived yet; None when nobody knows it."""
+    url = peers().get("property")
+    if not url or not os.environ.get("INTERNAL_TOKEN"):
+        return None
+    try:
+        return _call("property", url, "POST", "/internal/property-copies", {"id": property_id})
+    except (PeerError, NotConfigured):
+        return None
 
 
 def gather(method: str, customer_id: str, suffix: str = "", body: dict | None = None) -> dict[str, dict[str, Any]]:

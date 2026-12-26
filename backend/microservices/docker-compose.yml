@@ -106,6 +106,8 @@ services:
     environment:
       DATABASE_URL: jdbc:postgresql://postgres:5432/inspection
       AI_SERVICE_URL: http://ai-service:8085
+      # Asked about a new home when somebody books before its event has arrived.
+      PROPERTY_SERVICE_URL: http://property-service:8081
       # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
       DATABASE_USER: pi
@@ -193,17 +195,20 @@ services:
       # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
       KAFKA_BROKERS: redpanda:9092
-      KAFKA_TOPICS: property.events,inspection.events
+      # Asked for the booking, the vendor or the customer when a message goes out.
+      SERVICE_URLS: inspection=http://inspection-service:8082,documents=http://document-service:8083
+      # E-mail (NOTIFY_EMAIL_*), WhatsApp (NOTIFY_WHATSAPP_PROVIDER, WHATSAPP_*), phones (PUSH_PROVIDER, EXPO_ACCESS_TOKEN) and
+      # CUSTOMER_, PARTNER_ and STUDIO_APP_URL: as in the monolith. Without a provider messages are logged, not sent.
       # MOBILE_INSPECTOR_* / MOBILE_CUSTOMER_*: MIN_VERSION, LATEST_VERSION, ANDROID_URL, IOS_URL. Defaults accept every version.
     depends_on:
       postgres: { condition: service_healthy }
       redpanda: { condition: service_healthy }
 
-  # The Design Studio (ADR-006): closed unless STUDIO_ENABLED=true. It runs the monolith's own Studio modules.
+  # The Design Studio (ADR-006): STUDIO_ENABLED=false closes it. It runs the monolith's own Studio modules.
   design-service:
     build: { context: ../.., dockerfile: backend/microservices/design-service/Dockerfile }
     environment:
-      STUDIO_ENABLED: ${STUDIO_ENABLED:-false}
+      STUDIO_ENABLED: ${STUDIO_ENABLED:-true}
       DATABASE_URL: postgresql://pi:pi@postgres:5432/design
       # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}

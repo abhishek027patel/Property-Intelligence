@@ -96,5 +96,7 @@ export function aiUsage(calls: AiCall[], prices: AiPrice[], from: string | null,
       inputTokens: input, outputTokens: output, medianLatencyMs: median(list.map((c) => c.latencyMs).filter((x): x is number => x !== null)), estimatedCostInr: cost,
     };
   });
-  return { rows: rows.sort((a, b) => b.calls - a.calls), totalEstimatedCostInr: Math.round(total * 100) / 100, unpricedCalls: unpriced };
+  const name = (r: AiUsageRow) => `${r.feature}|${r.provider}|${r.model}`;
+  // Those used equally often by name, so that the order does not depend on how the calls were read.
+  return { rows: rows.sort((a, b) => b.calls - a.calls || (name(a) < name(b) ? -1 : 1)), totalEstimatedCostInr: Math.round(total * 100) / 100, unpricedCalls: unpriced };
 }
