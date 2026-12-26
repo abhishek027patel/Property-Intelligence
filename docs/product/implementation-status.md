@@ -1057,3 +1057,11 @@ What the first load test found in the services, and what was changed:
 - ✅ document-service answered in 700 ms under load, and some answers failed. It now keeps its database connections and works on 16 requests at once (`WEB_WORKERS`, `WEB_THREADS`, `DB_POOL_MAX`).
 - ✅ The gateway holds at most 10 database connections instead of 100.
 - ✅ Booking or uploading right after adding a home could say "not found" until the event arrived. The service now asks property-service in that moment.
+
+## 80. Fixes from the second audit — 27 Dec 2026
+
+An independent review and a recheck found 23 problems (ISS-035 to ISS-057). Fixed so far:
+
+- ✅ **An inspection can no longer be erased by a second device** (ISS-037). A device says which server copy its draft was made from (`If-Match`), and the server refuses any other. Clocks no longer decide. Both apps begin with the server's copy and never send an untouched one. When the two really differ, the inspector chooses.
+- ✅ **The phone app can submit** (ISS-042). A draft with a check-in starts the inspection, also when it was made offline.
+- ✅ **One way to submit** (ISS-038): the general job action no longer goes around the completeness and photo checks.

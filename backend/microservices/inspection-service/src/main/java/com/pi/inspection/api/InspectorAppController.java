@@ -19,7 +19,9 @@ import com.pi.inspection.readmodel.EvidenceViewRepository;
 import com.pi.inspection.security.Actor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -106,16 +108,42 @@ public class InspectorAppController {
   @PutMapping("/v1/inspector/jobs/{jobId}/draft")
   @Transactional
   public InspectionDraft saveDraft(@PathVariable String jobId, @Valid @RequestBody InspectionDraft draft, HttpServletRequest request) {
-    InspectionJob job = own(inspector(request), jobId);
+    Actor actor = inspector(request);
+    InspectionJob job = own(actor, jobId);
     if (!jobId.equals(draft.jobId())) throw new ApiProblem(HttpStatus.BAD_REQUEST, "job-mismatch", "Draft belongs to another job", null);
     DraftRecord current = drafts.findById(jobId).orElse(null);
     if (current != null && closed(job, current.getBody())) throw ApiProblem.conflict("This inspection was already submitted.");
-    if (current != null && OffsetDateTime.parse(current.getBody().updatedAt()).isAfter(OffsetDateTime.parse(draft.updatedAt()))) {
-      throw ApiProblem.conflict("The server has a newer version of this draft. Download it before saving.");
+    String basedOn = request.getHeader("If-Match");
+    if (current != null && !mayReplace(current.getBody().updatedAt(), draft.updatedAt(), basedOn == null ? null : basedOn.replace("\"", ""))) {
+      throw ApiProblem.conflict("The server has other work on this inspection. Download it before saving.");
     }
     DraftRecord record = current == null ? new DraftRecord(draft.notSubmitted()) : current;
     record.set(draft.notSubmitted());
-    return drafts.save(record).getBody();
+    InspectionDraft saved = drafts.save(record).getBody();
+    if (draft.checkedInAt() != null) startIfScheduled(job, actor);
+    return saved;
+  }
+
+  /**
+   * A draft replaces the stored one only if it was made from it, or is the same copy sent again (mayReplaceDraft in
+   * inspection-sync.ts). Clocks do not decide which is newer work.
+   */
+  public static boolean mayReplace(String stored, String sent, String basedOn) {
+    Instant now = OffsetDateTime.parse(stored).toInstant();
+    return now.equals(OffsetDateTime.parse(sent).toInstant()) || now.equals(moment(basedOn));
+  }
+
+  private static Instant moment(String text) {
+    try {
+      return text == null ? null : OffsetDateTime.parse(text).toInstant();
+    } catch (DateTimeParseException e) {
+      return null;
+    }
+  }
+
+  /** Checking in starts the inspection. The apps may be offline then, so the draft that says so starts it. */
+  private void startIfScheduled(InspectionJob job, Actor actor) {
+    if (job.getStatus() == JobStatus.SCHEDULED) jobService.apply(job.getId(), new JobAction.Start(), actor.id());
   }
 
   @PostMapping("/v1/inspector/jobs/{jobId}/submit")
@@ -137,6 +165,7 @@ public class InspectorAppController {
           check.incomplete().size() + " items need attention.", errors);
     }
     checkPhotos(jobId, stored.getBody(), checklist);
+    startIfScheduled(job, actor);
     InspectionJob submitted = jobService.apply(jobId, new JobAction.Submit(), actor.id());
     stored.set(stored.getBody().submitted(OffsetDateTime.now().toString()));
     drafts.save(stored);

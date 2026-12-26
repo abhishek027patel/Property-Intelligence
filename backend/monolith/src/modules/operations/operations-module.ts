@@ -130,6 +130,9 @@ export function operationsRouter(deps: {
     if (action.type === "MARK_PAID" || action.type === "MARK_REFUNDED") {
       throw new ProblemError(422, "record-the-money", "Record the payment or refund itself", "Use /v1/admin/payments with the amount, method and reference. The job follows.");
     }
+    if (action.type === "SUBMIT") {
+      throw new ProblemError(422, "submit-the-inspection", "Submit the inspection itself", "Use /v1/inspector/jobs/{jobId}/submit, which checks that it is complete. The job follows.");
+    }
     const jobId = param(req, "jobId");
     if (!actorCan(actor, "jobs.view")) {
       // Inspectors act only on jobs assigned to them (SSOT 140.3).

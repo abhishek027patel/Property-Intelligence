@@ -1,11 +1,11 @@
 import { digest, CryptoDigestAlgorithm } from "expo-crypto";
 import { fetch as expoFetch } from "expo/fetch";
 import type { CapturedPhoto, InspectionDraft } from "@pi/domain/inspection";
-import { fromApiDraft, pendingPhotos, refusedMessage, reopenIfReturned, toApiDraft, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
+import { fromApiDraft, isUntouched, keepLocalCopy, pendingPhotos, refusedMessage, reopenIfReturned, sendDraft, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
 import type { Call } from "@pi/mobile-kit/api";
 import { ApiError } from "@pi/mobile-kit/api-core";
 import { setEvidence } from "./draft-core";
-import { changeDraft, markSynced, pendingUpload } from "./drafts";
+import { changeDraft, loadDraft, markSynced, pendingUpload } from "./drafts";
 import { discardFullSize, mediaFile, thumbnailFile } from "./photos";
 import { hex, partRange } from "./upload-core";
 
@@ -13,7 +13,7 @@ import { hex, partRange } from "./upload-core";
  * Phone → API (SSOT 71, 141.3, 141.5):
  * 1. Each waiting photo goes up in resumable parts; after a break only the missing parts are sent again. The server
  *    checks size and SHA-256 before the photo counts as evidence; then the full-size copy leaves the phone.
- * 2. The draft goes up with the evidence ids. The server refuses an older copy (409): the inspector chooses.
+ * 2. The draft goes up with the evidence ids. The server refuses a copy not made from its own (409): the inspector chooses.
  * 3. Submit only after everything is up; the server re-checks completeness with the same rules as the app.
  */
 
@@ -115,6 +115,7 @@ export function syncDraft(call: Call, jobId: string): Promise<SyncOutcome> {
     let uploaded = 0;
     const refused: string[] = [];
     try {
+      await firstCopy(call, jobId);
       let start = await changeDraft(jobId, (d) => d);
       // Submitted here, but quality review may have sent it back since: then it opens again on this phone.
       if (start.submittedAt) {
@@ -136,7 +137,12 @@ export function syncDraft(call: Call, jobId: string): Promise<SyncOutcome> {
         await changeDraft(jobId, (d) => setEvidence(d, photo.id, evidenceId));
       }
       const latest = await changeDraft(jobId, (d) => d);
-      await call(`/v1/inspector/jobs/${encodeURIComponent(jobId)}/draft`, { method: "PUT", body: toApiDraft(latest) });
+      await sendDraft(latest, {
+        put: (body, basedOn) => call(`/v1/inspector/jobs/${encodeURIComponent(jobId)}/draft`, { method: "PUT", body, ...(basedOn ? { headers: { "if-match": `"${basedOn}"` } } : {}) }),
+        isConflict: (e) => e instanceof ApiError && e.status === 409,
+        server: () => fetchServerDraft(call, jobId),
+        remember: (change) => changeDraft(jobId, change),
+      });
       await markSynced(jobId, latest.updatedAt);
       if (refused.length > 0) return { ok: false, kind: "error", message: refusedMessage(refused) };
       return { ok: true, uploaded, waiting: waitingPhotos(latest) };
@@ -179,5 +185,15 @@ export async function fetchServerDraft(call: Call, jobId: string): Promise<Inspe
   }
 }
 
-/** "Keep mine": stamp the phone's copy as newest so the next sync replaces the server's. */
-export const keepMine = (jobId: string) => changeDraft(jobId, (d) => ({ ...d, updatedAt: new Date().toISOString() }));
+/** "Keep mine": the inspector gives up the server's copy, so the next sync may replace it. */
+export async function keepMine(call: Call, jobId: string): Promise<void> {
+  const server = await fetchServerDraft(call, jobId);
+  await changeDraft(jobId, (d) => keepLocalCopy(d, server, new Date().toISOString()));
+}
+
+/** A phone that has not worked on this inspection begins with the server's copy, if there is one. */
+export async function firstCopy(call: Call, jobId: string): Promise<void> {
+  if (!isUntouched(await loadDraft(jobId))) return;
+  const server = await fetchServerDraft(call, jobId);
+  if (server) await changeDraft(jobId, (d) => (isUntouched(d) ? server : d));
+}

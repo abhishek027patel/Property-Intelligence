@@ -337,12 +337,15 @@ test("AUTH_MODE=oidc: staff realm roles apply; customer realm tokens never get s
 
 test("inspector submit is rejected until the inspection is complete", async () => {
   // JOB-2042 is assigned to INS-03; only that inspector can see and work on it.
-  const ins = (method: string, path: string, body?: unknown) => call(method, path, "inspector", body, randomUUID(), { "x-actor-id": "INS-03" });
+  const ins = (method: string, path: string, body?: unknown, extra: Record<string, string> = {}) => call(method, path, "inspector", body, randomUUID(), { "x-actor-id": "INS-03", ...extra });
   assert.equal((await call("POST", "/v1/ops/jobs/JOB-2042/actions", "inspector", { type: "START" })).status, 403, "another inspector cannot start it");
   // Put the scheduled Pune job into progress, then try to submit an incomplete draft.
   assert.equal((await ins("POST", "/v1/ops/jobs/JOB-2042/actions", { type: "START" })).status, 200);
   const draft = { jobId: "JOB-2042", checkedInAt: new Date().toISOString(), results: {}, rooms: [], submittedAt: null, updatedAt: new Date().toISOString() };
   assert.equal((await ins("PUT", "/v1/inspector/jobs/JOB-2042/draft", draft)).status, 200);
+  const around = await ins("POST", "/v1/ops/jobs/JOB-2042/actions", { type: "SUBMIT" });
+  assert.equal(around.status, 422, "there is no way around the checks");
+  assert.match(around.body.type, /submit-the-inspection/);
   const incomplete = await ins("POST", "/v1/inspector/jobs/JOB-2042/submit");
   assert.equal(incomplete.status, 422);
   assert.ok(incomplete.body.errors.length >= 16);
@@ -352,7 +355,7 @@ test("inspector submit is rejected until the inspection is complete", async () =
     checklist.map((item) => [item.id, { coverage: "ASSESSED", coverageReason: "", severity: null, observation: "", photoEvidenceIds: [], measurement: "", noEvidenceReason: "" }]),
   );
   const complete = { ...draft, results, updatedAt: new Date().toISOString() };
-  assert.equal((await ins("PUT", "/v1/inspector/jobs/JOB-2042/draft", complete)).status, 200);
+  assert.equal((await ins("PUT", "/v1/inspector/jobs/JOB-2042/draft", complete, { "if-match": `"${draft.updatedAt}"` })).status, 200);
   const submitted = await ins("POST", "/v1/inspector/jobs/JOB-2042/submit");
   assert.equal(submitted.status, 200);
   assert.equal(submitted.body.status, "SUBMITTED");
@@ -483,7 +486,6 @@ test("customer journey: intake → booking → payment → schedule → inspecti
   assert.match(mine.address, /Journey Heights/);
   assert.equal(mine.accessContact, "Seller agent");
 
-  assert.equal((await ins("POST", `/v1/ops/jobs/${jobId}/actions`, { type: "START" })).status, 200);
   const checklist = (await ins("GET", `/v1/inspector/jobs/${jobId}/checklist`)).body as { id: string }[];
   const first = checklist[0]?.id ?? "";
   const results: Record<string, Record<string, unknown>> = Object.fromEntries(checklist.map((item) => [item.id, { coverage: "ASSESSED", coverageReason: "", severity: null, observation: "", photoEvidenceIds: [], measurement: "", noEvidenceReason: "" }]));
@@ -497,6 +499,7 @@ test("customer journey: intake → booking → payment → schedule → inspecti
   results[first] = { ...results[first], severity: "MEDIUM", observation: "Hairline crack above the window", photoEvidenceIds: [photoSlot.body.evidenceId] };
   const draft = { jobId, checkedInAt: new Date().toISOString(), results, rooms: [], submittedAt: null, updatedAt: new Date().toISOString() };
   assert.equal((await ins("PUT", `/v1/inspector/jobs/${jobId}/draft`, draft)).status, 200);
+  assert.equal((await call("GET", `/v1/ops/jobs/${jobId}`, "operations")).body.status, "IN_PROGRESS", "the check-in in the draft starts the inspection");
   const submitted = await ins("POST", `/v1/inspector/jobs/${jobId}/submit`);
   assert.equal(submitted.status, 200);
   assert.deepEqual(submitted.body.qa.map((q: { findingId: string }) => q.findingId), [`F-${first}`], "QA gets what the inspector recorded");

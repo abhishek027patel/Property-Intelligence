@@ -5,6 +5,7 @@ import type { OpsJob } from "../../domain/operations.ts";
 import { param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
 import { jobAccess } from "./ownership.ts";
 import { qaItemsFromInspection, returnedWork } from "../../domain/inspection-handoff.ts";
+import { mayReplaceDraft } from "../../domain/inspection-sync.ts";
 import type { InspectorProfile } from "../../domain/inspectors.ts";
 import { ProblemError, conflict, notFound } from "../../http/problem.ts";
 import { findEvery, type AggregateStore } from "../../platform/store.ts";
@@ -83,6 +84,11 @@ export function inspectionRouter(deps: {
    */
   const closed = async (jobId: string, draft: ApiDraft | undefined) => Boolean(draft?.submittedAt) && (await deps.opsJobs.get(jobId))?.data.status !== "IN_PROGRESS";
 
+  /** Checking in starts the inspection. The apps may be offline then, so the draft that says so starts it. */
+  const startIfScheduled = async (jobId: string, actor: Actor, correlationId: string | null) => {
+    if ((await deps.opsJobs.get(jobId))?.data.status === "SCHEDULED") await runJobAction(deps.opsJobs, jobId, { type: "START" }, actor, correlationId);
+  };
+
   router.get("/v1/inspector/jobs", inspector, async (_req, res) => {
     const visible = await visibleJobIds(res.locals.actor as Actor);
     const jobs = visible === "all" ? await deps.jobs.find({}) : (await Promise.all([...visible].map((id) => deps.jobs.get(id)))).filter((j) => j !== null);
@@ -110,10 +116,12 @@ export function inspectionRouter(deps: {
     if (draft.jobId !== jobId) throw new ProblemError(400, "job-mismatch", "Draft belongs to another job");
     const current = await deps.drafts.get(jobId);
     if (await closed(jobId, current?.data)) throw conflict("This inspection was already submitted.");
-    if (current && Date.parse(current.data.updatedAt) > Date.parse(draft.updatedAt)) {
-      throw conflict("The server has a newer version of this draft. Download it before saving.");
+    const basedOn = req.header("if-match")?.replaceAll('"', "") ?? null;
+    if (current && !mayReplaceDraft(current.data.updatedAt, draft.updatedAt, basedOn)) {
+      throw conflict("The server has other work on this inspection. Download it before saving.");
     }
     const saved = await deps.drafts.save(jobId, { ...draft, submittedAt: null }, current?.version ?? 0);
+    if (draft.checkedInAt) await startIfScheduled(jobId, res.locals.actor as Actor, res.locals.correlationId);
     res.json(saved.data);
   });
 
@@ -140,6 +148,7 @@ export function inspectionRouter(deps: {
     if (missing.length) throw new ProblemError(422, "photo-not-stored", "Some photos are missing", missing.map((m) => m.message).join(" "), missing);
     const actor = res.locals.actor as Actor;
     const now = new Date().toISOString();
+    await startIfScheduled(jobId, actor, res.locals.correlationId);
     const job = await deps.opsJobs.get(jobId);
     if (!job) throw notFound(`Job ${jobId}`);
     const allowed = apply(job.data, { type: "SUBMIT" }, actor.id, now);

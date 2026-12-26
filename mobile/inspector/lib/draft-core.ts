@@ -1,8 +1,8 @@
 import { emptyResult, type CapturedPhoto, type InspectionDraft, type ItemResult, type RoomDimension } from "@pi/domain/inspection";
 
 /**
- * Changes to an inspection draft on the phone. Every change stamps `updatedAt`, which the API uses to refuse an
- * older copy (so a second device never silently overwrites newer work).
+ * Changes to an inspection draft on the phone. Every change stamps `updatedAt`, which names this copy: the API takes the
+ * next one only from a device that had it (so a second device never silently overwrites the first one's work).
  */
 const stamp = (d: InspectionDraft, now: string): InspectionDraft => ({ ...d, updatedAt: now });
 
@@ -26,7 +26,7 @@ export function setEvidence(d: InspectionDraft, photoId: string, evidenceId: str
   const results = Object.fromEntries(
     Object.entries(d.results).map(([id, r]) => [id, { ...r, photos: r.photos.map((p) => (p.id === photoId ? { ...p, evidenceId } : p)) }]),
   );
-  return { ...d, results };
+  return { ...d, results, unsent: true };
 }
 
 export const checkIn = (d: InspectionDraft, now: string) => (d.checkedInAt ? d : stamp({ ...d, checkedInAt: now }, now));

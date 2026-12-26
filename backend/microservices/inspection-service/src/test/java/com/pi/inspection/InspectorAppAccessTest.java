@@ -104,4 +104,14 @@ class InspectorAppAccessTest {
     when(mine.getStatus()).thenReturn(JobStatus.IN_PROGRESS);
     assertThat(controller.draft("JOB-1", me).submittedAt()).isNull();
   }
+
+  @Test
+  void aDraftReplacesOnlyTheOneItWasMadeFrom() {
+    String stored = "2026-12-20T09:00:00.000Z";
+    assertThat(InspectorAppController.mayReplace(stored, "2030-01-01T00:00:00Z", null)).isFalse();
+    assertThat(InspectorAppController.mayReplace(stored, "2030-01-01T00:00:00Z", "2026-12-20T08:00:00Z")).isFalse();
+    assertThat(InspectorAppController.mayReplace(stored, "2030-01-01T00:00:00Z", "not a time")).isFalse();
+    assertThat(InspectorAppController.mayReplace(stored, "2020-01-01T00:00:00Z", "2026-12-20T14:30:00+05:30")).isTrue();
+    assertThat(InspectorAppController.mayReplace(stored, "2026-12-20T09:00:00Z", null)).isTrue();
+  }
 }
