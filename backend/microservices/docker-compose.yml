@@ -106,6 +106,8 @@ services:
     environment:
       DATABASE_URL: jdbc:postgresql://postgres:5432/inspection
       AI_SERVICE_URL: http://ai-service:8085
+      # Asked about a new home when somebody books before its event has arrived.
+      PROPERTY_SERVICE_URL: http://property-service:8081
       # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
       DATABASE_USER: pi

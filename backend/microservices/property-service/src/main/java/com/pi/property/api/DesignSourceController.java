@@ -11,6 +11,8 @@ import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
@@ -53,6 +55,15 @@ public class DesignSourceController {
   public ResponseEntity<DesignProperty> property(@PathVariable String propertyId, @RequestHeader(value = "X-Internal-Token", required = false) String given) {
     token.check(given);
     return ResponseEntity.of(properties.findById(propertyId).map(DesignProperty::of));
+  }
+
+  public record About(String id) {}
+
+  /** The same as PropertyCreated says, for a service that is asked about a new property before that event reached it. */
+  @PostMapping("/internal/property-copies")
+  public ResponseEntity<Map<String, Object>> copy(@RequestBody About about, @RequestHeader(value = "X-Internal-Token", required = false) String given) {
+    token.check(given);
+    return ResponseEntity.of(properties.findById(about.id()).filter(p -> p.getMergedInto() == null).map(PropertyService::createdPayload));
   }
 
   @GetMapping("/internal/properties/{propertyId}/report")

@@ -1051,3 +1051,9 @@ Second part of step 7. Nothing is switched; the monolith serves users.
 - ✅ **Load test** (`backend/microservices/compare/load.mjs`): many customers and some staff at once. CI runs it small on both backends and fails when an answer fails. It refuses addresses that are not local unless staging is named.
 
 Not done: the load test on staging, which is what says how many users a real server can serve.
+
+What the first load test found in the services, and what was changed:
+
+- ✅ document-service answered in 700 ms under load, and some answers failed. It now keeps its database connections and works on 16 requests at once (`WEB_WORKERS`, `WEB_THREADS`, `DB_POOL_MAX`).
+- ✅ The gateway holds at most 10 database connections instead of 100.
+- ✅ Booking or uploading right after adding a home could say "not found" until the event arrived. The service now asks property-service in that moment.

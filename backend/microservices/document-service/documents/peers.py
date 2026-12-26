@@ -63,6 +63,17 @@ def _call(peer: str, base: str, method: str, path: str, body: dict | None) -> di
         raise PeerError(peer, "did not respond") from e
 
 
+def new_property(property_id: str) -> dict[str, Any] | None:
+    """What PropertyCreated will say about a property whose event has not arrived yet; None when nobody knows it."""
+    url = peers().get("property")
+    if not url or not os.environ.get("INTERNAL_TOKEN"):
+        return None
+    try:
+        return _call("property", url, "POST", "/internal/property-copies", {"id": property_id})
+    except (PeerError, NotConfigured):
+        return None
+
+
 def gather(method: str, customer_id: str, suffix: str = "", body: dict | None = None) -> dict[str, dict[str, Any]]:
     """Calls every privacy service at once; any failure fails the whole call (nothing is half-reported)."""
     return gather_from(PRIVACY, method, f"/internal/privacy/customers/{quote(customer_id, safe='')}{suffix}", body)

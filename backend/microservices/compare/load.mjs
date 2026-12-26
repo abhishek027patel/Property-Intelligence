@@ -32,6 +32,7 @@ async function test(base) {
   async function customer(n) {
     const me = { role: "customer", id: `load-${randomUUID()}` };
     const home = await ask("add a home", "/v1/properties", me, "POST", { sourceMode: "address", source: `Flat ${n}, ${me.id}, Load Street, Indore`, propertyType: "Apartment", intent: "Considering purchase", city: "Indore", bedrooms: "2", area: "1100 sq ft", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } });
+    if (home) await ask("a price, right after adding the home", `/v1/properties/${home.id}/quote?product=${encodeURIComponent("Inspection + Report")}`, me);
     while (Date.now() < until) {
       await ask("public settings", "/v1/site", me);
       await ask("my properties", "/v1/me/properties", me);
