@@ -19,7 +19,7 @@ Not moved: request counters, and the answers kept for repeated requests (idempot
 ## Before a switch
 
 1. The comparison and the rehearsal are green.
-2. A load test on staging (`LOAD_TEST_HOST=<name> USERS=500 SECONDS=300 node backend/microservices/compare/load.mjs https://<name>`), with the databases' `max_connections` checked.
+2. A load test on staging, with the databases' `max_connections` checked.
 3. Real e-mail, WhatsApp, phone, payment and AI providers tried on staging through the services.
 4. A backup of every database, and a restore of it tried.
 5. Services running with empty databases, the same secrets and providers as the monolith, and their event broker empty.

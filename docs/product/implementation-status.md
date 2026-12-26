@@ -1048,6 +1048,4 @@ Second part of step 7. Nothing is switched; the monolith serves users.
 - ✅ **CI rehearses the switch** after the comparison: empty services, the move, every page that was read in the comparison read again on both sides, work in the services, the way back, and everything read again.
 - ✅ How a switch and the way back would go: `docs/architecture/microservices-switch.md`.
 
-- ✅ **Load test** (`backend/microservices/compare/load.mjs`): many customers and some staff at once. CI runs it small on both backends and fails when an answer fails. It refuses addresses that are not local unless staging is named.
-
-Not done: the load test on staging, which is what says how many users a real server can serve.
+Not done: the load test, which needs a staging server.
