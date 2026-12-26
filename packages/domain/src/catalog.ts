@@ -14,6 +14,7 @@
 import { sizeSlack } from "./glb.ts";
 import { ITEM_TYPES, ITEM_TYPE_KEYS, type ItemType } from "./design.ts";
 import { sameData } from "./same.ts";
+import { todayInIndia } from "./format.ts";
 
 export type ProductType = Exclude<ItemType, "OTHER">;
 export const PRODUCT_TYPES = ITEM_TYPE_KEYS.filter((t) => t !== "OTHER") as ProductType[];
@@ -147,7 +148,7 @@ export function moveProduct(p: Product, move: ProductMove, by: { name: string; a
   const m = MOVES[move], note = by.note?.trim() ?? "";
   if (!m.from.includes(p.status)) return { problems: [`This product is ${productStatusLabel[p.status].toLowerCase()}, so that cannot be done now.`] };
   if (m.note && note.length < 5) return { problems: ["Say why, in a few words."] };
-  if (move === "SUBMIT" || move === "PUBLISH") { const missing = publishProblems(p, by.at.slice(0, 10)); if (missing.length) return { problems: missing }; }
+  if (move === "SUBMIT" || move === "PUBLISH") { const missing = publishProblems(p, todayInIndia(Date.parse(by.at))); if (missing.length) return { problems: missing }; }
   return { product: { ...p, status: m.to, note: m.note ? note : null, updatedAt: by.at, updatedBy: by.name, ...(move === "PUBLISH" ? { publishedAt: by.at, publishedBy: by.name } : {}) } };
 }
 

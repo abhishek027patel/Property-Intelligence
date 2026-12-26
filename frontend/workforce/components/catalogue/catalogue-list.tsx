@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useState } from "react";
 import { currentPrice, PRODUCT_STATUSES, productStatusLabel, RIGHTS, type Product, type ProductStatus } from "@pi/domain/catalog";
 import { ITEM_TYPES } from "@pi/domain/design";
+import { todayInIndia } from "@pi/domain/format";
 import { useApi, usingApi } from "@/lib/api/use-api";
 import NeedsApi from "@/components/shell/needs-api";
 import { TableScroll } from "@/components/shell/table-scroll";
 
 export type ProductRow = Product & { version: number; missing: string[] };
 export const pillFor: Record<ProductStatus, string> = { DRAFT: "ops-pill", REVIEW: "ops-pill ops-pill--warn", PUBLISHED: "ops-pill ops-pill--ok", RETIRED: "ops-pill" };
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => todayInIndia();
 
 /** Furniture for the Design Studio (studio-3d-plan phase 3): what there is, and what stops each entry from being shown. */
 export default function CatalogueList() {

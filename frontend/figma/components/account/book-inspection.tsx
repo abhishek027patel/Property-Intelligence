@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import type { ProductSetting } from "@pi/domain/settings";
 import { PRODUCTS } from "@pi/domain/operations";
+import { todayInIndia } from "@pi/domain/format";
 import { formatInr } from "@pi/domain/trust";
 import { quoteAll, type BookingQuote } from "@pi/web-auth/customer";
 import { customerApi, errorText } from "@/lib/customer/api";
@@ -49,7 +50,7 @@ export default function BookInspection({ propertyId }: { propertyId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<number | null>(null);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInIndia();
 
   const selected = products.find((p) => p.name === product) ?? products[0]!;
   const q = quotes[product];
