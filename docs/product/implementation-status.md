@@ -1019,6 +1019,15 @@ Stays in PostgreSQL: records, idempotency keys, audit log, events, payments and 
 
 👤 For production: a managed Redis with a standby (or accept some seconds of "try again" when the one in the cluster restarts), and the `pi-redis-secrets` secret. Not measured yet: how much the cache saves; that belongs to the load test (step 7 of the microservices plan).
 
+## 77. The Design Studio is open — 26 Dec 2026
+
+Decided by the owner on 26 Dec 2026. Where earlier sections say "switched off", this replaces it.
+
+- ✅ Open by default on the website and in the API (monolith and design-service), in Docker Compose and in the production setup. `STUDIO_ENABLED=false` closes it again; CI checks both.
+- ✅ The customer sites link to it (footer, and the account menu in the Figma site) when `NEXT_PUBLIC_STUDIO_URL` is set.
+
+What customers get without further keys: chat by fixed rules, plans, 3D, parts, lights, photos kept with a design once the virus check is on. Free-form chat needs an AI provider and a passed evaluation; photo-quality images need the image worker; real products and prices need the first catalogue entries and cost rates. Each of these says so on the screen until then.
+
 ## 78. Messages: quotes, and the same in the microservices — 26 Dec 2026
 
 First part of step 7 of `docs/architecture/microservices-plan.md`. The monolith keeps serving users (owner, 26 Dec 2026: "Don't switch to microservices yet just check it").

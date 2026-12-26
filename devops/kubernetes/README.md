@@ -9,16 +9,16 @@ Kustomize manifests for the customer app (Figma direction), the staff app, the A
 | `overlays/local/` | kind / minikube / Docker Desktop: local images, one replica, in-cluster PostgreSQL, Keycloak in dev mode, secrets from git-ignored `*.env` files. |
 | `overlays/production/` | TLS ingress (cert-manager; the websites keep each browser on one copy, because a copy shares one sign-in refresh between calls), two replicas of the API and customer app, image tags pinned. |
 
-## Opening the Studio
+## The Design Studio
 
-The Design Studio is switched off until the owner opens it (`components/studio/`: website, image worker, address, network rules and the API's switch). CI checks that it renders, so it stays ready. To open it:
+Open since 26 Dec 2026 (`components/studio/`: website, image worker, address, network rules and the API's switch). Before the first deployment:
 
 1. Replace `studio.example.com` in `components/studio/`, and build `pi-frontend-studio` (`devops/docker/frontend.Dockerfile`, `APP=studio`) with the production URLs and `pi-render-worker` (`workers/render/Dockerfile`).
 2. Allow the address in the customers' Keycloak: client `pi-customer-web`, redirect URI, web origin and post-logout redirect URI.
 3. Create the worker's token, the same for the API and the worker: `kubectl -n property-intelligence create secret generic pi-render-secrets --from-literal=RENDER_WORKER_TOKEN="$(openssl rand -hex 32)"`.
-4. Uncomment the two `components:` lines in `overlays/production/kustomization.yaml` and apply.
+4. Build the customer site with `NEXT_PUBLIC_STUDIO_URL` set to the Studio's address, so that its links show.
 
-To close it again, comment them out and apply with `--prune`, or delete the `frontend-studio` and `render-worker` deployments; with `STUDIO_ENABLED` unset the API answers 404 to every Studio call. No design is lost.
+To close it, comment out `components/studio` in `overlays/production/kustomization.yaml` and apply with `--prune`; the API then answers 404 to every Studio call, and CI checks that this keeps working. No design is lost.
 
 ## Secrets
 
@@ -51,10 +51,10 @@ for aud in customers staff partners; do
     --from-literal=KC_BOOTSTRAP_ADMIN_USERNAME=admin --from-literal=KC_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -base64 24)"
 done
 kubectl -n property-intelligence create secret generic pi-web-secrets --from-literal=BFF_SESSION_SECRET="$(openssl rand -hex 32)"
-# Redis (sessions, request counters, cache; ADR-007): one login per app. Add REDIS_PASSWORD_STUDIO when the Studio opens.
+# Redis (sessions, request counters, cache; ADR-007): one login per app. REDIS_PASSWORD_STUDIO only with the Studio.
 kubectl -n property-intelligence create secret generic pi-redis-secrets \
   --from-literal=REDIS_PASSWORD_API="$(openssl rand -hex 32)" --from-literal=REDIS_PASSWORD_CUSTOMERS="$(openssl rand -hex 32)" \
-  --from-literal=REDIS_PASSWORD_WORKFORCE="$(openssl rand -hex 32)" --from-literal=REDIS_PASSWORD_PARTNERS="$(openssl rand -hex 32)"
+  --from-literal=REDIS_PASSWORD_WORKFORCE="$(openssl rand -hex 32)" --from-literal=REDIS_PASSWORD_PARTNERS="$(openssl rand -hex 32)" --from-literal=REDIS_PASSWORD_STUDIO="$(openssl rand -hex 32)"
 kubectl -n property-intelligence create configmap pi-keycloak-customers-realm --from-file=devops/keycloak/pi-customers-realm.json
 kubectl -n property-intelligence create configmap pi-keycloak-staff-realm --from-file=devops/keycloak/pi-staff-realm.json
 kubectl -n property-intelligence create configmap pi-keycloak-partners-realm --from-file=devops/keycloak/pi-partners-realm.json

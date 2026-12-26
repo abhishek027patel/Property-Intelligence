@@ -1,4 +1,4 @@
-# Opens the Design Studio (README.md, "Opening the Studio"). Not part of any overlay until the owner decides so.
+# Opens the Design Studio (README.md, "The Design Studio"). Part of production since 26 Dec 2026 (owner).
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 resources:
@@ -10,7 +10,7 @@ patches:
   # The API's switch, and the Studio's address among those a browser may call from.
   - target: { kind: ConfigMap, name: pi-api-config }
     patch: |-
-      - op: add
+      - op: replace
         path: /data/STUDIO_ENABLED
         value: "true"
       - op: replace

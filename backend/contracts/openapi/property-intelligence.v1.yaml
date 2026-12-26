@@ -37,7 +37,7 @@ tags:
   - name: Passport
     description: Property Passport sharing and correction requests (SSOT 12, 59, 130.11)
   - name: Design
-    description: Design Studio, the AI Designer (SSOT 137). Off unless STUDIO_ENABLED=true; every route answers 404 while off
+    description: Design Studio, the AI Designer (SSOT 137). STUDIO_ENABLED=false closes it; every route then answers 404
 
 paths:
   /v1/properties:
@@ -104,7 +104,7 @@ paths:
   /v1/properties/{propertyId}/decision/inputs:
     put: { tags: [Properties], summary: "The owner saves purchase figures (price, stamp duty rate, registration, brokerage, fees, loan, insurance, maintenance, optional interiors and furniture, up to 20 comparable sales with their source). Personal financial data: exported and erased with the account; never in events or the audit log. Returns the recomputed decision view", operationId: saveDecisionInputs, parameters: [{ name: propertyId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, "422": { description: Figures need correcting }, default: { $ref: "#/components/responses/Error" } } }
   /v1/design-templates:
-    get: { tags: [Design], summary: "Design Studio (SSOT 137; off unless STUDIO_ENABLED=true, 404 while off): platform starting points (blank, one room, 1BHK, 2BHK) with their room count and area", operationId: listDesignTemplates, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+    get: { tags: [Design], summary: "Design Studio (SSOT 137; 404 with STUDIO_ENABLED=false): platform starting points (blank, one room, 1BHK, 2BHK) with their room count and area", operationId: listDesignTemplates, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/designs:
     get: { tags: [Design], summary: "The signed-in customer's designs, latest first (title, linked property, latest version)", operationId: listDesigns, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
     post: { tags: [Design], summary: "Start a design from a template. Linking a property (to use its report's rooms and findings) needs useReportData true, the owner's agreement, and only the owner's properties with a delivered report (409 otherwise). When the inspector measured rooms, the design starts from those instead of the template. The view's report lists the open findings with what each means for the design (SSOT 137.7): informative, never blocking, never stored in the design. Version 1 is saved at once, with the first chat message (request) and the changes it led to (patch) when given. Returns the version with its checks (errors, warnings), labels (Conceptual; Approximate until measured) and summary", operationId: createDesign, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "201": { description: Created }, "409": { description: No delivered report yet }, "422": { description: Invalid name, template or missing agreement }, default: { $ref: "#/components/responses/Error" } } }

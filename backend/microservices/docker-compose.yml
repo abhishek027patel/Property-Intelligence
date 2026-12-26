@@ -202,11 +202,11 @@ services:
       postgres: { condition: service_healthy }
       redpanda: { condition: service_healthy }
 
-  # The Design Studio (ADR-006): closed unless STUDIO_ENABLED=true. It runs the monolith's own Studio modules.
+  # The Design Studio (ADR-006): STUDIO_ENABLED=false closes it. It runs the monolith's own Studio modules.
   design-service:
     build: { context: ../.., dockerfile: backend/microservices/design-service/Dockerfile }
     environment:
-      STUDIO_ENABLED: ${STUDIO_ENABLED:-false}
+      STUDIO_ENABLED: ${STUDIO_ENABLED:-true}
       DATABASE_URL: postgresql://pi:pi@postgres:5432/design
       # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
