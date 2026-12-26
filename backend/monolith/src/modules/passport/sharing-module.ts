@@ -40,6 +40,38 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 export const hashShareToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /**
+ * Opening a shared link: no account, the secret in the address is the permission. Mounted before sign-in
+ * (app.ts), so nothing else may be added here.
+ */
+export function sharedPassportRouter(deps: { shares: AggregateStore<PassportShare>; workspaces: AggregateStore<PropertyWorkspace>; /** The report as it stands now, without the owner's purchase figures. */ current: (w: PropertyWorkspace) => Promise<PropertyWorkspace> }) {
+  const router = Router();
+  const gone = () => new ProblemError(410, "share-unavailable", "This link no longer works", "The owner withdrew it or it has expired. Ask them for a new link.");
+
+  router.get("/v1/shared/passport/:token", async (req, res) => {
+    res.setHeader("cache-control", "no-store");
+    res.setHeader("referrer-policy", "no-referrer");
+    res.setHeader("x-robots-tag", "noindex, nofollow");
+    const token = param(req, "token");
+    if (!TOKEN.test(token)) throw notFound("Link");
+    const [found] = await deps.shares.find({ tokenHash: hashShareToken(token) });
+    if (!found || found.data.status !== "LIVE") throw notFound("Link");
+    const at = new Date().toISOString();
+    if (shareStatus(found.data, at) !== "ACTIVE") throw gone();
+    const workspace = await deps.workspaces.get(found.data.propertyId);
+    if (!workspace) throw gone();
+    const view = toSharedView(await deps.current(workspace.data), found.data);
+    try {
+      await deps.shares.save(found.id, withView(found.data, at), found.version, [newEvent("PassportShareViewed", "passport", found.id, { propertyId: found.data.propertyId }, res.locals.correlationId)]);
+    } catch {
+      // Two views at the same moment: the second is not logged rather than failing the page.
+    }
+    res.json(view);
+  });
+
+  return router;
+}
+
+/**
  * Passport sharing and corrections (SSOT 12, 59, 130.11). Owners create time-limited links for a named recipient,
  * see every view and withdraw links; recipients open them without an account. Owners ask for corrections; staff
  * with documents.review accept (the note is shown on the record) or decline.
@@ -50,8 +82,6 @@ export function sharingRouter(deps: {
   properties: AggregateStore<PropertyRecord>;
   workspaces: AggregateStore<PropertyWorkspace>;
   documents: AggregateStore<StoredDocument>;
-  /** The report as it stands now, without the owner's purchase figures. */
-  current: (w: PropertyWorkspace) => Promise<PropertyWorkspace>;
   /** Where the customer site serves shared links. */
   siteUrl: string;
 }) {
@@ -121,31 +151,6 @@ export function sharingRouter(deps: {
     const saved = await deps.shares.save(s.id, { ...s.data, revokedAt: at }, s.version, [newEvent("PassportShareRevoked", "passport", s.id, { propertyId }, res.locals.correlationId)]);
     auditDetail(res, { action: "Passport link withdrawn by the owner", entityType: "passport-share", entityId: s.id });
     res.json(ownerShareView(saved.data, at));
-  });
-
-  /* ---------- Recipient: open a link (no account) ---------- */
-
-  const gone = () => new ProblemError(410, "share-unavailable", "This link no longer works", "The owner withdrew it or it has expired. Ask them for a new link.");
-
-  router.get("/v1/shared/passport/:token", async (req, res) => {
-    res.setHeader("cache-control", "no-store");
-    res.setHeader("referrer-policy", "no-referrer");
-    res.setHeader("x-robots-tag", "noindex, nofollow");
-    const token = param(req, "token");
-    if (!TOKEN.test(token)) throw notFound("Link");
-    const [found] = await deps.shares.find({ tokenHash: hashShareToken(token) });
-    if (!found || found.data.status !== "LIVE") throw notFound("Link");
-    const at = now();
-    if (shareStatus(found.data, at) !== "ACTIVE") throw gone();
-    const workspace = await deps.workspaces.get(found.data.propertyId);
-    if (!workspace) throw gone();
-    const view = toSharedView(await deps.current(workspace.data), found.data);
-    try {
-      await deps.shares.save(found.id, withView(found.data, at), found.version, [newEvent("PassportShareViewed", "passport", found.id, { propertyId: found.data.propertyId }, res.locals.correlationId)]);
-    } catch {
-      // Two views at the same moment: the second is not logged rather than failing the page.
-    }
-    res.json(view);
   });
 
   /* ---------- Owner: correction requests ---------- */

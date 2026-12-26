@@ -2,15 +2,17 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { after, before, test } from "node:test";
 import pg from "pg";
 import { createApp, memoryStores } from "../src/app.ts";
 import { loadConfig } from "../src/config.ts";
 import { MemoryIdempotencyStore, PostgresIdempotencyStore, type IdempotencyStore } from "../src/http/idempotency.ts";
 import { connectionsPerCopy, DATABASE_AREAS, isUnreachable, openDatabases, type DatabaseUrls } from "../src/platform/databases.ts";
+import { createPool, migrate } from "../src/platform/db.ts";
 import { EventBus, newEvent, NoopPublisher } from "../src/platform/events.ts";
 import { createIntegrations } from "../src/platform/integrations.ts";
 import { MAX_ATTEMPTS, OutboxRelay, retryAfterSeconds } from "../src/platform/outbox-relay.ts";
@@ -298,5 +300,20 @@ test("the same on PostgreSQL", { skip: databaseUrl ? false : "TEST_DATABASE_URL 
     await pool.query("drop schema scratch cascade");
   } finally {
     await pool.end();
+  }
+});
+
+test("PostgreSQL: a database change may take longer than a request, and requests keep their limit (ISS-056)", { skip: databaseUrl ? false : "TEST_DATABASE_URL is not set" }, async () => {
+  const root = mkdtempSync(join(tmpdir(), "pi-migrations-"));
+  mkdirSync(join(root, "slow"));
+  writeFileSync(join(root, "slow", "001_slow.sql"), "select pg_sleep(1);");
+  const copies = [1, 2].map(() => createPool(databaseUrl!, { poolMax: 1, statementTimeoutMs: 300 }));
+  try {
+    const applied = await Promise.all(copies.map((pool) => migrate(pool, "slow", pathToFileURL(`${root}/`))));
+    assert.deepEqual(applied.flat(), ["slow/001_slow.sql"], "one copy makes the change, the other waits for it");
+    await assert.rejects(copies[0]!.query("select pg_sleep(1)"), /statement timeout/);
+  } finally {
+    await copies[0]!.query("delete from platform.schema_migrations where name like 'slow/%'");
+    await Promise.all(copies.map((p) => p.end()));
   }
 });

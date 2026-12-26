@@ -66,7 +66,7 @@ import { costLibraryRouter } from "./modules/costs/cost-library-module.ts";
 import type { PassportEntry } from "./domain/passport-entries.ts";
 import { passportRouter } from "./modules/passport/passport-module.ts";
 import { decisionRouter, type StoredDecisionInputs } from "./modules/decision/decision-module.ts";
-import { sharingRouter } from "./modules/passport/sharing-module.ts";
+import { sharedPassportRouter, sharingRouter } from "./modules/passport/sharing-module.ts";
 import { catalogRouter, shownProducts } from "./modules/catalog/catalog-module.ts";
 import { deleteDesignImages, designImagesRouter } from "./modules/design/design-images-module.ts";
 import { deleteDesignRenders, designRendersRouter, renderWorkerRouter } from "./modules/design/design-renders-module.ts";
@@ -344,6 +344,8 @@ export function createApp(
   app.use(siteRouter({ settings: () => cache.through(SITE_CACHE, 60, platformSettings) }));
   app.use(clientErrorsRouter());
   app.use(appConfigRouter(config.mobile ?? DEFAULT_MOBILE));
+  // Shared Passport links: lenders and lawyers have no account.
+  app.use(sharedPassportRouter({ shares: stores.passportShares, workspaces: stores.workspaces, current: (w) => currentWorkspace({ documents: stores.documents, passportEntries: stores.passportEntries, passportCorrections: stores.passportCorrections }, w, { ownerView: false }) }));
   app.use(authenticate(config, options.verifiers));
   app.use(limits.byUser);
   const vendorDeps = { vendors: stores.vendors, projects: stores.vendorProjects, quotes: stores.quotes, files: stores.partnerFiles, storage: integrations.storage, now: () => new Date().toISOString() };
@@ -360,7 +362,7 @@ export function createApp(
   app.use(idempotency(options.idempotencyStore));
   app.use(propertyRouter({ properties: stores.properties, workspaces: stores.workspaces, documents: stores.documents, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportCorrections: stores.passportCorrections }));
   app.use(decisionRouter({ inputs: stores.decisionInputs, properties: stores.properties, workspaces: stores.workspaces, current: (w) => currentWorkspace({ documents: stores.documents, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportCorrections: stores.passportCorrections }, w, { ownerView: true }) }));
-  app.use(sharingRouter({ shares: stores.passportShares, corrections: stores.passportCorrections, properties: stores.properties, workspaces: stores.workspaces, documents: stores.documents, siteUrl: config.customerAppUrl, current: (w) => currentWorkspace({ documents: stores.documents, passportEntries: stores.passportEntries, passportCorrections: stores.passportCorrections }, w, { ownerView: false }) }));
+  app.use(sharingRouter({ shares: stores.passportShares, corrections: stores.passportCorrections, properties: stores.properties, workspaces: stores.workspaces, documents: stores.documents, siteUrl: config.customerAppUrl }));
   // AI changes to a design cost money: a daily allowance per customer, shared by every copy.
   const aiCounter = options.allowanceStore ?? options.rateLimitStore ?? new MemoryRateLimitStore();
   const designAssistant = createDesignAssistant({

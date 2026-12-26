@@ -90,7 +90,8 @@ spec:
           startupProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 5
-            failureThreshold: 24
+            # 15 minutes: changes to the databases are applied before the API answers, and a large table takes time.
+            failureThreshold: 180
           readinessProbe:
             httpGet: { path: /readyz, port: http }
             periodSeconds: 10

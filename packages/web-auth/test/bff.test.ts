@@ -130,6 +130,24 @@ test("accounts off: session says so, everything else is unavailable", async () =
   assert.equal((await off(new Request(`${APP}/bff/login`))).status, 503);
 });
 
+test("after signing in, people stay on this site", async () => {
+  const landing = async (returnTo: string) => {
+    const at = createBffHandler({ issuer: `${idpUrl}/realms/pi-customers`, clientId: "c", apiUrl, sessionSecret: "x".repeat(40), cookieName: "pi_test" });
+    const login = await at(new Request(`${APP}/bff/login?returnTo=${encodeURIComponent(returnTo)}`));
+    const asked = new URL(login.headers.get("location")!).searchParams;
+    nonce = asked.get("nonce")!;
+    const back = await at(new Request(`${APP}/bff/callback?code=c&state=${asked.get("state")}`, { headers: { cookie: login.headers.getSetCookie()[0]!.split(";")[0]! } }));
+    return new URL(back.headers.get("location")!, APP).href;
+  };
+  assert.equal(await landing("/account?tab=2#top"), `${APP}/account?tab=2#top`);
+  for (const bad of ["//evil.example", "/\\evil.example", "/\t/evil.example", "\t//evil.example", "/\n/evil.example", "/.//evil.example", "https://evil.example", "/\t\\evil.example", ""]) assert.equal(new URL(await landing(bad)).origin, APP, JSON.stringify(bad));
+});
+
+test("another tool's damaged cookie does not break sign-in", async () => {
+  const res = await handle(new Request(`${APP}/bff/session`, { headers: { cookie: "ab_test=50%; x=%E0%A4%A" } }));
+  assert.equal(res.status, 200);
+});
+
 /** A Keycloak that, like our realms, accepts each refresh token once. `down`: it answers 503. */
 async function strictApp(copyLifetime = 1, sessions: SessionStore | null = null) {
   let valid = "", n = 0, refreshes = 0, down = false, slow = 20;
@@ -147,7 +165,7 @@ async function strictApp(copyLifetime = 1, sessions: SessionStore | null = null)
       await new Promise((r) => setTimeout(r, slow));
       if (p.get("refresh_token") !== valid) { res.statusCode = 400; return void res.end('{"error":"invalid_grant"}'); }
     }
-    valid = `r${++n}`;
+    valid = `refresh-token-${++n}`;
     res.end(JSON.stringify({ access_token: jwt({ sub: "u", name: "U" }), refresh_token: valid, expires_in: n === 1 ? copyLifetime : 300, refresh_expires_in: 1800 }));
   });
   const issuer = `${await listen(kc)}/realms/pi-staff`;
@@ -238,7 +256,7 @@ for (const [kind, make] of stores) {
 test("sessions kept on the server: what is stored is encrypted, tied to its place and not the browser's id", async () => {
   const store = new MemorySessions(), app = await strictApp(300, store), [[place, kept]] = [...store.kept] as [[string, { value: string; until: number }]];
   assert.match(place, /^pi:session:pi_customer:/);
-  assert.ok(!place.includes(app.jar.get("pi_customer.id")!) && !kept.value.includes("r1"));
+  assert.ok(!place.includes(app.jar.get("pi_customer.id")!) && !kept.value.includes("refresh-token-1"));
   const was = app.cookies();
   await app.again();
   assert.equal((await through(app.copy(), was)).status, 401, "a new sign-in replaces the one before");
