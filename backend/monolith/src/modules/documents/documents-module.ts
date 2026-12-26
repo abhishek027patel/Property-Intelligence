@@ -3,9 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { requireFeature, type FeatureSource } from "../../http/features.ts";
 import { z } from "zod";
-import { DOCUMENT_TYPES, missingDocuments, statusChangeProblem, type StoredDocument } from "../../domain/documents.ts";
-import { customerSummary } from "../../domain/ai-document-review.ts";
-import type { PropertyDocument } from "../../domain/property.ts";
+import { DOCUMENT_TYPES, missingDocuments, statusChangeProblem, toPropertyDocument, type StoredDocument } from "../../domain/documents.ts";
 import { actorCan, param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
 import { notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail, auditRead, type AuditLog } from "../../platform/audit.ts";
@@ -35,23 +33,6 @@ const statusSchema = z.object({
   note: z.string().max(2000).default(""),
   reviewer: z.string().trim().max(120).nullable().default(null),
 });
-
-/** The customer-facing shape used in the workspace's Documents section. */
-export function toPropertyDocument(d: StoredDocument): PropertyDocument {
-  const last = d.notes[d.notes.length - 1];
-  const aiSummary = customerSummary(d.aiReview);
-  return {
-    id: d.id,
-    type: d.type,
-    status: d.status,
-    source: d.reviewer ? `Uploaded by you · reviewed by ${d.reviewer}` : "Uploaded by you",
-    documentDate: d.documentDate,
-    relatedEvent: "",
-    extraction: d.status === "UPLOADED" ? "Not started" : "Complete",
-    ...(last ? { note: last.text } : {}),
-    ...(aiSummary ? { aiSummary } : {}),
-  };
-}
 
 export function documentsRouter(deps: { audit: AuditLog; documents: AggregateStore<StoredDocument>; properties: AggregateStore<PropertyRecord>; storage: ObjectStorage; scanner: MalwareScanner; features?: FeatureSource }) {
   const router = Router();

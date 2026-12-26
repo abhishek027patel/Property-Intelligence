@@ -60,10 +60,12 @@ export class RemoteDesignAi implements LlmProvider {
     this.promptVersion = promptVersion;
   }
 
-  async refresh(): Promise<void> {
+  /** False when ai-service did not answer. */
+  async refresh(): Promise<boolean> {
     const a = (await this.ask("GET", "/internal/ai/design-change").catch(() => null)) as { promptVersion: string; provider: string } | null;
     this.ready = a?.promptVersion === this.promptVersion && a.provider !== "not-configured";
     this.name = this.ready ? a!.provider : "not-configured";
+    return a !== null;
   }
 
   /** The system prompt is not sent: ai-service has the same one, made from this code (gen-access.mjs), and checks the version. */

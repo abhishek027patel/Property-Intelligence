@@ -9,6 +9,7 @@ packages:
   - "backend/microservices/notification-service"
   - "backend/microservices/account-service"
   - "backend/microservices/design-service"
+  - "backend/microservices/data-move"
 
 # Security: GHSA-rwwr-mcmf-whxp (plist < 5.0.1). Only Expo's iOS build tooling uses it (xcode > simple-plist).
 # Remove when simple-plist asks for a patched version itself.

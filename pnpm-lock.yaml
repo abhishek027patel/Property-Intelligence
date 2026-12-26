@@ -64,6 +64,22 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
 
+  backend/microservices/data-move:
+    dependencies:
+      pg:
+        specifier: ^8.13.1
+        version: 8.23.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      '@types/pg':
+        specifier: ^8.11.10
+        version: 8.23.1
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+
   backend/microservices/design-service:
     dependencies:
       '@opentelemetry/api':
