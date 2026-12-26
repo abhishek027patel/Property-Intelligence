@@ -4,8 +4,6 @@ import { z } from "zod";
 import type { EvidenceRecord } from "../evidence/evidence-module.ts";
 import type { OpsJob } from "../../domain/operations.ts";
 import type { PassportEntry } from "../../domain/passport-entries.ts";
-import { cityOf } from "../../domain/cost-library.ts";
-import { designQuoteProblems, estimateForParts, linesForTrade, MAX_QUOTE_PARTS, requestTitle, sharedPart } from "../../domain/design-quotes.ts";
 import type { PropertyWorkspace } from "../../domain/property.ts";
 import {
   acceptProblem,
@@ -49,7 +47,7 @@ import type { ObjectStorage } from "../../platform/integrations.ts";
 import type { MalwareScanner } from "../../platform/malware.ts";
 import { acceptUpload } from "../../platform/upload-check.ts";
 import { findEvery, saveTogether, type AggregateStore, type Stored } from "../../platform/store.ts";
-import type { DesignQuoteSource } from "../design/design-quote-source.ts";
+import { designAsk, designRequestSchema, type DesignQuoteSource } from "../design/design-quote-source.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 
 /** A file a vendor uploaded: a credential for checks, an invoice, or completion evidence. */
@@ -127,14 +125,6 @@ const requestSchema = z.object({
   title: z.string().max(140),
   scope: z.string().max(2400),
   sharedEvidenceIds: z.array(z.string().max(80)).max(MAX_SHARED_PHOTOS + 4),
-  consent: z.boolean(),
-});
-const designRequestSchema = z.object({
-  version: z.number().int().positive(),
-  category: z.enum(SERVICE_CATEGORIES),
-  partIds: z.array(z.string().max(80)).max(MAX_QUOTE_PARTS + 20),
-  city: z.string().trim().max(60).default(""),
-  note: z.string().trim().max(1200).default(""),
   consent: z.boolean(),
 });
 const acceptSchema = z.object({ quoteId: z.string().max(60), phone: z.string().trim().regex(/^\+91[6-9]\d{9}$/, "Use an Indian mobile number, like +919876543210.").nullable().default(null) });
@@ -256,37 +246,20 @@ export function vendorsRouter(deps: Deps) {
 
   /** Asks the makers of one trade to quote on parts of a design. The request keeps its own copy of the parts. */
   async function createDesignRequest(res: Response, actor: Actor, designId: string, body: z.infer<typeof designRequestSchema>) {
-    const d = await deps.designs(actor.id, designId);
-    if (!d) throw notFound("Design");
-    const city = body.city || (d.property ? cityOf(d.property.location) : "");
-    const list = await d.parts(body.version, city);
-    if (!list) throw notFound(`Version ${body.version}`);
-    const input = { ...body, city, partIds: [...new Set(body.partIds)] };
-    const problems = designQuoteProblems(input, list.lines);
-    if (problems.length) throw invalid("invalid-quote-request", "The request is not complete", problems);
+    const ask = await designAsk(deps.designs, actor.id, designId, body), { city } = ask;
     const now = new Date().toISOString();
     const open = (await findEvery(deps.quoteRequests, { designId, customerId: actor.id })).some((r) => r.data.category === body.category && requestStatus(r.data, now) === "OPEN");
     if (open) throw conflict(`You already have an open ${body.category.toLowerCase()} request for this design. Close it to ask again.`);
     const id = shortId("QR");
     const invited = matchVendors((await findEvery(deps.vendors, {})).map((v) => v.data), { id, category: body.category, city }, todayInIndia());
     if (!invited.length) throw new ProblemError(422, "no-vendors", "No approved makers yet", `No approved ${body.category.toLowerCase()} makers work in ${city} yet. You can download the parts list and share it yourself.`);
-    const lines = linesForTrade(list.lines, body.category).filter((l) => input.partIds.includes(l.id)), parts = lines.map(sharedPart), estimate = estimateForParts(lines);
     const request: QuoteRequest = {
+      ...ask,
       id,
-      propertyId: d.property?.id ?? null,
       customerId: actor.id,
       startedBy: "customer",
       findingId: null,
-      designId,
-      design: { designId, version: body.version, approximate: list.approximate, parts },
-      category: body.category,
-      city,
-      propertyType: d.property?.type ?? "Home",
-      title: requestTitle(body.category, parts),
-      scope: body.note || "Please quote for the parts below, with delivery and fitting.",
       sharedEvidence: [],
-      estimate: estimate?.range ?? null,
-      estimateBasis: estimate?.basis ?? null,
       consentAt: now,
       invitedVendorIds: invited.map((v) => v.id),
       status: "OPEN",
@@ -299,7 +272,7 @@ export function vendorsRouter(deps: Deps) {
       newEvent("QuoteRequested", "partners", id, { requestId: id, category: request.category, invited: invited.length, startedBy: "customer" }, res.locals.correlationId),
       newEvent("DesignApprovedForQuote", "design", designId, { designId, version: body.version, requestId: id }, res.locals.correlationId),
     ]);
-    auditDetail(res, { action: "Quote request started from a design; the owner agreed to share the parts", entityType: "quote-request", entityId: id, after: { designId, version: body.version, category: request.category, parts: parts.length, invited: invited.length } });
+    auditDetail(res, { action: "Quote request started from a design; the owner agreed to share the parts", entityType: "quote-request", entityId: id, after: { designId, version: body.version, category: request.category, parts: ask.design.parts.length, invited: invited.length } });
     return saved.data;
   }
 

@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from app import ai_rules as rules
 from app import events, main
+from app.ai_data import FEATURES
 from app.llm import Completion, Message, ProviderNotConfigured, model_for
 from app.usage import ai_usage
 from fastapi.testclient import TestClient
@@ -186,7 +187,7 @@ def test_help_checks_the_answer_and_logs_every_call(client, monkeypatch):
     monkeypatch.setenv("INTERNAL_TOKEN", "secret")
     monkeypatch.setenv("AI_ALLOW_UNEVALUATED", "true")
     monkeypatch.setenv("LLM_MODEL", "fake")
-    assert client.get("/internal/ai/photo-check", headers=TOKEN).json() == {"promptVersion": "photo-check-v1"}
+    assert client.get("/internal/ai/photo-check", headers=TOKEN).json() == {"promptVersion": "photo-check-v1", "provider": "not-configured"}
     fake = FakeProvider('{"description": "A thin crack above a door.", "matchesItem": "yes", "quality": "usable"}')
     main.app.dependency_overrides[main.get_provider] = lambda: fake
     made = client.post("/internal/ai/photo-check", json=CHECK, headers=TOKEN).json()
@@ -199,6 +200,26 @@ def test_help_checks_the_answer_and_logs_every_call(client, monkeypatch):
     assert paper.status_code == 404
     rows = client.get("/v1/admin/ai-usage", headers=ADMIN).json()["rows"]
     assert sum(r["calls"] for r in rows if r["feature"] == "photo-check") == 2
+
+
+def test_the_studio_judges_the_answer_and_says_how_it_went(client, monkeypatch):
+    monkeypatch.setenv("INTERNAL_TOKEN", "secret")
+    fake = FakeProvider('{"changes": []}')
+    main.app.dependency_overrides[main.get_provider] = lambda: fake
+    ask = {"promptVersion": FEATURES["design-change"]["prompt_version"], "message": "The design now: …"}
+    assert client.post("/internal/ai/design-change", json=ask, headers=TOKEN).status_code == 503
+    monkeypatch.setenv("AI_ALLOW_UNEVALUATED", "true")
+    monkeypatch.setenv("LLM_MODEL", "fake")
+    assert client.get("/internal/ai/design-change", headers=TOKEN).json()["provider"] == "fake"
+    assert client.post("/internal/ai/design-change", json={**ask, "promptVersion": "design-change-v0"}, headers=TOKEN).status_code == 409
+    made = client.post("/internal/ai/design-change", json=ask, headers=TOKEN).json()
+    assert made["text"] == '{"changes": []}' and fake.asked.content == ask["message"]
+    call = {"feature": "design-change", "provider": "fake", "model": made["model"], "promptVersion": ask["promptVersion"], "inputTokens": 1, "outputTokens": 1, "latencyMs": 1, "status": "ok", "propertyId": "DES-1"}
+    assert client.post("/internal/ai/calls", json=call).status_code == 403
+    assert client.post("/internal/ai/calls", json={**call, "feature": "assistant"}, headers=TOKEN).status_code == 400
+    assert client.post("/internal/ai/calls", json=call, headers=TOKEN).status_code == 201
+    rows = client.get("/v1/admin/ai-usage", headers=ADMIN).json()["rows"]
+    assert [r["calls"] for r in rows if r["feature"] == "design-change"] == [1]
 
 
 def test_a_model_is_needed_once_a_provider_is_chosen(monkeypatch):

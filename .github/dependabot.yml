@@ -21,7 +21,7 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: docker
-    directories: ["/devops/docker", "/backend/monolith", "/workers/render", "/backend/microservices/gateway", "/backend/microservices/property-service", "/backend/microservices/inspection-service", "/backend/microservices/document-service", "/backend/microservices/evidence-service", "/backend/microservices/ai-service", "/backend/microservices/notification-service"]
+    directories: ["/devops/docker", "/backend/monolith", "/workers/render", "/backend/microservices/gateway", "/backend/microservices/property-service", "/backend/microservices/inspection-service", "/backend/microservices/document-service", "/backend/microservices/evidence-service", "/backend/microservices/ai-service", "/backend/microservices/notification-service", "/backend/microservices/design-service"]
     schedule: { interval: weekly, day: monday }
     open-pull-requests-limit: 3
     groups:

@@ -47,6 +47,12 @@ public class BackofficeEventsListener {
     apply(mapper.readTree(message));
   }
 
+  /** Designs that use a property's report, so that a merge can say how many come along (design-service moves them itself). */
+  @KafkaListener(topics = "${app.kafka.design-topic:design.events}", groupId = "property-service-design", autoStartup = "${app.kafka.enabled:false}")
+  public void onDesignMessage(String message) throws Exception {
+    apply(mapper.readTree(message));
+  }
+
   @Transactional
   public void apply(JsonNode envelope) {
     JsonNode p = envelope.path("payload");
@@ -71,6 +77,8 @@ public class BackofficeEventsListener {
       case "QuoteRequested" -> partnerRecord(p, "requestId", PartnerView.REQUEST);
       case "VendorQuoteAccepted" -> partnerRecord(p, "projectId", PartnerView.PROJECT);
       case "VendorWorkConfirmed" -> passport.addVendorWork(p, kept(p.path("propertyId").asString()));
+      case "DesignCreated" -> partnerRecord(p, "designId", PartnerView.DESIGN);
+      case "DesignReportUnlinked", "DesignDeleted" -> partners.deleteById(p.path("designId").asString());
       default -> { }
     }
   }

@@ -35,11 +35,10 @@ import { conflict, notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
 import { findEvery, type AggregateStore, type Stored } from "../../platform/store.ts";
-import type { PropertyRecord } from "../property/property-module.ts";
 import { LIGHT_LIMITS } from "../../domain/design-lights.ts";
 import { FINISH_IDS } from "../../domain/design-surfaces.ts";
 import type { DesignAssistant } from "./design-assistant.ts";
-import type { PropertyReport, ReportSource } from "./design-report-source.ts";
+import type { DesignProperties, PropertyReport, ReportSource } from "./design-report-source.ts";
 
 /* ---------- Request shapes (sizes from DESIGN_LIMITS) ---------- */
 const L = DESIGN_LIMITS;
@@ -122,7 +121,7 @@ export const versionKey = (designId: string, version: number) => `${designId}.${
  * is instant and nothing is generated twice. A version is saved only when the geometry checks pass; warnings come
  * back with it. Off unless STUDIO_ENABLED=true: while off every route answers 404, as if it did not exist.
  */
-export function designRouter(deps: { enabled: boolean; /** Deletes the photos kept with a design, files first. */ deleteImages: (designId: string) => Promise<void>; designs: AggregateStore<Design>; versions: AggregateStore<DesignVersion>; properties: AggregateStore<PropertyRecord>; assistant: DesignAssistant; report: ReportSource; customerAppUrl: string; rates: AggregateStore<CostItem>; /** Catalogue products a design uses, as customers may see them. */ products: (ids: readonly string[], city: string | null) => Promise<ShownProduct[]>; openQuotes: (designId: string) => Promise<boolean> }) {
+export function designRouter(deps: { enabled: boolean; /** Deletes the photos kept with a design, files first. */ deleteImages: (designId: string) => Promise<void>; designs: AggregateStore<Design>; versions: AggregateStore<DesignVersion>; properties: DesignProperties; assistant: DesignAssistant; report: ReportSource; customerAppUrl: string; rates: Pick<AggregateStore<CostItem>, "find">; /** Catalogue products a design uses, as customers may see them. */ products: (ids: readonly string[], city: string | null) => Promise<ShownProduct[]>; openQuotes: (designId: string) => Promise<boolean> }) {
   const router = Router();
   const now = () => new Date().toISOString();
 
@@ -168,7 +167,11 @@ export function designRouter(deps: { enabled: boolean; /** Deletes the photos ke
   }
   async function reportFor(d: Design, data: DesignData): Promise<DesignView["report"]> {
     if (!d.link) return null;
-    const [p, report] = await Promise.all([deps.properties.get(d.link.propertyId), deps.report(d.link.propertyId)]);
+    // The report is kept elsewhere. When that part is away, the design still opens and can be worked on, without its notes.
+    const [p, report] = await Promise.all([deps.properties.get(d.link.propertyId), deps.report(d.link.propertyId)]).catch((e: unknown) => {
+      if (e instanceof ProblemError && e.code === "service-unavailable") return [null, null];
+      throw e;
+    });
     if (!report || p?.data.createdBy !== d.ownerId) return null;
     return { propertyId: d.link.propertyId, title: report.title, url: `${deps.customerAppUrl.replace(/\/$/, "")}/properties/${encodeURIComponent(d.link.propertyId)}/report`, notes: conditionNotes(data, report.findings) };
   }
@@ -228,7 +231,7 @@ export function designRouter(deps: { enabled: boolean; /** Deletes the photos ke
     const design: Design = { id: designId, ownerId: actor.id, title: n.title.trim(), status: "CONCEPT", link: n.link, latestVersion: 1, createdAt: at, updatedAt: at, state: "ACTIVE" };
     const version = { designId, ownerId: actor.id, version: 1, data: n.next.data, source: n.source, summary: `${n.link && from.id === "inspection" ? "Started from the room sizes your inspector measured." : `Started from “${from.name}”.`} ${n.summary}`.trim().slice(0, 400), request: n.request, createdBy: actor.id, createdAt: at };
     await deps.versions.save(versionKey(designId, 1), version, 0);
-    await deps.designs.save(designId, design, 0, [newEvent("DesignCreated", "design", designId, { designId, template: from.id, linked: n.link !== null }, res.locals.correlationId)]);
+    await deps.designs.save(designId, design, 0, [newEvent("DesignCreated", "design", designId, { designId, template: from.id, linked: n.link !== null, propertyId: n.link?.propertyId ?? null }, res.locals.correlationId)]);
     auditDetail(res, { action: n.link ? "Design created; the owner agreed to use the property's report" : "Design created", entityType: "design", entityId: designId });
     return view(design, version, check);
   }

@@ -17,7 +17,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 
 | Event | Payload | Consumers |
 |---|---|---|
-| `PropertiesMerged` | `from`, `into`, `intoTitle` (staff merged a duplicate of the same customer) | inspection-service (moves jobs), document-service (moves documents, cases, quote requests and vendor projects) |
+| `PropertiesMerged` | `from`, `into`, `intoTitle` (staff merged a duplicate of the same customer) | inspection-service (moves jobs), document-service (moves documents, cases, quote requests and vendor projects), design-service (designs that use the report) |
 | `PropertyCreated` | `propertyId`, `title`, `location`, `type`, `intent`, `createdBy`, `address` (the address, or "city — listing: URL") | inspection-service (bookings are owner only; the inspector's address; the property shown in the delivered report), document-service (documents are owner only), ai-service (customers ask only about their own properties), notification-service |
 
 ### `inspection.events` (inspection-service)
@@ -75,9 +75,21 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 | `VendorQuoteAccepted` | `projectId`, `propertyId` (or null), `requestId`, `quoteId`, `vendorId`; never the contact that was shared | property-service (what a merge moves) |
 | `VendorProjectUpdated` | `projectId`, `action`, `status` | audit log |
 | `VendorWorkConfirmed` | `projectId`, `propertyId`, `ownerId`, `entryId`, `date`, `kind`, `title`, `provider`, `actualCost` (what the customer recorded as paid, or null), `warranty`, `createdAt` | property-service (adds it to the Passport once, as owner reported) |
+| `DesignApprovedForQuote` | `designId`, `version`, `requestId` | audit log |
 | `ConsentRecorded` | `customerId`, `purpose` ("service" or "ai-training"), `granted`, `termsVersion`, `privacyNoticeVersion`, `at` | inspection-service (who still has to accept the current terms) |
 | `DeletionRequested` | `requestId` | none yet (notifications later: tell the privacy team) |
 | `CustomerDataDeleted` | `requestId`, `erase`, `anonymise`, `keep` (counts from the deletion plan; no personal data) | none yet (audit later) |
+
+### `design.events` (design-service: the Design Studio and the product catalogue)
+
+Never a plan, a message, a name or a photo: ids and counts only.
+
+| Event | Payload | Consumers |
+|---|---|---|
+| `DesignCreated` | `designId`, `template`, `linked`, `propertyId` (or null) | property-service (what a merge moves) |
+| `DesignVersionSaved` | `designId`, `version`, `source`, and how many rooms and items | none yet |
+| `DesignReportUnlinked`, `DesignDeleted` | `designId` | property-service (what a merge moves) |
+| `ProductAdded`, `ProductChanged`, `ProductPublished`, `ProductRetired` | `type` or `status` | none yet |
 
 Account deletion is not an event saga: document-service calls each service's `/internal/privacy/customers/{id}` (export part, and the deletion plan's jobs and property ids) and `/erase` directly, in parallel and one level deep, with `X-Internal-Token`. Every erase is idempotent, so a request that failed part way stays RECEIVED and is safe to run again. `CustomerDataDeleted` only records the outcome.
 

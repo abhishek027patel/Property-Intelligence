@@ -13,7 +13,7 @@ from documents import internal_client, views
 from documents.actor import Actor
 from documents.audit import describe
 from documents.internal_client import Refused
-from documents.models import PropertyView, ReportFindings
+from documents.models import CostItem, PropertyView, ReportFindings
 from documents.support_views import now
 from documents.uploads import accept_upload
 from documents.views import Problem, handled, not_found, paged
@@ -317,6 +317,11 @@ def customer_view(r: Row) -> Row:
     }
 
 
+def ask_vendors(asked: Row) -> None:
+    QuoteRequest.add(asked)
+    Invitation.objects.bulk_create(Invitation(request_id=asked["id"], vendor_id=v) for v in asked["invitedVendorIds"])
+
+
 def create_request(prop: PropertyView, data, started_by: str) -> Response:
     """Asks up to five vendors who can do the work, in an order that favours nobody."""
     body = bodies.read(bodies.REQUEST, data)
@@ -343,8 +348,7 @@ def create_request(prop: PropertyView, data, started_by: str) -> Response:
         "invitedVendorIds": [v["id"] for v in invited], "status": "OPEN", "createdAt": at, "expiresAt": rules.add_days(at, rules.LEAD_DAYS), "acceptedQuoteId": None, "closedReason": None,
     }
     with transaction.atomic(using=PARTNERS):
-        QuoteRequest.add(asked)
-        Invitation.objects.bulk_create(Invitation(request_id=request_id, vendor_id=v["id"]) for v in invited)
+        ask_vendors(asked)
         tell("QuoteRequested", request_id, {"requestId": request_id, "propertyId": prop.id, "category": category, "invited": len(invited), "startedBy": started_by})
     return describe(Response(customer_view(asked), status=201), f"Quote request started ({started_by})", "quote-request", request_id,
                     after={"propertyId": prop.id, "category": category, "invited": len(invited)})
@@ -360,6 +364,49 @@ def customer_quote_requests(request, actor: Actor, property_id: str):
     if request.method == "POST":
         return create_request(prop, request.data, "customer")
     return Response([customer_view(r) for r in newest(QuoteRequest.objects.filter(property_id=prop.id))])
+
+
+def design_service(method: str, path: str, body: Row | None = None) -> Row:
+    return internal_client.call("design", method, path, body, timeout=20, theirs=True)
+
+
+@api_view(["GET", "POST"])
+@handled
+def customer_design_requests(request, actor: Actor, design_id: str):
+    """Quotes for parts of a design. design-service has the design and its rules, and answers with what makers may see."""
+    need_role(actor, "customer")
+    design = in_address(design_id, safe="")
+    if request.method == "POST":
+        # The rates and the properties go with the question, so design-service need not ask us back.
+        rates = [c.body for c in CostItem.objects.all() if c.body["active"] and c.body.get("design")]
+        homes = [{"id": p.id, "type": p.type, "location": p.location} for p in PropertyView.objects.filter(created_by=actor.id)]
+        return create_design_request(actor, design_id, design_service("POST", f"/internal/designs/{design}/quote-ask", {
+            "ownerId": actor.id, "request": request.data, "rates": rates, "properties": homes}))
+    design_service("GET", f"/internal/customers/{in_address(actor.id, safe='')}/designs/{design}")
+    requests = newest(QuoteRequest.objects.filter(design_id=design_id, customer_id=actor.id))
+    projects = Project.objects.filter(customer_id=actor.id, request_id__in=[r["id"] for r in requests]).order_by("id")
+    response = Response({"requests": [customer_view(r) for r in requests], "projects": [p.body for p in projects]})
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+def create_design_request(actor: Actor, design_id: str, ask: Row) -> Response:
+    category, city, at, request_id = ask["category"], ask["city"], now(), short_id("QR")
+    mine = QuoteRequest.objects.filter(design_id=design_id, customer_id=actor.id)
+    if any(r.body["category"] == category and rules.request_status(r.body, at) == "OPEN" for r in mine):
+        raise conflict(f"You already have an open {category.lower()} request for this design. Close it to ask again.")
+    invited = rules.match_vendors([v.body for v in Vendor.objects.filter(approved=True)], request_id, category, city, today())
+    if not invited:
+        raise Problem(422, "no-vendors", "No approved makers yet", f"No approved {category.lower()} makers work in {city} yet. You can download the parts list and share it yourself.")
+    asked = {**ask, "id": request_id, "customerId": actor.id, "startedBy": "customer", "findingId": None, "sharedEvidence": [], "consentAt": at, "invitedVendorIds": [v["id"] for v in invited],
+             "status": "OPEN", "createdAt": at, "expiresAt": rules.add_days(at, rules.LEAD_DAYS), "acceptedQuoteId": None, "closedReason": None}
+    version = ask["design"]["version"]
+    with transaction.atomic(using=PARTNERS):
+        ask_vendors(asked)
+        tell("QuoteRequested", request_id, {"requestId": request_id, "propertyId": ask["propertyId"], "category": category, "invited": len(invited), "startedBy": "customer"})
+        tell("DesignApprovedForQuote", design_id, {"designId": design_id, "version": version, "requestId": request_id})
+    return describe(Response(customer_view(asked), status=201), "Quote request started from a design; the owner agreed to share the parts", "quote-request", request_id,
+                    after={"designId": design_id, "version": version, "category": category, "parts": len(ask["design"]["parts"]), "invited": len(invited)})
 
 
 def own_request(actor: Actor, request_id: str) -> QuoteRequest:

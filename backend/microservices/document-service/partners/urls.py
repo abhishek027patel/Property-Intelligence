@@ -20,6 +20,7 @@ urlpatterns = [
 
 urlpatterns += [
     path("v1/properties/<str:property_id>/quote-requests", partner_views.customer_quote_requests),
+    path("v1/designs/<str:design_id>/quote-requests", partner_views.customer_design_requests),
     path("v1/quote-requests/<str:request_id>/accept", partner_views.customer_accept_quote),
     path("v1/quote-requests/<str:request_id>/close", partner_views.customer_close_request),
     path("v1/me/projects", partner_views.customer_projects),

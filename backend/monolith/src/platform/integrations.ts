@@ -201,7 +201,7 @@ export function createIntegrations(config: Config): Integrations {
   const http = (service: Service) => guardedFetch(breaker(service));
   return {
     breakers,
-    scanner: m.provider === "clamav" ? new ClamAvScanner({ host: m.host, port: m.port }, breaker("Virus check")) : new NoScanner(m.provider ?? "not-configured"),
+    scanner: createScanner(m, breaker("Virus check")),
     llm:
       config.llm.provider && config.llm.model
         ? createLlmProvider(config.llm.provider, { model: config.llm.model, apiKey: config.llm.apiKey, baseUrl: config.llm.baseUrl, fetch: http("AI model") })
@@ -214,14 +214,17 @@ export function createIntegrations(config: Config): Integrations {
   };
 }
 
-type Http = (service: Service) => typeof fetch;
+export type Http = (service: Service) => typeof fetch;
 
 function createStaffDirectory(config: Config, http: Http): StaffDirectory {
   const s = config.staffAdmin;
   return s?.baseUrl && s.clientSecret ? new KeycloakStaffDirectory({ baseUrl: s.baseUrl, realm: s.realm, clientId: s.clientId, clientSecret: s.clientSecret }, http("Staff accounts")) : new NotConfiguredStaffDirectory();
 }
 
-function createStorage(config: Config, http: Http): ObjectStorage {
+export const createScanner = (m: NonNullable<Config["malware"]>, breaker: CircuitBreaker): MalwareScanner => (m.provider === "clamav" ? new ClamAvScanner({ host: m.host, port: m.port }, breaker) : new NoScanner(m.provider ?? "not-configured"));
+
+/** Also used by design-service. */
+export function createStorage(config: Pick<Config, "objectStorage">, http: Http): ObjectStorage {
   const o = config.objectStorage;
   if (o.provider === "local") return new LocalDiskStorage({ root: o.localDir, publicBaseUrl: o.publicBaseUrl, signingKey: o.signingKey });
   if (o.provider === "s3" && o.bucket && o.region && o.accessKeyId && o.secretAccessKey) {

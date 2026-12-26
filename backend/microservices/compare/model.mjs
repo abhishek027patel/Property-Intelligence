@@ -20,6 +20,7 @@ function answer(body) {
       findings: [...text.matchAll(/^Finding (\S+) /gm)].map((m) => ({ id: m[1], summary: "A thin crack was seen.", recommendation: "Ask an engineer.", confidenceBasis: "One photo." })).concat({ id: "F-NOPE", summary: "x", recommendation: "x", confidenceBasis: "x" }), warnings: [] })}\n\`\`\``;
   }
   if (/check inspection photos/.test(system)) return JSON.stringify({ description: `A wall with a thin crack (${seen}).`, matchesItem: "yes", quality: "usable", visibleConcerns: ["Thin crack", "Damage caused by water"] });
+  if (/interior design assistant/.test(system)) return JSON.stringify({ changes: [{ do: "add", type: "PLANT", room: /^Room (\S+)/m.exec(text)?.[1] ?? "living" }], reply: `Plants and darker wood suit that (${seen}).`, notDone: ["The sound of rain"] });
   if (/safe/i.test(text.split("Question: ").at(-1))) return "Yes, the building is safe and the title is clear.";
   return `The records do not say that. Ask our team (${seen}).`;
 }

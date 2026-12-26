@@ -155,18 +155,35 @@ function paymentConfig(): Config["paymentGateway"] {
   return cfg;
 }
 
+export const studioConfig = () => ({ enabled: env("STUDIO_ENABLED") === "true", aiDailyLimit: Number(env("DESIGN_AI_DAILY_LIMIT") ?? 40), render: renderConfig() });
 function renderConfig() {
   const token = env("RENDER_WORKER_TOKEN");
   if (token && token.length < 32) throw new Error("RENDER_WORKER_TOKEN must be at least 32 characters (openssl rand -hex 32)");
   return { token, perDay: positiveInt("DESIGN_RENDER_DAILY_LIMIT", 5) };
 }
 
-function malwareConfig(): NonNullable<Config["malware"]> {
+export function malwareConfig(): NonNullable<Config["malware"]> {
   const provider = env("MALWARE_SCANNER"), host = env("CLAMAV_HOST");
   if (provider && provider !== "clamav" && provider !== "off") throw new Error(`MALWARE_SCANNER must be "clamav", "off" or unset, got "${provider}"`);
   if (provider === "clamav" && !host) throw new Error("MALWARE_SCANNER=clamav needs CLAMAV_HOST");
   if (provider === "off" && process.env.NODE_ENV === "production") throw new Error("MALWARE_SCANNER=off is for development only");
   return { provider: provider as "clamav" | "off" | null, host: host ?? "", port: positiveInt("CLAMAV_PORT", 3310) };
+}
+
+export function objectStorageConfig(): Config["objectStorage"] {
+  return {
+    provider: storageProvider(env("OBJECT_STORAGE_PROVIDER") ?? "local"),
+    localDir: env("OBJECT_STORAGE_LOCAL_DIR") ?? "./data/objects",
+    /** Address clients use to reach this API (upload links point here). */
+    publicBaseUrl: env("PUBLIC_API_URL") ?? `http://localhost:${env("PORT") ?? 8080}`,
+    signingKey: env("OBJECT_STORAGE_SIGNING_KEY"),
+    bucket: env("OBJECT_STORAGE_BUCKET"),
+    region: env("OBJECT_STORAGE_REGION"),
+    endpoint: env("OBJECT_STORAGE_ENDPOINT"),
+    accessKeyId: env("OBJECT_STORAGE_ACCESS_KEY_ID"),
+    secretAccessKey: env("OBJECT_STORAGE_SECRET_ACCESS_KEY"),
+    forcePathStyle: env("OBJECT_STORAGE_FORCE_PATH_STYLE") === "true",
+  };
 }
 
 function storageProvider(value: string): "local" | "s3" | "none" {
@@ -252,19 +269,7 @@ export function loadConfig(): Config {
     corsOrigins: (env("CORS_ORIGINS") ?? "http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003,http://localhost:3004").split(",").map((o) => o.trim()).filter(Boolean),
     seedSampleData: (env("SEED_SAMPLE_DATA") ?? (production ? "false" : "true")) === "true",
     llm: llmConfig(),
-    objectStorage: {
-      provider: storageProvider(env("OBJECT_STORAGE_PROVIDER") ?? "local"),
-      localDir: env("OBJECT_STORAGE_LOCAL_DIR") ?? "./data/objects",
-      /** Address clients use to reach this API (upload links point here). */
-      publicBaseUrl: env("PUBLIC_API_URL") ?? `http://localhost:${env("PORT") ?? 8080}`,
-      signingKey: env("OBJECT_STORAGE_SIGNING_KEY"),
-      bucket: env("OBJECT_STORAGE_BUCKET"),
-      region: env("OBJECT_STORAGE_REGION"),
-      endpoint: env("OBJECT_STORAGE_ENDPOINT"),
-      accessKeyId: env("OBJECT_STORAGE_ACCESS_KEY_ID"),
-      secretAccessKey: env("OBJECT_STORAGE_SECRET_ACCESS_KEY"),
-      forcePathStyle: env("OBJECT_STORAGE_FORCE_PATH_STYLE") === "true",
-    },
+    objectStorage: objectStorageConfig(),
     malware: malwareConfig(),
     eventBroker: { brokers: env("KAFKA_BROKERS") },
     paymentGateway: paymentConfig(),
@@ -275,7 +280,7 @@ export function loadConfig(): Config {
     // Connections per database: 20 with one shared database, 5 per database when areas have their own.
     database: { poolMax: positiveInt("DB_POOL_MAX", areaUrls.urls && new Set(Object.values(areaUrls.urls)).size > 1 ? 5 : 20), statementTimeoutMs: positiveInt("DB_STATEMENT_TIMEOUT_MS", 15_000) },
     ai: { allowUnevaluated: env("AI_ALLOW_UNEVALUATED") === "true" },
-    studio: { enabled: env("STUDIO_ENABLED") === "true", aiDailyLimit: Number(env("DESIGN_AI_DAILY_LIMIT") ?? 40), render: renderConfig() },
+    studio: studioConfig(),
     mobile: mobileConfig(),
     push: { provider: env("PUSH_PROVIDER") === "expo" ? "expo" : null, accessToken: env("EXPO_ACCESS_TOKEN") },
   };
