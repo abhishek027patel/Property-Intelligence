@@ -1018,3 +1018,15 @@ Asked for by the owner; the SSOT recommends it. Decision and limits: ADR-007. Op
 Stays in PostgreSQL: records, idempotency keys, audit log, events, payments and the daily AI allowance.
 
 👤 For production: a managed Redis with a standby (or accept some seconds of "try again" when the one in the cluster restarts), and the `pi-redis-secrets` secret. Not measured yet: how much the cache saves; that belongs to the load test (step 7 of the microservices plan).
+
+## 78. Messages: quotes, and the same in the microservices — 26 Dec 2026
+
+First part of step 7 of `docs/architecture/microservices-plan.md`. The monolith keeps serving users (owner, 26 Dec 2026: "Don't switch to microservices yet just check it").
+
+- ✅ **E-mails about quotes**, in the monolith and the services: each invited vendor hears of a new lead (trade and city only, never the customer), the customer of a quote that came in, the vendor of an accepted quote. Nothing is sent about what is no longer true.
+- ✅ **notification-service really sends** e-mail, WhatsApp and phone notifications, with the same providers, words and rules as the monolith, because it runs the monolith's module. An event is kept first and told once; when a provider or a service is away, the message waits. It asks for addresses when a message goes out and keeps none.
+- ✅ The integrations page of the services shows which providers are connected.
+
+Not done: a customer who asks for a quote on a design and never booked an inspection gets no e-mail, because the platform has no address for them. They see the quote in the Studio.
+
+👤 Needs an e-mail provider and key, and a check with real messages. `STUDIO_APP_URL` makes messages about design quotes point to the Studio.

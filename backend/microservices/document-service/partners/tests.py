@@ -14,7 +14,7 @@ from documents.storage import LocalDiskStorage
 from rest_framework.test import APIClient
 
 from . import rules
-from .models import OutboxEvent, PartnerFile, Project, QuoteRequest, Vendor
+from .models import OutboxEvent, PartnerFile, Project, Quote, QuoteRequest, Vendor
 from .router import PARTNERS
 
 V = json.loads((Path(__file__).resolve().parents[4] / "packages" / "domain" / "test" / "vectors" / "vendors.json").read_text())
@@ -369,3 +369,31 @@ class PartnerApiTests(TestCase):
             self.send("post", f"/quote-requests/{asked['id']}/accept", OWNER, {"quoteId": sent["id"]}, 422)  # nothing to reach them by
             self.send("post", f"/quote-requests/{asked['id']}/accept", OWNER, {"quoteId": sent["id"], "phone": "+919811111111"}, 201)
             self.assertFalse(still_open())
+
+
+class MessageSourceTests(TestCase):
+    """What notification-service asks when a message about a quote goes out."""
+
+    databases = {"default", PARTNERS}
+
+    def ask(self, what: str, id: str, given: str = "t"):
+        with mock.patch.dict("os.environ", {"INTERNAL_TOKEN": "t"}):
+            return self.client.post(f"/internal/messages/{what}", {"id": id}, content_type="application/json", HTTP_X_INTERNAL_TOKEN=given)
+
+    def test_only_what_the_message_needs_and_only_while_it_is_true(self):
+        for id, name, extra in (("V-1", "Vik Rao", {}), ("V-2", "Mina", {}), ("V-3", "Gone", {"deletedAt": "2026-01-01"})):
+            Vendor.add({"id": id, "userId": id, "contactName": name, "email": f"{id}@example.test", "businessVerified": None, "platformApproved": None, "suspended": None, **extra})
+        request = {"id": "QR-1", "customerId": "asha", "propertyId": "P1", "category": "Waterproofing", "city": "Indore", "title": "Wall", "status": "OPEN",
+                   "expiresAt": "2099-01-01T00:00:00.000Z", "invitedVendorIds": ["V-2", "V-1", "V-3"]}
+        row = QuoteRequest.objects.create(id="QR-1", body=request, customer_id="asha", property_id="P1")
+        Quote.add({"id": "Q-1", "requestId": "QR-1", "vendorId": "V-1", "vendorName": "Rao Works", "status": "SUBMITTED"})
+        Project.add({"id": "PRJ-1", "requestId": "QR-1", "vendorId": "V-1", "customerId": "asha", "propertyId": "P1", "status": "AGREED", "title": "Wall"})
+        self.assertEqual(self.ask("lead", "QR-1", "wrong").status_code, 403)
+        self.assertEqual(self.ask("lead", "QR-1").json(), {"category": "Waterproofing", "city": "Indore", "vendors": [
+            {"name": "Mina", "email": "V-2@example.test"}, {"name": "Vik Rao", "email": "V-1@example.test"}, {"name": "Gone", "email": None}]})
+        self.assertEqual(self.ask("quote", "Q-1").json(), {"title": "Wall", "vendorName": "Rao Works", "fromDesign": False, "customerId": "asha"})
+        self.assertEqual(self.ask("project", "PRJ-1").json(), {"title": "Wall", "vendor": {"name": "Vik Rao", "email": "V-1@example.test"}})
+        row.put({**request, "status": "CLOSED"})
+        Quote.objects.get(id="Q-1").put({"id": "Q-1", "requestId": "QR-1", "vendorId": "V-1", "vendorName": "Rao Works", "status": "WITHDRAWN"})
+        for what, id in (("lead", "QR-1"), ("quote", "Q-1"), ("quote", "Q-404"), ("project", "PRJ-404")):
+            self.assertEqual(self.ask(what, id).status_code, 404, what)

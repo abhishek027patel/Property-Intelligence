@@ -13,6 +13,9 @@ import type { AggregateStore } from "../../platform/store.ts";
  * when, never who the customer is: push messages pass through Apple's, Google's and Expo's servers.
  * A failed push never blocks the workflow; one the push service certainly did not take is sent later.
  */
+/** Only what is used here, so that notification-service can answer from its own table and from the other services. */
+type Jobs = Pick<AggregateStore<OpsJob>, "get">;
+type Devices = Pick<AggregateStore<Device>, "find" | "save">;
 type Kind = "assigned" | "returned" | "cancelled";
 
 const EVENTS: Record<string, Kind> = { InspectionScheduled: "assigned", InspectionReturned: "returned", InspectionCancelled: "cancelled" };
@@ -35,7 +38,7 @@ export function inspectorMessage(job: Pick<OpsJob, "id" | "propertyTitle" | "cit
 export function registerInspectorPush(
   bus: EventBus,
   push: PushSender,
-  deps: { jobs: AggregateStore<OpsJob>; inspectors: AggregateStore<InspectorProfile>; devices: AggregateStore<Device> },
+  deps: { jobs: Jobs; inspectors: Pick<AggregateStore<InspectorProfile>, "get">; devices: Devices },
 ): void {
   for (const [eventType, kind] of Object.entries(EVENTS)) {
     bus.subscribe(eventType, "inspector-push", async (event) => {
@@ -71,7 +74,7 @@ export function customerMessage(job: Pick<OpsJob, "propertyId" | "propertyTitle"
   return { title: "Inspection scheduled", body: `${job.propertyTitle} · ${ist(job.scheduledAt)}`, data };
 }
 
-async function sendTo(push: PushSender, devices: AggregateStore<Device>, found: Awaited<ReturnType<AggregateStore<Device>["find"]>>, message: Omit<PushMessage, "to">): Promise<void> {
+async function sendTo(push: PushSender, devices: Devices, found: Awaited<ReturnType<AggregateStore<Device>["find"]>>, message: Omit<PushMessage, "to">): Promise<void> {
   const withToken = found.filter((d) => d.data.pushToken);
   if (!withToken.length) return;
   const results = await push.send(withToken.map((d) => ({ ...message, to: d.data.pushToken ?? "" })));
@@ -81,7 +84,7 @@ async function sendTo(push: PushSender, devices: AggregateStore<Device>, found: 
   }
 }
 
-export function registerCustomerPush(bus: EventBus, push: PushSender, deps: { jobs: AggregateStore<OpsJob>; devices: AggregateStore<Device> }): void {
+export function registerCustomerPush(bus: EventBus, push: PushSender, deps: { jobs: Jobs; devices: Devices }): void {
   for (const [eventType, kind] of Object.entries(CUSTOMER_EVENTS)) {
     bus.subscribe(eventType, "customer-push", async (event) => {
       const job = (await deps.jobs.get(event.aggregateId))?.data;

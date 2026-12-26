@@ -61,7 +61,7 @@ Permissions are per action in [`packages/domain/src/access.ts`](../../packages/d
 
 | Area | Variables | Unset |
 |---|---|---|
-| Server | `PORT` (8080), `CORS_ORIGINS`, `CUSTOMER_APP_URL`, `PARTNER_APP_URL`, `STAFF_APP_URL`, `PUBLIC_API_URL`, `SEED_SAMPLE_DATA` (on; off in production) | Local defaults |
+| Server | `PORT` (8080), `CORS_ORIGINS`, `CUSTOMER_APP_URL`, `PARTNER_APP_URL`, `STAFF_APP_URL`, `STUDIO_APP_URL` (optional: links to quotes for designs), `PUBLIC_API_URL`, `SEED_SAMPLE_DATA` (on; off in production) | Local defaults |
 | Request limits | `RATE_LIMITS` (on; `off` to disable), `TRUSTED_PROXIES` (`loopback, linklocal, uniquelocal`; `none` if the API faces the internet directly) | Counters shared by every copy in Redis with `REDIS_URL`, or in PostgreSQL with `RATE_LIMIT_STORE=postgres` (the default with `STORAGE=postgres` and no Redis; unlogged table, migration 009), per copy with `memory`; if they cannot be reached a copy falls back to its own counters. Limits in `packages/domain/src/rate-limits.json`: per address before sign-in, per account after it, stricter for coupon checks, the assistant, bookings, exports, invitations and payment links. 429 with `Retry-After`. The gateway applies the same table. |
 | Redis (ADR-007) | `REDIS_URL` (`redis://` or `rediss://`, with login and password) | Request limits as above, and no cache of public reads. With it, the API still starts and works while Redis is away. |
 | Database connections | `DB_POOL_MAX` (20 with one shared database, 5 per database when separate; the six quiet areas at most 2), `DB_STATEMENT_TIMEOUT_MS` (15000) | Per copy of the API. Copies × pool must stay under PostgreSQL's `max_connections`, or use PgBouncer. A request waits at most 5 s for a free connection. |

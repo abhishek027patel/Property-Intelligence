@@ -10,7 +10,7 @@
     "verbatimModuleSyntax": true,
     "rewriteRelativeImportExtensions": true,
     "allowImportingTsExtensions": true,
-    
+    "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true
   },

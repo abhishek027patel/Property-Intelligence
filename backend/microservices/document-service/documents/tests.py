@@ -495,11 +495,13 @@ class SettingsApiTests(TestCase):
 
         answers = {"inspection": [{"area": "Online payment", "provider": "none", "configured": False, "detail": "Operations record payments manually"}],
                    "evidence": peers.PeerError("evidence", "did not respond"),
-                   "ai": [{"area": "AI model", "provider": "anthropic", "configured": True, "detail": "Model m"}]}
+                   "ai": [{"area": "AI model", "provider": "anthropic", "configured": True, "detail": "Model m"}],
+                   "notifications": [{"area": "WhatsApp", "provider": "whatsapp-cloud", "configured": True, "detail": "Approved templates"}]}
         with mock.patch.object(settings_views.peers, "peers", lambda: {"x": "y"}), mock.patch.object(settings_views.peers, "ask_each", lambda path, names: answers):
             rows = {r["area"]: r for r in self.client.get("/v1/admin/integrations", **ADMIN).json()}
         self.assertEqual(rows["AI model"]["provider"], "anthropic")
         self.assertEqual(rows["File storage"]["detail"], "evidence-service did not answer")
+        self.assertEqual([rows["WhatsApp"]["configured"], rows["Email"]["provider"]], [True, "unknown"])
         self.assertEqual(len(rows), 11)
         self.assertEqual(self.client.get("/v1/admin/integrations", **ALICE).status_code, 403)
 

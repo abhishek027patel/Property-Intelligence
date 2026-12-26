@@ -29,7 +29,7 @@ class NotConfigured(Exception):
 # Services holding customer data: every one must answer an export or an erasure.
 PRIVACY = ("property", "inspection", "evidence", "ai", "notifications", "design")
 # Services that own an integration (payments, file storage, the AI model).
-INTEGRATIONS = ("inspection", "evidence", "ai")
+INTEGRATIONS = ("inspection", "evidence", "ai", "notifications")
 
 
 _breakers: dict[str, CircuitBreaker] = {}
