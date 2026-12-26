@@ -6,7 +6,6 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { compare, here, mode, send, show, sides, withoutKnown } from "./both.mjs";
 
-mode.exact = true;
 const DATABASES = ["property", "inspection", "documents", "partners", "evidence", "ai", "design", "account", "notifications", "audit"];
 const [monolith, services] = sides;
 const run = (command, args, env = {}) => execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, ...env }, maxBuffer: 50_000_000 });
@@ -44,6 +43,7 @@ async function readEverything(when, reads) {
 
 /** `reads`: every page that was read in the comparison, as { op, path, as }. Says whether all went well. */
 export async function rehearse(reads) {
+  mode.exact = true;
   reads.sort((a, b) => Number(isAudit(b)) - Number(isAudit(a)));
   let failed = 0;
   try {
