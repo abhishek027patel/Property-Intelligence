@@ -343,6 +343,7 @@ class PrivacyApiTests(TestCase):
         self.assertEqual(res.status_code, 201, res.content)
         request_id = res.json()["id"]
         self.assertEqual(self.client.post("/v1/me/deletion-request", {}, format="json", **ALICE).status_code, 409)
+        self.assertEqual(self.client.post("/v1/me/deletion-request", {"reason": 5}, format="json", **ALICE).status_code, 400)
         self.assertEqual(self.client.get("/v1/admin/privacy/requests", **ALICE).status_code, 403)
         self.assertEqual(self.client.get("/v1/admin/privacy/requests", **PRIVACY_ADMIN).json()[0]["id"], request_id)
 

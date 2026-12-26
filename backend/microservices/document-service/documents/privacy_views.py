@@ -35,8 +35,17 @@ class ConsentBody(serializers.Serializer):
     granted = serializers.BooleanField()
 
 
+class Text(serializers.CharField):
+    """Only text: Django REST framework would also take a number."""
+
+    def to_internal_value(self, data):
+        if not isinstance(data, str):
+            self.fail("invalid")
+        return super().to_internal_value(data)
+
+
 class DeletionBody(serializers.Serializer):
-    reason = serializers.CharField(max_length=1000, allow_blank=True, required=False, default="")
+    reason = Text(max_length=1000, allow_blank=True, required=False, default="")
 
 
 def policies() -> dict:

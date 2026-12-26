@@ -901,7 +901,7 @@ export async function scenario(step) {
   await step("GET /v1/admin/accounts", { as: security, expect: 200 });
   await step("GET /v1/admin/accounts?show=deactivated", { as: admin, expect: 200, note: "deactivated" });
   await step("GET /v1/admin/accounts", { as: ops, expect: 403 });
-  await step("GET /v1/admin/privacy/archive", { as: security, expect: 200, save: { arc: "0.id" }, anyOrder: true });
+  await step("GET /v1/admin/privacy/archive", { as: security, expect: 200, anyOrder: true });
   await step("GET /v1/admin/privacy/archive", { as: admin, expect: 403 });
   for (const [request, whose] of [["del2", "a customer"], ["vdel2", "a vendor"]]) await step(`POST /v1/admin/privacy/archive/ARC-{${request}}/open`, { as: security, body: { reason: "Checking the archive" }, expect: 200, note: whose });
   await step("POST /v1/admin/privacy/archive/ARC-{del2}/open", { as: security, body: { reason: "look" }, expect: 400, note: "without a good reason" });

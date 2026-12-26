@@ -27,7 +27,7 @@ const others = createServer(async (req, res) => {
   const path = req.url!, body = parts.length ? JSON.parse(Buffer.concat(parts).toString()) : null;
   assert.equal(req.headers["x-internal-token"], TOKEN);
   asked.push({ path, body });
-  const answers: Record<string, () => unknown> = {
+  const answers = new Map<string, () => unknown>(Object.entries({
     "/internal/accounts/owners": () => ({ ids: ["c-1", "c-2"] }),
     "/internal/customers": () => ({ customers: [{ id: "c-1", name: "Asha Rao", email: "asha@example.test" }] }),
     "/internal/vendors": () => ({ people: [{ id: "v-1", name: "Ravi", email: "ravi@example.test", off: dormant !== null }] }),
@@ -38,8 +38,8 @@ const others = createServer(async (req, res) => {
     "/internal/deletions/sign-ins-left": () => ({ left: [{ requestId: "DEL-0000ABCD", id: "c-1", audience: "customer", again: false, closedAt: "2099-01-01" }, { requestId: "DEL-0000ABCE", id: "vendor:v-9", audience: "vendor", again: true, closedAt: "2099-01-01" }] }),
     "/internal/deletions/sign-in-removed": () => ({ done: true }),
     "/internal/audit": () => (gatewayAway ? null : { recorded: true }),
-  };
-  const answer = answers[path]?.() ?? null;
+  }));
+  const reply = answers.get(path), answer = reply ? reply() : null;
   res.writeHead(answer ? 200 : 500, { "content-type": "application/json" }).end(JSON.stringify(answer ?? {}));
 });
 
