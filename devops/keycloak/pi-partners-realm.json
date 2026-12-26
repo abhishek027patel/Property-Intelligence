@@ -1,6 +1,6 @@
 {
   "realm": "pi-partners",
-  "displayName": "Property Intelligence \u00b7 Partners",
+  "displayName": "Property Intelligence · Partners",
   "enabled": true,
   "registrationAllowed": true,
   "registrationEmailAsUsername": true,
@@ -133,6 +133,24 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "pi-partner-admin",
+      "name": "Remove sign-ins after a deletion (API)",
+      "description": "Used by the API to delete the sign-in of somebody whose data was deleted. No secret is set here: Keycloak generates one; copy it to PARTNER_ADMIN_CLIENT_SECRET.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "frontchannelLogout": false,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": false,
+      "attributes": {
+        "access.token.lifespan": "300"
+      }
     }
   ],
   "defaultSignatureAlgorithm": "RS256",
@@ -224,5 +242,17 @@
         }
       }
     ]
-  }
+  },
+  "users": [
+    {
+      "username": "service-account-pi-partner-admin",
+      "enabled": true,
+      "serviceAccountClientId": "pi-partner-admin",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users"
+        ]
+      }
+    }
+  ]
 }

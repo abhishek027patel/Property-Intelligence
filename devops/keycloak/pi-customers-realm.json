@@ -172,6 +172,24 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "pi-customer-admin",
+      "name": "Remove sign-ins after a deletion (API)",
+      "description": "Used by the API to delete the sign-in of somebody whose data was deleted. No secret is set here: Keycloak generates one; copy it to CUSTOMER_ADMIN_CLIENT_SECRET.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "frontchannelLogout": false,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": false,
+      "attributes": {
+        "access.token.lifespan": "300"
+      }
     }
   ],
   "defaultSignatureAlgorithm": "RS256",
@@ -263,5 +281,17 @@
         }
       }
     ]
-  }
+  },
+  "users": [
+    {
+      "username": "service-account-pi-customer-admin",
+      "enabled": true,
+      "serviceAccountClientId": "pi-customer-admin",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users"
+        ]
+      }
+    }
+  ]
 }

@@ -47,7 +47,7 @@ import { EventBus, KafkaPublisherNotConfigured, NoopPublisher } from "./platform
 import { idempotency, type IdempotencyStore } from "./http/idempotency.ts";
 import { recordAiCall, recordDatabases, recordDomainEvent } from "./platform/metrics.ts";
 import type { Account, ArchivedPerson } from "./domain/accounts.ts";
-import { staffAccounts, vendorAccounts } from "./modules/accounts/account-kinds.ts";
+import { staffAccounts, vendorAccounts, vendorPrivacy } from "./modules/accounts/account-kinds.ts";
 import { NotConfiguredStaffDirectory } from "./platform/staff-directory.ts";
 import { accountsRouter, createAccounts, type Accounts } from "./modules/accounts/accounts-module.ts";
 import type { ConsentRecord, DeletionRequest } from "./domain/privacy.ts";
@@ -292,7 +292,7 @@ export function createApp(
   stores: Stores,
   integrations: Integrations,
   options: { verifiers?: Parameters<typeof authenticate>[1]; rateLimitStore?: RateLimitStore; idempotencyStore?: IdempotencyStore } = {},
-): { app: Express; relay: OutboxRelay; bus: EventBus; accounts: Accounts | null } {
+): { app: Express; relay: OutboxRelay; bus: EventBus; accounts: Accounts | null; retrySignIns: () => Promise<void> } {
   const bus = new EventBus(config.eventBroker.brokers ? new KafkaPublisherNotConfigured() : new NoopPublisher());
   registerNotifications(bus, integrations.notifier, { jobs: stores.opsJobs, customerAppUrl: config.customerAppUrl });
   if (integrations.push) {
@@ -342,11 +342,12 @@ export function createApp(
   app.use(appConfigRouter(config.mobile ?? DEFAULT_MOBILE));
   app.use(authenticate(config, options.verifiers));
   app.use(limits.byUser);
+  const vendorDeps = { vendors: stores.vendors, projects: stores.vendorProjects, quotes: stores.quotes, files: stores.partnerFiles, archive: stores.archive, storage: integrations.storage, now: () => new Date().toISOString() };
   const accounts = config.accounts?.enabled
     ? createAccounts({ rules: config.accounts.rules, accounts: stores.accounts, archive: stores.archive, requests: stores.deletionRequests, jobs: stores.opsJobs, properties: stores.properties, payments: stores.payments, audit: stores.audit, email: integrations.email ?? null,
         appUrls: { customer: config.customerAppUrl, vendor: config.partnerAppUrl ?? "http://localhost:3003", staff: config.staffAppUrl ?? "http://localhost:3002" },
         kinds: [
-          vendorAccounts({ rules: config.accounts.rules, vendors: stores.vendors, projects: stores.vendorProjects, quotes: stores.quotes, files: stores.partnerFiles, archive: stores.archive, storage: integrations.storage, now: () => new Date().toISOString() }),
+          vendorAccounts(vendorDeps),
           staffAccounts(integrations.staff ?? new NotConfiguredStaffDirectory()),
         ] })
     : null;
@@ -408,7 +409,8 @@ export function createApp(
   app.use(supportRouter({ cases: stores.cases, jobs: stores.opsJobs }));
   app.use(devicesRouter({ devices: stores.devices }));
   app.use(accountsRouter({ accounts: stores.accounts, archive: stores.archive, service: accounts, emailConnected: Boolean(integrations.email) }));
-  app.use(privacyRouter({ accounts, consents: stores.consents, requests: stores.deletionRequests, policies, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportShares: stores.passportShares, passportCorrections: stores.passportCorrections, reports: stores.reports, designs: stores.designs, designVersions: stores.designVersions, designImages: stores.designImages, designRenders: stores.designRenders, devices: stores.devices, quoteRequests: stores.quoteRequests, vendorProjects: stores.vendorProjects, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage }));
+  const privacy = privacyRouter({ accounts, vendorAccounts: vendorPrivacy(vendorDeps), ...(integrations.signIns ? { signIns: integrations.signIns } : {}), consents: stores.consents, requests: stores.deletionRequests, policies, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportShares: stores.passportShares, passportCorrections: stores.passportCorrections, reports: stores.reports, designs: stores.designs, designVersions: stores.designVersions, designImages: stores.designImages, designRenders: stores.designRenders, devices: stores.devices, quoteRequests: stores.quoteRequests, vendorProjects: stores.vendorProjects, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage });
+  app.use(privacy.router);
   app.use(staffRouter({ ...(integrations.staff ? { directory: integrations.staff } : {}) }));
   app.use(documentsRouter({ audit: stores.audit, documents: stores.documents, properties: stores.properties, storage: integrations.storage, scanner, features }));
   app.use(documentReviewRouter({ documents: stores.documents, storage: integrations.storage, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
@@ -463,5 +465,5 @@ export function createApp(
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return { app, relay, bus, accounts };
+  return { app, relay, bus, accounts, retrySignIns: privacy.retrySignIns };
 }

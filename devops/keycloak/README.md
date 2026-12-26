@@ -39,3 +39,16 @@ The staff app's **Admin → Staff** page invites staff, changes their roles and 
 4. For invitation emails, set an SMTP server in **pi-staff → Realm settings → Email**. Without one, the account is still created; the page says the email was not sent, and the person can use **Forgot password** on the sign-in page once mail works, or an admin shares the sign-in link.
 
 New staff set a password and an authenticator app (MFA) at first sign-in. Nobody can remove their own platform admin role, disable themselves, or remove the last active platform admin. Disabling an account also ends its open sessions. Every change is in the audit log.
+
+## Removing sign-ins after a deletion
+
+When a customer's or vendor's data is deleted, the API also deletes their sign-in, with one client per realm that may only manage users of that realm:
+
+| Realm | Client | Setting for its secret |
+|---|---|---|
+| `pi-customers` | `pi-customer-admin` | `CUSTOMER_ADMIN_CLIENT_SECRET` |
+| `pi-partners` | `pi-partner-admin` | `PARTNER_ADMIN_CLIENT_SECRET` |
+
+Copy the secret from **Clients → … → Credentials**, as for staff above. Optional: `CUSTOMER_ADMIN_KEYCLOAK_URL`, `_REALM`, `_CLIENT_ID`, and the same with `PARTNER_ADMIN_`. A realm that was imported before 26 December 2026 does not have the client: create it there with service accounts on and the role `realm-management: manage-users`, nothing else.
+
+Without a secret nothing is removed by itself. The staff app (Privacy requests) then says which user to delete here, and staff record that they did. When Keycloak does not answer, the API tries again every six hours.

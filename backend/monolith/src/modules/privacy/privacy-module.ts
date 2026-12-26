@@ -21,7 +21,10 @@ import {
   needsAcceptance,
   newConsent,
   pseudonym,
+  signInId,
+  signInRealm,
   type ConsentRecord,
+  type DeletionOutcome,
   type ConsentSource,
   type DeletionRequest,
   type PolicyVersions,
@@ -31,16 +34,19 @@ import { param, parse, requirePermission, requireRole, type Actor } from "../../
 import { conflict, notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
-import type { ObjectStorage } from "../../platform/integrations.ts";
+import type { Integrations, ObjectStorage } from "../../platform/integrations.ts";
+import { KeycloakAdminError } from "../../platform/keycloak-admin.ts";
 import type { DesignImage } from "../../domain/design-images.ts";
 import type { DesignRender } from "../../domain/design-renders.ts";
 import { designPrivacy } from "../design/design-privacy.ts";
-import { findEvery, type AggregateStore } from "../../platform/store.ts";
+import { findEvery, type AggregateStore, type Stored } from "../../platform/store.ts";
 import type { Project, QuoteRequest } from "../../domain/vendors.ts";
 import type { PaymentRecord } from "../payments/payments-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 import { eraseEntry, type PassportEntry } from "../../domain/passport-entries.ts";
 import { deviceView, type Device } from "../../domain/mobile.ts";
+import { accountKey } from "../../domain/accounts.ts";
+import type { VendorPrivacy } from "../accounts/account-kinds.ts";
 import type { Accounts } from "../accounts/accounts-module.ts";
 
 /**
@@ -79,6 +85,9 @@ export type PrivacyDeps = {
   storage: ObjectStorage;
   /** Unused accounts and the locked archive; null while switched off (then a deletion erases at once). */
   accounts?: Accounts | null;
+  /** Vendors' own accounts; optional so older wiring keeps working. */
+  vendorAccounts?: VendorPrivacy;
+  signIns?: Integrations["signIns"];
 };
 
 const consentSchema = z.object({ purpose: z.enum(["service", "ai-training"]), granted: z.boolean() });
@@ -148,6 +157,36 @@ export function privacyRouter(deps: PrivacyDeps) {
     };
   }
 
+  /** The plan for a request, whoever made it. */
+  async function planOf(r: DeletionRequest) {
+    if (r.audience !== "vendor") return planFor(r.customerId);
+    const plan = await deps.vendorAccounts!.plan(signInId(r)), rules = deps.accounts?.rules;
+    return rules && plan.erase.length ? { ...plan, retain: [{ what: "Name, contact details, business name and GSTIN", why: `Moved to the locked archive for ${rules.archiveDays} days. Then erased by itself.` }, ...plan.retain] } : plan;
+  }
+
+  /** A sign-in that is used again after the deletion belongs to a new account: a person has to look at it. */
+  const usedAgain = async (r: DeletionRequest) => (r.audience === "vendor" ? deps.vendorAccounts!.known(signInId(r)) : (await deps.properties.find({ createdBy: r.customerId }, { limit: 1 })).length > 0);
+  const nextStepOf = (r: DeletionRequest) => (r.signInRemovedAt ? "Nothing. The sign-in account is removed too." : `Delete the sign-in account in Keycloak (realm ${signInRealm(r)}, user id ${signInId(r)}).`);
+
+  /** Removes the sign-in through Keycloak. Null: that realm is not connected. Throws when Keycloak did not do it. */
+  async function removeSignIn(id: string, by: string): Promise<DeletionRequest | null> {
+    const stored = await deps.requests.get(id), remover = stored && deps.signIns?.[stored.data.audience ?? "customer"];
+    if (!stored || !remover) return null;
+    if (await usedAgain(stored.data)) throw conflict("This sign-in was used for a new account after the deletion. Check it in Keycloak.");
+    await remover.remove(signInId(stored.data));
+    return (await deps.requests.save(id, { ...stored.data, signInRemovedAt: new Date().toISOString(), signInRemovedBy: by }, stored.version)).data;
+  }
+
+  /** The deletion is done either way; what fails here is tried again later. */
+  const removeSignInLater = (id: string) => removeSignIn(id, "Automatic").catch((error: unknown) => {
+    if (process.env.NODE_ENV !== "test") console.error(JSON.stringify({ level: "error", msg: "sign-in not removed after a deletion; will retry", requestId: id, error: String(error) }));
+    return null;
+  });
+
+  async function retrySignIns(): Promise<void> {
+    for (const r of await findEvery(deps.requests, { status: "COMPLETED" })) if (!r.data.signInRemovedAt && deps.signIns?.[r.data.audience ?? "customer"]) await removeSignInLater(r.id);
+  }
+
   /**
    * Carries out the deletion. Safe to run again after a partial failure: everything already anonymised no longer
    * matches the customer, and the request stays RECEIVED until every step has succeeded.
@@ -157,8 +196,12 @@ export function privacyRouter(deps: PrivacyDeps) {
     if (!stored) throw notFound(`Deletion request ${id}`);
     if (stored.data.status !== "RECEIVED") throw conflict(`This request is already ${stored.data.status.toLowerCase()}.`);
     const customerId = stored.data.customerId;
-    const plan = await planFor(customerId);
+    const plan = await planOf(stored.data);
     if (plan.holds.length) throw new ProblemError(409, "deletion-on-hold", "Deletion must wait", plan.holds.join(" "), plan.holds.map((message) => ({ field: "holds", code: "open", message })));
+    if (stored.data.audience === "vendor") {
+      await deps.vendorAccounts!.erase(signInId(stored.data), id, deps.accounts?.rules ?? null);
+      return finish(stored, "Deleted vendor", plan.counts, by, correlationId);
+    }
     await deps.accounts?.lockAway(id, customerId);
 
     const propertyIds = await ownPropertyIds(customerId);
@@ -209,10 +252,14 @@ export function privacyRouter(deps: PrivacyDeps) {
       }
     }
 
-    const next: DeletionRequest = { ...stored.data, customerName: "Deleted customer", status: "COMPLETED", closedAt: new Date().toISOString(), closedBy: by, outcome: plan.counts };
-    await deps.requests.save(id, next, stored.version, [newEvent("CustomerDataDeleted", "privacy", id, { requestId: id, ...plan.counts }, correlationId)]);
-    await deps.accounts?.markDeleted(customerId);
-    return next;
+    return finish(stored, "Deleted customer", plan.counts, by, correlationId);
+  }
+
+  async function finish(stored: Stored<DeletionRequest>, customerName: string, outcome: DeletionOutcome, by: string, correlationId: string | null): Promise<DeletionRequest> {
+    const id = stored.id, next: DeletionRequest = { ...stored.data, customerName, status: "COMPLETED", closedAt: new Date().toISOString(), closedBy: by, outcome };
+    await deps.requests.save(id, next, stored.version, [newEvent("CustomerDataDeleted", "privacy", id, { requestId: id, ...outcome }, correlationId)]);
+    await deps.accounts?.markDeleted(stored.data.customerId);
+    return (await removeSignInLater(id)) ?? next;
   }
   deps.accounts?.connect({ holds: async (customerId) => (await planFor(customerId)).holds, erase: carryOut });
 
@@ -283,30 +330,44 @@ export function privacyRouter(deps: PrivacyDeps) {
     });
   });
 
-  router.post("/v1/me/deletion-request", requireRole("customer"), async (req, res) => {
-    const actor = res.locals.actor as Actor;
-    const body = parse(deletionSchema, req.body);
-    const problem = deletionRequestProblem((await deps.requests.find({ customerId: actor.id })).map((r) => r.data), actor.id);
-    if (problem) throw conflict(problem);
-    const request: DeletionRequest = {
-      id: `DEL-${randomUUID().slice(0, 8).toUpperCase()}`, customerId: actor.id, customerName: actor.name, reason: body.reason ?? "", status: "RECEIVED",
-      requestedAt: new Date().toISOString(), closedAt: null, closedBy: null, outcome: null,
-    };
-    await deps.requests.save(request.id, request, 0, [newEvent("DeletionRequested", "privacy", request.id, { requestId: request.id }, res.locals.correlationId)]);
-    // The request counts, not the message about it.
-    await deps.accounts?.askedForDeletion({ id: actor.id, name: actor.name, email: actor.email ?? null }).catch((error: unknown) => console.error(JSON.stringify({ level: "error", msg: "deletion message not queued", error: String(error) })));
-    auditDetail(res, { action: "Account deletion requested", entityType: "deletion-request", entityId: request.id });
-    res.status(201).json(request);
-  });
+  /** Asking for deletion and taking it back is the same for customers and vendors. */
+  for (const audience of ["customer", "vendor"] as const) {
+    if (audience === "vendor" && !deps.vendorAccounts) continue;
+    const path = audience === "vendor" ? "/v1/partner/me/deletion-request" : "/v1/me/deletion-request";
 
-  router.post("/v1/me/deletion-request/cancel", requireRole("customer"), async (_req, res) => {
-    const actor = res.locals.actor as Actor;
-    const [open] = await deps.requests.find({ customerId: actor.id, status: "RECEIVED" });
-    if (!open) throw notFound("Open deletion request");
-    const next: DeletionRequest = { ...open.data, status: "CANCELLED", closedAt: new Date().toISOString(), closedBy: "Customer" };
-    await deps.requests.save(open.id, next, open.version);
-    auditDetail(res, { action: "Account deletion request cancelled by the customer", entityType: "deletion-request", entityId: open.id });
-    res.json(next);
+    router.post(path, requireRole(audience), async (req, res) => {
+      const actor = res.locals.actor as Actor, customerId = accountKey(audience, actor.id);
+      const body = parse(deletionSchema, req.body);
+      const problem = deletionRequestProblem((await deps.requests.find({ customerId })).map((r) => r.data), customerId);
+      if (problem) throw conflict(problem);
+      const request: DeletionRequest = {
+        id: `DEL-${randomUUID().slice(0, 8).toUpperCase()}`, customerId, customerName: actor.name, reason: body.reason ?? "", status: "RECEIVED",
+        requestedAt: new Date().toISOString(), closedAt: null, closedBy: null, outcome: null, ...(audience === "vendor" ? { audience } : {}),
+      };
+      await deps.requests.save(request.id, request, 0, [newEvent("DeletionRequested", "privacy", request.id, { requestId: request.id }, res.locals.correlationId)]);
+      // The request counts, not the message about it.
+      await deps.accounts?.askedForDeletion({ id: customerId, audience, name: actor.name, email: actor.email ?? null }).catch((error: unknown) => console.error(JSON.stringify({ level: "error", msg: "deletion message not queued", error: String(error) })));
+      auditDetail(res, { action: "Account deletion requested", entityType: "deletion-request", entityId: request.id });
+      res.status(201).json(request);
+    });
+
+    router.post(`${path}/cancel`, requireRole(audience), async (_req, res) => {
+      const actor = res.locals.actor as Actor;
+      const [open] = await deps.requests.find({ customerId: accountKey(audience, actor.id), status: "RECEIVED" });
+      if (!open) throw notFound("Open deletion request");
+      const next: DeletionRequest = { ...open.data, status: "CANCELLED", closedAt: new Date().toISOString(), closedBy: audience === "vendor" ? "Vendor" : "Customer" };
+      await deps.requests.save(open.id, next, open.version);
+      auditDetail(res, { action: `Account deletion request cancelled by the ${audience}`, entityType: "deletion-request", entityId: open.id });
+      res.json(next);
+    });
+  }
+
+  /** What a deletion would do, and the vendor's latest request. */
+  router.get("/v1/partner/me/privacy", requireRole("vendor"), async (_req, res) => {
+    if (!deps.vendorAccounts) throw notFound("Vendor accounts");
+    const actor = res.locals.actor as Actor, customerId = accountKey("vendor", actor.id);
+    const [requests, { holds, erase, retain }] = await Promise.all([deps.requests.find({ customerId }), planOf({ customerId, audience: "vendor" } as DeletionRequest)]);
+    res.json({ deletionRequest: requests.map((r) => r.data).sort((a, b) => b.requestedAt.localeCompare(a.requestedAt))[0] ?? null, holds, erase, retain });
   });
 
   /* ---------- staff ---------- */
@@ -321,14 +382,32 @@ export function privacyRouter(deps: PrivacyDeps) {
   router.get("/v1/admin/privacy/requests/:requestId", staff, async (req, res) => {
     const stored = await deps.requests.get(param(req, "requestId"));
     if (!stored) throw notFound(`Deletion request ${param(req, "requestId")}`);
-    res.json({ request: stored.data, plan: stored.data.status === "RECEIVED" ? await planFor(stored.data.customerId) : null });
+    res.json({ request: stored.data, plan: stored.data.status === "RECEIVED" ? await planOf(stored.data) : null });
   });
 
   router.post("/v1/admin/privacy/requests/:requestId/complete", staff, async (req, res) => {
     const id = param(req, "requestId"), next = await carryOut(id, (res.locals.actor as Actor).name, res.locals.correlationId as string);
-    auditDetail(res, { action: "Customer data deleted", entityType: "deletion-request", entityId: id, after: next.outcome });
-    res.json({ request: next, nextStep: `Delete the sign-in account in Keycloak (realm pi-customers, user id ${next.customerId}).` });
+    auditDetail(res, { action: next.audience === "vendor" ? "Vendor data deleted" : "Customer data deleted", entityType: "deletion-request", entityId: id, after: next.outcome });
+    res.json({ request: next, nextStep: nextStepOf(next) });
   });
 
-  return router;
+  /** Tries again to remove the sign-in; where Keycloak is not connected, records that a person removed it by hand. */
+  router.post("/v1/admin/privacy/requests/:requestId/sign-in-removed", staff, async (req, res) => {
+    const id = param(req, "requestId"), by = (res.locals.actor as Actor).name, stored = await deps.requests.get(id);
+    if (!stored) throw notFound(`Deletion request ${id}`);
+    if (stored.data.status !== "COMPLETED") throw conflict("Carry out the deletion first.");
+    if (stored.data.signInRemovedAt) throw conflict("The sign-in is already removed.");
+    let next: DeletionRequest | null;
+    try {
+      next = await removeSignIn(id, by);
+    } catch (e) {
+      if (e instanceof KeycloakAdminError) throw new ProblemError(502, "identity-provider", "The sign-in service did not remove it", e.message);
+      throw e;
+    }
+    next ??= (await deps.requests.save(id, { ...stored.data, signInRemovedAt: new Date().toISOString(), signInRemovedBy: `${by}, by hand` }, stored.version)).data;
+    auditDetail(res, { action: "Sign-in removed after a deletion", entityType: "deletion-request", entityId: id });
+    res.json({ request: next, nextStep: nextStepOf(next) });
+  });
+
+  return { router, retrySignIns };
 }

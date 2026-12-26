@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { VENDOR_DOCUMENT_KINDS, type VendorDocumentKind } from "@pi/domain/vendors";
+import DeleteAccount from "@/components/delete-account";
 import ProfileForm from "@/components/profile-form";
 import Registered from "@/components/registered";
 import Shell from "@/components/shell";
@@ -117,6 +118,7 @@ export default function Profile() {
                 </div>
               )}
             </section>
+            <DeleteAccount />
           </>
         )}
       </Registered>
