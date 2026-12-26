@@ -557,6 +557,7 @@ jobs:
             echo "== $dir"
             kubectl kustomize "devops/kubernetes/$dir" > "/tmp/k8s-${dir//\//-}.yaml"
             docker run --rm -i ghcr.io/yannh/kubeconform:v0.6.7-alpine -strict -summary - < "/tmp/k8s-${dir//\//-}.yaml"
+            ruby .github/ci/k8s-selectors.rb "/tmp/k8s-${dir//\//-}.yaml"
           done
           # Everything has its namespace; the Studio is open in production and closed without its component.
           ruby -ryaml -e '

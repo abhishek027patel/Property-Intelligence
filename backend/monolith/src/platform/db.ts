@@ -29,6 +29,9 @@ export async function migrate(pool: pg.Pool, area: string, root = new URL("../..
   const applied: string[] = [];
   const client = await pool.connect();
   try {
+    // The limit for requests must not end a long change, or the wait for another copy that is making one: it would fail
+    // the same way at every start.
+    await client.query("set statement_timeout = 0");
     await client.query("select pg_advisory_lock($1)", [MIGRATION_LOCK]);
     await client.query("create schema if not exists platform");
     await client.query("create table if not exists platform.schema_migrations (name text primary key, applied_at timestamptz not null default now())");
@@ -50,7 +53,7 @@ export async function migrate(pool: pg.Pool, area: string, root = new URL("../..
     }
   } finally {
     await client.query("select pg_advisory_unlock($1)", [MIGRATION_LOCK]).catch(() => undefined);
-    client.release();
+    client.release(true); // not back to the pool: it has no time limit
   }
   return applied;
 }

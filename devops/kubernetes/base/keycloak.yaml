@@ -26,18 +26,18 @@ kind: Deployment
 metadata:
   name: keycloak-customers
   labels:
-    app.kubernetes.io/name: keycloak-customers-customers
+    app.kubernetes.io/name: keycloak-customers
     app.kubernetes.io/part-of: property-intelligence
     app.kubernetes.io/component: identity
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: keycloak-customers-customers
+      app.kubernetes.io/name: keycloak-customers
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: keycloak-customers-customers
+        app.kubernetes.io/name: keycloak-customers
         app.kubernetes.io/part-of: property-intelligence
         app.kubernetes.io/component: identity
     spec:
@@ -87,10 +87,10 @@ kind: Service
 metadata:
   name: keycloak-customers
   labels:
-    app.kubernetes.io/name: keycloak-customers-customers
+    app.kubernetes.io/name: keycloak-customers
 spec:
   selector:
-    app.kubernetes.io/name: keycloak-customers-customers
+    app.kubernetes.io/name: keycloak-customers
   ports:
     - name: http
       port: 8080
@@ -113,18 +113,18 @@ kind: Deployment
 metadata:
   name: keycloak-staff
   labels:
-    app.kubernetes.io/name: keycloak-staff-staff
+    app.kubernetes.io/name: keycloak-staff
     app.kubernetes.io/part-of: property-intelligence
     app.kubernetes.io/component: identity
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: keycloak-staff-staff
+      app.kubernetes.io/name: keycloak-staff
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: keycloak-staff-staff
+        app.kubernetes.io/name: keycloak-staff
         app.kubernetes.io/part-of: property-intelligence
         app.kubernetes.io/component: identity
     spec:
@@ -174,10 +174,10 @@ kind: Service
 metadata:
   name: keycloak-staff
   labels:
-    app.kubernetes.io/name: keycloak-staff-staff
+    app.kubernetes.io/name: keycloak-staff
 spec:
   selector:
-    app.kubernetes.io/name: keycloak-staff-staff
+    app.kubernetes.io/name: keycloak-staff
   ports:
     - name: http
       port: 8080
@@ -210,18 +210,18 @@ kind: Deployment
 metadata:
   name: keycloak-partners
   labels:
-    app.kubernetes.io/name: keycloak-partners-staff
+    app.kubernetes.io/name: keycloak-partners
     app.kubernetes.io/part-of: property-intelligence
     app.kubernetes.io/component: identity
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: keycloak-partners-staff
+      app.kubernetes.io/name: keycloak-partners
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: keycloak-partners-staff
+        app.kubernetes.io/name: keycloak-partners
         app.kubernetes.io/part-of: property-intelligence
         app.kubernetes.io/component: identity
     spec:
@@ -271,10 +271,10 @@ kind: Service
 metadata:
   name: keycloak-partners
   labels:
-    app.kubernetes.io/name: keycloak-partners-staff
+    app.kubernetes.io/name: keycloak-partners
 spec:
   selector:
-    app.kubernetes.io/name: keycloak-partners-staff
+    app.kubernetes.io/name: keycloak-partners
   ports:
     - name: http
       port: 8080
