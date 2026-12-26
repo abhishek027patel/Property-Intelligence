@@ -27,6 +27,7 @@
     "node:notification-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/notification-service/**"],
     "node:design-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/design-service/**"],
     "node:account-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/account-service/**"],
+    "node:data-move": ["@js", "@domain", "backend/monolith/migrations/**", "backend/microservices/data-move/**"],
     "dotnet:gateway": ["@redis", "backend/microservices/gateway/**", "backend/microservices/gateway-tests/**"],
     "compare": ["@domain", "@fixtures", "backend/microservices/**", "backend/monolith/**", "backend/contracts/**"],
     "kong": ["@domain", "@fixtures", "backend/microservices/**", "backend/contracts/**"],
