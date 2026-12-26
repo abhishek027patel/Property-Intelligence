@@ -180,6 +180,8 @@ export type Integrations = {
   scanner?: MalwareScanner;
   payments: PaymentGateway;
   notifier: Notifier;
+  /** E-mail alone, for messages that must arrive: it throws when one could not be sent. Null: no provider. */
+  email?: Notifier | null;
   /** Staff accounts (Admin · Staff); optional so tests that do not use it need not build one. */
   staff?: StaffDirectory;
   /** Push to the mobile apps; optional for the same reason. */
@@ -209,6 +211,7 @@ export function createIntegrations(config: Config): Integrations {
     storage: createStorage(config, http),
     payments: createPayments(config, http),
     notifier: createNotifier(config, http),
+    email: createEmail(config, http),
     staff: createStaffDirectory(config, http),
     push: config.push?.provider === "expo" ? new ExpoPushSender({ accessToken: config.push.accessToken, fetch: http("Phone notifications") }) : new LogPushSender(),
   };
@@ -241,10 +244,16 @@ function createPayments(config: Config, http: Http): PaymentGateway {
   return new NotConfiguredPayments();
 }
 
+function createEmail(config: Config, http: Http): Notifier | null {
+  const { provider, apiKey, from } = config.notifications.email;
+  return provider && apiKey && from ? new EmailNotifier(provider, { apiKey, from, fetch: http("Email") }) : null;
+}
+
 function createNotifier(config: Config, http: Http): Notifier {
   const n = config.notifications;
   const targets: Notifier[] = [];
-  if (n.email.provider && n.email.apiKey && n.email.from) targets.push(new EmailNotifier(n.email.provider, { apiKey: n.email.apiKey, from: n.email.from, fetch: http("Email") }));
+  const email = createEmail(config, http);
+  if (email) targets.push(email);
   if (n.whatsapp.provider === "whatsapp-cloud" && n.whatsapp.token && n.whatsapp.phoneNumberId) {
     targets.push(new WhatsAppCloudNotifier({ token: n.whatsapp.token, phoneNumberId: n.whatsapp.phoneNumberId, apiVersion: n.whatsapp.apiVersion ?? undefined, language: n.whatsapp.language ?? undefined, fetch: http("WhatsApp") }));
   }

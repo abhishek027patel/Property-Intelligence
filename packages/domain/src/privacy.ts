@@ -127,6 +127,8 @@ export type DeletionRequest = {
   closedAt: string | null;
   closedBy: string | null;
   outcome: DeletionOutcome | null;
+  /** Made by the platform because nobody used the account (accounts.ts), not asked for. */
+  source?: "INACTIVITY";
 };
 
 export type DeletionInput = {

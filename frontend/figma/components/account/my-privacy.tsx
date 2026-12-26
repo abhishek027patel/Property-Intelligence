@@ -114,11 +114,15 @@ export default function MyPrivacyPage() {
                 <p className="acct-muted">Your earlier deletion request was completed.</p>
               ) : (
                 <>
-                  <p className="acct-muted">
+                  {data.kept ? <p className="acct-muted">
+                    We delete your uploaded documents, designs and photos, and remove your name from bookings and help requests. Your name, contact details and
+                    address go into a locked archive for {data.kept.archiveDays} days and are then erased. Bills and payments are kept with your name for {data.kept.billingYears} financial
+                    years, as the law asks. A property&apos;s inspection report stays without your name. If an inspection or dispute is still in progress, we finish it first.
+                  </p> : <p className="acct-muted">
                     We delete your uploaded documents and contact details, and remove your name from bookings and help requests. Records we must keep, such as
                     payments, stay without your name. A property&apos;s inspection report describes the building and stays without any link to you. If an
                     inspection or dispute is still in progress, we finish it first.
-                  </p>
+                  </p>}
                   <label>
                     Reason (optional)
                     <textarea rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />

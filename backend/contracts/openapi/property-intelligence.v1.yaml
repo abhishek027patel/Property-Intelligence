@@ -792,6 +792,12 @@ paths:
     post: { tags: [Privacy], summary: "Request deletion of the account and personal data", operationId: requestDeletion, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "201": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/me/deletion-request/cancel:
     post: { tags: [Privacy], summary: "Cancel an open deletion request", operationId: cancelDeletion, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/accounts:
+    get: { tags: [Privacy], summary: "Unused accounts: those that need attention, or the deactivated ones (show=deactivated); enabled is false while the rules are switched off (privacy.manage)", operationId: listAccounts, parameters: [{ $ref: "#/components/parameters/PageLimit" }, { $ref: "#/components/parameters/PageCursor" }, { name: show, in: query, schema: { type: string, enum: [attention, deactivated] } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/privacy/archive:
+    get: { tags: [Privacy], summary: "The locked archive of deleted customers, without personal details (privacy.archive)", operationId: listArchive, parameters: [{ $ref: "#/components/parameters/PageLimit" }, { $ref: "#/components/parameters/PageCursor" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/privacy/archive/{archiveId}/open:
+    post: { tags: [Privacy], summary: "Open one archived customer; the reason is required and every view is recorded (privacy.archive)", operationId: openArchive, parameters: [{ name: archiveId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/privacy/requests:
     get: { tags: [Privacy], summary: "Deletion requests (privacy.manage)", operationId: listDeletionRequests, parameters: [{ $ref: "#/components/parameters/PageLimit" }, { $ref: "#/components/parameters/PageCursor" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/privacy/requests/{requestId}:

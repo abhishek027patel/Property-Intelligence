@@ -176,6 +176,8 @@ services:
       OIDC_PARTNER_INTERNAL_URL: http://keycloak-partners:8080
       CORS_ORIGINS: http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003,http://localhost:3004
       STUDIO_ENABLED: ${STUDIO_ENABLED:-false}
+      # Unused accounts: warned, deactivated, deleted (packages/domain/src/accounts.ts). Needs an e-mail provider.
+      ACCOUNT_LIFECYCLE_ENABLED: ${ACCOUNT_LIFECYCLE_ENABLED:-false}
       # File storage — your choice: local (this server's disk, default) or s3 (any S3-compatible cloud bucket).
       OBJECT_STORAGE_PROVIDER: ${OBJECT_STORAGE_PROVIDER:-local}
       PUBLIC_API_URL: http://localhost:8080
