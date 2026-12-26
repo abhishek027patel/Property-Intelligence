@@ -22,6 +22,10 @@ services:
       retries: 20
     ports: ["5433:5432"]
 
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-ttl"]
+
   redpanda:
     image: docker.redpanda.com/redpandadata/redpanda:v24.2.7
     command:
@@ -52,7 +56,7 @@ services:
       - ./gateway-kong/kong.yml:/kong/kong.yml:ro
     ports: ["8000:8000"]
     extra_hosts: ["host.docker.internal:host-gateway"]
-    depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service, notification-service, design-service, account-service]
+    depends_on: [redis, property-service, inspection-service, document-service, evidence-service, ai-service, notification-service, design-service, account-service]
 
   gateway:
     build: { context: gateway }
@@ -60,6 +64,8 @@ services:
       AUTH_MODE: dev-header
       # The audit log, used once the platform group is live (Npgsql connection string). Development password.
       AUDIT_DATABASE_URL: Host=postgres;Database=audit;Username=pi;Password=pi
+      # Request counters shared by every copy of the gateway (ADR-007). Without it each copy counts by itself.
+      REDIS_URL: redis://redis:6379
       ReverseProxy__Clusters__property__Destinations__d1__Address: http://property-service:8081
       ReverseProxy__Clusters__inspection__Destinations__d1__Address: http://inspection-service:8082
       ReverseProxy__Clusters__documents__Destinations__d1__Address: http://document-service:8083

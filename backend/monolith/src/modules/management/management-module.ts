@@ -8,10 +8,12 @@ import type { Config } from "../../config.ts";
 import { parse, requirePermission, type Actor } from "../../http/middleware.ts";
 import { ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
+import type { Cache } from "../../platform/cache.ts";
 import type { Integrations, Service } from "../../platform/integrations.ts";
 import { findEvery, type AggregateStore } from "../../platform/store.ts";
 import type { PaymentRecord } from "../payments/payments-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
+import { SITE_CACHE } from "../site/site-module.ts";
 
 /** W3 management (SSOT 140.5): analytics, AI usage and cost, settings, integrations status. */
 
@@ -21,6 +23,7 @@ type Deps = {
   config: Config;
   integrations: Integrations;
   settings: AggregateStore<PlatformSettings>;
+  cache: Cache;
   properties: AggregateStore<PropertyRecord>;
   jobs: AggregateStore<OpsJob>;
   payments: AggregateStore<PaymentRecord>;
@@ -116,6 +119,7 @@ export function managementRouter(deps: Deps) {
     const problems = settingsProblems(next);
     if (problems.length) throw new ProblemError(422, "invalid-settings", "Settings are not valid", problems[0], problems.map((message) => ({ field: "settings", code: "invalid", message })));
     const saved = await deps.settings.save(SETTINGS_ID, next, current.version);
+    await deps.cache.drop(SITE_CACHE);
     auditDetail(res, { action: "Platform settings changed", entityType: "settings", entityId: SETTINGS_ID, before: { products: current.data.products, aiPrices: current.data.aiPrices.length }, after: { products: next.products, aiPrices: next.aiPrices.length } });
     res.setHeader("etag", `"${saved.version}"`);
     res.json(saved.data);

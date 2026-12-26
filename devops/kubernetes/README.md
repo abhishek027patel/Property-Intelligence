@@ -51,6 +51,10 @@ for aud in customers staff partners; do
     --from-literal=KC_BOOTSTRAP_ADMIN_USERNAME=admin --from-literal=KC_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -base64 24)"
 done
 kubectl -n property-intelligence create secret generic pi-web-secrets --from-literal=BFF_SESSION_SECRET="$(openssl rand -hex 32)"
+# Redis (sessions, request counters, cache; ADR-007): one login per app. Add REDIS_PASSWORD_STUDIO when the Studio opens.
+kubectl -n property-intelligence create secret generic pi-redis-secrets \
+  --from-literal=REDIS_PASSWORD_API="$(openssl rand -hex 32)" --from-literal=REDIS_PASSWORD_CUSTOMERS="$(openssl rand -hex 32)" \
+  --from-literal=REDIS_PASSWORD_WORKFORCE="$(openssl rand -hex 32)" --from-literal=REDIS_PASSWORD_PARTNERS="$(openssl rand -hex 32)"
 kubectl -n property-intelligence create configmap pi-keycloak-customers-realm --from-file=devops/keycloak/pi-customers-realm.json
 kubectl -n property-intelligence create configmap pi-keycloak-staff-realm --from-file=devops/keycloak/pi-staff-realm.json
 kubectl -n property-intelligence create configmap pi-keycloak-partners-realm --from-file=devops/keycloak/pi-partners-realm.json

@@ -7,7 +7,8 @@ import { checkGlb, MODEL_LIMITS, MODEL_QUALITIES, modelProblems, type ModelQuali
 import { param, parse, requirePermission, requireRole, type Actor } from "../../http/middleware.ts";
 import { notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
-import { newEvent } from "../../platform/events.ts";
+import { noCache, type Cache } from "../../platform/cache.ts";
+import { newEvent, type DomainEvent } from "../../platform/events.ts";
 import type { MalwareScanner } from "../../platform/malware.ts";
 import { scanFile } from "../../platform/upload-check.ts";
 import type { ObjectStorage } from "../../platform/integrations.ts";
@@ -45,9 +46,16 @@ export const shownProducts = (store: AggregateStore<Product>, now: () => Date = 
  * audit log and nothing is deleted. Customers of the Design Studio find published products by size, colour and price;
  * while the Studio is off, that route answers 404.
  */
-export function catalogRouter(deps: { products: AggregateStore<Product>; storage: ObjectStorage; scanner: MalwareScanner; studio: boolean; now?: () => Date }) {
+export function catalogRouter(deps: { products: AggregateStore<Product>; cache?: Cache; storage: ObjectStorage; scanner: MalwareScanner; studio: boolean; now?: () => Date }) {
   const router = Router(), now = deps.now ?? (() => new Date());
   const today = () => now().toISOString().slice(0, 10);
+  const cache = deps.cache ?? noCache, publishedKey = (type: string) => `catalog:${type}`;
+  /** Every change goes through here, so the kept list of its kind (and the list of all) is read again. */
+  const save = async (id: string, next: Product, version: number, events: DomainEvent[], was?: Product) => {
+    const saved = await deps.products.save(id, next, version, events);
+    await cache.drop(...[...new Set(["all", next.type, was?.type ?? next.type])].map(publishedKey));
+    return saved;
+  };
   const view = (s: Stored<Product>) => ({ ...s.data, version: s.version, missing: publishProblems(s.data, today()) });
   const refuse = (problems: string[]) => { throw new ProblemError(422, "invalid-product", "The product is not complete", problems.join(" "), problems.map((message) => ({ field: "product", code: "invalid", message }))); };
   const read = (body: unknown): ProductInput => {
@@ -94,7 +102,7 @@ export function catalogRouter(deps: { products: AggregateStore<Product>; storage
 
   router.post("/v1/admin/design-products", requirePermission("catalog.manage"), async (req, res) => {
     const actor = res.locals.actor as Actor, input = read(req.body), id = `PRD-${randomUUID().slice(0, 8).toUpperCase()}`, at = now().toISOString();
-    const saved = await deps.products.save(id, { ...input, id, status: "DRAFT", createdAt: at, createdBy: actor.name, updatedAt: at, updatedBy: actor.name, publishedAt: null, publishedBy: null, note: null }, 0, [newEvent("ProductAdded", "catalog", id, { type: input.type }, res.locals.correlationId)]);
+    const saved = await save(id, { ...input, id, status: "DRAFT", createdAt: at, createdBy: actor.name, updatedAt: at, updatedBy: actor.name, publishedAt: null, publishedBy: null, note: null }, 0, [newEvent("ProductAdded", "catalog", id, { type: input.type }, res.locals.correlationId)]);
     auditDetail(res, { action: "Product added to the catalogue", entityType: "product", entityId: id, after: { name: input.name, type: input.type, rights: input.rights.basis } });
     res.status(201).setHeader("etag", `"${saved.version}"`).json(view(saved));
   });
@@ -105,7 +113,7 @@ export function catalogRouter(deps: { products: AggregateStore<Product>; storage
     const next = editProduct(was.data, read(req.body), { name: actor.name, at: now().toISOString() });
     // A published product goes back to be checked, except for prices and the seller; those must keep it publishable.
     if (next.status === "PUBLISHED") { const missing = publishProblems(next, today()); if (missing.length) refuse(missing); }
-    const saved = await deps.products.save(id, next, was.version, [newEvent("ProductChanged", "catalog", id, { status: next.status }, res.locals.correlationId)]);
+    const saved = await save(id, next, was.version, [newEvent("ProductChanged", "catalog", id, { status: next.status }, res.locals.correlationId)], was.data);
     const facts = (p: Product) => ({ name: p.name, brand: p.brand, size: `${p.width}x${p.depth}x${p.height}`, prices: p.prices.length, rights: p.rights.basis, status: p.status });
     auditDetail(res, { action: next.status !== was.data.status ? "Product changed: to be checked again" : "Product changed", entityType: "product", entityId: id, before: facts(was.data), after: facts(next) });
     res.setHeader("etag", `"${saved.version}"`).json(view(saved));
@@ -116,7 +124,7 @@ export function catalogRouter(deps: { products: AggregateStore<Product>; storage
     if (!can(actor.roles, productMove(move).needs)) throw new ProblemError(403, "forbidden", "You do not have permission for this");
     const was = await current(id, req.header("if-match")), moved = moveProduct(was.data, move, { name: actor.name, at: now().toISOString(), note: body.note });
     if ("problems" in moved) return refuse(moved.problems);
-    const saved = await deps.products.save(id, moved.product, was.version, [newEvent(move === "PUBLISH" ? "ProductPublished" : move === "RETIRE" ? "ProductRetired" : "ProductChanged", "catalog", id, { status: moved.product.status }, res.locals.correlationId)]);
+    const saved = await save(id, moved.product, was.version, [newEvent(move === "PUBLISH" ? "ProductPublished" : move === "RETIRE" ? "ProductRetired" : "ProductChanged", "catalog", id, { status: moved.product.status }, res.locals.correlationId)], was.data);
     auditDetail(res, { action: { SUBMIT: "Product sent to be checked", PUBLISH: "Product published", RETURN: "Product sent back", RETIRE: "Product retired", REOPEN: "Product reopened" }[move], entityType: "product", entityId: id, before: { status: was.data.status }, after: { status: moved.product.status, note: moved.product.note } });
     res.setHeader("etag", `"${saved.version}"`).json(view(saved));
   });
@@ -141,7 +149,7 @@ export function catalogRouter(deps: { products: AggregateStore<Product>; storage
     const drop = (files: (ModelFile | undefined)[]) => Promise.allSettled(files.flatMap((f) => (f ? [deps.storage.delete(f.key)] : [])));
     if (!model || problems.length) { await drop([phone.file, full.file]); return refuse([...new Set(problems)]); }
     const next = withModel(was.data, model, { name: actor.name, at });
-    const saved = await deps.products.save(id, next, was.version, [newEvent("ProductChanged", "catalog", id, { status: next.status }, res.locals.correlationId)]);
+    const saved = await save(id, next, was.version, [newEvent("ProductChanged", "catalog", id, { status: next.status }, res.locals.correlationId)], was.data);
     if (was.data.model && was.data.model.full.key !== model.full.key) await drop([was.data.model.phone, was.data.model.full]);
     auditDetail(res, { action: next.status !== was.data.status ? "3D model added: to be checked again" : "3D model added", entityType: "product", entityId: id, after: { triangles: model.triangles, phoneBytes: model.phone.bytes, fullBytes: model.full.bytes, sha256: model.full.sha256 } });
     res.setHeader("etag", `"${saved.version}"`).json(view(saved));
@@ -150,7 +158,7 @@ export function catalogRouter(deps: { products: AggregateStore<Product>; storage
   router.delete("/v1/admin/design-products/:productId/model", requirePermission("catalog.manage"), async (req, res) => {
     const actor = res.locals.actor as Actor, id = param(req, "productId"), was = await current(id, req.header("if-match")), had = was.data.model;
     if (!had) throw notFound("Model file");
-    const next = withModel(was.data, null, { name: actor.name, at: now().toISOString() }), saved = await deps.products.save(id, next, was.version, [newEvent("ProductChanged", "catalog", id, { status: next.status }, res.locals.correlationId)]);
+    const next = withModel(was.data, null, { name: actor.name, at: now().toISOString() }), saved = await save(id, next, was.version, [newEvent("ProductChanged", "catalog", id, { status: next.status }, res.locals.correlationId)], was.data);
     await Promise.allSettled([deps.storage.delete(had.phone.key), deps.storage.delete(had.full.key)]);
     auditDetail(res, { action: "3D model removed", entityType: "product", entityId: id, before: { sha256: had.full.sha256 } });
     res.setHeader("etag", `"${saved.version}"`).json(view(saved));
@@ -175,9 +183,11 @@ export function catalogRouter(deps: { products: AggregateStore<Product>; storage
     await sendModel(res, found.data, qualityIn(param(req, "quality")), true);
   });
 
+  /** The same for every customer. What is shown, and at which price, is still worked out for each question. */
+  const published = (type?: string | null) => cache.through(publishedKey(type ?? "all"), 60, async () => (await findEvery(deps.products, { status: "PUBLISHED", ...(type ? { type } : {}) })).map((s) => s.data));
   router.get("/v1/design-products", studioOnly, requireRole("customer"), async (req, res) => {
     const q = parse(searchSchema, req.query) as ProductSearch;
-    const found = searchProducts((await findEvery(deps.products, { status: "PUBLISHED", ...(q.type ? { type: q.type } : {}) })).map((s) => s.data), q, today());
+    const found = searchProducts(await published(q.type), q, today());
     res.json({ products: found.slice(0, MOST_SHOWN), total: found.length });
   });
 

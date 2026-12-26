@@ -997,10 +997,24 @@ Decided by the owner on 26 Dec 2026 (the plan that was on hold in section 70). B
 - ✅ Staff app, Privacy requests: accounts that could not be warned or are held, deactivated accounts, the archive.
 - ✅ Logs stay as they are (owner's decision).
 
-- ✅ **The same in the microservices** (26 Dec 2026): `account-service` runs the monolith's accounts module, document-service keeps the requests and the vendors, the gateway says who used their account and takes the audit entries. All 199 operations are in a service.
+- ✅ **The same in the microservices** (26 Dec 2026): `account-service` runs the monolith's accounts module, document-service keeps the requests and the vendors, the gateway says who used their account and takes the audit entries. All 200 operations are in a service.
 
 - ✅ **Vendors can download their data** (partner portal, Business profile): profile, quotes, projects and the list of their files, without customers' contact details.
 
 Not done: with Kong instead of our gateway nobody says who used their account, so the rules must stay switched off there.
 
 👤 Before switching it on: an e-mail provider; a lawyer's answer on the periods, on names in the audit log and on addresses in reports; the privacy notice must say all this. Nightly backups keep erased data up to 35 days longer.
+
+## 76. Redis for sessions, request limits and caching — 26 Dec 2026
+
+Asked for by the owner; the SSOT recommends it. Decision and limits: ADR-007. Optional (`REDIS_URL`): without it everything works as before.
+
+- ✅ **Sign-in sessions of all five web apps** are kept in Redis, encrypted; the browser holds only a random id. Signing out ends the session at once in every copy of a website, and the copies share one token refresh. While Redis is away people are asked to try again; nobody is signed out.
+- ✅ **Request limits** are counted together by every copy of the API, and now also by every copy of the .NET gateway, which until now each counted by itself.
+- ✅ **Cache** for the public site settings and the published product list: 60 seconds, dropped on every change. Bookings always read their prices from the database.
+- ✅ **One login per app**: the partner portal cannot read a customer's session, the API can read none. Tested against a real Redis in CI.
+- ✅ Docker Compose and Kubernetes (`components/redis`, in the local and production overlays).
+
+Stays in PostgreSQL: records, idempotency keys, audit log, events, payments and the daily AI allowance.
+
+👤 For production: a managed Redis with a standby (or accept some seconds of "try again" when the one in the cluster restarts), and the `pi-redis-secrets` secret. Not measured yet: how much the cache saves; that belongs to the load test (step 7 of the microservices plan).

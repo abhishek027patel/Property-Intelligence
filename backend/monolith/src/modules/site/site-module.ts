@@ -2,6 +2,9 @@ import { Router } from "express";
 import { visibleAnnouncement } from "../../domain/site.ts";
 import type { PlatformSettings } from "../../domain/settings.ts";
 
+/** Only this route reads the kept copy: a booking and its price always read the settings themselves. */
+export const SITE_CACHE = "site-settings";
+
 /**
  * What every visitor's app needs before sign-in (SSOT 140.4 Admin): the announcement banner, which features are on,
  * the cities served and the products with their prices. No personal data; mounted before sign-in.

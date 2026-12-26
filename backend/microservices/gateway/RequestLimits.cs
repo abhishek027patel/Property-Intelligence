@@ -1,8 +1,9 @@
 // Request limits (SSOT 57), the same as the monolith's src/http/rate-limit.ts and the same table (RateLimits.cs,
 // generated from packages/domain/src/rate-limits.json): per client address before sign-in, per account after it.
-// Over a limit: 429 with Retry-After. Counters are in memory, per running copy of the gateway.
+// Over a limit: 429 with Retry-After. Counters are shared by every copy in Redis (REDIS_URL, ADR-007), else in memory.
 using System.Net;
 using Microsoft.AspNetCore.HttpOverrides;
+using StackExchange.Redis;
 
 namespace Gateway;
 
@@ -32,6 +33,85 @@ public sealed class FixedWindowCounter
     }
 }
 
+public interface IRequestCounter
+{
+    /// <summary>Counts one request; returns the seconds to wait when over the limit, or 0.</summary>
+    Task<int> HitAsync(string key, int limit, int windowSeconds);
+}
+
+/// <summary>For one copy of the gateway.</summary>
+public sealed class OwnCounter : IRequestCounter
+{
+    private readonly FixedWindowCounter counter = new();
+
+    public Task<int> HitAsync(string key, int limit, int windowSeconds) => Task.FromResult(counter.Hit(key, limit, windowSeconds, Environment.TickCount64));
+}
+
+/// <summary>
+/// The same counters as the monolith's RedisRateLimitStore: a key per window that ends by itself. When Redis does not
+/// answer, this copy counts by itself (never no limit), and says so once a minute at most.
+/// </summary>
+public sealed class RedisCounter(IConnectionMultiplexer redis, ILogger logger) : IRequestCounter
+{
+    private static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(500);
+    private readonly OwnCounter own = new();
+    private long lastWarning = long.MinValue;
+
+    public async Task<int> HitAsync(string key, int limit, int windowSeconds)
+    {
+        if (!redis.IsConnected) return await Alone(key, limit, windowSeconds, "not connected");
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var window = windowSeconds * 1000L;
+        var start = now / window * window;
+        try
+        {
+            var database = redis.GetDatabase();
+            RedisKey place = $"pi:limit:{key}:{start}";
+            // Sent together, so that a counter never stays without its end.
+            var counted = database.StringIncrementAsync(place);
+            var ends = database.KeyExpireAsync(place, TimeSpan.FromMilliseconds(window));
+            await Task.WhenAll(counted, ends).WaitAsync(Patience);
+            var count = await counted;
+            return count > limit ? (int)Math.Max(1, Math.Ceiling((start + window - now) / 1000.0)) : 0;
+        }
+        catch (Exception e) when (e is RedisException or TimeoutException)
+        {
+            return await Alone(key, limit, windowSeconds, e.Message);
+        }
+    }
+
+    private Task<int> Alone(string key, int limit, int windowSeconds, string why)
+    {
+        var now = Environment.TickCount64;
+        var last = Interlocked.Read(ref lastWarning);
+        if ((last == long.MinValue || now - last > 60_000) && Interlocked.CompareExchange(ref lastWarning, now, last) == last)
+            logger.LogWarning("Shared request limits unavailable; this copy counts by itself ({Why})", why);
+        return own.HitAsync(key, limit, windowSeconds);
+    }
+
+    /// <summary>The settings in a redis:// or rediss:// (encrypted) address, which this library does not read itself.</summary>
+    public static ConfigurationOptions Options(string url)
+    {
+        var address = new Uri(url);
+        var signIn = address.UserInfo.Split(':', 2);
+        var options = new ConfigurationOptions
+        {
+            // The gateway starts and works without Redis; the library goes on trying.
+            AbortOnConnectFail = false,
+            ConnectTimeout = 2000,
+            AsyncTimeout = 500,
+            TieBreaker = "",
+            ConfigurationChannel = "",
+            Ssl = address.Scheme == "rediss",
+            ClientName = "pi-gateway",
+        };
+        options.EndPoints.Add(address.Host, address.Port > 0 ? address.Port : 6379);
+        if (signIn[0].Length > 0) options.User = Uri.UnescapeDataString(signIn[0]);
+        if (signIn.Length > 1) options.Password = Uri.UnescapeDataString(signIn[1]);
+        return options;
+    }
+}
+
 public static class RequestLimits
 {
     private static string Wait(int seconds) => seconds < 90 ? $"{seconds} second{(seconds == 1 ? "" : "s")}"
@@ -42,9 +122,9 @@ public static class RequestLimits
         RateLimits.Rules.Where(r => r.Per == per && r.Methods.Contains(method) && r.Path.IsMatch(path)
             && (r.WhenQuery is null || !string.IsNullOrWhiteSpace(query[r.WhenQuery].ToString())));
 
-    private static async Task<bool> Check(HttpContext ctx, FixedWindowCounter counter, string key, int limit, int window, string what)
+    private static async Task<bool> Check(HttpContext ctx, IRequestCounter counter, string key, int limit, int window, string what)
     {
-        var seconds = counter.Hit(key, limit, window, Environment.TickCount64);
+        var seconds = await counter.HitAsync(key, limit, window);
         if (seconds == 0) return true;
         ctx.Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
         await Results.Problem(statusCode: 429, title: "Too many requests", detail: $"{what}: too many in a short time. Try again in {Wait(seconds)}.",
@@ -55,7 +135,7 @@ public static class RequestLimits
     private static bool Limited(string path) => path.StartsWith("/v1/", StringComparison.Ordinal) && !path.StartsWith("/v1/payments/webhooks/", StringComparison.Ordinal);
 
     /// <summary>Before sign-in: by client address (the real one, through trusted proxies only). Webhooks and health checks are not limited.</summary>
-    public static IApplicationBuilder UseAddressLimits(this IApplicationBuilder app, FixedWindowCounter counter) =>
+    public static IApplicationBuilder UseAddressLimits(this IApplicationBuilder app, IRequestCounter counter) =>
         app.Use(async (HttpContext ctx, RequestDelegate next) =>
         {
             var path = ctx.Request.Path.Value ?? "";
@@ -70,7 +150,7 @@ public static class RequestLimits
         });
 
     /// <summary>After sign-in: by account, so people behind one address (an office, a mobile network) do not share a limit.</summary>
-    public static IApplicationBuilder UseAccountLimits(this IApplicationBuilder app, FixedWindowCounter counter, Func<string, bool> isPublic) =>
+    public static IApplicationBuilder UseAccountLimits(this IApplicationBuilder app, IRequestCounter counter, Func<string, bool> isPublic) =>
         app.Use(async (HttpContext ctx, RequestDelegate next) =>
         {
             var path = ctx.Request.Path.Value ?? "";

@@ -1,0 +1,58 @@
+# Redis (ADR-007): sign-in sessions, request counters, cache. Each app gets its own login; needs the pi-redis-secrets secret.
+# With the Studio open, list this component after components/studio, so that its website gets its login too.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources: [redis.yaml]
+configMapGenerator:
+  - { name: pi-redis-start, files: [start.sh] }
+patches:
+  - target: { kind: ConfigMap, name: pi-api-config }
+    patch: |-
+      - { op: replace, path: /data/RATE_LIMIT_STORE, value: redis }
+  - target: { kind: Deployment, name: backend-api }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - { name: REDIS_PASSWORD, valueFrom: { secretKeyRef: { name: pi-redis-secrets, key: REDIS_PASSWORD_API } } }
+          - { name: REDIS_URL, value: "redis://api:$(REDIS_PASSWORD)@redis:6379" }
+  - target: { kind: Deployment, name: frontend-figma }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: REDIS_PASSWORD, valueFrom: { secretKeyRef: { name: pi-redis-secrets, key: REDIS_PASSWORD_CUSTOMERS } } }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: REDIS_URL, value: "redis://customers:$(REDIS_PASSWORD)@redis:6379" }
+  - target: { kind: Deployment, name: frontend-v0 }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: REDIS_PASSWORD, valueFrom: { secretKeyRef: { name: pi-redis-secrets, key: REDIS_PASSWORD_CUSTOMERS } } }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: REDIS_URL, value: "redis://customers:$(REDIS_PASSWORD)@redis:6379" }
+  - target: { kind: Deployment, name: frontend-workforce }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: REDIS_PASSWORD, valueFrom: { secretKeyRef: { name: pi-redis-secrets, key: REDIS_PASSWORD_WORKFORCE } } }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: REDIS_URL, value: "redis://workforce:$(REDIS_PASSWORD)@redis:6379" }
+  - target: { kind: Deployment, name: frontend-partners }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: REDIS_PASSWORD, valueFrom: { secretKeyRef: { name: pi-redis-secrets, key: REDIS_PASSWORD_PARTNERS } } }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: REDIS_URL, value: "redis://partners:$(REDIS_PASSWORD)@redis:6379" }
+  - target: { kind: Deployment, name: frontend-studio }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: REDIS_PASSWORD, valueFrom: { secretKeyRef: { name: pi-redis-secrets, key: REDIS_PASSWORD_STUDIO } } }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: REDIS_URL, value: "redis://studio:$(REDIS_PASSWORD)@redis:6379" }

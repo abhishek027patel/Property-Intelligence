@@ -4,6 +4,7 @@
   "groups": {
     "js": ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig*.json", ".npmrc"],
     "domain": ["packages/domain/**"],
+    "redis": ["devops/redis/**", "devops/kubernetes/components/redis/start.sh"],
     "fixtures": ["backend/monolith/src/fixtures/**"]
   },
   "targets": {
@@ -14,10 +15,10 @@
     "frontend:studio": ["@js", "packages/**", "frontend/studio/**", "devops/docker/frontend.Dockerfile", "e2e/**"],
     "mobile:inspector": ["@js", "packages/domain/**", "packages/mobile-kit/**", "mobile/inspector/**"],
     "mobile:customer": ["@js", "packages/domain/**", "packages/mobile-kit/**", "packages/web-auth/**", "mobile/customer/**"],
-    "packages": ["@js", "packages/**"],
+    "packages": ["@js", "@redis", "packages/**"],
     "render": ["@js", "@domain", "packages/design-3d/**", "workers/render/**"],
     "journeys": ["@js", "packages/domain/**", "packages/web-auth/**", "packages/web-motion/**", "frontend/figma/**", "frontend/workforce/**", "backend/monolith/**", "e2e/**"],
-    "monolith": ["@js", "@domain", "backend/monolith/**", "backend/contracts/**"],
+    "monolith": ["@js", "@domain", "@redis", "backend/monolith/**", "backend/contracts/**"],
     "java:property-service": ["@domain", "@fixtures", "backend/microservices/property-service/**"],
     "java:inspection-service": ["@domain", "@fixtures", "backend/microservices/inspection-service/**"],
     "python:document-service": ["@domain", "backend/microservices/document-service/**", "backend/microservices/evidence-service/app/storage.py"],
@@ -26,7 +27,7 @@
     "node:notification-service": ["@js", "@domain", "backend/microservices/notification-service/**"],
     "node:design-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/design-service/**"],
     "node:account-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/account-service/**"],
-    "dotnet:gateway": ["backend/microservices/gateway/**", "backend/microservices/gateway-tests/**"],
+    "dotnet:gateway": ["@redis", "backend/microservices/gateway/**", "backend/microservices/gateway-tests/**"],
     "compare": ["@domain", "@fixtures", "backend/microservices/**", "backend/monolith/**", "backend/contracts/**"],
     "kong": ["@domain", "@fixtures", "backend/microservices/**", "backend/contracts/**"],
     "identity": ["devops/keycloak/**"],

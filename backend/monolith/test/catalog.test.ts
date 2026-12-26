@@ -9,7 +9,9 @@ import type { Server } from "node:http";
 import { createApp, memoryStores, seedSampleData } from "../src/app.ts";
 import type { Config } from "../src/config.ts";
 import { boxGlb } from "../../../packages/domain/test/helpers/box-glb.ts";
+import { SharedCache } from "../src/platform/cache.ts";
 import { createIntegrations } from "../src/platform/integrations.ts";
+import { MemoryShortLived } from "./helpers/short-lived.ts";
 
 process.env.NODE_ENV = "test";
 const config: Config = {
@@ -22,10 +24,11 @@ const config: Config = {
   notifications: { email: { provider: null, apiKey: null, from: null }, whatsapp: { provider: null, token: null, phoneNumberId: null, apiVersion: null, language: null } },
   studio: { enabled: true },
 };
-const stores = memoryStores();
+// With the cache on: every step below must show at once, whatever was kept before it.
+const stores = memoryStores(), kept = new MemoryShortLived();
 let server: Server, closed: Server, base = "", off = "";
 const start = async (c: Config) => {
-  const s = createApp(c, stores, createIntegrations(c)).app.listen(0);
+  const s = createApp(c, stores, createIntegrations(c), { cache: new SharedCache(kept) }).app.listen(0);
   await new Promise((resolve) => s.once("listening", resolve));
   return s;
 };
@@ -143,4 +146,17 @@ test("a chosen product in a design: saved with it, its price in the parts list, 
   assert.deepEqual([seen.seen.amountInr, seen.seen.seller.name, seen.estimate], [40000, "Test shop", null]);
   await call("POST", `/v1/admin/design-products/${id}/status`, { body: { move: "RETIRE", note: "No longer made" }, version: 3 });
   assert.equal((await line()).seen, null);
+});
+
+test("the published list is read from the database once, then kept", async () => {
+  kept.kept.clear();
+  let reads = 0;
+  const { find } = stores.products;
+  stores.products.find = (...args) => { reads++; return find.apply(stores.products, args); };
+  try {
+    const first = await call("GET", "/v1/design-products", { role: "customer" }), again = await call("GET", "/v1/design-products", { role: "customer" });
+    assert.deepEqual([reads, again.body], [1, first.body]);
+  } finally {
+    stores.products.find = find;
+  }
 });

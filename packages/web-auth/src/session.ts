@@ -44,6 +44,8 @@ export function createSessionClient(config: { enabled: boolean; basePath?: strin
     if (!config.enabled || typeof window === "undefined") return null;
     inflight ??= fetch(`${base}/session`, { credentials: "same-origin", cache: "no-store" })
       .then(async (r) => {
+        // Not an answer about the session: what was known stays.
+        if (!r.ok) throw new Error(`session ${r.status}`);
         const body = (await r.json()) as Partial<Session> & { signedIn?: boolean };
         const next: Session | null = body.signedIn
           ? { subject: body.subject ?? "", name: body.name ?? "", email: body.email ?? null, realmRoles: body.realmRoles ?? [], expiresAt: body.expiresAt ?? 0 }

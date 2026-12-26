@@ -6,6 +6,7 @@
   "exports": {
     "./session": "./src/session.ts",
     "./bff": "./src/bff.ts",
+    "./redis-sessions": "./src/redis-sessions.ts",
     "./api": "./src/api.ts",
     "./customer": "./src/customer.ts",
     "./site": "./src/site.ts",
@@ -19,6 +20,7 @@
     "typescript": "7.0.2"
   },
   "dependencies": {
-    "@pi/domain": "workspace:*"
+    "@pi/domain": "workspace:*",
+    "@redis/client": "6.4.0"
   }
 }

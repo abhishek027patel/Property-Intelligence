@@ -1,10 +1,12 @@
 import { createBffHandler } from "@pi/web-auth/bff";
+import { redisSessions } from "@pi/web-auth/redis-sessions";
 
 /**
- * Sign-in and API proxy on this app's server (backend-for-frontend): tokens stay in an encrypted HttpOnly cookie.
+ * Sign-in and API proxy on this app's server (backend-for-frontend): tokens stay on the server.
  * Server settings, read at runtime: BFF_SESSION_SECRET (required with sign-in, 32+ characters), OIDC_ISSUER,
  * OIDC_CLIENT_ID, optional OIDC_CLIENT_SECRET and OIDC_INTERNAL_URL, API_URL (may be internal), APP_URL behind a proxy.
  * The NEXT_PUBLIC_* values are the fallbacks so local development needs only those.
+ * REDIS_URL (optional) keeps the sessions in Redis, shared by every copy of this app; without it they are in the encrypted cookie.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +18,7 @@ const devSecret = process.env.NODE_ENV === "production" ? null : `${crypto.rando
 
 async function handle(request: Request): Promise<Response> {
   try {
+    const redisUrl = env("REDIS_URL");
     handler ??= createBffHandler({
       issuer: env("OIDC_ISSUER") ?? env("NEXT_PUBLIC_OIDC_ISSUER"),
       clientId: env("OIDC_CLIENT_ID") ?? env("NEXT_PUBLIC_OIDC_CLIENT_ID") ?? "pi-workforce",
@@ -25,6 +28,7 @@ async function handle(request: Request): Promise<Response> {
       sessionSecret: env("BFF_SESSION_SECRET") ?? devSecret,
       cookieName: "pi_staff",
       appUrl: env("APP_URL"),
+      sessions: redisUrl ? redisSessions(redisUrl) : null,
     });
     return await handler(request);
   } catch (error) {
