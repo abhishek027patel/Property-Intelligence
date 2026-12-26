@@ -366,8 +366,9 @@ def customer_quote_requests(request, actor: Actor, property_id: str):
     return Response([customer_view(r) for r in newest(QuoteRequest.objects.filter(property_id=prop.id))])
 
 
-def design_service(method: str, path: str, body: Row | None = None) -> Row:
-    return internal_client.call("design", method, path, body, timeout=20, theirs=True)
+def design_service(path: str, body: Row) -> Row:
+    """Which design is asked about is in the body, never in the address."""
+    return internal_client.call("design", "POST", path, body, timeout=20, theirs=True)
 
 
 @api_view(["GET", "POST"])
@@ -375,14 +376,13 @@ def design_service(method: str, path: str, body: Row | None = None) -> Row:
 def customer_design_requests(request, actor: Actor, design_id: str):
     """Quotes for parts of a design. design-service has the design and its rules, and answers with what makers may see."""
     need_role(actor, "customer")
-    design = in_address(design_id, safe="")
     if request.method == "POST":
         # The rates and the properties go with the question, so design-service need not ask us back.
         rates = [c.body for c in CostItem.objects.all() if c.body["active"] and c.body.get("design")]
         homes = [{"id": p.id, "type": p.type, "location": p.location} for p in PropertyView.objects.filter(created_by=actor.id)]
-        return create_design_request(actor, design_id, design_service("POST", f"/internal/designs/{design}/quote-ask", {
-            "ownerId": actor.id, "request": request.data, "rates": rates, "properties": homes}))
-    design_service("GET", f"/internal/customers/{in_address(actor.id, safe='')}/designs/{design}")
+        return create_design_request(actor, design_id, design_service("/internal/quote-ask", {
+            "ownerId": actor.id, "designId": design_id, "request": request.data, "rates": rates, "properties": homes}))
+    design_service("/internal/design-owner", {"ownerId": actor.id, "designId": design_id})
     requests = newest(QuoteRequest.objects.filter(design_id=design_id, customer_id=actor.id))
     projects = Project.objects.filter(customer_id=actor.id, request_id__in=[r["id"] for r in requests]).order_by("id")
     response = Response({"requests": [customer_view(r) for r in requests], "projects": [p.body for p in projects]})

@@ -115,7 +115,7 @@ class PartnerApiTests(TestCase):
             return {"phone": "+919800000000", "email": "alice@example.test"}
         if peer == "design":
             self.asked_design.append((method, path, body))
-            if "DES-9" in path:
+            if body["designId"] == "DES-9":
                 raise internal_client.Refused(404, "not-found", "Not found", "Design was not found.")
             return ASKED_PARTS
         if path != "/internal/evidence/E-1/file":
@@ -275,7 +275,7 @@ class PartnerApiTests(TestCase):
     def test_parts_of_a_design_are_quoted_on_like_any_work(self):
         self.send("post", "/designs/DES-1/quote-requests", A, {}, 403)
         self.send("post", "/designs/DES-1/quote-requests", OWNER, {"version": 2}, 422)  # no approved maker yet
-        self.assertEqual(self.asked_design[-1], ("POST", "/internal/designs/DES-1/quote-ask", {"ownerId": "alice", "request": {"version": 2}, "rates": [], "properties": [{"id": "P1", "type": "Apartment", "location": "Indore"}]}))
+        self.assertEqual(self.asked_design[-1], ("POST", "/internal/quote-ask", {"ownerId": "alice", "designId": "DES-1", "request": {"version": 2}, "rates": [], "properties": [{"id": "P1", "type": "Apartment", "location": "Indore"}]}))
         self.approved(A)
         asked = self.send("post", "/designs/DES-1/quote-requests", OWNER, {"version": 2}, 201)
         self.send("post", "/designs/DES-1/quote-requests", OWNER, {"version": 2}, 409)

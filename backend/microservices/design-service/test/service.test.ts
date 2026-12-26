@@ -82,7 +82,7 @@ test("the gateway says who calls; nobody else gets in", async () => {
   assert.equal((await call("GET", "/v1/designs", undefined, { "x-actor-id": "x", "x-actor-role": "emperor" })).status, 401);
   assert.equal((await call("GET", "/v1/designs", undefined, { "x-actor-id": "v", "x-actor-role": "vendor" })).status, 403);
   assert.equal((await internal("GET", `privacy/customers/${OWNER}`, undefined, "wrong")).status, 403);
-  assert.equal((await call("GET", "/internal/customers/x/designs/y")).status, 403);
+  assert.equal((await call("POST", "/internal/design-owner", {})).status, 403);
 });
 
 test("a design starts from the report, and opens without it when the other services are away", async () => {
@@ -120,16 +120,16 @@ test("makers get the chosen parts and nothing else of the design", async () => {
   const id = await newDesign("Private name"), { lines } = (await call("GET", `/v1/designs/${id}/versions/1/parts?city=Indore`)).body as { lines: { id: string; name: string }[] };
   const request = { version: 1, category: "Interior works", partIds: [lines.find((l) => /wardrobe/i.test(l.name))!.id], city: "Indore", note: "", consent: true };
   asked.length = 0;
-  const ask = await internal("POST", `designs/${id}/quote-ask`, { ownerId: OWNER, request, rates: [], properties: [] });
+  const ask = await internal("POST", "quote-ask", { designId: id, ownerId: OWNER, request, rates: [], properties: [] });
   assert.equal(ask.status, 200, JSON.stringify(ask.body));
   assert.equal(ask.body.design.parts.length, 1);
   assert.ok(!JSON.stringify(ask.body).includes("Private name"));
   assert.deepEqual(asked, [], "answered without asking any other service");
-  assert.equal((await internal("POST", `designs/${id}/quote-ask`, { ownerId: "someone", request, rates: [], properties: [] })).status, 404);
-  assert.deepEqual((await internal("POST", `designs/${id}/quote-ask`, { ownerId: OWNER, request: { version: "1" }, rates: [], properties: [] })).body.errors.map((e: { field: string }) => e.field), ["version", "category", "partIds", "consent"]);
-  assert.equal((await internal("POST", `designs/${id}/quote-ask`, { ownerId: OWNER, request: { ...request, consent: false }, rates: [], properties: [] })).status, 422);
-  assert.equal((await internal("GET", `customers/${OWNER}/designs/${id}`)).status, 200);
-  assert.equal((await internal("GET", `customers/someone/designs/${id}`)).status, 404);
+  assert.equal((await internal("POST", "quote-ask", { designId: id, ownerId: "someone", request, rates: [], properties: [] })).status, 404);
+  assert.deepEqual((await internal("POST", "quote-ask", { designId: id, ownerId: OWNER, request: { version: "1" }, rates: [], properties: [] })).body.errors.map((e: { field: string }) => e.field), ["version", "category", "partIds", "consent"]);
+  assert.equal((await internal("POST", "quote-ask", { designId: id, ownerId: OWNER, request: { ...request, consent: false }, rates: [], properties: [] })).status, 422);
+  assert.equal((await internal("POST", "design-owner", { ownerId: OWNER, designId: id })).status, 200);
+  assert.equal((await internal("POST", "design-owner", { ownerId: "someone", designId: id })).status, 404);
 });
 
 test("the AI answers only when ai-service has the same prompt and a provider, and its use is written down there", async () => {

@@ -110,27 +110,29 @@ const stored = <T extends { id: string }>(data: T) => ({ id: data.id, version: 1
 function internalRoutes(deps: Deps) {
   const router = express.Router(), { stores } = deps;
   const privacy = designPrivacy({ ...stores, storage: deps.storage });
+  const ownerSchema = z.object({ ownerId: z.string().min(1).max(200), designId: z.string().min(1) });
   /**
    * document-service sends the rates and the owner's properties with its question, because it has them: were they asked for
    * here, the two services would wait for each other (SSOT 48: no call chains).
    */
-  const askSchema = z.object({
-    ownerId: z.string().min(1).max(200), request: z.unknown(), rates: z.array(z.custom<CostItem>((v) => typeof v === "object" && v !== null)),
+  const askSchema = ownerSchema.extend({
+    request: z.unknown(), rates: z.array(z.custom<CostItem>((v) => typeof v === "object" && v !== null)),
     properties: z.array(z.object({ id: z.string(), type: z.string(), location: z.string() })),
   });
   const given = <T extends { id: string }>(rows: T[]) => ({ get: async (id: string) => rows.filter((r) => r.id === id).map(stored)[0] ?? null, find: async () => rows.map(stored) });
 
   /** Whether this is the customer's own design, before their quote requests for it are shown. */
-  router.get("/internal/customers/:ownerId/designs/:designId", async (req, res) => {
-    const d = (await stores.designs.get(param(req, "designId")))?.data;
-    if (!deps.studio.enabled || !d || d.ownerId !== param(req, "ownerId") || d.state !== "ACTIVE") throw notFound("Design");
+  // The ids come in the body: document-service has them from its caller, and never puts such a value into an address.
+  router.post("/internal/design-owner", async (req, res) => {
+    const { ownerId, designId } = parse(ownerSchema, req.body), d = (await stores.designs.get(designId))?.data;
+    if (!deps.studio.enabled || !d || d.ownerId !== ownerId || d.state !== "ACTIVE") throw notFound("Design");
     res.json({ id: d.id });
   });
   /** Checks a customer's request to makers and answers with the parts to share: never the plan or the design's name. */
-  router.post("/internal/designs/:designId/quote-ask", async (req, res) => {
-    const { ownerId, request, rates, properties } = parse(askSchema, req.body);
+  router.post("/internal/quote-ask", async (req, res) => {
+    const { ownerId, designId, request, rates, properties } = parse(askSchema, req.body);
     const quotes = createDesignQuoteSource({ enabled: deps.studio.enabled, designs: stores.designs, versions: stores.versions, rates: given(rates), properties: given(properties.map((p) => ({ ...p, type: p.type as DesignProperty["type"], createdBy: ownerId }))) });
-    res.json(await designAsk(quotes, ownerId, param(req, "designId"), parse(designRequestSchema, request)));
+    res.json(await designAsk(quotes, ownerId, designId, parse(designRequestSchema, request)));
   });
 
   router.get("/internal/privacy/customers/:customerId", async (req, res) => {
