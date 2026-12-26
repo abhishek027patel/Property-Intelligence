@@ -9,7 +9,8 @@ import { coverageLabel } from "@pi/domain/trust";
 import { loadDraft, makeThumbnail, saveDraft, type SaveResult } from "@/lib/inspection/draft-store";
 import { checkSubmission, itemProblems, problemText, roomProblems } from "@pi/domain/inspection-rules";
 import { formatDateTime } from "@pi/domain/format";
-import { usingApi, api } from "@/lib/api/client";
+import { isUntouched, keepLocalCopy } from "@pi/domain/inspection-sync";
+import { usingApi } from "@/lib/api/client";
 import { putPhoto } from "@/lib/inspection/photo-store";
 import { fetchServerDraft, submitInspection, syncDraft, waitingPhotos, reopenIfReturned, takeServerCopy } from "@/lib/inspection/sync";
 
@@ -52,7 +53,7 @@ function withEvidenceIds(current: InspectionDraft, synced: InspectionDraft): Ins
   const results = Object.fromEntries(
     Object.entries(current.results).map(([k, r]) => [k, { ...r, photos: r.photos.map((p) => (ids.has(p.id) && !p.evidenceId ? { ...p, evidenceId: ids.get(p.id) } : p)) }]),
   );
-  return { ...current, results };
+  return { ...current, results, unsent: synced.unsent };
 }
 
 /**
@@ -85,6 +86,26 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
       return next;
     });
   }, []);
+
+  /** What syncing learns (which copy the server has): kept with the draft, but not an edit. */
+  const remember = useCallback((change: (current: InspectionDraft) => InspectionDraft) => {
+    if (draftRef.current) draftRef.current = change(draftRef.current);
+    setDraft((current) => {
+      if (!current) return current;
+      const next = change(current);
+      saveDraft(next);
+      return next;
+    });
+  }, []);
+
+  /** Before any work on this device: another one may have begun. The server's copy is where this one starts. */
+  const untouched = draft !== null && isUntouched(draft);
+  useEffect(() => {
+    if (!usingApi || !untouched || !online) return;
+    fetchServerDraft(job.id).then((server) => {
+      if (server) remember((d) => (isUntouched(d) ? server : d));
+    }, () => undefined); // if this fails, the server refuses to replace what it has
+  }, [job.id, untouched, online, remember]);
 
   /** QA can send a submitted inspection back: ask the server when this page opens, comes back to the front, or reconnects. */
   const submittedAt = draft?.submittedAt ?? null;
@@ -123,7 +144,7 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
       const current = draftRef.current;
       if (!current || current.submittedAt) break;
       setSync({ kind: "syncing" });
-      const result = await syncDraft(current);
+      const result = await syncDraft(current, remember);
       // The next round must already know which photos are up.
       if (draftRef.current) draftRef.current = withEvidenceIds(draftRef.current, result.draft);
       setDraft((d) => {
@@ -136,7 +157,7 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
       else setSync(result.kind === "conflict" ? { kind: "conflict", message: result.message } : { kind: result.kind, message: result.message });
     } while (again.current);
     syncing.current = false;
-  }, []);
+  }, [remember]);
 
   // Sync 1.5 s after the last change, and when the connection comes back.
   const updatedAt = draft?.updatedAt;
@@ -147,9 +168,14 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run on edits and reconnects only
   }, [updatedAt, online, runSync]);
 
-  const keepMine = () => {
-    update((d) => d); // newer timestamp: the server accepts it over its copy
-    setSync({ kind: "idle" });
+  const keepMine = async () => {
+    try {
+      const server = await fetchServerDraft(job.id);
+      update((d) => keepLocalCopy(d, server, new Date().toISOString()));
+      setSync({ kind: "idle" });
+    } catch {
+      setSync({ kind: "error", message: "Could not reach the server. Try again." });
+    }
   };
   const applyServerCopy = async () => {
     const server = await fetchServerDraft(job.id).catch(() => null);
@@ -166,8 +192,6 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
 
   const checkIn = () => {
     update((d) => ({ ...d, checkedInAt: new Date().toISOString() }));
-    // Tell operations the inspection has started (ignored if it already has).
-    if (usingApi) void api(`/v1/ops/jobs/${encodeURIComponent(job.id)}/actions`, { method: "POST", body: { type: "START" } }).catch(() => undefined);
   };
 
   const submit = async () => {
@@ -176,9 +200,8 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
       update((d) => ({ ...d, submittedAt: new Date().toISOString() }));
       return;
     }
-    await api(`/v1/ops/jobs/${encodeURIComponent(job.id)}/actions`, { method: "POST", body: { type: "START" } }).catch(() => undefined);
     setSync({ kind: "syncing" });
-    const result = await submitInspection(draftRef.current ?? draft!);
+    const result = await submitInspection(draftRef.current ?? draft!, remember);
     setDraft(result.draft);
     saveDraft(result.draft);
     if (result.ok) setSync({ kind: "synced", at: new Date().toISOString(), waiting: 0 });
@@ -235,7 +258,7 @@ export default function InspectionApp({ job, checklist }: { job: InspectionJob; 
           You are offline. Keep working — everything is saved on this device{usingApi ? " and will sync when you reconnect" : ""}.
         </p>
       )}
-      {usingApi && online && !locked && <SyncBanner state={sync} waiting={waitingPhotos(draft)} onRetry={() => void runSync()} onKeepMine={keepMine} onUseServer={() => void applyServerCopy()} />}
+      {usingApi && online && !locked && <SyncBanner state={sync} waiting={waitingPhotos(draft)} onRetry={() => void runSync()} onKeepMine={() => void keepMine()} onUseServer={() => void applyServerCopy()} />}
 
       {!locked && draft.returned && (
         <section className="insp-banner insp-banner--warn" aria-labelledby="insp-returned-title">

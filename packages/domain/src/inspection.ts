@@ -70,6 +70,12 @@ export type InspectionDraft = {
   updatedAt: string;
   /** What QA asked for, while the inspection is back with the inspector. */
   returned?: ReturnedWork | null;
+  /** On the device only: the server's copy this one was made from (its `updatedAt`); null when the server had none. */
+  basedOn?: string | null;
+  /** On the device only: copies sent since then without an answer. One of them may have arrived. */
+  attempts?: string[];
+  /** On the device only: a photo went up since the last send. */
+  unsent?: boolean;
 };
 
 export const emptyResult = (): ItemResult => ({

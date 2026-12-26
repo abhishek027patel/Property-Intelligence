@@ -1,14 +1,14 @@
 "use client";
 
 import type { CapturedPhoto, InspectionDraft } from "@pi/domain/inspection";
-import { fromApiDraft, refusedMessage, reopenIfReturned, takeServerCopy, toApiDraft, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
+import { fromApiDraft, refusedMessage, reopenIfReturned, sendDraft, takeServerCopy, waitingPhotos, type ApiDraft } from "@pi/domain/inspection-sync";
 import { api, ApiError } from "@/lib/api/client";
 import { deletePhoto, getPhoto } from "@/lib/inspection/photo-store";
 
 /**
  * Sync between the inspector's device and the API (SSOT 71, 141.5):
  * 1. Each full-size photo: request a signed upload link → PUT the file → server checks size and SHA-256.
- * 2. Then the draft goes up with the evidence ids. The server refuses an older draft ("server has newer").
+ * 2. Then the draft goes up with the evidence ids. The server refuses a draft not made from its own copy (409).
  * 3. Submit only after everything is up; the server re-checks completeness with the same rules.
  * Work stays on the device until each step succeeds, so a dropped connection loses nothing.
  */
@@ -58,10 +58,13 @@ async function uploadPhoto(jobId: string, itemId: string, photo: CapturedPhoto):
 }
 
 // The draft conversion is shared with the mobile app (@pi/domain/inspection-sync).
-export { reopenIfReturned, takeServerCopy, toApiDraft, waitingPhotos };
+export { reopenIfReturned, takeServerCopy, waitingPhotos };
+
+/** Changes the copy kept on this device without counting it as an edit. */
+export type Remember = (change: (d: InspectionDraft) => InspectionDraft) => void;
 
 /** Uploads waiting photos, then the draft. Returns the draft with evidence ids filled in. */
-export async function syncDraft(draft: InspectionDraft): Promise<SyncOutcome> {
+export async function syncDraft(draft: InspectionDraft, remember: Remember): Promise<SyncOutcome> {
   if (!navigator.onLine) return { ok: false, kind: "offline", message: "Offline — your work is safe on this device and will sync when you reconnect.", draft };
   let next = draft;
   let uploaded = 0;
@@ -83,10 +86,15 @@ export async function syncDraft(draft: InspectionDraft): Promise<SyncOutcome> {
         uploaded += 1;
         const r = next.results[itemId];
         if (!r) continue;
-        next = { ...next, results: { ...next.results, [itemId]: { ...r, photos: r.photos.map((p) => (p.id === photo.id ? { ...p, evidenceId } : p)) } } };
+        next = { ...next, unsent: true, results: { ...next.results, [itemId]: { ...r, photos: r.photos.map((p) => (p.id === photo.id ? { ...p, evidenceId } : p)) } } };
       }
     }
-    await api(`/v1/inspector/jobs/${encodeURIComponent(draft.jobId)}/draft`, { method: "PUT", body: toApiDraft(next) });
+    await sendDraft(next, {
+      put: (body, basedOn) => api(`/v1/inspector/jobs/${encodeURIComponent(draft.jobId)}/draft`, { method: "PUT", body, ...(basedOn ? { headers: { "if-match": `"${basedOn}"` } } : {}) }),
+      isConflict: (e) => e instanceof ApiError && e.status === 409,
+      server: () => fetchServerDraft(draft.jobId),
+      remember: (change) => { next = change(next); remember(change); },
+    });
     if (refused.length > 0) return { ok: false, kind: "error", message: refusedMessage(refused), draft: next };
     return { ok: true, draft: next, uploaded, waiting: waitingPhotos(next) };
   } catch (e) {
@@ -99,8 +107,8 @@ export async function syncDraft(draft: InspectionDraft): Promise<SyncOutcome> {
 export type SubmitOutcome = { ok: true; draft: InspectionDraft } | { ok: false; message: string; problems: string[]; draft: InspectionDraft };
 
 /** Full sync, then submit. The server re-checks completeness and returns the same problems the app shows. */
-export async function submitInspection(draft: InspectionDraft): Promise<SubmitOutcome> {
-  const synced = await syncDraft(draft);
+export async function submitInspection(draft: InspectionDraft, remember: Remember): Promise<SubmitOutcome> {
+  const synced = await syncDraft(draft, remember);
   if (!synced.ok) return { ok: false, message: synced.message, problems: [], draft: synced.draft };
   if (synced.waiting > 0) {
     return { ok: false, message: `${synced.waiting} photo(s) are previews only and cannot be uploaded. Retake them or remove them.`, problems: [], draft: synced.draft };

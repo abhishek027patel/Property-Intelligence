@@ -39,7 +39,7 @@ export function fromApiDraft(data: ApiDraft): InspectionDraft {
       return [id, { ...rest, photos }];
     }),
   );
-  return { ...data, results };
+  return { ...data, results, basedOn: data.updatedAt };
 }
 
 /** Every photo in the draft that is waiting for upload, with the item it belongs to. */
@@ -66,8 +66,9 @@ export function takeServerCopy(local: InspectionDraft, server: InspectionDraft):
  */
 export function reopenIfReturned(local: InspectionDraft, server: InspectionDraft | null): InspectionDraft {
   if (!local.submittedAt || !server || server.submittedAt) return local;
-  const base = Date.parse(server.updatedAt) > Date.parse(local.updatedAt) ? takeServerCopy(local, server) : local;
-  return { ...base, submittedAt: null, returned: server.returned ?? null };
+  // A submitted copy was on the server first, so any other moment there is somebody's later work.
+  const base = sameMoment(server.updatedAt, local.updatedAt) ? local : takeServerCopy(local, server);
+  return { ...base, submittedAt: null, returned: server.returned ?? null, basedOn: server.updatedAt };
 }
 
 /** Photos taken but not yet uploaded. */
@@ -76,8 +77,51 @@ export function waitingPhotos(draft: InspectionDraft): number {
 }
 
 export function newDraft(jobId: string, now: string): InspectionDraft {
-  return { jobId, checkedInAt: null, results: {}, rooms: [], submittedAt: null, updatedAt: now };
+  return { jobId, checkedInAt: null, results: {}, rooms: [], submittedAt: null, updatedAt: now, basedOn: null };
 }
+
+const sameMoment = (a: string | null | undefined, b: string) => Boolean(a) && Date.parse(a!) === Date.parse(b);
+
+/**
+ * The server's rule: a draft replaces the stored one only if it was made from it (`basedOn`), or is the same copy sent
+ * again. Clocks do not decide: an empty draft made a moment ago on a second device is not newer work.
+ */
+export const mayReplaceDraft = (stored: string, sent: string, basedOn: string | null) => sameMoment(basedOn, stored) || sameMoment(sent, stored);
+
+/** Made on this device and not worked on. It gives way to what the server has, and is never sent. */
+export const isUntouched = (d: InspectionDraft) => !d.basedOn && !d.checkedInAt && !d.submittedAt && d.rooms.length === 0 && Object.keys(d.results).length === 0;
+
+/** Nothing the server does not have. */
+const nothingToSend = (d: InspectionDraft) => isUntouched(d) || (!d.unsent && sameMoment(d.basedOn, d.updatedAt));
+
+/**
+ * Sends a draft with the copy it was made from. When only the answer of an earlier try was lost, the server's copy is
+ * one of ours, and the draft goes on from there. Anything else the server has is another device's work: the conflict
+ * is passed on, and the inspector chooses.
+ */
+export async function sendDraft(draft: InspectionDraft, door: {
+  put: (body: ApiDraft, basedOn: string | null) => Promise<unknown>;
+  isConflict: (error: unknown) => boolean;
+  server: () => Promise<InspectionDraft | null>;
+  /** Changes the copy kept on the device, without counting it as an edit. */
+  remember: (change: (d: InspectionDraft) => InspectionDraft) => Promise<unknown> | void;
+}): Promise<void> {
+  if (nothingToSend(draft)) return;
+  const at = draft.updatedAt, earlier = draft.attempts ?? [];
+  await door.remember((d) => ({ ...d, attempts: [...(d.attempts ?? []).filter((x) => x !== at), at].slice(-20) }));
+  try {
+    await door.put(toApiDraft(draft), draft.basedOn ?? null);
+  } catch (error) {
+    if (!door.isConflict(error)) throw error;
+    const server = await door.server();
+    if (!server || server.submittedAt || !earlier.some((x) => sameMoment(x, server.updatedAt))) throw error;
+    await door.put(toApiDraft(draft), server.updatedAt);
+  }
+  await door.remember((d) => ({ ...d, basedOn: at, attempts: [], unsent: false }));
+}
+
+/** "Keep mine" after a conflict: this device's copy may now replace the server's, which the inspector has chosen to give up. */
+export const keepLocalCopy = (local: InspectionDraft, server: InspectionDraft | null, now: string): InspectionDraft => ({ ...local, basedOn: server?.updatedAt ?? null, updatedAt: now });
 
 export const severityLabel: Record<Severity, string> = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
 

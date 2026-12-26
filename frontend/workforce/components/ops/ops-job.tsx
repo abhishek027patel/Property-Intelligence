@@ -111,7 +111,7 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
                   Mark inspection started
                 </button>
               )}
-              {actions.includes("SUBMIT") && (
+              {!usingApi && actions.includes("SUBMIT") && (
                 <button type="button" className="ops-button ops-button--ghost" onClick={() => void run({ type: "SUBMIT" }, "Marked as submitted.", job.inspectorId ?? undefined)}>
                   Mark inspection submitted
                 </button>

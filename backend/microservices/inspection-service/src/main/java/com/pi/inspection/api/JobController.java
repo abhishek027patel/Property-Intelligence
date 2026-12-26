@@ -64,6 +64,10 @@ public class JobController {
       throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "record-the-money", "Record the payment or refund itself",
           "Use /v1/admin/payments with the amount, method and reference. The job follows.");
     }
+    if (action instanceof JobAction.Submit) {
+      throw new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "submit-the-inspection", "Submit the inspection itself",
+          "Use /v1/inspector/jobs/{jobId}/submit, which checks that it is complete. The job follows.");
+    }
     // Inspectors act only on jobs assigned to them (SSOT 140.3): profile id, or the profile's linked Keycloak user.
     if (!actor.can("jobs.view") && !service.isAssignedTo(id, actor.id())) {
       throw new ApiProblem(HttpStatus.FORBIDDEN, "forbidden", "Not your job", null);

@@ -6,14 +6,15 @@ import { apiError, joinUrl, offlineError, type ApiError } from "./api-core";
 import { kit } from "./config";
 import { loadTokens } from "./tokens";
 
-export type Call = <T>(path: string, init?: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown }) => Promise<T>;
+type Init = { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; headers?: Record<string, string> };
+export type Call = <T>(path: string, init?: Init) => Promise<T>;
 
 /**
  * API calls with the signed-in person's token; writes carry an Idempotency-Key so a retry never repeats them.
  * A plain function (not a hook) so the background upload task can use it too.
  */
 export function makeCall(getToken: () => Promise<string | null>, onUnauthorized: () => Promise<void>): Call {
-  return async <T,>(path: string, init: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown } = {}): Promise<T> => {
+  return async <T,>(path: string, init: Init = {}): Promise<T> => {
     const apiUrl = kit().apiUrl;
     if (!apiUrl) throw offlineError();
     const token = await getToken();
@@ -29,6 +30,7 @@ export function makeCall(getToken: () => Promise<string | null>, onUnauthorized:
           authorization: `Bearer ${token}`,
           ...(init.body === undefined ? {} : { "content-type": "application/json" }),
           ...(method === "GET" ? {} : { "idempotency-key": randomUUID() }),
+          ...init.headers,
         },
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
       });

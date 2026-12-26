@@ -199,6 +199,14 @@ await journey("A buyer adds a property, books, and reads the report; QA sends th
     await qa.getByRole("button", { name: "Return to inspector" }).click();
     await see(qa, "Returned to the inspector.");
   });
+  await step("Opening the inspection on a second device shows the work and erases nothing", async () => {
+    const tablet = await person("Inspector", STAFF, `/inspector/jobs/${jobId}`);
+    await see(tablet, "QA sent this back");
+    await tablet.waitForTimeout(4000); // an untouched copy would have been sent by now
+    await tablet.getByRole("button", { name: /^Checklist/ }).click();
+    await tablet.locator(".insp-group button").first().click();
+    if (!(await tablet.getByLabel("What did you observe?").inputValue()).startsWith("Damp patch, 30 cm wide")) throw new Error("the second device does not have the inspector's words");
+  });
   await step("The inspector sees why, corrects it on the same phone, and submits again", async () => {
     await inspector.goto(`${STAFF}/inspector/jobs/${jobId}`);
     await see(inspector, "QA sent this back");

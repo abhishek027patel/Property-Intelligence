@@ -48,6 +48,11 @@ test("QA sends an inspection back, the inspector corrects it, and the corrected 
   const item = (patch: object = {}) => ({ coverage: "ASSESSED", coverageReason: "", severity: null, observation: "", photoEvidenceIds: [], measurement: "", noEvidenceReason: "", ...patch });
   const damp = item({ severity: "MEDIUM", observation: "Damp under the sink", photoEvidenceIds: ["EV-ok", "EV-ok"] });
   const draft = (results: object) => ({ jobId: id, checkedInAt: day(0), results, rooms: [], submittedAt: null, updatedAt: new Date().toISOString() });
+  /** As the apps do: each save says which server copy it was made from. */
+  const save = async (results: object) => {
+    const had = (await stores.drafts.get(id))?.data.updatedAt;
+    return call("PUT", `${at}/draft`, "inspector", draft(results), had ? { "if-match": `"${had}"` } : {});
+  };
   const at = `/v1/inspector/jobs/${id}`;
   // Photos count only when they are stored files of this job and this checklist item.
   const file = (evidenceId: string, patch: object) => stores.evidence.save(evidenceId, { id: evidenceId, jobId: id, checklistItemId: "PLB-01", status: "STORED", ...patch } as never, 0);
@@ -56,14 +61,14 @@ test("QA sends an inspection back, the inspector corrects it, and the corrected 
   await file("EV-other-job", { jobId: "JOB-9" });
   await file("EV-other-item", { checklistItemId: "STR-01" });
   for (const bad of ["EV-invented", "EV-waiting", "EV-other-job", "EV-other-item"]) {
-    assert.equal((await call("PUT", `${at}/draft`, "inspector", draft({ "PLB-01": item({ severity: "MEDIUM", observation: "Damp", photoEvidenceIds: ["EV-ok", bad] }), "STR-01": item() }))).status, 200);
+    assert.equal((await save({ "PLB-01": item({ severity: "MEDIUM", observation: "Damp", photoEvidenceIds: ["EV-ok", bad] }), "STR-01": item() })).status, 200);
     const no = await call("POST", `${at}/submit`, "inspector");
     assert.equal(no.status, 422, bad);
     assert.match(no.body.errors[0].message, /Wet areas: a photo is not on the server/);
   }
-  assert.equal((await call("PUT", `${at}/draft`, "inspector", draft({ "PLB-01": damp, "STR-01": item() }))).status, 200);
+  assert.equal((await save({ "PLB-01": damp, "STR-01": item() })).status, 200);
   assert.equal((await call("POST", `${at}/submit`, "inspector")).status, 200);
-  assert.equal((await call("PUT", `${at}/draft`, "inspector", draft({ "PLB-01": damp }))).status, 409, "closed while QA has it");
+  assert.equal((await save({ "PLB-01": damp })).status, 409, "closed while QA has it");
   assert.ok((await call("GET", `${at}/draft`, "inspector")).body.submittedAt);
 
   const act = (action: object) => call("POST", `/v1/ops/jobs/${id}/actions`, "qa", action);
@@ -80,9 +85,13 @@ test("QA sends an inspection back, the inspector corrects it, and the corrected 
   assert.equal(open.returned.changes[0].note, "Which sink?");
   assert.equal((await call("GET", "/v1/inspector/jobs", "inspector")).body[0].returned.reason, "Please be specific");
 
-  await new Promise((r) => setTimeout(r, 5));
+  // Another device that never had this copy cannot put its own over it, however new it is.
+  const other = { ...draft({}), checkedInAt: null, updatedAt: day(1) };
+  assert.equal((await call("PUT", `${at}/draft`, "inspector", other)).status, 409);
+  assert.equal((await call("PUT", `${at}/draft`, "inspector", other, { "if-match": `"${day(-2)}"` })).status, 409);
+  assert.equal(Object.keys((await call("GET", `${at}/draft`, "inspector")).body.results).length, 2, "nothing was lost");
   const crack = item({ severity: "HIGH", observation: "Crack above the window", noEvidenceReason: "Too dark for a photo" });
-  assert.equal((await call("PUT", `${at}/draft`, "inspector", draft({ "PLB-01": item(), "STR-01": crack }))).status, 200);
+  assert.equal((await save({ "PLB-01": item(), "STR-01": crack })).status, 200);
   const again = await call("POST", `${at}/submit`, "inspector");
   assert.equal(again.status, 200);
   assert.equal(again.body.returned, null);

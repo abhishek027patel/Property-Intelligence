@@ -136,6 +136,8 @@ export async function scenario(step) {
   const draft = (results, more = {}) => ({ jobId: "{job}", checkedInAt: at, results, rooms: [], submittedAt: null, updatedAt: at, ...more });
   await step("PUT /v1/inspector/jobs/{job}/draft", { as: ravi, body: draft({}), expect: 200, note: "only checked in" });
   await step("PUT /v1/inspector/jobs/{job}/draft", { as: stranger, body: draft({}), expect: 404 });
+  await step("PUT /v1/inspector/jobs/{job}/draft", { as: ravi, body: draft({}, { checkedInAt: null, updatedAt: "2099-01-01T00:00:00.000Z" }), expect: 409, note: "from a device that never had it" });
+  await act({ type: "SUBMIT" }, { as: ravi, expect: 422, note: "sent in without the checks" });
   await step("PUT /v1/inspector/jobs/{job}/draft", { as: ravi, body: { jobId: "{job}" }, note: "half a draft" });
   await step("POST /v1/inspector/jobs/{job}/submit", { as: ravi, expect: 422, note: "incomplete" });
 

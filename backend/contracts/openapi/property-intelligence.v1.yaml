@@ -201,9 +201,10 @@ paths:
     get: { tags: [Inspector], summary: "The server copy of the inspector's draft, if any", operationId: getInspectionDraft, parameters: [{ $ref: "#/components/parameters/JobId" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
     put:
       tags: [Inspector]
-      summary: Save the on-device draft (last write wins on updatedAt)
+      summary: Save the on-device draft. If-Match names the server copy it was made from (its updatedAt); without it only a first draft, or the same one sent again, is taken. A draft with a check-in starts a scheduled job
       operationId: saveInspectionDraft
       parameters:
+        - { name: If-Match, in: header, required: false, schema: { type: string } }
         - { $ref: "#/components/parameters/JobId" }
         - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
@@ -218,7 +219,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/InspectionDraft" }
         "409":
-          description: Server has a newer draft
+          description: The server has another device's work, or the inspection is submitted
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }

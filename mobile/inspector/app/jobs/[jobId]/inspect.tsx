@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { formatDateTime } from "@pi/domain/format";
 import type { ChecklistItem } from "@pi/domain/inspection";
@@ -11,7 +11,7 @@ import { sections } from "@/lib/checklist-core";
 import { sampleMode } from "@/lib/config";
 import { checkIn } from "@/lib/draft-core";
 import { useDraft } from "@/lib/drafts";
-import { fetchServerDraft, keepMine, submitInspection } from "@/lib/sync";
+import { fetchServerDraft, firstCopy, keepMine, submitInspection } from "@/lib/sync";
 import { useAutoSync, useFieldWarnings, type SyncState } from "@/lib/sync-hooks";
 import { color, space, type } from "@pi/mobile-kit/theme";
 import { Banner, Button, Loading, SampleTag } from "@pi/mobile-kit/ui";
@@ -52,6 +52,11 @@ export default function Inspect() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  // Before any work on this phone: another device may have begun. Offline, the next sync asks again.
+  useEffect(() => {
+    if (!sampleMode && online) void firstCopy(call, jobId).catch(() => undefined);
+  }, [call, jobId, online]);
+
   if (!draft || (checklist.data === null && checklist.loading)) return <Loading label="Opening the inspection…" />;
   if (checklist.data === null) return <View style={{ flex: 1, backgroundColor: color.canvas, padding: space.md }}><Banner tone="bad">{checklist.error?.message ?? "The checklist could not be loaded."}</Banner></View>;
 
@@ -90,7 +95,7 @@ export default function Inspect() {
       {locked ? (
         <Banner tone="ok">Submitted {formatDateTime(draft.submittedAt ?? "")}. Quality review has it now.</Banner>
       ) : (
-        <SyncLine state={state} online={online} waiting={waiting} onSync={() => void syncNow()} onKeepMine={() => void keepMine(jobId).then(() => syncNow())} onUseServer={() => void takeServer()} />
+        <SyncLine state={state} online={online} waiting={waiting} onSync={() => void syncNow()} onKeepMine={() => void keepMine(call, jobId).then(() => syncNow(), () => Alert.alert("The server could not be reached", "Try again when the connection is better."))} onUseServer={() => void takeServer()} />
       )}
 
       {!locked && draft.returned && (

@@ -11,7 +11,7 @@ import type { InspectionDraft } from "@pi/domain/inspection";
 const key = (jobId: string) => `pi.inspection.draft.${jobId}`;
 
 export function newDraft(jobId: string): InspectionDraft {
-  return { jobId, checkedInAt: null, results: {}, rooms: [], submittedAt: null, updatedAt: new Date().toISOString() };
+  return { jobId, checkedInAt: null, results: {}, rooms: [], submittedAt: null, updatedAt: new Date().toISOString(), basedOn: null };
 }
 
 export function loadDraft(jobId: string): InspectionDraft {
