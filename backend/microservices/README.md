@@ -14,6 +14,7 @@ take over from monolith modules one at a time.
 | `evidence-service` | FastAPI (SSOT 46) | 8084 | Evidence metadata, upload slots, integrity check | Built |
 | `ai-service` | FastAPI (SSOT 46) | 8085 | Property assistant, AI help for staff (asked over `/internal/ai` by the service that owns the record), model routing, checks of every answer, AI request log | Built |
 | `notification-service` | Node.js + kafkajs (SSOT 47) | 8086 | Phone apps: supported versions and the devices people sign in on. Consumes events, sends notifications (payments live in inspection-service, beside the job) | Built |
+| `design-service` | Node.js, TypeScript (ADR-006) | 8087 | The Design Studio and the product catalogue, by running the monolith's own modules (`backend/monolith/src/modules/design`, `…/catalog`): change them there. Closed unless `STUDIO_ENABLED=true` | Built |
 
 ## How requests are routed (strangler pattern)
 
@@ -69,6 +70,7 @@ No service calls another synchronously in a chain (SSOT 48).
 | evidence-, document-service → file storage | 30 s | `breaker.py` |
 | ai-service → AI provider | 60 s | `breaker.py` |
 | document-service → other services | 20 s | `breaker.py`, one per service |
+| design-service → other services, file storage | 10 s (ai-service 65 s), 30 s | the monolith's `circuit-breaker.ts`, one per service |
 | Gateway → Keycloak's admin API | 10 s | none: only staff pages wait for it |
 
 The breakers follow `backend/monolith/src/platform/circuit-breaker.ts`: five failures in a minute, then 30 s pause, then one call tries it. The Kong option has the same time limits but no breaker; run YARP in production.
@@ -104,6 +106,7 @@ The job workflow (`inspection-service/.../Workflow.java`) is a direct port of
 | Identity provider | `gateway/Program.cs` | `AUTH_MODE=oidc`, `OIDC_STAFF_ISSUER`, `OIDC_CUSTOMER_ISSUER`, `OIDC_AUDIENCE`, optional `OIDC_PARTNER_ISSUER` (vendors; without it none can sign in) and `OIDC_INTERNAL_URL` (or `OIDC_STAFF_INTERNAL_URL`, `OIDC_CUSTOMER_INTERNAL_URL`, `OIDC_PARTNER_INTERNAL_URL`) | The gateway verifies Keycloak tokens and passes the caller as `X-Actor-*` (client-sent values are discarded). `dev-header` is for development only. Services must only be reachable through the gateway. |
 | Internal calls (privacy, integrations status) | `document-service/documents/peers.py`, `*/InternalToken.java`, `*/app/internal.py` | `INTERNAL_TOKEN` (same secret in every service), `SERVICE_URLS` in document- and evidence-service, `AI_SERVICE_URL` in inspection-service (`property=URL,inspection=URL,evidence=URL,ai=URL`) | Data export and account deletion call each service's `/internal/privacy/customers/{id}` directly; the admin integrations page asks inspection, evidence and ai-service for `/internal/integrations`. document-service also reads `AUTH_MODE` (and the `OIDC_*_ISSUER` values) only to show them; keep them the same as the gateway's. The gateways never route `/internal`; without the token the endpoints answer 503. |
 | Audit log | `gateway/Audit.cs` | `AUDIT_DATABASE_URL` (Npgsql connection string; in memory when unset, development only) | Used once the platform group is live. The gateway records every successful write. A service describes a write with the `X-Audit-Detail` response header: base64url JSON `{action, entityType, entityId, before, after}`, kept small, with `actorId` and `actorName` when nobody is signed in (the payment provider). For a GET the detail is written before the answer leaves. The gateway removes the header before the response leaves. |
+| Design Studio | `design-service/src/server.ts` | `STUDIO_ENABLED`, `DATABASE_URL` (or `DATABASE_URL_DESIGN` and `DATABASE_URL_CATALOG`), `SERVICE_URLS` (property, inspection, documents, ai), `RENDER_WORKER_TOKEN`, `DESIGN_AI_DAILY_LIMIT`, `DESIGN_RENDER_DAILY_LIMIT`, `CUSTOMER_APP_URL`, storage and virus check as below and above | Closed: every address answers 404, except privacy. Without a virus check, photos are refused; without the worker's token, no images |
 | Virus check of uploads | `uploads.py` in evidence- and document-service (the same file) | `MALWARE_SCANNER=clamav`, `CLAMAV_HOST`, `CLAMAV_PORT` | Real kind, size and checksum are always checked; a file is used only from its checked copy. Unset = not checked for viruses, and the integrations page says so. A scan that did not finish is never "clean" |
 
 ## Tests
@@ -113,7 +116,7 @@ The job workflow (`inspection-service/.../Workflow.java`) is a direct port of
 | property-service, inspection-service | `mvn -B test`; with `STARTUP_TEST=true` and `DATABASE_URL` (an empty database) also a start on real PostgreSQL |
 | document-service | `pip install -r requirements.txt && python manage.py test` |
 | evidence-service, ai-service | `pip install -r requirements-dev.txt && pytest` |
-| notification-service | `pnpm --filter @pi/notification-service test` |
+| notification-service, design-service | `pnpm --filter @pi/notification-service test`, `pnpm --filter @pi/design-service test` |
 | gateway | `dotnet test ../gateway-tests` |
 | all together | `compare/compare.mjs`, see above |
 

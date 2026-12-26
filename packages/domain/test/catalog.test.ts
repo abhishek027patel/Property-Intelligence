@@ -57,6 +57,13 @@ test("a published product stays live for a new price; anything checked is checke
   assert.equal(editProduct({ ...p, status: "DRAFT" }, { ...input, width: 2100 }, by).status, "DRAFT");
 });
 
+test("a published product stays live for a new price when PostgreSQL gave its fields back in another order", () => {
+  const turned = (v: unknown): unknown => Array.isArray(v) ? v.map(turned) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, turned(x)])) : v;
+  const stored = turned(product("P")) as Product;
+  assert.equal(editProduct(stored, { ...entry(), prices: [price(40_000, TODAY)] }, by).status, "PUBLISHED");
+  assert.equal(editProduct(stored, { ...entry(), rights: rights({ basis: "CC_BY" }) }, by).status, "REVIEW");
+});
+
 test("prices: the city's own first, the newest, and none older than 90 days", () => {
   const p = { prices: [price(50_000, "2026-12-01"), price(45_000, "2026-12-10", "Indore"), price(44_000, "2026-11-10", "Indore"), price(30_000, "2026-09-01", "Pune")] };
   assert.equal(currentPrice(p, "indore", TODAY)!.amountInr, 45_000);

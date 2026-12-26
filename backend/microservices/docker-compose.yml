@@ -52,7 +52,7 @@ services:
       - ./gateway-kong/kong.yml:/kong/kong.yml:ro
     ports: ["8000:8000"]
     extra_hosts: ["host.docker.internal:host-gateway"]
-    depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service, notification-service]
+    depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service, notification-service, design-service]
 
   gateway:
     build: { context: gateway }
@@ -66,12 +66,13 @@ services:
       ReverseProxy__Clusters__evidence__Destinations__d1__Address: http://evidence-service:8084
       ReverseProxy__Clusters__ai__Destinations__d1__Address: http://ai-service:8085
       ReverseProxy__Clusters__notifications__Destinations__d1__Address: http://notification-service:8086
+      ReverseProxy__Clusters__design__Destinations__d1__Address: http://design-service:8087
       # Strangler: every operation not yet in a service goes to backend/monolith, which implements the whole contract.
       # Run it beside this stack with PORT=8090 (the gateway already uses 8080).
       ReverseProxy__Clusters__monolith__Destinations__d1__Address: http://host.docker.internal:8090
     ports: ["8080:8080"]
     extra_hosts: ["host.docker.internal:host-gateway"]
-    depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service]
+    depends_on: [property-service, inspection-service, document-service, evidence-service, ai-service, design-service]
 
   property-service:
     build: { context: property-service }
@@ -109,7 +110,7 @@ services:
       AUTH_MODE: dev-header
       # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
-      SERVICE_URLS: property=http://property-service:8081,inspection=http://inspection-service:8082,evidence=http://evidence-service:8084,ai=http://ai-service:8085,notifications=http://notification-service:8086
+      SERVICE_URLS: property=http://property-service:8081,inspection=http://inspection-service:8082,evidence=http://evidence-service:8084,ai=http://ai-service:8085,notifications=http://notification-service:8086,design=http://design-service:8087
       <<: *db
       POSTGRES_HOST: postgres
       POSTGRES_DB: documents
@@ -179,6 +180,29 @@ services:
       KAFKA_BROKERS: redpanda:9092
       KAFKA_TOPICS: property.events,inspection.events
       # MOBILE_INSPECTOR_* / MOBILE_CUSTOMER_*: MIN_VERSION, LATEST_VERSION, ANDROID_URL, IOS_URL. Defaults accept every version.
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+
+  # The Design Studio (ADR-006): closed unless STUDIO_ENABLED=true. It runs the monolith's own Studio modules.
+  design-service:
+    build: { context: ../.., dockerfile: backend/microservices/design-service/Dockerfile }
+    environment:
+      STUDIO_ENABLED: ${STUDIO_ENABLED:-false}
+      DATABASE_URL: postgresql://pi:pi@postgres:5432/design
+      # Shared lock on the /internal endpoints (the gateways never route them). Development default; use a secret elsewhere.
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
+      SERVICE_URLS: property=http://property-service:8081,inspection=http://inspection-service:8082,documents=http://document-service:8083,ai=http://ai-service:8085
+      KAFKA_BROKERS: redpanda:9092
+      # Same local disk and signing key as evidence-service, which takes the uploads of 3D files (PUT /v1/storage/objects).
+      OBJECT_STORAGE_PROVIDER: local
+      OBJECT_STORAGE_LOCAL_DIR: /data/objects
+      PUBLIC_API_URL: http://localhost:8080
+      OBJECT_STORAGE_SIGNING_KEY: ${OBJECT_STORAGE_SIGNING_KEY:-dev-only-shared-signing-key-change-me}
+      # MALWARE_SCANNER=clamav with CLAMAV_HOST: without it, photos kept with a design are refused.
+      # RENDER_WORKER_TOKEN (32 characters or more): lets workers/render make images; without it none can be asked for.
+      # DESIGN_AI_DAILY_LIMIT, DESIGN_RENDER_DAILY_LIMIT, CUSTOMER_APP_URL: as in the monolith.
+    volumes: ["evidence-objects:/data/objects"]
     depends_on:
       postgres: { condition: service_healthy }
       redpanda: { condition: service_healthy }

@@ -26,7 +26,7 @@ from .views import Problem, handled, not_found, paged, parsed
 
 log = logging.getLogger("document-service")
 
-NOT_KEPT_YET = ("designs", "designPhotos", "designImagesMade")
+DESIGNS = ("designs", "designPhotos", "designImagesMade")
 
 
 class ConsentBody(serializers.Serializer):
@@ -123,8 +123,7 @@ def my_data_export(request, actor: Actor):
         **partners.export(actor.id),
         "consents": consents_of(actor.id),
         "deletionRequests": [r.body for r in DeletionRequest.objects.filter(customer_id=actor.id)],
-        # No service keeps these yet (microservices-plan.md, steps 4 to 6): a part is filled in when its service comes.
-        **{part: [] for part in NOT_KEPT_YET},
+        **{part: parts.get("design", {}).get(part, []) for part in DESIGNS},
     }
     response = JsonResponse(body)
     response["Content-Disposition"] = f'attachment; filename="my-data-{stamp[:10]}.json"'
@@ -182,6 +181,7 @@ def plan_for(customer_id: str) -> tuple[dict, set[str]]:
         "purchaseFigures": len(parts.get("property", {}).get("purchaseFigures", [])),
         "passportLinks": len(parts.get("property", {}).get("passportLinks", [])),
         **partners.export(customer_id),
+        "designs": parts.get("design", {}).get("deletion"),
     })
     return plan, property_ids
 

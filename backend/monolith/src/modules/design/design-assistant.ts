@@ -65,20 +65,22 @@ export type DesignAssistant = {
 
 export function createDesignAssistant(deps: {
   llm: LlmProvider;
-  configured: boolean;
+  /** A function when it can change while running (design-service asks ai-service now and then). */
+  configured: boolean | (() => boolean);
   allowUnevaluated: boolean;
   log: (entry: AiRequestLog) => Promise<void>;
   /** Counts one AI change against the customer's day; false when none are left (SSOT 137.5 cost control). */
   allowance: (userId: string) => Promise<boolean>;
 }): DesignAssistant {
-  const ai = deps.configured && (deps.allowUnevaluated || isReleased(DESIGN_CHANGE_FEATURE, DESIGN_CHANGE_PROMPT_VERSION));
+  const released = deps.allowUnevaluated || isReleased(DESIGN_CHANGE_FEATURE, DESIGN_CHANGE_PROMPT_VERSION);
+  const available = () => released && (typeof deps.configured === "function" ? deps.configured() : deps.configured);
   return {
-    ai,
+    get ai() { return available(); },
     async answer({ designId, userId, data, message, selectedId = null }) {
       const rules = readDesignRequest(data, message, { selectedId });
       const byRules = (extra?: string): AssistantAnswer => ({ by: "rules", ops: rules.ops, done: rules.done, notes: [requestNotes(rules), extra].filter(Boolean).join("\n") });
       // Rooms, doors and windows are facts about the home, and prices come from the cost library: never from a model.
-      if (!ai || rules.rulesOnly || (!rules.notUnderstood.length && (rules.ops.length || rules.notes.length))) return byRules();
+      if (!available() || rules.rulesOnly || (!rules.notUnderstood.length && (rules.ops.length || rules.notes.length))) return byRules();
       if (!(await deps.allowance(userId))) return byRules("You have used today's AI changes. Simple changes still work, and AI is back tomorrow.");
 
       const base = { feature: DESIGN_CHANGE_FEATURE, promptVersion: DESIGN_CHANGE_PROMPT_VERSION, propertyId: designId };

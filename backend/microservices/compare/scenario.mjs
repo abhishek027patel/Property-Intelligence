@@ -1,6 +1,7 @@
 // What people do on the platform, from intake to a deleted account, with the refusals in between. Every step goes to both
 // sides; {name} stands for a value an earlier step saved, which each side has its own of.
 import { createHash } from "node:crypto";
+import { boxGlb } from "../../../packages/domain/test/helpers/box-glb.ts";
 
 const SITE_VISIT = "Inspection + Report", DIGITAL = "Digital Review";
 const who = (role, id, name) => ({ role, id, name: name ?? `Person ${id}`, email: role === "customer" ? `${id}@example.test` : undefined });
@@ -9,6 +10,9 @@ const ops = who("operations", "ops-1"), ops2 = who("operations", "ops-2"), qa = 
 const ravi = who("inspector", "kc-ravi"), stranger = who("inspector", "kc-stranger");
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("crack photo bytes, as far as its first bytes say")]);
+/** A whole, very small JPEG: the Studio reads pictures from their own bytes. */
+const seg = (m, b) => Buffer.concat([Buffer.from([0xff, m, (b.length + 2) >> 8, (b.length + 2) & 255]), b]);
+const picture = Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xc0, Buffer.from([8, 0, 40, 0, 60, 1, 1, 0x11, 0])), seg(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), Buffer.from("dots"), Buffer.from([0xff, 0xd9])]);
 const pdf = Buffer.from("%PDF-1.4 sale deed of a flat in Indore\n%%EOF");
 const intake = (source, city = "Indore", more = {}) => ({ sourceMode: "address", source, propertyType: "Apartment", intent: "Considering purchase", city, bedrooms: "2", area: "1100 sq ft", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() }, ...more });
 const product = encodeURIComponent(SITE_VISIT);
@@ -655,6 +659,133 @@ export async function scenario(step) {
   await step("POST /v1/client-errors", { body: crash, expect: 202 });
   await step("POST /v1/client-errors", { body: { ...crash, path: "/account?token=1" }, expect: 204, note: "not a report" });
 
+  /* ---- The Design Studio: designs, chat, parts, photos, images made by the worker, quotes, and the product catalogue ---- */
+  await step("GET /v1/design-templates", { as: asha, expect: 200 });
+  await step("GET /v1/design-templates", { as: ops, expect: 403 });
+  await step("GET /v1/design-properties", { as: asha, expect: 200 });
+  await step("GET /v1/design-properties", { as: price, expect: 200, note: "without a report" });
+  await step("GET /v1/designs", { as: asha, expect: 200, note: "none yet" });
+  const flat = { title: " Calm flat ", template: "2bhk" };
+  await step("POST /v1/designs", { as: asha, body: { ...flat, template: "castle" }, expect: 422, note: "an unknown start" });
+  await step("POST /v1/designs", { as: asha, body: { ...flat, title: "  " }, expect: 422, note: "without a name" });
+  await step("POST /v1/designs", { as: asha, body: { title: 5, patch: [{ op: "explode" }] }, expect: 400, note: "wrong kinds of answers" });
+  await step("POST /v1/designs", { as: asha, body: { ...flat, propertyId: "{pid}" }, expect: 422, note: "the report without agreement" });
+  await step("POST /v1/designs", { as: other, body: { ...flat, propertyId: "{pid}", useReportData: true }, expect: 404, note: "someone else's report" });
+  await step("POST /v1/designs", { as: other, body: { ...flat, propertyId: "{lotusA}", useReportData: true }, expect: 409, note: "no report yet" });
+  await step("POST /v1/designs", { as: asha, body: flat, expect: 201, save: { des: "design.id" } });
+  await step("POST /v1/designs", { as: asha, body: { title: "From the report", propertyId: "{pid}", useReportData: true }, expect: 201, save: { desReport: "design.id" }, note: "from the report" });
+  await step("GET /v1/designs/{desReport}", { as: asha, expect: 200, note: "with the report's findings" });
+  await step("DELETE /v1/designs/{desReport}/report", { as: asha, expect: 204 });
+  await step("GET /v1/designs/{desReport}", { as: asha, expect: 200, note: "without the report" });
+  await step("GET /v1/designs/{des}", { as: other, expect: 404 });
+  await step("PATCH /v1/designs/{des}", { as: asha, body: { title: "Quiet flat" }, expect: 200 });
+  await step("PATCH /v1/designs/{des}", { as: asha, body: { title: "" }, expect: 422, note: "without a name" });
+  await step("POST /v1/designs/{des}/versions", { as: asha, body: { baseVersion: 1, summary: "Turned", patch: [{ op: "setNorth", side: "E" }] }, expect: 201 });
+  await step("POST /v1/designs/{des}/versions", { as: asha, body: { baseVersion: 1, patch: [{ op: "setNorth", side: "W" }] }, expect: 409, note: "on an old version" });
+  await step("POST /v1/designs/{des}/versions", { as: asha, body: { baseVersion: 2 }, expect: 400, note: "with no change" });
+  await step("POST /v1/designs/{des}/versions", { as: asha, body: { baseVersion: 2, patch: [{ op: "updateItem", id: "sofa", set: { width: 30000 } }] }, expect: 422, note: "a sofa that does not fit" });
+  await step("POST /v1/designs/{des}/messages", { as: asha, body: { baseVersion: 2, message: "remove the dining table" }, expect: 200, note: "understood by the rules" });
+  await step("POST /v1/designs/{des}/messages", { as: asha, body: { baseVersion: 3, message: "make it feel like a monsoon evening in Coorg" }, expect: 200, note: "asked of the model" });
+  await step("POST /v1/designs/{des}/messages", { as: asha, body: { baseVersion: 1, message: "add a plant" }, expect: 409, note: "on an old version" });
+  await step("POST /v1/design-briefs", { as: asha, body: { brief: "A 1 BHK for two with a study desk and a big wardrobe" }, expect: 201, save: { desBrief: "view.design.id" } });
+  await step("POST /v1/design-briefs", { as: asha, body: { brief: "" }, expect: 400, note: "empty" });
+  await step("GET /v1/designs", { as: asha, expect: 200, note: "three" });
+  await step("GET /v1/designs/{des}/versions", { as: asha, expect: 200 });
+  await step("GET /v1/designs/{des}/versions/1", { as: asha, expect: 200 });
+  await step("GET /v1/designs/{des}/versions/99", { as: asha, expect: 404 });
+  await step("GET /v1/designs/{des}/versions/1/parts?city=Indore", { as: asha, expect: 200, note: "with a rate for floors" });
+  await step("GET /v1/designs/{desBrief}/versions/1/parts", { as: asha, expect: 200, note: "without a city" });
+
+  const chair = { name: "Test sofa", type: "SOFA", brand: null, width: 2000, depth: 900, height: 800, sizeSource: "Measured in a test", description: "", variants: [{ id: "grey", name: "Grey", colour: "#8A8D91" }],
+    prices: [{ amountInr: 40000, city: "Indore", source: "Told by a test shop", checkedOn: today }], seller: null, rights: { basis: "CC0", author: "Test maker", sourceUrl: "https://example.com/sofa", proof: "Private proof note", checkedOn: today, endsOn: null } };
+  const move = (what, version, more = {}) => step("POST /v1/admin/design-products/{prod}/status", { as: manager, headers: { "if-match": `"${version}"` }, body: { move: what }, note: what, ...more });
+  await step("GET /v1/admin/design-products", { as: manager, expect: 200, note: "empty" });
+  await step("GET /v1/admin/design-products", { as: ops, expect: 403 });
+  await step("POST /v1/admin/design-products", { as: manager, body: { ...chair, width: 0 }, expect: 422, note: "without a size" });
+  await step("POST /v1/admin/design-products", { as: manager, body: { ...chair, rights: { ...chair.rights, basis: "FOUND_ONLINE" } }, expect: 400, note: "without a right to use it" });
+  await step("POST /v1/admin/design-products", { as: manager, body: chair, expect: 201, save: { prod: "id" } });
+  const model = Buffer.from(boxGlb(2, 0.8, 0.9)), glb = "model/gltf-binary";
+  await step("POST /v1/admin/design-products/{prod}/model-files", { as: manager, body: { quality: "phone", sizeBytes: 50_000_000 }, expect: 422, note: "too large" });
+  for (const quality of ["phone", "full"]) {
+    await step("POST /v1/admin/design-products/{prod}/model-files", { as: manager, body: { quality, sizeBytes: model.length }, expect: 201, save: { [`${quality}File`]: "file", [`${quality}Url`]: "uploadUrl" }, note: quality });
+    if (quality === "phone") await step("PUT /v1/admin/design-products/{prod}/model", { as: manager, headers: { "if-match": '"1"' }, body: { phone: "{phoneFile}", full: "{phoneFile}", colourPart: null, sourceName: "sofa.glb" }, expect: 409, note: "before the file is there" });
+    await step(`PUT {${quality}Url}`, { bytes: model, type: glb, expect: 201, note: `a 3D file, ${quality}` });
+  }
+  await step("PUT /v1/admin/design-products/{prod}/model", { as: manager, headers: { "if-match": '"1"' }, body: { phone: "{phoneFile}", full: "{fullFile}", colourPart: "cloth", sourceName: "sofa.glb" }, expect: 200 });
+  await step("GET /v1/admin/design-products/{prod}/model/full", { as: manager, expect: 200 });
+  await step("GET /v1/admin/design-products/{prod}/model/huge", { as: manager, expect: 404 });
+  await step("GET /v1/design-products/{prod}/model/phone", { as: asha, expect: 404, note: "not published" });
+  await move("SUBMIT", 2, { expect: 200 });
+  await move("PUBLISH", 3, { expect: 403, note: "by the one who wrote it" });
+  await move("PUBLISH", 2, { as: admin, expect: 412, note: "an old version" });
+  await move("PUBLISH", 3, { as: admin, expect: 200 });
+  await step("GET /v1/admin/design-products?status=PUBLISHED", { as: admin, expect: 200 });
+  await step("GET /v1/design-products?type=SOFA&maxWidth=2100&city=Indore&maxPriceInr=45000", { as: asha, expect: 200 });
+  await step("GET /v1/design-products?maxWidth=100", { as: asha, expect: 200, note: "nothing so small" });
+  await step("GET /v1/design-products?maxWidth=wide", { as: asha, expect: 400, note: "not a size" });
+  await step("GET /v1/design-products/chosen?ids={prod},PRD-00000000", { as: asha, expect: 200 });
+  await step("GET /v1/design-products/{prod}/model/phone", { as: asha, expect: 200 });
+  await step("POST /v1/designs/{des}/versions", { as: asha, body: (v) => ({ baseVersion: 4, summary: "The test sofa", patch: [{ op: "updateItem", id: "sofa", set: { width: 2000, depth: 900, height: 800, product: { id: v.prod, variantId: "grey" } } }] }), expect: 201, note: "with a real product" });
+  await step("GET /v1/designs/{des}/versions/5/parts?city=Indore", { as: asha, expect: 200, note: "with a real product" });
+
+  const consent = "design-images-draft-2026-12-23";
+  await step("GET /v1/designs/{des}/images", { as: asha, expect: 200 });
+  await step("POST /v1/designs/{des}/images?purpose=ROOM&consent=yes", { as: asha, bytes: picture, type: "image/jpeg", expect: 422, note: "without agreement" });
+  await step(`POST /v1/designs/{des}/images?purpose=ROOM&consent=${consent}`, { as: asha, bytes: Buffer.from("not a picture"), type: "image/jpeg", expect: 422, note: "not a picture" });
+  await step(`POST /v1/designs/{des}/images?purpose=ROOM&consent=${consent}`, { as: asha, bytes: picture, type: "image/jpeg", expect: 201, save: { img: "id" } });
+  await step(`POST /v1/designs/{des}/images?purpose=STYLE&consent=${consent}`, { as: asha, bytes: picture, type: "image/jpeg", expect: 200, note: "the same one" });
+  await step("GET /v1/designs/{des}/images/{img}/content", { as: asha, expect: 200 });
+  await step("GET /v1/designs/{des}/images/{img}/content", { as: other, expect: 404 });
+  await step("GET /v1/designs/{des}/images", { as: asha, expect: 200, note: "one photo" });
+  await step("DELETE /v1/designs/{des}/images/{img}", { as: asha, expect: 204 });
+  await step("DELETE /v1/designs/{des}/images/{img}", { as: asha, expect: 404, note: "again" });
+
+  const worker = { headers: { authorization: "Bearer compare-only-token-of-the-image-worker" } }, view = { version: 5, roomId: null, time: "EVENING" };
+  await step("GET /v1/designs/{des}/renders", { as: asha, expect: 200 });
+  await step("POST /v1/designs/{des}/renders", { as: asha, body: { ...view, version: 77 }, expect: 404, note: "no such version" });
+  await step("POST /v1/designs/{des}/renders", { as: asha, body: { ...view, time: "NOON" }, expect: 400, note: "no such time" });
+  await step("POST /v1/designs/{des}/renders", { as: asha, body: view, expect: 201, save: { rnd: "id" } });
+  await step("POST /v1/designs/{des}/renders", { as: asha, body: view, expect: 200, note: "the same view" });
+  await step("POST /v1/render-jobs/claim", { headers: { authorization: "Bearer wrong" }, expect: 401, note: "not our worker" });
+  await step("POST /v1/render-jobs/claim", { ...worker, expect: 200, save: { lease: "lease" } });
+  await step("POST /v1/render-jobs/claim", { ...worker, expect: 204, note: "nothing left" });
+  await step("GET /v1/render-jobs/{rnd}/models/{prod}?lease={lease}", { ...worker, expect: 200 });
+  await step("GET /v1/render-jobs/{rnd}/models/PRD-00000000?lease={lease}", { ...worker, expect: 404 });
+  await step("GET /v1/designs/{des}/renders/{rnd}/content", { as: asha, expect: 404, note: "not ready" });
+  await step("PUT /v1/render-jobs/{rnd}/image?lease={lease}", { ...worker, bytes: Buffer.from("no"), type: "image/jpeg", expect: 422, note: "not a picture" });
+  await step("PUT /v1/render-jobs/{rnd}/image?lease={lease}", { ...worker, bytes: picture, type: "image/jpeg", expect: 204 });
+  await step("PUT /v1/render-jobs/{rnd}/image?lease={lease}", { ...worker, bytes: picture, type: "image/jpeg", expect: 409, note: "twice" });
+  await step("GET /v1/designs/{des}/renders/{rnd}/content", { as: asha, expect: 200 });
+  await step("POST /v1/designs/{des}/renders", { as: asha, body: { ...view, time: "NIGHT" }, expect: 201, save: { rnd2: "id" }, note: "at night" });
+  await step("POST /v1/render-jobs/claim", { ...worker, expect: 200, save: { lease2: "lease" }, note: "at night" });
+  await step("POST /v1/render-jobs/{rnd2}/failed?lease={lease2}", { ...worker, expect: 204 });
+  await step("GET /v1/designs/{des}/renders", { as: asha, expect: 200, note: "one made, one waiting again" });
+  await step("DELETE /v1/designs/{des}/renders/{rnd2}", { as: asha, expect: 204 });
+
+  const wanted = { version: 5, category: "Waterproofing", partIds: ["surface-tile_floor"], city: "Indore", note: "", consent: true };
+  await step("GET /v1/designs/{des}/quote-requests", { as: asha, expect: 200, note: "none" });
+  await step("GET /v1/designs/{des}/quote-requests", { as: other, expect: 404 });
+  await step("POST /v1/designs/{des}/quote-requests", { as: asha, body: { ...wanted, category: "Astrology", version: "4" }, expect: 400, note: "wrong kinds of answers" });
+  await step("POST /v1/designs/{des}/quote-requests", { as: asha, body: wanted, expect: 422, note: "not this trade's work" });
+  await step("POST /v1/designs/{des}/quote-requests", { as: asha, body: { ...wanted, category: "Interior works", version: 88 }, expect: 404, note: "no such version" });
+  await step("POST /v1/designs/{des}/quote-requests", { as: asha, body: { ...wanted, category: "Interior works" }, expect: 422, note: "no maker yet" });
+  await step("POST /v1/designs/{des}/quote-requests", { as: vendor, body: wanted, expect: 403, note: "a vendor" });
+  await step("PUT /v1/partner/me", { as: rival, body: { ...business, businessName: "Rival Works", gstin: null, categories: ["Waterproofing", "Interior works"] }, expect: 200, note: "also interior works" });
+  await step("POST /v1/designs/{des}/quote-requests", { as: asha, body: { ...wanted, category: "Interior works" }, expect: 201, save: { desAsk: "id" } });
+  await step("POST /v1/designs/{des}/quote-requests", { as: asha, body: { ...wanted, category: "Interior works" }, expect: 409, note: "a second time" });
+  await step("GET /v1/partner/leads/{desAsk}", { as: rival, expect: 200, note: "parts of a design" });
+  await step("DELETE /v1/designs/{des}", { as: asha, expect: 409, note: "while makers quote" });
+  await step("POST /v1/partner/leads/{desAsk}/quotes", { as: rival, body: offer, expect: 201, save: { desQuote: "id" }, note: "parts of a design" });
+  await step("POST /v1/quote-requests/{desAsk}/accept", { as: asha, body: { quoteId: "{desQuote}", phone: "+919833333333" }, expect: 201, save: { desProject: "id" }, note: "parts of a design" });
+  await step("GET /v1/designs/{des}/quote-requests", { as: asha, expect: 200, note: "with a project" });
+  await step("DELETE /v1/designs/{desBrief}", { as: other, expect: 404 });
+  await step("DELETE /v1/designs/{desBrief}", { as: asha, expect: 204 });
+  await step("GET /v1/designs/{desBrief}", { as: asha, expect: 404, note: "deleted" });
+  await step("PUT /v1/admin/design-products/{prod}", { as: manager, headers: { "if-match": '"4"' }, body: { ...chair, prices: [{ ...chair.prices[0], amountInr: 38000 }] }, expect: 200, note: "a new price" });
+  await step("PUT /v1/admin/design-products/{prod}", { as: manager, body: chair, expect: 428, note: "without a version" });
+  await step("DELETE /v1/admin/design-products/{prod}/model", { as: manager, headers: { "if-match": '"5"' }, expect: 200 });
+  await step("GET /v1/designs/{des}/versions/5/parts?city=Indore", { as: asha, expect: 200, note: "after the product changed" });
+
   /* ---- Checklists: written by one, approved by another ---- */
   await step("POST /v1/admin/checklists/RES-V0/new-version", { as: admin, expect: 201, save: { draftList: "items" } });
   await step("POST /v1/admin/checklists/RES-V0/new-version", { as: admin, note: "a second draft" });
@@ -704,6 +835,8 @@ export async function scenario(step) {
   await step("POST /v1/properties/{ppid}/quote-requests", { as: priya, body: ask, expect: 201, save: { pAsk: "id" }, note: "for the privacy part" });
   await step("POST /v1/partner/leads/{pAsk}/quotes", { as: vendor, body: offer, expect: 201, save: { pQuote: "id" }, note: "for the privacy part" });
   await step("POST /v1/quote-requests/{pAsk}/accept", { as: priya, body: { quoteId: "{pQuote}", phone: "+919822222222" }, expect: 201, save: { pProject: "id" }, note: "for the privacy part" });
+  await step("POST /v1/designs", { as: priya, body: flat, expect: 201, save: { pDes: "design.id" }, note: "for the privacy part" });
+  await step(`POST /v1/designs/{pDes}/images?purpose=ROOM&consent=${consent}`, { as: priya, bytes: picture, type: "image/jpeg", expect: 201, save: { pImg: "id" }, note: "for the privacy part" });
   await step("GET /v1/me/privacy", { as: priya, expect: 200 });
   /* ---- The phone apps ---- */
   await step("GET /v1/app-config?app=customer&platform=android&version=1.0.0", { expect: 200 });
@@ -738,6 +871,7 @@ export async function scenario(step) {
   await step("GET /v1/admin/privacy/requests/{del2}", { as: security, expect: 200, note: "with a cancelled project" });
   await step("POST /v1/admin/privacy/requests/{del2}/complete", { as: security, expect: 200 });
   await step("GET /v1/partner/projects/{pProject}", { as: vendor, expect: 200, note: "of a deleted customer" });
+  await step("GET /v1/designs/{pDes}", { as: priya, expect: 404, note: "of a deleted customer" });
   await step("POST /v1/admin/privacy/requests/{del2}/complete", { as: security, note: "a second time" });
   await step("GET /v1/me/properties", { as: priya, expect: 200, note: "after deletion" });
   await step("GET /v1/admin/properties/{ppid}", { as: ops, expect: 200, note: "of a deleted customer" });

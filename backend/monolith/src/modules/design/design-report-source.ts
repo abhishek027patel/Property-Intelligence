@@ -2,10 +2,15 @@ import type { RoomDimension } from "../../domain/inspection.ts";
 import type { OpsJob } from "../../domain/operations.ts";
 import type { Finding, PropertyWorkspace } from "../../domain/property.ts";
 import type { AggregateStore } from "../../platform/store.ts";
+import type { PropertyRecord } from "../property/property-module.ts";
 
 /** What a design may use from a property's report: findings as delivered, and the inspector's room sizes. */
 export type PropertyReport = { title: string; location: string; findings: Finding[]; rooms: RoomDimension[] };
 export type ReportSource = (propertyId: string) => Promise<PropertyReport | null>;
+
+/** What the Studio needs to know of a property. In the services another service has it, so it is asked for as little as possible. */
+export type DesignProperty = Pick<PropertyRecord, "id" | "type" | "location" | "createdBy" | "mergedInto">;
+export type DesignProperties = Pick<AggregateStore<DesignProperty>, "get" | "find">;
 
 /**
  * Reads a delivered report only: nothing from an inspection reaches a customer's design before QA approved the report.

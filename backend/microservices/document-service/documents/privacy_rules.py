@@ -63,6 +63,7 @@ def deletion_plan(i: dict[str, Any]) -> dict[str, Any]:
     props = set(i["propertyIds"])
     documents = [d for d in i["documents"] if d["propertyId"] in props and d["objectKey"] != ""]
     consents = [c for c in i["consents"] if c["customerId"] == cid]
+    designs = i.get("designs")  # what design-service will erase: how many, and in words
     asked, projects = len(i.get("quoteRequests", [])), i.get("vendorProjects", [])
     active = [p for p in projects if p["status"] in ("AGREED", "IN_PROGRESS", "COMPLETED", "DISPUTED")]  # the vendor is owed an outcome
     holds = [
@@ -82,6 +83,7 @@ def deletion_plan(i: dict[str, Any]) -> dict[str, Any]:
             *([f"{devices} phone{_plural(devices, '', 's')} or tablet{_plural(devices, '', 's')} you signed in on: name, app version and notification token."] if devices else []),
             *([f"Purchase figures you entered for {figures} propert{_plural(figures, 'y', 'ies')} (price, costs, loan, comparable sales)."] if figures else []),
             *([f"{links} Passport link{_plural(links, '', 's')} you created: withdrawn, with the recipients' names and the view log."] if links else []),
+            *([designs["line"]] if designs else []),
         ],
         "anonymise": [
             f'{len(jobs)} booking{_plural(len(jobs), "", "s")}: name replaced with "Deleted customer", no link to the account',
@@ -100,6 +102,7 @@ def deletion_plan(i: dict[str, Any]) -> dict[str, Any]:
                    **({"devicesErased": devices} if devices else {}),
                    **({"decisionInputsErased": figures} if figures else {}),
                    **({"passportLinksErased": links} if links else {}),
+                   **({"designsErased": designs["count"]} if designs else {}),
                    **({"vendorRecordsAnonymised": asked + len(projects)} if asked or projects else {})},
     }
 

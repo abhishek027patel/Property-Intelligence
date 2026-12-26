@@ -61,9 +61,12 @@ class PartnerFile(Record):
 class QuoteRequest(Record):
     customer_id = models.CharField(max_length=120, db_index=True)
     property_id = models.CharField(max_length=40, null=True, blank=True, db_index=True)
+    # A request for parts of a design (Design Studio), which has its own copy of those parts.
+    design_id = models.CharField(max_length=60, null=True, blank=True, db_index=True)
 
     def follow(self) -> None:
-        self.customer_id, self.property_id = self.body["customerId"], self.body["propertyId"]
+        b = self.body
+        self.customer_id, self.property_id, self.design_id = b["customerId"], b["propertyId"], b.get("designId")
 
 
 class Invitation(models.Model):

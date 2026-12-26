@@ -89,10 +89,16 @@ ASK = {"findingId": "F-1", "category": "Waterproofing", "title": "Fix the damp w
 FINDING = {"id": "F-1", "title": "Damp", "observation": "Damp wall", "evidence": [{"id": "E-1", "caption": "The wall"}], "estimate": {"min": 10000, "max": 20000}, "estimateBasis": "Library"}
 
 
+OTHER_SERVICE = {"HTTP_X_INTERNAL_TOKEN": "secret"}
+ASKED_PARTS = {"propertyId": None, "designId": "DES-1", "design": {"designId": "DES-1", "version": 2, "approximate": True, "parts": [{"name": "Wardrobe", "quantity": 1, "unit": "piece", "size": None, "finish": None, "rooms": ["Bedroom"], "note": None}]},
+               "category": "Waterproofing", "city": "Indore", "propertyType": "Home", "title": "Waterproofing: bathroom", "scope": "Please quote for the parts below.", "estimate": None, "estimateBasis": None}
+
+
 class PartnerApiTests(TestCase):
     databases = "__all__"
 
     def setUp(self):
+        self.asked_design = []
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.storage = LocalDiskStorage(tmp.name, "http://api.test", "k" * 32)
@@ -103,10 +109,15 @@ class PartnerApiTests(TestCase):
         events.apply({"eventType": "PropertyCreated", "payload": {"propertyId": "P1", "title": "Flat", "location": "Indore", "createdBy": "alice", "type": "Apartment"}})
         events.apply({"eventType": "ReportPublished", "payload": {"propertyId": "P1", "jobId": "JOB-1", "workspace": {"report": {"findings": [FINDING]}}}})
 
-    def other_service(self, peer, method, path, body=None, timeout=75):
+    def other_service(self, peer, method, path, body=None, timeout=75, theirs=False):
         if peer == "inspection":
             self.assertEqual(path, "/internal/customers/alice/properties/P1/contact")
             return {"phone": "+919800000000", "email": "alice@example.test"}
+        if peer == "design":
+            self.asked_design.append((method, path, body))
+            if body["designId"] == "DES-9":
+                raise internal_client.Refused(404, "not-found", "Not found", "Design was not found.")
+            return ASKED_PARTS
         if path != "/internal/evidence/E-1/file":
             raise internal_client.Refused(404, "not-found", "Not found", "")
         self.storage.write("evidence/E-1", io.BytesIO(b"photo"), 5)
@@ -260,3 +271,29 @@ class PartnerApiTests(TestCase):
         self.assertIsNotNone(PartnerFile.objects.get(id=left).cleared_at)
         self.assertIsNone(PartnerFile.objects.get(id=paper).cleared_at)
         self.assertEqual(cleanup.clear_unfinished(self.storage), 0)
+
+    def test_parts_of_a_design_are_quoted_on_like_any_work(self):
+        self.send("post", "/designs/DES-1/quote-requests", A, {}, 403)
+        self.send("post", "/designs/DES-1/quote-requests", OWNER, {"version": 2}, 422)  # no approved maker yet
+        self.assertEqual(self.asked_design[-1], ("POST", "/internal/quote-ask", {"ownerId": "alice", "designId": "DES-1", "request": {"version": 2}, "rates": [], "properties": [{"id": "P1", "type": "Apartment", "location": "Indore"}]}))
+        self.approved(A)
+        asked = self.send("post", "/designs/DES-1/quote-requests", OWNER, {"version": 2}, 201)
+        self.send("post", "/designs/DES-1/quote-requests", OWNER, {"version": 2}, 409)
+        lead = self.send("get", f"/partner/leads/{asked['id']}", A)
+        self.assertEqual((lead["design"], lead.get("designId")), ({"approximate": True, "parts": ASKED_PARTS["design"]["parts"]}, None))
+        mine = self.send("get", "/designs/DES-1/quote-requests", OWNER)
+        self.assertEqual(([r["id"] for r in mine["requests"]], mine["projects"]), ([asked["id"]], []))
+        self.send("get", "/designs/DES-9/quote-requests", OWNER, expect=404)
+        quote = V["quotes"][0]["input"] | {"validUntil": (timezone.now() + timedelta(days=20)).date().isoformat()}
+        sent = self.send("post", f"/partner/leads/{asked['id']}/quotes", A, quote, 201)
+
+        def still_open():
+            return self.client.get("/internal/designs/DES-1/open-quotes", **OTHER_SERVICE).json()["open"]
+
+        with mock.patch.dict("os.environ", {"INTERNAL_TOKEN": "secret"}):
+            self.assertTrue(still_open())
+            self.assertEqual(self.client.get("/internal/designs/DES-1/open-quotes").status_code, 403)
+            self.assertEqual(self.client.get("/internal/cost-items", **OTHER_SERVICE).json(), {"items": []})
+            self.send("post", f"/quote-requests/{asked['id']}/accept", OWNER, {"quoteId": sent["id"]}, 422)  # nothing to reach them by
+            self.send("post", f"/quote-requests/{asked['id']}/accept", OWNER, {"quoteId": sent["id"], "phone": "+919811111111"}, 201)
+            self.assertFalse(still_open())

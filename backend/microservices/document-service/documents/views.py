@@ -58,7 +58,7 @@ def handled(view):
         except Problem as e:
             return problem(e.status, e.code, e.title, e.detail, e.errors, request)
         except Refused as e:
-            return problem(e.status, e.code, e.title, e.detail, request=request)
+            return problem(e.status, e.code, e.title, e.detail, e.errors, request)
         except StorageNotConfigured:
             return problem(503, "storage-not-configured", "Object storage is not configured", request=request)
         except StorageError as e:

@@ -72,6 +72,12 @@ function serviceRoutes() {
   for (const f of walk(join(root, "notification-service", "src"), (p) => p.endsWith(".ts"))) {
     for (const m of readFileSync(f, "utf8").matchAll(/route\(\s*"(GET|POST|PUT|PATCH|DELETE)"\s*,\s*"([^"]+)"/g)) add("notification-service", m[1], m[2]);
   }
+  // design-service runs the monolith's own Studio modules (ADR-006); its app.ts says which.
+  const monolith = join(root, "..", "monolith", "src"), studio = readFileSync(join(root, "design-service", "src", "app.ts"), "utf8");
+  for (const m of studio.matchAll(/^import \{ [^}]*Router[^}]* \} from "[./]+\/monolith\/src\/(modules\/[^"]+)";$/gm)) {
+    const src = readFileSync(join(monolith, m[1]), "utf8"), base = /path = "(\/v1\/[^"]+)"/.exec(src)?.[1] ?? "";
+    for (const r of src.matchAll(/router\.(get|post|put|patch|delete)\((?:"([^"]+)"|path\b|`\$\{path\}([^`]*)`)/g)) add("design-service", r[1], r[2] ?? base + (r[3] ?? ""));
+  }
   for (const f of walk(join(root, "gateway"), (p) => p.endsWith(".cs"))) {
     for (const m of readFileSync(f, "utf8").matchAll(/app\.Map(Get|Post|Put|Patch|Delete)\(\s*"([^"]+)"/g)) add("gateway", m[1], m[2]);
   }
@@ -96,7 +102,7 @@ function escapeRegex(text) {
   return text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
 }
 
-const SERVICE_BY_PORT = { 8081: "property-service", 8082: "inspection-service", 8083: "document-service", 8084: "evidence-service", 8085: "ai-service", 8086: "notification-service", 8080: "monolith" };
+const SERVICE_BY_PORT = { 8081: "property-service", 8082: "inspection-service", 8083: "document-service", 8084: "evidence-service", 8085: "ai-service", 8086: "notification-service", 8087: "design-service", 8080: "monolith" };
 
 // The gateway maps the platform endpoints only once that group is live (gen-gateways writes Platform.Live).
 const platformLive = JSON.parse(readFileSync(join(root, "gateway", "appsettings.json"), "utf8")).Platform?.Live === true;
@@ -105,7 +111,7 @@ const ops = contractOps();
 const services = serviceRoutes();
 const routes = gatewayRoutes();
 const spec = JSON.parse(readFileSync(join(root, "routes.json"), "utf8"));
-const CLUSTER_SERVICE = { property: "property-service", inspection: "inspection-service", documents: "document-service", evidence: "evidence-service", ai: "ai-service", notifications: "notification-service", gateway: "gateway" };
+const CLUSTER_SERVICE = { property: "property-service", inspection: "inspection-service", documents: "document-service", evidence: "evidence-service", ai: "ai-service", notifications: "notification-service", design: "design-service", gateway: "gateway" };
 const plan = new Map(spec.operations.map((o) => [o.op, o]));
 const errors = [];
 const isLive = (group) => spec.groups[group]?.live === true;

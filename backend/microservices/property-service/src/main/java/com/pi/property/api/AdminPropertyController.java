@@ -146,12 +146,11 @@ public class AdminPropertyController {
     counts.put("documents", docs.size());
     counts.putAll(passport.move(id, into.getId()));
     List<PartnerView> partnerRecords = partners.findByPropertyId(id);
-    for (String kind : List.of(PartnerView.REQUEST, PartnerView.PROJECT)) {
+    for (String kind : List.of(PartnerView.REQUEST, PartnerView.PROJECT, PartnerView.DESIGN)) {
       counts.put(kind, (int) partnerRecords.stream().filter(r -> r.getKind().equals(kind)).count());
     }
     partnerRecords.forEach(r -> r.moveTo(into.getId()));
     partners.saveAll(partnerRecords);
-    counts.put("designs", 0);
     counts.put("purchaseFigures", decisions.move(id, into.getId()));
     from.mergeInto(into.getId());
     properties.save(from);

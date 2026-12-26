@@ -3,6 +3,7 @@ asks here, over /internal; it checks who may ask, and keeps the result. This ser
 key, checks that the feature passed its evaluation, checks the answer, and logs every call without its content."""
 import os
 from collections.abc import Callable
+from typing import Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
@@ -29,6 +30,7 @@ NOT_RELEASED = {
     "assistant": ("The assistant is not ready yet", "The assistant cannot answer questions yet. Your report and its evidence have the details; our team can help from Help."),
     "document-review": ("AI document review is not released", "It has not passed its evaluation for the current prompt yet (SSOT 25). Review the document by hand."),
     "report-draft": ("AI report drafting is not released", "It has not passed its evaluation for the current prompt yet (SSOT 25). Write the report by hand."),
+    "design-change": ("AI changes to a design are not released", "They have not passed their evaluation for the current prompt yet (SSOT 25). Simple changes still work."),
     "photo-check": ("AI photo check is not released", "It has not passed its evaluation for the current prompt yet (SSOT 25). Check the photo by eye."),
 }
 UNUSABLE = {
@@ -78,6 +80,25 @@ class ReportDraft(BaseModel):
     draft: dict
 
 
+class DesignChange(BaseModel):
+    promptVersion: str
+    message: str = Field(max_length=200_000)
+
+
+class Call(BaseModel):
+    """A call to the model that another service judged itself (design-change). Never its content."""
+
+    feature: Literal["design-change"]
+    provider: str = Field(max_length=60)
+    model: str | None = Field(max_length=120)
+    promptVersion: str = Field(max_length=60)
+    inputTokens: int | None
+    outputTokens: int | None
+    latencyMs: int | None
+    status: Literal["ok", "error"]
+    propertyId: str = Field(max_length=80)
+
+
 class PhotoItem(BaseModel):
     label: str
     category: str
@@ -102,12 +123,12 @@ def _help(session: Session, provider: LLMProvider, feature: str, subject: str, t
 
 
 @router.get("/{feature}")
-def released(feature: str):
+def released(feature: str, provider: LLMProvider = Depends(get_provider)):
     """Asked first, so nobody reads a file for a feature that is switched off."""
     if feature not in FEATURES:
         raise not_found(f"AI feature {feature}")
     require_released(feature)
-    return {"promptVersion": FEATURES[feature]["prompt_version"]}
+    return {"promptVersion": FEATURES[feature]["prompt_version"], "provider": provider.name}
 
 
 @router.post("/document-review")
@@ -125,3 +146,23 @@ def report_draft(body: ReportDraft, session: Session = Depends(get_session), pro
 @router.post("/photo-check")
 def photo_check(body: PhotoCheck, session: Session = Depends(get_session), provider: LLMProvider = Depends(get_provider)):
     return _help(session, provider, "photo-check", body.jobId, photo_message(body.item.model_dump()), body.file, parse_photo_note)
+
+
+@router.post("/design-change")
+def design_change(body: DesignChange, provider: LLMProvider = Depends(get_provider)):
+    """The Design Studio's chat (design-service). The answer goes back as it came: the Studio's own rules, which only
+    design-service has, decide what of it can be used, and it then tells us with /calls how that went."""
+    f = FEATURES["design-change"]
+    require_released("design-change")
+    if body.promptVersion != f["prompt_version"]:
+        raise Problem(409, "other-prompt", "The two services have different versions of this prompt", "Update both.")
+    c = provider.complete(model_for(provider, f["tier"]), [Message("system", f["prompt"]), Message("user", body.message)], f["max_output_tokens"])
+    return {"text": c.text, "provider": c.provider, "model": c.model, "inputTokens": c.input_tokens, "outputTokens": c.output_tokens, "latencyMs": c.latency_ms}
+
+
+@router.post("/calls", status_code=201)
+def log_call(body: Call, session: Session = Depends(get_session)):
+    session.add(AiRequest(feature=body.feature, provider=body.provider, model=body.model, prompt_version=body.promptVersion, status=body.status, property_id=body.propertyId,
+                          input_tokens=body.inputTokens, output_tokens=body.outputTokens, latency_ms=body.latencyMs))
+    session.commit()
+    return {}

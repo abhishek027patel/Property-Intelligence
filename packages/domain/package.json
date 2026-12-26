@@ -66,6 +66,7 @@
     "./pricing": "./src/pricing.ts",
     "./site": "./src/site.ts",
     "./staff": "./src/staff.ts",
+    "./same": "./src/same.ts",
     "./rate-limits": "./src/rate-limits.ts",
     "./privacy": "./src/privacy.ts",
     "./customer-views": "./src/customer-views.ts",

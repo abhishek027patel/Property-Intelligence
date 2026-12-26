@@ -5,6 +5,7 @@ from . import (
     analytics_views,
     client_error_views,
     cost_views,
+    internal_views,
     privacy_views,
     settings_views,
     support_views,
@@ -59,3 +60,8 @@ urlpatterns += [
 ]
 
 urlpatterns += [path("v1/admin/documents/<str:document_id>/ai-review", ai_views.ai_review)]
+
+urlpatterns += [
+    path("internal/cost-items", internal_views.cost_items),
+    path("internal/designs/<str:design_id>/open-quotes", internal_views.open_quotes),
+]

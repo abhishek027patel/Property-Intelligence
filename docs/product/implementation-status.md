@@ -965,3 +965,18 @@ Step 5 of `docs/architecture/microservices-plan.md` is complete: 153 of 192 oper
 - ✅ **Fixed in the monolith**: work confirmed between midnight and 5:30 in the morning got a warranty and a Passport date of the day before (UTC instead of India).
 
 Quotes for designs (2 operations) come with the Studio in step 6. No message is sent to vendors or customers about quotes yet, on either side.
+
+## 74. The Design Studio in its own service — 26 Dec 2026
+
+Step 6 of `docs/architecture/microservices-plan.md` is complete: all 192 operations are in a service. The Studio stays closed (`STUDIO_ENABLED`) on both sides. What is left is step 7, the preparation of the switch.
+
+- ✅ **design-service** (TypeScript, ADR-006): designs and versions, chat, parts and cost, photos, photo-quality images and their worker, and the product catalogue. It runs the monolith's own modules, so there is one copy of the code.
+- ✅ **The four connections**: the property report (property- and inspection-service, asked each time, no copy kept), the cost library, makers' quotes (document-service) and privacy. When another service is away the design still opens; what cannot be known is said, never guessed.
+- ✅ **Quotes for a design** in document-service: design-service checks the request and gives the chosen parts, never the plan or the design's name.
+- ✅ **AI in the chat** through ai-service, which alone has the provider's key and counts the use. Released for exactly the same prompt as in the monolith, or not at all.
+- ✅ **Privacy**: the data export and account deletion include designs, photos and images.
+- ✅ **The comparison** sends about 120 more requests, with the Studio open on both sides: a 3D file, a picture, the image worker, a quote for parts of a design.
+
+Not done here: the image worker with the services on a real machine, and any real AI model.
+
+**Found by the comparison, and fixed in both:** PostgreSQL gives stored JSON back with its fields in its own order, and a few checks compared the text of it. So a new price alone sent a published product back to be checked, an AI document review accepted as it was could be logged as edited, and the chat could not see that a floor already had the finish asked for. They now compare the values (`@pi/domain/same`).

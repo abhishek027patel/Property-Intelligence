@@ -145,9 +145,14 @@ class StartupTest {
          "provider":"Sample Works","actualCost":28320,"warranty":"12 months, until 2027-12-20: Leaks","createdAt":"2026-12-20T06:00:00.000Z"}}""".formatted(id);
     backoffice.onMessage(done);
     backoffice.onMessage(done);
+    backoffice.onDesignMessage("{\"eventType\":\"DesignCreated\",\"payload\":{\"designId\":\"DES-1\",\"propertyId\":\"%s\"}}".formatted(id));
+    backoffice.onDesignMessage("{\"eventType\":\"DesignCreated\",\"payload\":{\"designId\":\"DES-2\",\"propertyId\":\"%s\"}}".formatted(id));
+    backoffice.onDesignMessage("{\"eventType\":\"DesignReportUnlinked\",\"payload\":{\"designId\":\"DES-2\"}}");
+    backoffice.onDesignMessage("{\"eventType\":\"DesignDeleted\",\"payload\":{\"designId\":\"DES-NEVER-SEEN\"}}");
     JsonNode moved = ok(200, as("operations", "ops-1", "POST", "/v1/admin/properties/" + id + "/merge", "{\"into\":\"" + kept + "\"}")).path("moved");
     assertThat(moved.path("quoteRequests").asInt()).isEqualTo(1);
     assertThat(moved.path("projects").asInt()).isEqualTo(1);
+    assertThat(moved.path("designs").asInt()).isEqualTo(1);
     assertThat(moved.path("passportEntries").asInt()).isEqualTo(1);
     // One that arrives after the merge goes to the record that is kept.
     backoffice.onMessage(done.replace("PRJ-1", "PRJ-2"));

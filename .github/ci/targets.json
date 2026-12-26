@@ -24,6 +24,7 @@
     "python:evidence-service": ["@domain", "backend/microservices/evidence-service/**"],
     "python:ai-service": ["@domain", "@fixtures", "backend/microservices/ai-service/**", "backend/microservices/evidence-service/app/actor.py"],
     "node:notification-service": ["@js", "@domain", "backend/microservices/notification-service/**"],
+    "node:design-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/design-service/**"],
     "dotnet:gateway": ["backend/microservices/gateway/**", "backend/microservices/gateway-tests/**"],
     "compare": ["@domain", "@fixtures", "backend/microservices/**", "backend/monolith/**", "backend/contracts/**"],
     "kong": ["@domain", "@fixtures", "backend/microservices/**", "backend/contracts/**"],
@@ -42,7 +43,8 @@
     "docker:document-service": ["backend/microservices/document-service/**"],
     "docker:evidence-service": ["backend/microservices/evidence-service/**"],
     "docker:ai-service": ["backend/microservices/ai-service/**"],
-    "docker:notification-service": ["@js", "@domain", "backend/microservices/notification-service/**"]
+    "docker:notification-service": ["@js", "@domain", "backend/microservices/notification-service/**"],
+    "docker:design-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/design-service/**"]
   },
   "matrices": {
     "python": {
@@ -64,7 +66,8 @@
       "document-service": { "app": "document-service", "context": "backend/microservices/document-service", "file": "backend/microservices/document-service/Dockerfile", "args": "" },
       "evidence-service": { "app": "evidence-service", "context": "backend/microservices/evidence-service", "file": "backend/microservices/evidence-service/Dockerfile", "args": "" },
       "ai-service": { "app": "ai-service", "context": "backend/microservices/ai-service", "file": "backend/microservices/ai-service/Dockerfile", "args": "" },
-      "notification-service": { "app": "notification-service", "file": "backend/microservices/notification-service/Dockerfile", "args": "" }
+      "notification-service": { "app": "notification-service", "file": "backend/microservices/notification-service/Dockerfile", "args": "" },
+      "design-service": { "app": "design-service", "file": "backend/microservices/design-service/Dockerfile", "args": "" }
     }
   }
 }

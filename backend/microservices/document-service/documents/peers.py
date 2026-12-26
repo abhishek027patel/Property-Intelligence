@@ -3,7 +3,7 @@ and in parallel (SSOT 48: no call chains). The gateways never route /internal; I
 
 SERVICE_URLS lists them as name=url pairs, for example
   property=http://property-service:8081,inspection=http://inspection-service:8082,evidence=http://evidence-service:8084,ai=http://ai-service:8085,
-  notifications=http://notification-service:8086
+  notifications=http://notification-service:8086,design=http://design-service:8087
 """
 import json
 import os
@@ -27,7 +27,7 @@ class NotConfigured(Exception):
 
 
 # Services holding customer data: every one must answer an export or an erasure.
-PRIVACY = ("property", "inspection", "evidence", "ai", "notifications")
+PRIVACY = ("property", "inspection", "evidence", "ai", "notifications", "design")
 # Services that own an integration (payments, file storage, the AI model).
 INTEGRATIONS = ("inspection", "evidence", "ai")
 

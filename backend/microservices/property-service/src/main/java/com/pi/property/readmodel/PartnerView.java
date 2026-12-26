@@ -5,12 +5,13 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** A quote request or a vendor project of a property (copied from document-service; everything else about it stays there). */
+/** A quote request, a vendor project or a design of a property (copied from document- and design-service; the rest stays there). */
 @Entity
 @Table(name = "partner_view")
 public class PartnerView {
   public static final String REQUEST = "quoteRequests";
   public static final String PROJECT = "projects";
+  public static final String DESIGN = "designs";
 
   @Id private String id;
   @Column(nullable = false) private String kind;

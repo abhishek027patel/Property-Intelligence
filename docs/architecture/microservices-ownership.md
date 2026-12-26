@@ -34,11 +34,14 @@ Because these reads cross in both directions, the groups effectively go live tog
 | document-service | Django (45) | Documents and their review; backoffice: support and disputes, privacy (consents, deletion requests), configuration (products, prices, policy versions), partners (vendors, quote requests, quotes, projects and their files; own database, `PARTNERS_POSTGRES_*`), analytics (computed on request from the owners' `/internal/analytics`) | `DocumentStatusChanged`, `SupportCaseUpdated`, `DisputeRefundDecided`, `ConsentRecorded`, `DeletionRequested`, `CustomerDataDeleted`, `SettingsChanged` | job, payment and property events (analytics), `CustomerDataDeleted` |
 | evidence-service | FastAPI (46) | Evidence metadata, upload slots, integrity checks, object storage (local or S3) | `EvidenceStored` | `CustomerDataDeleted` |
 | ai-service | FastAPI (46) | Property assistant, AI help for staff over `/internal/ai` (document review, report wording, photo check: the owning service checks who may ask and keeps the result), model routing (any provider), AI request log and usage | `AiRequestLogged` | `ReportPublished` (assistant context) |
+| design-service | Node.js, TypeScript (ADR-006) | The Design Studio, closed: designs and versions, chat, photos, images and their worker, parts and cost; the product catalogue. Runs the monolith's own modules. Quotes for a design are with document-service (partners) | `DesignCreated`, `DesignVersionSaved`, `DesignReportUnlinked`, `DesignDeleted`, `ProductPublished`, … | `PropertiesMerged` |
 | notification-service | Node.js (47) | Integrations: email and WhatsApp messages; phone apps: supported versions and devices | — | job and payment events (messages) |
 
 Event payloads are specified in [`backend/contracts/events`](../../backend/contracts/events/README.md). Rules from `packages/domain` are ported with the same test cases: shared cases live in `packages/domain/test/vectors/*.json` and both the TypeScript and the Java tests run them (the Java job workflow was ported earlier with copied cases). No service calls another in a chain (SSOT 48): each keeps a local copy of what it needs from the others' events, and cross-cutting work that must be immediate uses direct calls one level deep (SSOT 48 allows composition). Account deletion and the data export: document-service (privacy) calls every service's `/internal/privacy/customers/{id}` and `/erase` in parallel, with `INTERNAL_TOKEN` as a second lock beside the gateways never routing `/internal`. Each erase is idempotent; a request that fails part way stays RECEIVED and is safe to run again. (Changed 15 Dec from the earlier event-saga plan: staff complete a deletion while they wait, and need to see at once whether every service did its part.)
 
 ## Every operation
+
+The full list is `backend/microservices/routes.json`, which CI checks; this table has the operations of the first plan.
 
 | Operation | Target service | Technology |
 |---|---|---|

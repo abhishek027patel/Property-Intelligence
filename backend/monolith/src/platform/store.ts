@@ -426,7 +426,7 @@ export class PgStore<T> implements AggregateStore<T> {
 }
 
 /** Every matching row, page by page: for jobs that must see all of one customer's or property's rows (erasure, export, merge). */
-export async function findEvery<T>(store: AggregateStore<T>, match: Match, since?: PageOptions["since"]): Promise<Stored<T>[]> {
+export async function findEvery<T>(store: Pick<AggregateStore<T>, "find">, match: Match, since?: PageOptions["since"]): Promise<Stored<T>[]> {
   const rows: Stored<T>[] = [];
   let after: string | null = null;
   for (;;) {
