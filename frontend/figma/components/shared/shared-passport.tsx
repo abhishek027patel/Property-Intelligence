@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { shareScopeLabel, type SharedPassportView } from "@pi/domain/passport-sharing";
 import { recordVerificationLabel } from "@pi/domain/property";
 import { formatDate, formatDateTime } from "@pi/domain/format";
-import { confidenceLabel, coverageLabel, formatInr, formatInrRange, issueLabel, verificationLabel } from "@pi/domain/trust";
+import { confidenceLabel, coverageLabel, formatInr, formatInrRange, repairsText, issueLabel, verificationLabel } from "@pi/domain/trust";
 import { API_URL } from "@/lib/config";
 import "@/styles/shared.css";
 
@@ -79,7 +79,7 @@ export default function SharedPassport({ token }: { token: string }) {
           <h2 id="sh-report">Health Report · {formatDate(v.report.issuedAt)}</h2>
           <p className="shared-muted">{v.report.reviewerLabel} · confidence {confidenceLabel[v.report.confidence.band]} ({v.report.confidence.basis})</p>
           <p><strong>Professional opinion:</strong> {v.report.decisionSignal}. {v.report.decisionDetail}</p>
-          <p>Estimated repairs: <strong>{formatInrRange(v.report.remediation)}</strong> (platform estimate, not a quote). {v.report.remediationNote}</p>
+          <p>Estimated repairs: <strong>{repairsText(v.report.remediation)}</strong> (platform estimate, not a quote). {v.report.remediationNote}</p>
           <h3>What was assessed</h3>
           <ul className="shared-systems">
             {v.report.systems.map((s) => <li key={s.system}><strong>{s.system}</strong> · {coverageLabel[s.coverage]} · {s.issueCount} issue{s.issueCount === 1 ? "" : "s"}</li>)}

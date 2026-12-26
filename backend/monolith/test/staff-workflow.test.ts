@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { buildWorkspace } from "../src/modules/customer/customer-module.ts";
 import { createApp, memoryStores } from "../src/app.ts";
 import type { Config } from "../src/config.ts";
 import { reportProblems } from "../src/domain/report.ts";
@@ -91,7 +92,7 @@ test("QA sends an inspection back, the inspector corrects it, and the corrected 
   assert.equal((await call("PUT", `${at}/draft`, "inspector", other, { "if-match": `"${day(-2)}"` })).status, 409);
   assert.equal(Object.keys((await call("GET", `${at}/draft`, "inspector")).body.results).length, 2, "nothing was lost");
   const crack = item({ severity: "HIGH", observation: "Crack above the window", noEvidenceReason: "Too dark for a photo" });
-  assert.equal((await save({ "PLB-01": item(), "STR-01": crack })).status, 200);
+  assert.equal((await save({ "PLB-01": item({ coverage: "NOT_ACCESSIBLE", coverageReason: "Locked bathroom" }), "STR-01": crack })).status, 200);
   const again = await call("POST", `${at}/submit`, "inspector");
   assert.equal(again.status, 200);
   assert.equal(again.body.returned, null);
@@ -114,11 +115,27 @@ test("QA sends an inspection back, the inspector corrects it, and the corrected 
     systems: r.systems.map((s: { system: string }) => ({ ...s, coverage: "LIMITED", note: "Seen from inside only." })),
     findings: stale.body.correction.added.map((f: object) => ({ ...f, location: "Living room", confidenceBasis: "Seen on site", needsQuote: true, recommendation: "Ask an engineer to look." })),
   };
-  const saved = await call("PUT", `/v1/admin/reports/${id}`, "qa", fixed, { "if-match": stale.headers.get("etag") ?? "" });
+  // Not assessed is not passed: the report cannot say the locked bathroom was seen.
+  assert.equal(stale.body.inspected.find((s: { system: string }) => s.system === "Plumbing").coverage, "NOT_ACCESSIBLE");
+  const passed = { ...fixed, systems: fixed.systems.map((s: { system: string }) => (s.system === "Plumbing" ? { ...s, coverage: "ASSESSED", note: "" } : s)) };
+  const early = await call("PUT", `/v1/admin/reports/${id}`, "qa", passed, { "if-match": stale.headers.get("etag") ?? "" });
+  const no = await act({ type: "APPROVE" });
+  assert.equal(no.status, 422);
+  assert.match(no.body.errors[0].message, /Plumbing: the inspector recorded "Not accessible" \(Wet areas: Locked bathroom\)/);
+  const saved = await call("PUT", `/v1/admin/reports/${id}`, "qa", { ...fixed, systems: fixed.systems.map((s: { system: string }) => (s.system === "Plumbing" ? { ...s, coverage: "NOT_ACCESSIBLE" } : s)) }, { "if-match": early.headers.get("etag") ?? "" });
   assert.equal(saved.status, 200);
   assert.deepEqual(reportProblems(saved.body.report), []);
   assert.equal((await call("GET", `/v1/admin/reports/${id}`, "qa")).body.correction, null);
   assert.equal((await act({ type: "APPROVE" })).status, 200);
+
+  // EV-ok was taken off the checklist when the inspector corrected it: the customer never sees it.
+  const got = await stores.opsJobs.get(id), report2 = await stores.reports.get(id);
+  await stores.properties.save(got!.data.propertyId, { id: got!.data.propertyId, title: "2 BHK Apartment", location: "Indore", type: "Apartment" } as never, 0);
+  const published = async () => (await buildWorkspace(stores, got!.data, report2!.data)).records.evidence.map((e) => e.id);
+  assert.deepEqual(await published(), []);
+  const d = await stores.drafts.get(id);
+  await stores.drafts.save(id, { ...d!.data, results: { ...d!.data.results, "PLB-01": { ...d!.data.results["PLB-01"]!, photoEvidenceIds: ["EV-ok"] } } }, d!.version);
+  assert.deepEqual(await published(), ["EV-ok"]);
 });
 
 test("staff see every open job however many there are, and any job by its number", async () => {

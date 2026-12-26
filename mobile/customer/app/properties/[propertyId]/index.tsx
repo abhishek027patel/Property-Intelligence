@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { formatDate } from "@pi/domain/format";
 import type { PropertyWorkspace } from "@pi/domain/property";
-import { confidenceLabel, coverageLabel, formatInrRange } from "@pi/domain/trust";
+import { confidenceLabel, coverageLabel, formatInrRange, repairsText } from "@pi/domain/trust";
 import { severityLabel } from "@pi/domain/inspection-sync";
 import { useResource } from "@pi/mobile-kit/api";
 import type { ApiError } from "@pi/mobile-kit/api-core";
@@ -99,7 +99,7 @@ export default function PropertyReport() {
           </View>
 
           <Section title="Repairs: platform estimate">
-            <Text style={[type.strong, { fontSize: 20 }]}>{formatInrRange(r.remediation)}</Text>
+            <Text style={[type.strong, { fontSize: 20 }]}>{repairsText(r.remediation)}</Text>
             <Text style={type.small}>{r.remediationNote} An estimate is not a quote, and a quote is not the actual cost.</Text>
           </Section>
 

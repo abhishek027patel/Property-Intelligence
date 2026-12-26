@@ -2,7 +2,7 @@
  * Report authoring (SSOT 5, A.16, 130.8, 140.4): the draft a QA reviewer turns into the customer's
  * Property Health Report. Rules are pure and tested; the backend must apply the same checks.
  */
-import type { AssessmentCoverage, ConfidenceBand, Severity, VerificationLevel } from "./trust.ts";
+import { coverageLabel, type AssessmentCoverage, type ConfidenceBand, type Severity, type VerificationLevel } from "./trust.ts";
 import type { ReviewStatus, SystemName } from "./property.ts";
 
 export type DraftSystem = {
@@ -29,6 +29,8 @@ export type DraftFinding = {
   estimateBasis?: string;
   recommendation: string;
   professionalReview: ReviewStatus;
+  /** Who reviewed it: name, qualification and registration number. Needed when the review is completed. */
+  professional?: string;
 };
 
 export type ReportDraft = {
@@ -94,14 +96,23 @@ export function reportProblems(draft: ReportDraft): string[] {
     if (f.verification === "AI_DETECTED" && f.professionalReview !== "REQUIRED") {
       problems.push(`${label}: AI-detected — confirm it on site or mark professional review as required.`);
     }
+    if (f.verification === "PROFESSIONALLY_VERIFIED" && f.professionalReview !== "COMPLETED") problems.push(`${label}: professionally verified needs a completed professional review.`);
+    if (f.professionalReview === "COMPLETED" && blank(f.professional ?? "")) problems.push(`${label}: name the professional who reviewed it, with the registration number.`);
   }
 
   const texts: [string, string][] = [
     ["Decision signal", draft.decisionSignal],
     ["Summary", draft.summary],
     ["Next steps", draft.nextSteps],
+    // Ours says that a document review is not a title guarantee; that is what it should say.
+    ["Basis", draft.basis.replace(DEFAULT_BASIS, "")],
+    ...draft.systems.map((s): [string, string] => [`${s.system} reason`, s.note]),
     ...draft.findings.flatMap((f): [string, string][] => [
+      [`${f.id} title`, f.title],
+      [`${f.id} location`, f.location],
       [`${f.id} summary`, f.summary],
+      [`${f.id} confidence basis`, f.confidenceBasis],
+      [`${f.id} estimate basis`, f.estimateBasis ?? ""],
       [`${f.id} recommendation`, f.recommendation],
     ]),
   ];
@@ -110,6 +121,21 @@ export function reportProblems(draft: ReportDraft): string[] {
     if (word) problems.push(`${where}: avoid "${word}" — it implies certification or a guarantee.`);
   }
   return problems;
+}
+
+/** How much was seen, from least to most. The two at the bottom differ in why, not in how much. */
+const SEEN: Record<AssessmentCoverage, number> = { NOT_ASSESSED: 0, NOT_ACCESSIBLE: 0, LIMITED: 1, ASSESSED: 2 };
+
+/**
+ * Not assessed is never passed: a report cannot say that more of a system was assessed than the inspector recorded
+ * (coverageFromInspection). Less is fine. Null when there is no inspection to compare with.
+ */
+export function coverageProblems(draft: ReportDraft, inspected: DraftSystem[] | null): string[] {
+  return (inspected ?? []).flatMap((i) => {
+    const said = draft.systems.find((s) => s.system === i.system)?.coverage;
+    if (!i.coverage || !said || SEEN[said] <= SEEN[i.coverage]) return [];
+    return [`${i.system}: the inspector recorded "${coverageLabel[i.coverage]}" (${i.note}). The report cannot say more was assessed.`];
+  });
 }
 
 export function remediationRange(draft: ReportDraft): { min: number; max: number } | null {

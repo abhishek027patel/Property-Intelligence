@@ -14,12 +14,17 @@ public record ReportDraft(String jobId, String propertyId, String propertyTitle,
   public record DraftFinding(String id, String title, String system, String location, String summary, String severity, String confidenceBand,
       String confidenceBasis, String verification, boolean needsQuote, Integer estimateMin, Integer estimateMax,
       @JsonInclude(JsonInclude.Include.NON_NULL) String estimateBasis, String recommendation,
-      String professionalReview) {}
+      String professionalReview, @JsonInclude(JsonInclude.Include.NON_NULL) String professional) {}
 
   public ReportDraft withContent(String nextInspectedOn, String nextDecisionSignal, String nextSummary, String nextNextSteps, String nextBasis,
       List<DraftSystem> nextSystems, List<DraftFinding> nextFindings, int nextVersion, String at, String by) {
     return new ReportDraft(jobId, propertyId, propertyTitle, location, nextInspectedOn, nextDecisionSignal, nextSummary, nextNextSteps, nextBasis,
         nextSystems, nextFindings, nextVersion, at, by);
+  }
+
+  public ReportDraft withSystems(List<DraftSystem> nextSystems) {
+    return new ReportDraft(jobId, propertyId, propertyTitle, location, inspectedOn, decisionSignal, summary, nextSteps, basis, nextSystems,
+        findings, version, updatedAt, updatedBy);
   }
 
   public ReportDraft withFindings(String nextInspectedOn, List<DraftFinding> nextFindings) {

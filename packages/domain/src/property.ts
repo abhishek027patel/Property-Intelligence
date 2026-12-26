@@ -44,7 +44,7 @@ export type EvidenceItem = {
 
 export type ReviewStatus = "NOT_REQUIRED" | "REQUIRED" | "COMPLETED";
 
-export type ConclusionStep = { label: "Observation" | "Correlation" | "Finding" | "Source"; text: string };
+export type ConclusionStep = { label: "Observation" | "Correlation" | "Finding" | "Professional review" | "Source"; text: string };
 
 export type Finding = {
   id: string;

@@ -15,7 +15,7 @@ import { customerReportUrl } from "@/lib/config";
 import { CORRECTABLE } from "@pi/domain/report-corrections";
 import CorrectionsPanel from "@/components/corrections/corrections-panel";
 import { useReport } from "@/lib/reports/report-store";
-import { reportProblems } from "@pi/domain/report";
+import { coverageProblems, reportProblems } from "@pi/domain/report";
 import { useInspectors, type InspectorRow } from "@/lib/inspectors/inspectors-store";
 import { usingApi } from "@/lib/api/client";
 import { paymentMethods, paymentRecords, recordPayment, type PaymentMethod } from "@/lib/payments/payments";
@@ -34,7 +34,7 @@ const decisionText: Record<QaDecision, string> = {
 export default function OpsJobView({ jobId }: { jobId: string }) {
   const { jobs, job, dispatch, updateNotes, ready, error } = useOpsJob(jobId);
   const { name, can } = useStaffRole();
-  const { report, corrections, reload: reloadReport } = useReport(jobId);
+  const { report, inspected, corrections, reload: reloadReport } = useReport(jobId);
   const { inspectors } = useInspectors(jobs);
   const { items: evidence, replace: replaceEvidence } = useJobEvidence(jobId);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
@@ -62,7 +62,7 @@ export default function OpsJobView({ jobId }: { jobId: string }) {
   // schedule jobs, for when the inspector app is not used (sample mode only).
   const allowed = (a: Action["type"]) => can(jobActionPermission[a]) || (!usingApi && (a === "START" || a === "SUBMIT") && can("jobs.schedule"));
   const actions = availableActions(job).filter(allowed);
-  const reportIssues = report ? reportProblems(report) : ["No report draft yet"];
+  const reportIssues = report ? [...reportProblems(report), ...coverageProblems(report, inspected)] : ["No report draft yet"];
 
   return (
     <main className="ops-page">

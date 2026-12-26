@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { approveAndPublish, itemsProblems, newDraftFrom, returnToDraft, submitForReview, type ChecklistVersion, type ChecklistVersionItem } from "../src/checklists.ts";
 import { checkSubmission } from "../src/inspection-rules.ts";
-import { qaItemsFromInspection, reportFindingsFromInspection } from "../src/inspection-handoff.ts";
+import { coverageFromInspection, qaItemsFromInspection, reportFindingsFromInspection } from "../src/inspection-handoff.ts";
 import { publishWorkspace } from "../src/publish.ts";
 import { duplicateCandidates, mergeProblem, searchProperties, similarity, type PropertyRecordView } from "../src/property-records.ts";
 import { dashboardMetrics } from "../src/metrics.ts";
@@ -12,7 +12,7 @@ import * as support from "../src/support.ts";
 import * as privacy from "../src/privacy.ts";
 import { missingDocuments, statusChangeProblem, type StoredDocument } from "../src/documents.ts";
 import type { DocumentStatus } from "../src/property.ts";
-import { forbiddenWording, reportProblems, type ReportDraft } from "../src/report.ts";
+import { coverageProblems, forbiddenWording, reportProblems, type ReportDraft } from "../src/report.ts";
 import type { ChecklistItem, InspectionDraft } from "../src/inspection.ts";
 import { schedulingProblems, workload, type InspectorProfile } from "../src/inspectors.ts";
 import type { OpsJob } from "../src/operations.ts";
@@ -100,6 +100,13 @@ for (const c of report.reportFindingsFromInspection.cases) {
   test(`reportFindingsFromInspection: ${c.name}`, () =>
     assert.deepEqual(reportFindingsFromInspection(toRules(c.draft), report.reportFindingsFromInspection.checklist), c.expected));
 }
+
+const seen = load("report") as {
+  coverageFromInspection: { checklist: ChecklistItem[]; cases: { name: string; draft: ApiDraft; expected: unknown }[] };
+  coverageProblems: { name: string; draft: ReportDraft; inspected: ReportDraft["systems"] | null; expected: string[] }[];
+};
+for (const c of seen.coverageFromInspection.cases) test(`coverageFromInspection: ${c.name}`, () => assert.deepEqual(coverageFromInspection(toRules(c.draft), seen.coverageFromInspection.checklist), c.expected));
+for (const c of seen.coverageProblems) test(`coverageProblems: ${c.name}`, () => assert.deepEqual(coverageProblems(c.draft, c.inspected), c.expected));
 
 const publish = load("publish") as { publishWorkspace: { name: string; input: Parameters<typeof publishWorkspace>[0]; expected: unknown }[] };
 for (const c of publish.publishWorkspace) test(`publishWorkspace: ${c.name}`, () => assert.deepEqual(publishWorkspace(c.input), c.expected));

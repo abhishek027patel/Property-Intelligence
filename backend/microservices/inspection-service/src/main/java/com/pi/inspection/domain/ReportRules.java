@@ -5,6 +5,7 @@ import com.pi.inspection.domain.ReportDraft.DraftSystem;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -60,12 +61,22 @@ public final class ReportRules {
       if ("AI_DETECTED".equals(f.verification()) && !"REQUIRED".equals(f.professionalReview())) {
         problems.add(label + ": AI-detected — confirm it on site or mark professional review as required.");
       }
+      boolean reviewed = "COMPLETED".equals(f.professionalReview());
+      if ("PROFESSIONALLY_VERIFIED".equals(f.verification()) && !reviewed) problems.add(label + ": professionally verified needs a completed professional review.");
+      if (reviewed && blank(f.professional())) problems.add(label + ": name the professional who reviewed it, with the registration number.");
     }
 
     List<String[]> texts = new ArrayList<>(List.of(
         new String[] {"Decision signal", d.decisionSignal()}, new String[] {"Summary", d.summary()}, new String[] {"Next steps", d.nextSteps()}));
+    // Ours says that a document review is not a title guarantee; that is what it should say.
+    texts.add(new String[] {"Basis", d.basis() == null ? "" : d.basis().replace(DEFAULT_BASIS, "")});
+    for (DraftSystem s : d.systems()) texts.add(new String[] {s.system() + " reason", s.note()});
     for (DraftFinding f : d.findings()) {
+      texts.add(new String[] {f.id() + " title", f.title()});
+      texts.add(new String[] {f.id() + " location", f.location()});
       texts.add(new String[] {f.id() + " summary", f.summary()});
+      texts.add(new String[] {f.id() + " confidence basis", f.confidenceBasis()});
+      texts.add(new String[] {f.id() + " estimate basis", f.estimateBasis()});
       texts.add(new String[] {f.id() + " recommendation", f.recommendation()});
     }
     for (String[] t : texts) {
@@ -73,6 +84,47 @@ public final class ReportRules {
       if (word != null) problems.add(t[0] + ": avoid \"" + word + "\" — it implies certification or a guarantee.");
     }
     return problems;
+  }
+
+  /** How much was seen, from least to most. */
+  private static int seen(String coverage) {
+    return "ASSESSED".equals(coverage) ? 2 : "LIMITED".equals(coverage) ? 1 : 0;
+  }
+
+  private static final Map<String, String> COVERAGE_LABEL = Map.of("NOT_ASSESSED", "Not assessed", "NOT_ACCESSIBLE", "Not accessible",
+      "LIMITED", "Limited inspection", "ASSESSED", "Assessed");
+
+  /** Not assessed is never passed: a report cannot say that more of a system was assessed than the inspector recorded. */
+  public static List<String> coverageProblems(ReportDraft d, List<DraftSystem> inspected) {
+    List<String> problems = new ArrayList<>();
+    for (DraftSystem i : inspected == null ? List.<DraftSystem>of() : inspected) {
+      String said = d.systems().stream().filter(s -> i.system().equals(s.system())).map(DraftSystem::coverage).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+      if (i.coverage() == null || said == null || seen(said) <= seen(i.coverage())) continue;
+      problems.add(i.system() + ": the inspector recorded \"" + COVERAGE_LABEL.get(i.coverage()) + "\" (" + i.note() + "). The report cannot say more was assessed.");
+    }
+    return problems;
+  }
+
+  /**
+   * Each system's coverage as the inspector recorded it, with the reasons. Part of a system not seen makes it limited. A
+   * system the checklist does not have (documents) stays for QA to choose.
+   */
+  public static List<DraftSystem> coverageFromInspection(InspectionDraft draft, List<Checklist.Item> checklist) {
+    return SYSTEMS.stream().map(system -> {
+      List<String> kinds = new ArrayList<>(), less = new ArrayList<>();
+      for (Checklist.Item item : checklist) {
+        if (!system.equals(item.category())) continue;
+        InspectionDraft.ItemResult r = draft.results().get(item.id());
+        String coverage = r == null || r.coverage() == null ? "NOT_ASSESSED" : r.coverage(), reason = r == null ? "" : r.coverageReason().trim();
+        kinds.add(coverage);
+        if (!"ASSESSED".equals(coverage)) less.add(reason.isEmpty() ? item.label() : item.label() + ": " + reason);
+      }
+      if (kinds.isEmpty()) return new DraftSystem(system, null, "");
+      String coverage = less.isEmpty() ? "ASSESSED" : kinds.stream().distinct().count() == 1 ? kinds.get(0)
+          : kinds.contains("ASSESSED") || kinds.contains("LIMITED") ? "LIMITED" : "NOT_ASSESSED";
+      String note = String.join("; ", less);
+      return new DraftSystem(system, coverage, note.substring(0, Math.min(1000, note.length())));
+    }).toList();
   }
 
   public static ReportDraft emptyDraft(String jobId, String propertyId, String propertyTitle, String location, String by, String at) {
@@ -90,7 +142,7 @@ public final class ReportRules {
       String basis = photos > 0 ? "Inspector observation with " + photos + " photo(s)"
           : !r.noEvidenceReason().isEmpty() ? "Inspector observation; no photo: " + r.noEvidenceReason() : "";
       out.add(new DraftFinding("F-" + item.id(), item.label(), item.category(), "", r.observation(), r.severity(), "MEDIUM", basis,
-          "INSPECTOR_OBSERVED", false, null, null, null, "", "NOT_REQUIRED"));
+          "INSPECTOR_OBSERVED", false, null, null, null, "", "NOT_REQUIRED", null));
     }
     return out;
   }

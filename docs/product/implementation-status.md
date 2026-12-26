@@ -1073,3 +1073,7 @@ An independent review and a recheck found 23 problems (ISS-035 to ISS-057). Fixe
 - ✅ **A second online payment link works** (ISS-045): each has its own reference, as Razorpay asks. Still needs a check with Razorpay's test keys.
 - ✅ **Vendor invoices count with their GST** when the agreed price had it in (ISS-049), and the Passport's cost grows with invoices paid after the work was confirmed (ISS-050).
 - ✅ **Digital Review is off** until there is a way to do it (ISS-051, owner 27 Dec 2026). An admin can switch it on under Settings; saved settings are not changed by this.
+- ✅ **A photo the inspector removed no longer reaches the customer** (ISS-035): a report shows only the photos the submitted inspection lists. The removed file itself is still stored; when to delete it is for the owner and the retention rules.
+- ✅ **What could not be assessed reaches QA and the report** (ISS-046). Each system starts with the inspector's coverage and reasons, and a report that says more was assessed cannot be approved.
+- ✅ **No ₹0 for repairs that nobody priced** (ISS-047): it says "None priced".
+- ✅ **Every text the customer reads is checked for guarantees**, and "professionally verified" needs a completed review by a named professional (ISS-052).

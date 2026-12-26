@@ -7,7 +7,7 @@
  * Sample reports say so at the top of the document.
  */
 import type { PropertyWorkspace } from "./property.ts";
-import { confidenceLabel, coverageLabel, formatInrRange, issueLabel, verificationLabel } from "./trust.ts";
+import { confidenceLabel, coverageLabel, formatInrRange, issueLabel, repairsText, verificationLabel } from "./trust.ts";
 
 export type DocBlock =
   | { kind: "notice"; text: string }
@@ -99,7 +99,7 @@ export function reportDocument(ws: PropertyWorkspace, generatedAt: string): Repo
   }
 
   blocks.push({ kind: "heading", text: "Estimated remediation" });
-  blocks.push({ kind: "paragraph", text: `${formatInrRange(r.remediation)}. ${r.remediationNote}` });
+  blocks.push({ kind: "paragraph", text: `${repairsText(r.remediation)}. ${r.remediationNote}` });
 
   if (r.actions.length) {
     blocks.push({ kind: "heading", text: "Recommended actions" });

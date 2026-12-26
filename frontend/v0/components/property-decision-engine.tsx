@@ -5,7 +5,7 @@ import { blankComparable, DECISION_FIELDS, figureSourceLabel, formToInputs, inpu
 import { formatDateTime } from '@pi/domain/format'
 import type { PropertyWorkspace } from '@pi/domain/property'
 import { sampleDecision } from '@pi/domain/sample-decision'
-import { formatInrRange } from '@pi/domain/trust'
+import { formatInrRange, repairsText } from '@pi/domain/trust'
 import { customerApi, errorText } from '@/lib/api'
 import { bandWord } from './property-labels'
 
@@ -90,7 +90,7 @@ function Result({ d }: { d: Decision }) {
     <div className="cost-panel">
       <span className="pi-overline">NEGOTIATION VIEW</span>
       <p className="panel-text">{negotiationStatusText[n.status]}</p>
-      {n.comparableRange && <p className="panel-text">Comparable sales ({n.comparableCount}{n.sizeAdjusted ? ', per square foot' : ''}): {formatInrRange(n.comparableRange)} · estimated repairs {formatInrRange(n.remediation)}</p>}
+      {n.comparableRange && <p className="panel-text">Comparable sales ({n.comparableCount}{n.sizeAdjusted ? ', per square foot' : ''}): {formatInrRange(n.comparableRange)} · estimated repairs {repairsText(n.remediation)}</p>}
       {n.indicativeRange && <h3>Indicative range {formatInrRange(n.indicativeRange)}</h3>}
       <p className="panel-text">How it is worked out: {n.formula} Confidence: {bandWord[n.confidence.band]} ({n.confidence.basis}).</p>
       <p className="panel-text">{NEGOTIATION_DISCLAIMER}</p>

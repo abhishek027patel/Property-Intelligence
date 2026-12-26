@@ -77,6 +77,9 @@ export function formatInr(value: number): string {
   return `₹${value}`;
 }
 
+/** Estimated repairs in total. Findings that all need a quote have no total: that is not ₹0. */
+export const repairsText = (r: { min: number; max: number }): string => (r.max > 0 ? formatInrRange(r) : "None priced");
+
 export function formatInrRange(range: InrRange): string {
   if (range.min === range.max) return formatInr(range.min);
   return `${formatInr(range.min)}–${formatInr(range.max)}`;

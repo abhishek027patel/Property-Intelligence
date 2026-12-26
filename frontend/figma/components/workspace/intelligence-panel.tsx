@@ -1,5 +1,5 @@
 import type { HealthReport } from "@pi/domain/property";
-import { confidenceLabel, formatInrRange } from "@pi/domain/trust";
+import { confidenceLabel, repairsText } from "@pi/domain/trust";
 import { OpenEvidenceButton } from "./evidence-context";
 
 const bandWidth = { LOW: "33%", MEDIUM: "66%", HIGH: "100%" } as const;
@@ -50,7 +50,7 @@ export default function IntelligencePanel({
 
       <section className="pi-intel-cost">
         <span>ESTIMATED REMEDIATION</span>
-        <strong>{formatInrRange(report.remediation)}</strong>
+        <strong>{repairsText(report.remediation)}</strong>
         <div aria-hidden="true">
           <i />
           <b />

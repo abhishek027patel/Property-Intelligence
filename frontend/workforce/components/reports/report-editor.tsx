@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { DraftFinding, DraftSystem, ReportDraft } from "@pi/domain/report";
-import { remediationRange, reportProblems } from "@pi/domain/report";
+import { remediationRange, coverageProblems, reportProblems } from "@pi/domain/report";
 import type { ReviewStatus } from "@pi/domain/property";
 import type { AssessmentCoverage, ConfidenceBand, Severity, VerificationLevel } from "@pi/domain/trust";
 import { coverageLabel, formatInrRange, verificationLabel } from "@pi/domain/trust";
@@ -33,7 +33,7 @@ function toNumber(value: string): number | null {
 /** Report authoring (SSOT 140.4): QA turns an inspection into the customer report. Saved in this browser for now. */
 export default function ReportEditor({ jobId }: { jobId: string }) {
   const { job, ready } = useOpsJob(jobId);
-  const { report, versions, save, correction, revision, corrections, start, ready: reportReady, error: reportError, reload } = useReport(jobId);
+  const { report, versions, save, correction, inspected, revision, corrections, start, ready: reportReady, error: reportError, reload } = useReport(jobId);
   const { name, can } = useStaffRole();
   const library = useCostLibrary();
   const [draft, setDraft] = useState<ReportDraft | null>(report);
@@ -81,7 +81,7 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
     );
   }
 
-  const problems = reportProblems(draft);
+  const problems = [...reportProblems(draft), ...coverageProblems(draft, inspected)];
   const total = remediationRange(draft);
   const saveNow = (next: ReportDraft, done: string) => {
     setBusy(true);
@@ -184,6 +184,7 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
                         <option value="">Choose…</option>
                         {coverages.map((c) => <option key={c} value={c}>{coverageLabel[c]}</option>)}
                       </select>
+                      {inspected?.map((i) => i.system === s.system && i.coverage && i.coverage !== s.coverage && <p key={i.system} className="ops-muted">The inspector recorded: {coverageLabel[i.coverage]}</p>)}
                     </td>
                     <td><input className="ops-input" value={s.note} onChange={(e) => setSystem(s.system, { note: e.target.value })} disabled={s.coverage === "ASSESSED"} aria-label={`${s.system} reason`} /></td>
                   </tr>
@@ -233,6 +234,7 @@ export default function ReportEditor({ jobId }: { jobId: string }) {
                       {reviews.map((r) => <option key={r} value={r}>{reviewText[r]}</option>)}
                     </select>
                   </label>
+                  {f.professionalReview === "COMPLETED" && <label className="ops-field"><span>Reviewed by (name, qualification, registration number; shown to the customer)</span><input className="ops-input" value={f.professional ?? ""} maxLength={200} onChange={(e) => setFinding(f.id, { professional: e.target.value })} /></label>}
                 </div>
                 <div className="ops-grid-3">
                   <label className="ops-field"><span>Estimate from (₹)</span><input className="ops-input" inputMode="numeric" value={f.estimateMin ?? ""} disabled={f.needsQuote} onChange={(e) => setFinding(f.id, { estimateMin: toNumber(e.target.value), estimateBasis: "" })} /></label>
