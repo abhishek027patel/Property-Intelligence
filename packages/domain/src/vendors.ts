@@ -15,6 +15,7 @@
  * - The platform is neutral (SSOT 137.10): every eligible vendor has the same chance of a lead; no paid ranking.
  * - The platform does not take payments or act as the contractor (SSOT 6, "do not become a contractor").
  */
+import type { DeletionPlan } from "./privacy.ts";
 import type { PassportEvent, SystemName } from "./property.ts";
 import type { InrRange } from "./trust.ts";
 
@@ -696,5 +697,17 @@ export function erasedVendor(v: Vendor, at: string): Vendor {
   return {
     id: v.id, userId: `deleted:${v.id}`, email: null, businessName: "Deleted vendor", contactName: "Deleted vendor", phone: "", gstin: null, categories: v.categories, cities: v.cities, yearsInBusiness: null, about: "",
     createdAt: v.createdAt, updatedAt: at, documents: [], businessVerified: null, licences: [], platformApproved: null, suspended: null, dormantSince: null, deletedAt: at,
+  };
+}
+
+/** What deleting a vendor's account does, as staff and the vendor see it first. `credentials`: files uploaded for checks. */
+export function vendorDeletionPlan(vendor: Vendor | null, projects: Project[], quotes: Quote[], credentials: number, today: string): DeletionPlan {
+  const own = vendor && !vendor.deletedAt;
+  return {
+    holds: own ? vendorAccountHolds(projects, quotes, today, true) : [],
+    erase: own ? ["Business profile: contact person, phone, e-mail, GSTIN, description, licences and our checks of them.", `${credentials} file${credentials === 1 ? "" : "s"} uploaded for our checks.`] : [],
+    anonymise: [],
+    retain: own ? [{ what: `${projects.length} project${projects.length === 1 ? "" : "s"} and ${quotes.length} quote${quotes.length === 1 ? "" : "s"}, with the business name, invoices and warranty`, why: "They are the customers' records of work on their homes." }] : [],
+    counts: { jobsAnonymised: 0, casesAnonymised: 0, documentsErased: own ? credentials : 0, propertiesUnlinked: 0, consentsUnlinked: 0 },
   };
 }

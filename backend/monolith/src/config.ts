@@ -5,6 +5,8 @@ import type { MobileConfig } from "./modules/mobile/mobile-module.ts";
 import { ACCOUNT_RULES, accountRuleProblems, type AccountRules } from "./domain/accounts.ts";
 import { compareVersions, isVersion } from "./domain/mobile.ts";
 
+export type SignInAdmin = { baseUrl: string | null; realm: string; clientId: string; clientSecret: string | null };
+
 export type Config = {
   port: number;
   storage: "memory" | "postgres";
@@ -78,7 +80,9 @@ export type Config = {
    * Staff accounts in Keycloak (Admin · Staff): the pi-staff-admin client's secret, copied from Keycloak into the
    * environment. Unset = the page explains how to connect it. Optional so hand-built test configs stay short.
    */
-  staffAdmin?: { baseUrl: string | null; realm: string; clientId: string; clientSecret: string | null };
+  staffAdmin?: SignInAdmin;
+  /** Clients that may remove sign-ins in the customers' and the partners' realm, after a deletion. */
+  signInAdmin?: { customer: SignInAdmin; vendor: SignInAdmin };
   /** Mobile apps (SSOT 141.5): supported versions and store links. Optional so hand-built test configs stay short. */
   mobile?: MobileConfig;
   /** Push to the mobile apps: PUSH_PROVIDER=expo (Expo push service; EXPO_ACCESS_TOKEN if the project requires it). */
@@ -118,14 +122,14 @@ function env(name: string): string | null {
   return value && value.trim() !== "" ? value.trim() : null;
 }
 
-/** Keycloak's base URL and realm, from the staff issuer (…/realms/pi-staff), unless set explicitly. */
-function staffAdminConfig(staffIssuer: string | null, internalBaseUrl: string | null): NonNullable<Config["staffAdmin"]> {
-  const match = staffIssuer?.match(/^(https?:\/\/.+?)\/realms\/([^/]+)\/?$/);
+/** Keycloak's base URL and realm come from the issuer (…/realms/pi-staff), unless set explicitly (<PREFIX>_KEYCLOAK_URL, _REALM, _CLIENT_ID). */
+function signInAdmin(prefix: string, issuer: string | null, internalBaseUrl: string | null, realm: string, clientId: string): SignInAdmin {
+  const match = issuer?.match(/^(https?:\/\/.+?)\/realms\/([^/]+)\/?$/);
   return {
-    baseUrl: (env("STAFF_ADMIN_KEYCLOAK_URL") ?? internalBaseUrl ?? match?.[1] ?? null)?.replace(/\/$/, "") ?? null,
-    realm: env("STAFF_ADMIN_REALM") ?? match?.[2] ?? "pi-staff",
-    clientId: env("STAFF_ADMIN_CLIENT_ID") ?? "pi-staff-admin",
-    clientSecret: env("STAFF_ADMIN_CLIENT_SECRET"),
+    baseUrl: (env(`${prefix}_KEYCLOAK_URL`) ?? internalBaseUrl ?? match?.[1] ?? null)?.replace(/\/$/, "") ?? null,
+    realm: env(`${prefix}_REALM`) ?? match?.[2] ?? realm,
+    clientId: env(`${prefix}_CLIENT_ID`) ?? clientId,
+    clientSecret: env(`${prefix}_CLIENT_SECRET`),
   };
 }
 
@@ -295,7 +299,11 @@ export function loadConfig(): Config {
     customerAppUrl: (env("CUSTOMER_APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
     partnerAppUrl: (env("PARTNER_APP_URL") ?? "http://localhost:3003").replace(/\/$/, ""),
     staffAppUrl: (env("STAFF_APP_URL") ?? "http://localhost:3002").replace(/\/$/, ""),
-    staffAdmin: staffAdminConfig(staffIssuer, env("OIDC_STAFF_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL")),
+    staffAdmin: signInAdmin("STAFF_ADMIN", staffIssuer, env("OIDC_STAFF_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL"), "pi-staff", "pi-staff-admin"),
+    signInAdmin: {
+      customer: signInAdmin("CUSTOMER_ADMIN", customerIssuer, env("OIDC_CUSTOMER_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL"), "pi-customers", "pi-customer-admin"),
+      vendor: signInAdmin("PARTNER_ADMIN", env("OIDC_PARTNER_ISSUER"), env("OIDC_PARTNER_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL"), "pi-partners", "pi-partner-admin"),
+    },
     rateLimits: { enabled: env("RATE_LIMITS") !== "off", trustedProxies: env("TRUSTED_PROXIES") ?? "loopback, linklocal, uniquelocal", store: rateLimitStore(storage) },
     // Connections per database: 20 with one shared database, 5 per database when areas have their own.
     database: { poolMax: positiveInt("DB_POOL_MAX", areaUrls.urls && new Set(Object.values(areaUrls.urls)).size > 1 ? 5 : 20), statementTimeoutMs: positiveInt("DB_STATEMENT_TIMEOUT_MS", 15_000) },

@@ -6,6 +6,8 @@ import { LocalDiskStorage } from "./local-storage.ts";
 import { S3Storage } from "./s3-storage.ts";
 import { RazorpayGateway } from "./razorpay.ts";
 import { EmailNotifier, MultiNotifier, WhatsAppCloudNotifier } from "./notifiers.ts";
+import type { SignInAdmin } from "../config.ts";
+import { KeycloakAdmin, keycloakRemover, type SignInRemover } from "./keycloak-admin.ts";
 import { KeycloakStaffDirectory, NotConfiguredStaffDirectory, type StaffDirectory } from "./staff-directory.ts";
 import { createLlmProvider } from "./llm-providers.ts";
 import { ClamAvScanner, NoScanner, type MalwareScanner } from "./malware.ts";
@@ -184,13 +186,15 @@ export type Integrations = {
   email?: Notifier | null;
   /** Staff accounts (Admin · Staff); optional so tests that do not use it need not build one. */
   staff?: StaffDirectory;
+  /** Removes sign-ins after a deletion; missing for a realm without its admin client (staff then do it by hand). */
+  signIns?: { customer?: SignInRemover; vendor?: SignInRemover };
   /** Push to the mobile apps; optional for the same reason. */
   push?: PushSender;
   /** One per connected service, by the name the Integrations page uses. */
   breakers?: Partial<Record<Service, CircuitBreaker>>;
 };
 
-export type Service = "File storage" | "AI model" | "Online payment" | "Email" | "WhatsApp" | "Phone notifications" | "Staff accounts" | "Virus check";
+export type Service = "File storage" | "AI model" | "Online payment" | "Email" | "WhatsApp" | "Phone notifications" | "Staff accounts" | "Customer and vendor sign-ins" | "Virus check";
 
 export function createIntegrations(config: Config): Integrations {
   if (config.objectStorage.provider === "local" && !config.objectStorage.signingKey && process.env.NODE_ENV !== "test") {
@@ -213,11 +217,18 @@ export function createIntegrations(config: Config): Integrations {
     notifier: createNotifier(config, http),
     email: createEmail(config, http),
     staff: createStaffDirectory(config, http),
+    signIns: createSignInRemovers(config, http),
     push: config.push?.provider === "expo" ? new ExpoPushSender({ accessToken: config.push.accessToken, fetch: http("Phone notifications") }) : new LogPushSender(),
   };
 }
 
 export type Http = (service: Service) => typeof fetch;
+
+function createSignInRemovers(config: Config, http: Http): NonNullable<Integrations["signIns"]> {
+  const of = (a: SignInAdmin | undefined, secretName: string) =>
+    a?.baseUrl && a.clientSecret ? keycloakRemover(new KeycloakAdmin({ baseUrl: a.baseUrl, realm: a.realm, clientId: a.clientId, clientSecret: a.clientSecret }, secretName, http("Customer and vendor sign-ins"))) : undefined;
+  return { customer: of(config.signInAdmin?.customer, "CUSTOMER_ADMIN_CLIENT_SECRET"), vendor: of(config.signInAdmin?.vendor, "PARTNER_ADMIN_CLIENT_SECRET") };
+}
 
 function createStaffDirectory(config: Config, http: Http): StaffDirectory {
   const s = config.staffAdmin;

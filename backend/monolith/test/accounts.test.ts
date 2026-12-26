@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { createApp, memoryStores } from "../src/app.ts";
 import type { Config } from "../src/config.ts";
 import { ACCOUNT_RULES } from "../src/domain/accounts.ts";
-import { staffAccounts, vendorAccounts } from "../src/modules/accounts/account-kinds.ts";
+import { staffAccounts, vendorAccounts, vendorPrivacy } from "../src/modules/accounts/account-kinds.ts";
 import type { StaffAccount } from "../src/domain/staff.ts";
 import { leadEligibilityProblems, type Project, type Vendor } from "../src/domain/vendors.ts";
 import { MemoryStaffDirectory } from "../src/platform/staff-directory.ts";
@@ -35,16 +35,21 @@ const stores = memoryStores(), integrations = createIntegrations(config(true));
 const member = (id: string, roles: StaffAccount["roles"], enabled = true): StaffAccount => ({ id, email: `${id}@example.test`, firstName: id, lastName: "", roles, enabled, invitePending: false, createdAt: null });
 const directory = new MemoryStaffDirectory([member("s-admin", ["platform_admin"]), member("s-ops", ["operations"]), member("s-off", ["qa"], false)]);
 const email = { send: async (n: Notification) => { if (!mailWorks) throw new Error("mail server away"); mails.push(n); } };
+const vendorDeps = { vendors: stores.vendors, projects: stores.vendorProjects, quotes: stores.quotes, files: stores.partnerFiles, archive: stores.archive, storage: integrations.storage, now: () => new Date(clock).toISOString() };
+const signedOut: string[] = [];
+let keycloakWorks = true;
+const remover = (realm: string) => ({ remove: async (id: string) => { if (!keycloakWorks) throw new Error("Keycloak away"); signedOut.push(`${realm}/${id}`); } });
+const signIns = { customer: remover("customers"), vendor: remover("partners") };
 /** The same parts as in app.ts, with a clock that the test moves. */
 const accounts = createAccounts({
   rules: ACCOUNT_RULES, accounts: stores.accounts, archive: stores.archive, requests: stores.deletionRequests, jobs: stores.opsJobs, properties: stores.properties, payments: stores.payments, audit: stores.audit,
   email, appUrls: { customer: "http://localhost:3000", vendor: "http://localhost:3003", staff: "http://localhost:3002" }, now: () => new Date(clock),
   kinds: [
-    vendorAccounts({ rules: ACCOUNT_RULES, vendors: stores.vendors, projects: stores.vendorProjects, quotes: stores.quotes, files: stores.partnerFiles, archive: stores.archive, storage: integrations.storage, now: () => new Date(clock).toISOString() }),
+    vendorAccounts(vendorDeps),
     staffAccounts(directory),
   ], paidUntil: async (id) => (id === "c-paid" ? "2030-01-01T00:00:00.000Z" : null),
 });
-privacyRouter({ accounts, consents: stores.consents, requests: stores.deletionRequests, policies: async () => DRAFT_POLICIES, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage });
+const { retrySignIns } = privacyRouter({ accounts, vendorAccounts: vendorPrivacy(vendorDeps), signIns, consents: stores.consents, requests: stores.deletionRequests, policies: async () => DRAFT_POLICIES, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage });
 
 let server: Server, base = "";
 before(async () => {
@@ -189,7 +194,10 @@ test("a vendor nobody uses gets no leads, comes back by signing in, and is delet
   assert.doesNotMatch(JSON.stringify(left), /Ravi|Verma|98765|23ABCDE|u-v/);
   assert.deepEqual([(await stores.partnerFiles.get("PF-1"))!.data.stored, (await stores.partnerFiles.get("PF-2"))!.data.stored], [false, true], "the invoice is the customer's record");
   assert.equal((await stores.vendorProjects.get("VP-1"))!.data.vendorName, "Verma Plumbing");
-  const kept = (await stores.archive.get("ARC-VEN-1"))!.data;
+  const [asked] = await stores.deletionRequests.find({ customerId: "vendor:u-v" });
+  assert.deepEqual([asked!.data.status, asked!.data.source, asked!.data.audience, asked!.data.customerName], ["COMPLETED", "INACTIVITY", "vendor", "Deleted vendor"]);
+  assert.ok(signedOut.includes("partners/u-v"));
+  const kept = (await stores.archive.get(`ARC-${asked!.id}`))!.data;
   assert.deepEqual([kept.details!.name, kept.details!.phones, kept.details!.business!.gstin, kept.billing], ["Ravi Verma", ["+919876543210"], "23ABCDE1234F1Z5", null]);
 });
 
@@ -211,6 +219,48 @@ test("a staff account is locked, opens only through an admin, and the last admin
   assert.equal(await enabled("s-ops"), false);
   await accounts.seen({ id: "staff:s-ops", audience: "staff", name: "s-ops", email: null });
   assert.equal(await enabled("s-ops"), false, "signing in does not open it");
+});
+
+test("a sign-in that could not be removed is tried again, but not once somebody uses it for a new account", async () => {
+  keycloakWorks = false;
+  for (const id of ["c-left", "c-again"]) {
+    await stores.deletionRequests.save(`DEL-${id}`, { id: `DEL-${id}`, customerId: id, customerName: "x", reason: "", status: "COMPLETED", requestedAt: "2036-01-01T00:00:00Z", closedAt: "2036-01-02T00:00:00Z", closedBy: "ops", outcome: null }, 0);
+  }
+  await customer("c-again");
+  const removedAt = async (id: string) => (await stores.deletionRequests.get(`DEL-${id}`))!.data.signInRemovedAt;
+  await retrySignIns();
+  assert.equal(await removedAt("c-left"), undefined);
+  keycloakWorks = true;
+  await retrySignIns();
+  assert.ok(await removedAt("c-left"));
+  assert.equal(await removedAt("c-again"), undefined);
+  assert.ok(signedOut.includes("customers/c-left") && !signedOut.includes("customers/c-again"));
+});
+
+test("a vendor asks for deletion, sees what stops it, and staff finish it, also while the account rules are switched off", async () => {
+  const own = memoryStores(), s = createApp(config(false), own, integrations).app.listen(0);
+  await new Promise((resolve) => s.once("listening", resolve));
+  const at = `http://127.0.0.1:${(s.address() as AddressInfo).port}`, vendor = (method: string, path: string, body?: unknown) => call(method, path, "vendor", "u-1", body, at), admin = (method: string, path: string) => call(method, path, "security_admin", "s-1", undefined, at);
+  const profile = { businessName: "Verma Plumbing", contactName: "Ravi Verma", phone: "+919876543210", gstin: null, categories: ["Plumbing"], cities: ["Indore"], yearsInBusiness: 5, about: "" };
+  const vendorId = (await vendor("POST", "/v1/partner/me", profile)).body.id as string;
+  await own.vendorProjects.save("VP-1", { id: "VP-1", vendorId, vendorName: "Verma Plumbing", customerId: "c", status: "IN_PROGRESS", warranty: null } as unknown as Project, 0);
+  assert.match((await vendor("GET", "/v1/partner/me/privacy")).body.holds[0], /VP-1/);
+  const first = await vendor("POST", "/v1/partner/me/deletion-request", { reason: "closing the shop" });
+  assert.equal((await vendor("POST", "/v1/partner/me/deletion-request", {})).status, 409);
+  assert.equal((await vendor("POST", "/v1/partner/me/deletion-request/cancel")).body.closedBy, "Vendor");
+  const again = (await vendor("POST", "/v1/partner/me/deletion-request", {})).body.id as string;
+  assert.notEqual(again, first.body.id);
+  assert.equal((await admin("POST", `/v1/admin/privacy/requests/${again}/complete`)).status, 409);
+  await own.vendorProjects.save("VP-1", { ...(await own.vendorProjects.get("VP-1"))!.data, status: "CANCELLED" }, 1);
+  assert.match((await admin("GET", `/v1/admin/privacy/requests/${again}`)).body.plan.erase[0], /Business profile/);
+  const done = await admin("POST", `/v1/admin/privacy/requests/${again}/complete`);
+  assert.match(done.body.nextStep, /realm pi-partners, user id u-1/);
+  assert.equal((await own.vendors.get(vendorId))!.data.contactName, "Deleted vendor");
+  assert.equal((await own.archive.list()).length, 0, "no archive while switched off");
+  const byHand = await admin("POST", `/v1/admin/privacy/requests/${again}/sign-in-removed`);
+  assert.match(byHand.body.request.signInRemovedBy, /by hand/);
+  assert.equal((await admin("POST", `/v1/admin/privacy/requests/${again}/sign-in-removed`)).status, 409);
+  s.close();
 });
 
 test("switched off, nothing is recorded and the page says so", async () => {

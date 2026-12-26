@@ -4,6 +4,7 @@
  * comes from the environment, never the repository. Without it the admin page explains how to set it up.
  */
 import { STAFF_ROLES, type StaffRole } from "../domain/access.ts";
+import { KeycloakAdmin, KeycloakAdminError, type KeycloakAdminConfig } from "./keycloak-admin.ts";
 import { staffRoles, type Invite, type StaffAccount } from "../domain/staff.ts";
 
 export class StaffDirectoryNotConfigured extends Error {
@@ -72,45 +73,19 @@ const INVITE_LIFESPAN_SECONDS = 7 * 24 * 3600;
 
 export class KeycloakStaffDirectory implements StaffDirectory {
   readonly configured = true;
-  private token: { value: string; until: number } | null = null;
-  private readonly cfg: { baseUrl: string; realm: string; clientId: string; clientSecret: string };
-  private readonly http: typeof fetch;
+  private readonly admin: KeycloakAdmin;
 
-  constructor(cfg: { baseUrl: string; realm: string; clientId: string; clientSecret: string }, http: typeof fetch = fetch) {
-    this.cfg = cfg;
-    this.http = http;
-  }
-
-  private async fetch(url: string, init: RequestInit): Promise<Response> {
-    try {
-      return await this.http(url, { ...init, signal: AbortSignal.timeout(10_000) });
-    } catch {
-      throw new StaffDirectoryError("Keycloak did not answer. Try again in a moment.");
-    }
-  }
-
-  private async accessToken(): Promise<string> {
-    if (this.token && Date.now() < this.token.until) return this.token.value;
-    const res = await this.fetch(`${this.cfg.baseUrl}/realms/${encodeURIComponent(this.cfg.realm)}/protocol/openid-connect/token`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ grant_type: "client_credentials", client_id: this.cfg.clientId, client_secret: this.cfg.clientSecret }),
-    });
-    if (!res.ok) throw new StaffDirectoryError(`Keycloak refused the staff-admin client (${res.status}). Check STAFF_ADMIN_CLIENT_SECRET.`);
-    const body = (await res.json()) as { access_token: string; expires_in: number };
-    this.token = { value: body.access_token, until: Date.now() + Math.max(10, body.expires_in - 30) * 1000 };
-    return body.access_token;
+  constructor(cfg: KeycloakAdminConfig, http: typeof fetch = fetch) {
+    this.admin = new KeycloakAdmin(cfg, "STAFF_ADMIN_CLIENT_SECRET", http);
   }
 
   private async call(method: string, path: string, body?: unknown): Promise<Response> {
-    const res = await this.fetch(`${this.cfg.baseUrl}/admin/realms/${encodeURIComponent(this.cfg.realm)}${path}`, {
-      method,
-      headers: { authorization: `Bearer ${await this.accessToken()}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
-    if (res.status === 409) throw new StaffDirectoryError("This email already has a staff account.");
-    if (!res.ok) throw new StaffDirectoryError(`Keycloak answered ${res.status} to ${method} ${path.split("?")[0]}.`);
-    return res;
+    try {
+      return await this.admin.call(method, path, body);
+    } catch (e) {
+      if (!(e instanceof KeycloakAdminError)) throw e;
+      throw new StaffDirectoryError(e.status === 409 ? "This email already has a staff account." : e.message);
+    }
   }
 
   private async realmRoles(): Promise<KcRole[]> {

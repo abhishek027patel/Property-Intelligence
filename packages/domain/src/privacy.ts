@@ -129,7 +129,16 @@ export type DeletionRequest = {
   outcome: DeletionOutcome | null;
   /** Made by the platform because nobody used the account (accounts.ts), not asked for. */
   source?: "INACTIVITY";
+  /** Missing: a customer. For a vendor `customerId` is the sign-in id with the prefix `vendor:` (accounts.ts). */
+  audience?: "vendor";
+  /** When the sign-in was removed, and by whom. Missing on a completed request: still to do. */
+  signInRemovedAt?: string;
+  signInRemovedBy?: string;
 };
+
+/** The person's id in the sign-in service. */
+export const signInId = (r: DeletionRequest) => (r.audience === "vendor" ? r.customerId.slice("vendor:".length) : r.customerId);
+export const signInRealm = (r: DeletionRequest) => (r.audience === "vendor" ? "pi-partners" : "pi-customers");
 
 export type DeletionInput = {
   customerId: string;

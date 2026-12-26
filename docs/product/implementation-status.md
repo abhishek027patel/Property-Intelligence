@@ -992,9 +992,11 @@ Decided by the owner on 26 Dec 2026 (the plan that was on hold in section 70). B
 - ✅ **A request to delete is confirmed by e-mail**, and so is the deletion.
 - ✅ **Vendors**: the same periods. A deactivated vendor gets no leads until somebody signs in. An open project or a waiting quote stops everything; a running warranty stops the deletion. Deleting erases the profile and the uploaded checks; customers keep their projects, invoices and the business name.
 - ✅ **Staff**: locked in Keycloak after 90 days, with the same warnings, because staff can see customers' data. Only an admin opens the account again (Staff page). Never deleted by itself, and the last platform admin is never locked. Needs `STAFF_ADMIN_CLIENT_SECRET`.
+- ✅ **Sign-ins are removed from Keycloak after a deletion**, for customers and vendors, and tried again when Keycloak is away. Not when the sign-in was used for a new account in the meantime: staff look at that. Works also while the rest is switched off; without the realm's client secret, staff do it and record it.
+- ✅ **Vendors can ask for deletion themselves** (partner portal, Business profile), see what goes and what stays, and take the request back. Staff carry it out on the same page as customers' requests. Works also while the rest is switched off.
 - ✅ Staff app, Privacy requests: accounts that could not be warned or are held, deactivated accounts, the archive.
 - ✅ Logs stay as they are (owner's decision).
 
-Not done: deleting the sign-in account of customers and vendors in Keycloak, which stays a step for staff; a button for vendors to ask for deletion themselves; the same in the microservices.
+Not done: a data export for vendors like the one customers have; the same in the microservices.
 
 👤 Before switching it on: an e-mail provider; a lawyer's answer on the periods, on names in the audit log and on addresses in reports; the privacy notice must say all this. Nightly backups keep erased data up to 35 days longer.

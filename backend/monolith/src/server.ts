@@ -50,10 +50,11 @@ if (config.seedSampleData) await seedSampleData(stores);
 else await ensureChecklist(stores).catch((error: unknown) => console.warn(JSON.stringify({ level: "warn", msg: "first checklist not added", error: String(error) })));
 
 const integrations = createIntegrations(config);
-const { app, relay, accounts } = createApp(config, stores, integrations, { rateLimitStore, ...(idempotencyStore ? { idempotencyStore } : {}) });
+const { app, relay, accounts, retrySignIns } = createApp(config, stores, integrations, { rateLimitStore, ...(idempotencyStore ? { idempotencyStore } : {}) });
 relay.start();
 const stopCleanup = startUploadCleanup({ ...stores, storage: integrations.storage });
 const stopAccounts = accounts?.start();
+const signInTimer = setInterval(() => void retrySignIns().catch((error: unknown) => console.error(JSON.stringify({ level: "error", msg: "sign-ins not checked; will retry", error: String(error) }))), 6 * 60 * 60 * 1000).unref();
 const server = app.listen(config.port, () => {
   console.log(JSON.stringify({ level: "info", msg: "listening", port: config.port, storage: config.storage }));
 });
@@ -62,6 +63,7 @@ async function shutdown(signal: string) {
   console.log(JSON.stringify({ level: "info", msg: "shutting down", signal }));
   stopCleanup();
   stopAccounts?.();
+  clearInterval(signInTimer);
   const settled = relay.stop();
   server.close(async () => {
     await settled; // events still waiting are picked up by another copy, or at the next start

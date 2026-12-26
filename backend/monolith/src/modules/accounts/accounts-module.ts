@@ -157,10 +157,11 @@ export function createAccounts(deps: AccountDeps) {
 
   async function holdsOf(a: Account, deleting: boolean): Promise<string[]> {
     const customerId = a.id, kind = kindOf(a);
-    if (audienceOf(a) !== "customer") return kind ? kind.holds(bare(a), deleting) : ["This kind of account is not looked after here."];
     const until = await deps.paidUntil?.(customerId), holds = until && until > now() ? [`A paid plan runs until ${until.slice(0, 10)}.`] : [];
     const own = (await deps.requests.find({ customerId, status: "RECEIVED" })).some((r) => r.data.source !== "INACTIVITY");
-    return [...holds, ...(own ? ["The customer asked for deletion; staff carry it out."] : []), ...(await actions!.holds(customerId))];
+    const asked = own ? ["This person asked for deletion; staff carry it out."] : [];
+    if (audienceOf(a) !== "customer") return kind ? [...asked, ...(await kind.holds(bare(a), deleting))] : ["This kind of account is not looked after here."];
+    return [...holds, ...asked, ...(await actions!.holds(customerId))];
   }
 
   async function send(row: Stored<Account>, step: Extract<AccountStep, { do: "NOTIFY" | "WARN" }>): Promise<Stored<Account> | null> {
@@ -182,19 +183,12 @@ export function createAccounts(deps: AccountDeps) {
   async function remove(row: Stored<Account>): Promise<void> {
     const customerId = row.id, claimed = await save(row, { ...row.data, state: "DELETING", sendingSince: now() });
     if (!claimed) return;
-    const kind = kindOf(row.data);
-    if (kind) {
-      const at = now();
-      await kind.erase?.(row.data, bare(row.data), at);
-      await note("Account deleted: not used", row.data);
-      return markDeleted(row.id);
-    }
     // Stopped between the last two saves: everything is erased, only the account does not say so yet.
     if ((await deps.requests.find({ customerId, status: "COMPLETED" })).some((r) => (r.data.closedAt ?? "") >= row.data.lastSeenAt)) return markDeleted(customerId);
     const [open] = await deps.requests.find({ customerId, status: "RECEIVED" });
     const request: DeletionRequest = open?.data ?? {
       id: `DEL-${randomUUID().slice(0, 8).toUpperCase()}`, customerId, customerName: row.data.name, reason: `Nobody has signed in since ${row.data.lastSeenAt.slice(0, 10)}.`,
-      status: "RECEIVED", requestedAt: now(), closedAt: null, closedBy: null, outcome: null, source: "INACTIVITY",
+      status: "RECEIVED", requestedAt: now(), closedAt: null, closedBy: null, outcome: null, source: "INACTIVITY", ...(audienceOf(row.data) === "vendor" ? { audience: "vendor" as const } : {}),
     };
     if (!open) await deps.requests.save(request.id, request, 0);
     try {
@@ -306,8 +300,8 @@ export function createAccounts(deps: AccountDeps) {
     }
   }
 
-  /** The customer asked for deletion: tell them that we have it. */
-  async function askedForDeletion(who: { id: string; name: string; email: string | null }): Promise<void> {
+  /** Somebody asked for deletion: tell them that we have it. */
+  async function askedForDeletion(who: { id: string; audience?: Audience; name: string; email: string | null }): Promise<void> {
     await seen(who);
     const row = await accounts.get(who.id);
     if (row) await save(row, addNotice(row.data, "DELETION_REQUESTED"));

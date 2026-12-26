@@ -804,6 +804,8 @@ paths:
     get: { tags: [Privacy], summary: "A deletion request with its plan: holds, what is erased, anonymised and kept", operationId: getDeletionRequest, parameters: [{ name: requestId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/admin/privacy/requests/{requestId}/complete:
     post: { tags: [Privacy], summary: "Carry out the deletion (409 while a job or case is open); returns the sign-in account step", operationId: completeDeletion, parameters: [{ name: requestId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/admin/privacy/requests/{requestId}/sign-in-removed:
+    post: { tags: [Privacy], summary: "Remove the sign-in of a deleted person again, or record that staff removed it by hand where Keycloak is not connected (privacy.manage)", operationId: removeSignIn, parameters: [{ name: requestId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
 
   /v1/partner/me:
     get: { tags: [Partners], summary: "The signed-in vendor's profile with its five separate states (registered, verified, licensed, approved, historically verified); 404 vendor-not-registered before sign-up", operationId: getMyVendor, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
@@ -813,6 +815,12 @@ paths:
     post: { tags: [Partners], summary: "Upload slot for a credential, an invoice or completion evidence (PDF, JPEG, PNG, up to 20 MB)", operationId: createPartnerUpload, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/partner/files/{fileId}/complete:
     post: { tags: [Partners], summary: "Confirm an upload (size and SHA-256 checked)", operationId: completePartnerUpload, parameters: [{ name: fileId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/me/privacy:
+    get: { tags: [Partners], summary: "What deleting the vendor's account would do, what stops it, and the latest request", operationId: vendorPrivacy, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/me/deletion-request:
+    post: { tags: [Partners], summary: "The vendor asks for their account to be deleted; staff carry it out", operationId: requestVendorDeletion, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "201": { description: Created }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/me/deletion-request/cancel:
+    post: { tags: [Partners], summary: "Take the open deletion request back", operationId: cancelVendorDeletion, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/partner/me/documents:
     post: { tags: [Partners], summary: "Attach an uploaded file as a credential for staff checks", operationId: addVendorDocument, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/partner/leads:
