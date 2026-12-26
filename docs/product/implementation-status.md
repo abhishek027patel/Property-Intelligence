@@ -978,3 +978,5 @@ Step 6 of `docs/architecture/microservices-plan.md` is complete: all 192 operati
 - ✅ **The comparison** sends about 120 more requests, with the Studio open on both sides: a 3D file, a picture, the image worker, a quote for parts of a design.
 
 Not done here: the image worker with the services on a real machine, and any real AI model.
+
+**Found by the comparison, and fixed in both:** PostgreSQL gives stored JSON back with its fields in its own order, and a few checks compared the text of it. So a new price alone sent a published product back to be checked, an AI document review accepted as it was could be logged as edited, and the chat could not see that a floor already had the finish asked for. They now compare the values (`@pi/domain/same`).

@@ -17,6 +17,7 @@ import { newEvent } from "../../platform/events.ts";
 import type { LlmAttachment, LlmProvider, LlmRequest, ObjectStorage } from "../../platform/integrations.ts";
 import type { AggregateStore } from "../../platform/store.ts";
 import type { AiRequestLog } from "./intelligence-module.ts";
+import { sameData } from "../../domain/same.ts";
 
 /**
  * AI document review (SSOT 84: document extraction and summarisation; SSOT 21, 24–25).
@@ -157,7 +158,7 @@ export function documentReviewRouter(deps: {
       body.decision === "accept"
         ? { ...current, state: "REVIEWED", summary: (body.summary ?? current.summary).trim(), fields: (body.fields ?? current.fields).map((x) => ({ ...x, value: x.value.trim() })), reviewedBy: actor.name, reviewedAt: now, reviewNote: body.note?.trim() || null }
         : { ...current, state: "REJECTED", reviewedBy: actor.name, reviewedAt: now, reviewNote: body.note?.trim() ?? null };
-    const edited = body.decision === "accept" && (next.summary !== current.summary || JSON.stringify(next.fields) !== JSON.stringify(current.fields));
+    const edited = body.decision === "accept" && (next.summary !== current.summary || !sameData(next.fields, current.fields));
     const saved = await deps.documents.save(d.id, { ...d.data, aiReview: next }, d.version, [newEvent("DocumentAiReviewDecided", "documents", d.id, { documentId: d.id, decision: body.decision, edited }, res.locals.correlationId)]);
     auditDetail(res, { action: `AI document review ${body.decision === "accept" ? (edited ? "accepted with edits" : "accepted") : "rejected"}`, entityType: "document", entityId: d.id, before: { state: current.state }, after: { state: next.state, edited } });
     res.json(saved.data.aiReview);

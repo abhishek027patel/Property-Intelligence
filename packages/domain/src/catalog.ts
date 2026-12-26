@@ -13,6 +13,7 @@
  */
 import { sizeSlack } from "./glb.ts";
 import { ITEM_TYPES, ITEM_TYPE_KEYS, type ItemType } from "./design.ts";
+import { sameData } from "./same.ts";
 
 export type ProductType = Exclude<ItemType, "OTHER">;
 export const PRODUCT_TYPES = ITEM_TYPE_KEYS.filter((t) => t !== "OTHER") as ProductType[];
@@ -150,10 +151,10 @@ export function moveProduct(p: Product, move: ProductMove, by: { name: string; a
   return { product: { ...p, status: m.to, note: m.note ? note : null, updatedAt: by.at, updatedBy: by.name, ...(move === "PUBLISH" ? { publishedAt: by.at, publishedBy: by.name } : {}) } };
 }
 
-const checkedPart = (p: ProductInput) => JSON.stringify([p.name.trim(), p.type, p.brand?.trim() || null, p.width, p.depth, p.height, p.sizeSource.trim(), p.description.trim(), p.variants, p.rights]);
+const checkedPart = (p: ProductInput) => [p.name.trim(), p.type, p.brand?.trim() || null, p.width, p.depth, p.height, p.sizeSource.trim(), p.description.trim(), p.variants, p.rights];
 /** Changes an entry. New prices or a new seller go live at once; anything else someone checked must be checked again. */
 export function editProduct(p: Product, input: ProductInput, by: { name: string; at: string }): Product {
-  const again = (p.status === "PUBLISHED" || p.status === "REVIEW") && checkedPart(p) !== checkedPart(input);
+  const again = (p.status === "PUBLISHED" || p.status === "REVIEW") && !sameData(checkedPart(p), checkedPart(input));
   return { ...p, ...input, status: again ? "REVIEW" : p.status, updatedAt: by.at, updatedBy: by.name };
 }
 

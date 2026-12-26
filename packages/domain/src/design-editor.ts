@@ -41,6 +41,7 @@ import { finishProblem, finishText } from "./design-surfaces.ts";
 export { WALL_NAMES };
 import { atWall, canSlide, changeModule, fitOf, fitProblem, hasFit, kitchenRuns, MODULE_NAMES, moveModule, windowsBehind, withFront, type KitchenShape } from "./design-modules.ts";
 import { besideOps, itemsInTheWay, moveRoomOps, openingSpot, wallParts } from "./design-rooms.ts";
+import { sameData } from "./same.ts";
 
 /** Where an item goes when the request names no room, best first. */
 const HOME_ROOMS: Partial<Record<ItemType, RoomType[]>> = {
@@ -392,7 +393,7 @@ export function createDesignEditor(start: DesignData) {
       const w = to === "window" ? windowsBehind(now, run)[0] : null;
       if (to === "window" && !w) return refuse(`There is no window behind the counter with the ${name}.`);
       const fit = fitOf(now, run)!, next = moveModule(fit, type, w ? (w.from + w.to) / 2 : (to as "left" | "right"));
-      if (!next || JSON.stringify(next) === JSON.stringify(fit)) return refuse(`The ${name} is already ${to === "window" ? "as near the window as it can be" : `at the ${to}`}.`);
+      if (!next || sameData(next, fit)) return refuse(`The ${name} is already ${to === "window" ? "as near the window as it can be" : `at the ${to}`}.`);
       return this.setFit(run, next, `Moved the ${name} ${to === "window" ? "under the window" : `to the ${to}, seen from the front`}.`);
     },
     swapServices(r: DesignRoom): boolean {
@@ -461,7 +462,7 @@ export function createDesignEditor(start: DesignData) {
     },
     /** Floors or walls of one or more rooms; null goes back to the plain ones. */
     setSurface(rooms: DesignRoom[], part: SurfacePart, finish: SurfaceFinish | null): boolean {
-      const same = (r: DesignRoom) => JSON.stringify(r.surfaces?.[part] ?? null) === JSON.stringify(finish), change = rooms.filter((r) => !same(r)), names = andList(rooms);
+      const same = (r: DesignRoom) => sameData(r.surfaces?.[part] ?? null, finish), change = rooms.filter((r) => !same(r)), names = andList(rooms);
       const why = finish && finishProblem(finish, part, names);
       if (why) return refuse(why);
       const what = part === "floor" ? "floor" : "walls";
@@ -505,7 +506,7 @@ export function createDesignEditor(start: DesignData) {
       for (const r of has) {
         const had = lightsIn(now, r), some = had.filter((l) => !fixture || l.fixture === fixture);
         const next = had.map((l) => (some.includes(l) ? { ...l, kelvin: to.kelvin ?? l.kelvin, brightness: Math.round(Math.min(1, Math.max(0.1, (to.brightness ?? l.brightness) + (to.by ?? 0))) * 100) / 100 } : l));
-        if (JSON.stringify(next) === JSON.stringify(had)) { same.push(r); continue; }
+        if (sameData(next, had)) { same.push(r); continue; }
         const l = next.find((x) => some.some((s) => s.id === x.id))!;
         any = apply([{ op: "setLights", roomId: r.id, lights: next }], `Lights in ${r.name}: ${kelvinName(l.kelvin)}, ${l.kelvin.toLocaleString("en-IN")} K, ${Math.round(l.brightness * 100)}% bright.`) || any;
       }
