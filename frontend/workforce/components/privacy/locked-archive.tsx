@@ -33,7 +33,7 @@ export default function LockedArchive() {
   return (
     <section className="ops-panel" aria-labelledby="archive-title">
       <h2 id="archive-title">Locked archive</h2>
-      <p className="ops-muted">What must be kept of deleted customers. Each part is erased by itself on its date. Opening one records your name and your reason.</p>
+      <p className="ops-muted">What must be kept of deleted customers and vendors. Each part is erased by itself on its date. Opening one records your name and your reason.</p>
       {error && <p className="ops-message ops-message--bad" role="alert">{error}</p>}
       <TableScroll label="Locked archive"><table className="ops-table">
         <thead><tr><th>Request</th><th>Deleted</th><th>Contact details until</th><th>Billing until</th><th>Opened</th><th /></tr></thead>
@@ -66,6 +66,7 @@ export default function LockedArchive() {
               <ul>
                 {person.details.emails.map((x) => <li key={x}>{x}</li>)}
                 {person.details.phones.map((x) => <li key={x}>{x}</li>)}
+                {person.details.business && <li>{[person.details.business.name, person.details.business.gstin, person.details.business.cities.join(", ")].filter(Boolean).join(", ")} ({person.details.business.vendorId})</li>}
                 {person.details.properties.map((p) => <li key={p.id}>{p.address} ({p.id})</li>)}
               </ul>
             </>

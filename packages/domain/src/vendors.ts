@@ -80,6 +80,10 @@ export type Vendor = VendorProfileInput & {
   licences: LicenceCheck[];
   platformApproved: Check | null;
   suspended: (Check & { reason: string }) | null;
+  /** Nobody has signed in for a long time (accounts.ts): no new leads until somebody does. */
+  dormantSince?: string | null;
+  /** The account was deleted; what is left names nobody. */
+  deletedAt?: string;
 };
 
 export const HISTORY_THRESHOLD = 3;
@@ -133,6 +137,7 @@ export const VENDOR_STATE_LABELS = {
 export function leadEligibilityProblems(vendor: Vendor, category: ServiceCategory, city: string, today: string): string[] {
   const problems: string[] = [];
   if (vendor.suspended) problems.push("Suspended.");
+  if (vendor.dormantSince || vendor.deletedAt) problems.push("The account is not in use.");
   if (!vendor.businessVerified) problems.push("Business not verified yet.");
   if (!vendor.platformApproved) problems.push("Not approved yet.");
   if (!vendor.categories.includes(category)) problems.push(`Does not offer ${category}.`);
@@ -675,3 +680,21 @@ export type CustomerQuote = Quote & { againstEstimate: ReturnType<typeof against
 
 /** A quote request as the customer sees it: which vendors were invited stays private; only how many. */
 export type CustomerQuoteRequest = Omit<QuoteRequest, "invitedVendorIds"> & { invitedCount: number; disclosure: string; quotes: CustomerQuote[] };
+
+/* ---------------- Unused accounts (accounts.ts) ---------------- */
+
+/** What keeps an unused vendor account as it is. A running warranty only stops its deletion: the customer may need the vendor. */
+export function vendorAccountHolds(projects: Project[], quotes: Quote[], today: string, deleting: boolean): string[] {
+  const open = projects.filter((p) => p.status !== "COMPLETION_CONFIRMED" && p.status !== "CANCELLED").map((p) => `Project ${p.id} is still open.`);
+  const waiting = quotes.filter((q) => q.status === "SUBMITTED" && q.validUntil >= today).map((q) => `Quote ${q.id} waits for the customer until ${q.validUntil}.`);
+  const warranties = deleting ? projects.filter((p) => p.status === "COMPLETION_CONFIRMED" && p.warranty && p.warranty.endsOn >= today).map((p) => `The warranty for ${p.id} runs until ${p.warranty!.endsOn}.`) : [];
+  return [...open, ...waiting, ...warranties];
+}
+
+/** The record without anything about a person. Projects keep the business name: it is the customer's record of who did the work. */
+export function erasedVendor(v: Vendor, at: string): Vendor {
+  return {
+    id: v.id, userId: `deleted:${v.id}`, email: null, businessName: "Deleted vendor", contactName: "Deleted vendor", phone: "", gstin: null, categories: v.categories, cities: v.cities, yearsInBusiness: null, about: "",
+    createdAt: v.createdAt, updatedAt: at, documents: [], businessVerified: null, licences: [], platformApproved: null, suspended: null, dormantSince: null, deletedAt: at,
+  };
+}

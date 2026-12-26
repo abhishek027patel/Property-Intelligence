@@ -47,6 +47,8 @@ import { EventBus, KafkaPublisherNotConfigured, NoopPublisher } from "./platform
 import { idempotency, type IdempotencyStore } from "./http/idempotency.ts";
 import { recordAiCall, recordDatabases, recordDomainEvent } from "./platform/metrics.ts";
 import type { Account, ArchivedPerson } from "./domain/accounts.ts";
+import { staffAccounts, vendorAccounts } from "./modules/accounts/account-kinds.ts";
+import { NotConfiguredStaffDirectory } from "./platform/staff-directory.ts";
 import { accountsRouter, createAccounts, type Accounts } from "./modules/accounts/accounts-module.ts";
 import type { ConsentRecord, DeletionRequest } from "./domain/privacy.ts";
 import { consentGate, privacyRouter } from "./modules/privacy/privacy-module.ts";
@@ -341,7 +343,12 @@ export function createApp(
   app.use(authenticate(config, options.verifiers));
   app.use(limits.byUser);
   const accounts = config.accounts?.enabled
-    ? createAccounts({ rules: config.accounts.rules, accounts: stores.accounts, archive: stores.archive, requests: stores.deletionRequests, jobs: stores.opsJobs, properties: stores.properties, payments: stores.payments, audit: stores.audit, email: integrations.email ?? null, customerAppUrl: config.customerAppUrl })
+    ? createAccounts({ rules: config.accounts.rules, accounts: stores.accounts, archive: stores.archive, requests: stores.deletionRequests, jobs: stores.opsJobs, properties: stores.properties, payments: stores.payments, audit: stores.audit, email: integrations.email ?? null,
+        appUrls: { customer: config.customerAppUrl, vendor: config.partnerAppUrl ?? "http://localhost:3003", staff: config.staffAppUrl ?? "http://localhost:3002" },
+        kinds: [
+          vendorAccounts({ rules: config.accounts.rules, vendors: stores.vendors, projects: stores.vendorProjects, quotes: stores.quotes, files: stores.partnerFiles, archive: stores.archive, storage: integrations.storage, now: () => new Date().toISOString() }),
+          staffAccounts(integrations.staff ?? new NotConfiguredStaffDirectory()),
+        ] })
     : null;
   if (accounts) app.use((_req, res, next) => { accounts.visit(res.locals.actor as Actor); next(); });
   app.use(auditWrites(stores.audit));

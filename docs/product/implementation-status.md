@@ -983,16 +983,18 @@ Not done here: the image worker with the services on a real machine, and any rea
 
 ## 75. Unused accounts and the locked archive — 26 Dec 2026
 
-Decided by the owner on 26 Dec 2026 (the plan that was on hold in section 70). Built for customers in the monolith; **switched off** (`ACCOUNT_LIFECYCLE_ENABLED`) until the owner turns it on. Rules and their tests: `packages/domain/src/accounts.ts`.
+Decided by the owner on 26 Dec 2026 (the plan that was on hold in section 70). Built for customers, vendors and staff in the monolith; **switched off** (`ACCOUNT_LIFECYCLE_ENABLED`) until the owner turns it on. Rules and their tests: `packages/domain/src/accounts.ts`.
 
 - ✅ **Deactivated after 90 days without a sign-in, deleted 1 year later.** Warnings by e-mail 30 and 7 days before, and 48 hours before a deletion, then a message when it happened. Without its warning nothing happens; one that goes out late moves the date. Signing in opens the account again.
 - ✅ **Nothing is sent or done while something is open**: a booking, a case, a vendor project, or a paid plan (`paidUntil`; the platform sells no pass or yearly plan yet).
 - ✅ **The time starts when this is switched on**, also for customers from before.
 - ✅ **Locked archive** for every deletion: name, contact details and address for 1 year; name and contact details of paid bookings for 8 financial years. Each part is erased by itself. Only a security admin opens it (`privacy.archive`), with a reason; who looked is saved before anything is shown.
 - ✅ **A request to delete is confirmed by e-mail**, and so is the deletion.
+- ✅ **Vendors**: the same periods. A deactivated vendor gets no leads until somebody signs in. An open project or a waiting quote stops everything; a running warranty stops the deletion. Deleting erases the profile and the uploaded checks; customers keep their projects, invoices and the business name.
+- ✅ **Staff**: locked in Keycloak after 90 days, with the same warnings, because staff can see customers' data. Only an admin opens the account again (Staff page). Never deleted by itself, and the last platform admin is never locked. Needs `STAFF_ADMIN_CLIENT_SECRET`.
 - ✅ Staff app, Privacy requests: accounts that could not be warned or are held, deactivated accounts, the archive.
 - ✅ Logs stay as they are (owner's decision).
 
-Not done: staff and vendor accounts (they have their own sign-in realms); deleting the sign-in account in Keycloak, which stays a step for staff; the same in the microservices.
+Not done: deleting the sign-in account of customers and vendors in Keycloak, which stays a step for staff; a button for vendors to ask for deletion themselves; the same in the microservices.
 
 👤 Before switching it on: an e-mail provider; a lawyer's answer on the periods, on names in the audit log and on addresses in reports; the privacy notice must say all this. Nightly backups keep erased data up to 35 days longer.
