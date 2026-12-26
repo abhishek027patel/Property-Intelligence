@@ -55,7 +55,6 @@ builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c =>
 });
 // The real client address from X-Forwarded-For, believed only from trusted proxies (RequestLimits.TrustProxies).
 builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o => RequestLimits.TrustProxies(o, config["TRUSTED_PROXIES"]));
-var requestCounter = new FixedWindowCounter();
 
 if (authMode == "oidc")
 {
@@ -132,6 +131,9 @@ app.Use(async (HttpContext ctx, RequestDelegate next) =>
     await next(ctx);
 });
 var limited = config["RATE_LIMITS"] != "off"; // off only for tests: people stay limited in every environment
+var redisUrl = config["REDIS_URL"];
+IRequestCounter requestCounter = string.IsNullOrWhiteSpace(redisUrl) ? new OwnCounter()
+    : new RedisCounter(await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(RedisCounter.Options(redisUrl)), app.Logger);
 if (limited) app.UseAddressLimits(requestCounter);
 
 app.MapGet("/healthz", () => Results.Json(new { status = "ok" }));

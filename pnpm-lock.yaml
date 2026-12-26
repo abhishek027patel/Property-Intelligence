@@ -143,6 +143,9 @@ importers:
       '@opentelemetry/sdk-node':
         specifier: '>=0.203.0 <1'
         version: 0.302.0(@opentelemetry/api@1.10.0)
+      '@redis/client':
+        specifier: 6.4.0
+        version: 6.4.0(@opentelemetry/api@1.10.0)
       express:
         specifier: ^5.1.0
         version: 5.3.0
@@ -666,6 +669,9 @@ importers:
       '@pi/domain':
         specifier: workspace:*
         version: link:../domain
+      '@redis/client':
+        specifier: 6.4.0
+        version: 6.4.0(@opentelemetry/api@1.10.0)
     devDependencies:
       typescript:
         specifier: 7.0.2
@@ -2321,6 +2327,18 @@ packages:
       react-native: 0.88.2
     peerDependenciesMeta:
       '@types/react':
+        optional: true
+
+  '@redis/client@6.4.0':
+    resolution: {integrity: sha512-XEFSX0W1BUVFwtWC41vk5P/U5CqvacBWypFbmYHdF1gJeIYWWmEzsM2R5mPb+65SdODFQk7xuuMPFP6s1t9nhw==}
+    engines: {node: '>= 20.0.0'}
+    peerDependencies:
+      '@node-rs/xxhash': ^1.1.0
+      '@opentelemetry/api': '>=1 <2'
+    peerDependenciesMeta:
+      '@node-rs/xxhash':
+        optional: true
+      '@opentelemetry/api':
         optional: true
 
   '@sec-ant/readable-stream@0.4.1':
@@ -7694,6 +7712,10 @@ snapshots:
       react-native: 0.88.2(@babel/core@7.29.17)(@react-native/metro-config@0.89.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0)
     optionalDependencies:
       '@types/react': 19.3.3
+
+  '@redis/client@6.4.0(@opentelemetry/api@1.10.0)':
+    optionalDependencies:
+      '@opentelemetry/api': 1.10.0
 
   '@sec-ant/readable-stream@0.4.1': {}
 

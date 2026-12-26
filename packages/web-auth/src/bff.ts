@@ -1,7 +1,8 @@
 /**
  * Backend-for-frontend sign-in (OAuth 2.0 for Browser-Based Apps, BFF pattern). Runs on each Next.js app's server at
- * /bff/*. Tokens never reach browser JavaScript: they live in an AES-256-GCM encrypted, HttpOnly, Secure, SameSite=Lax
- * cookie, and the browser calls the API through /bff/api/*, where the server attaches the token.
+ * /bff/*. Tokens never reach browser JavaScript: the browser calls the API through /bff/api/*, where the server attaches
+ * the token. They are encrypted (AES-256-GCM) and kept either in the session store, where the HttpOnly, Secure,
+ * SameSite=Lax cookie holds only a random id (`sessions`, ADR-007), or, without a store, in that cookie itself.
  *
  *   GET  /bff/login?returnTo=/path   → Keycloak (Authorization Code + PKCE S256, state, nonce)
  *   GET  /bff/callback               → exchanges the code server-side, sets the session cookie
@@ -11,8 +12,10 @@
  *
  * Cross-site request forgery: the cookie is SameSite=Lax, and every non-GET request needs the `x-pi-csrf` header
  * (a cross-site page cannot set it without a CORS preflight, which this handler never grants) and a same-origin Origin.
- * Web Crypto only, no dependencies: runs on Node 22 (Next.js route handlers, runtime "nodejs").
+ * Web Crypto only, no dependencies (the store is a port, session-store.ts): runs on Node 22 (Next.js route handlers, runtime "nodejs").
  */
+
+import type { SessionStore } from "./session-store.ts";
 
 export type BffConfig = {
   /** Public issuer, e.g. https://auth.example.com/realms/pi-customers. Null = accounts off. */
@@ -24,12 +27,14 @@ export type BffConfig = {
   internalUrl?: string | null;
   /** API the proxy forwards to (can be an internal address). Null = accounts off. */
   apiUrl: string | null;
-  /** At least 32 characters; encrypts the session cookie. Required when accounts are on. */
+  /** At least 32 characters; encrypts the session. Required when accounts are on. */
   sessionSecret: string | null;
   /** Cookie name prefix, different per app so apps on one domain do not share sessions. */
   cookieName: string;
   /** Public origin of this app (https://app.example.com) when it runs behind a proxy; otherwise taken from the request. */
   appUrl?: string | null;
+  /** Keeps the sessions on the server, shared by every copy of the app. Without it they are in the cookie. */
+  sessions?: SessionStore | null;
 };
 
 type Endpoints = { authorization_endpoint: string; token_endpoint: string; end_session_endpoint?: string; revocation_endpoint?: string };
@@ -40,6 +45,9 @@ type Pending = { state: string; verifier: string; nonce: string; returnTo: strin
 /** How long the answer to a refresh is shared: calls sent before the browser had the new cookie still carry the old one. */
 const SHARE_MS = 30_000;
 const KEYCLOAK_MS = 10_000;
+/** How long one copy may hold a session's refresh, and how long the others wait for it. */
+const LOCK_MS = KEYCLOAK_MS + 5_000;
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 const CHUNK = 3800;
 const MAX_CHUNKS = 4;
@@ -91,18 +99,19 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
   const key = () =>
     (keyPromise ??= crypto.subtle.digest("SHA-256", enc.encode(config.sessionSecret ?? "")).then((raw) => crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"])));
 
-  async function seal(value: unknown): Promise<string> {
+  /** `place` ties the text to where it is kept: moved to another key, it no longer opens. */
+  async function seal(value: unknown, place = ""): Promise<string> {
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const data = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await key(), enc.encode(JSON.stringify(value))));
+    const data = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(place) }, await key(), enc.encode(JSON.stringify(value))));
     const out = new Uint8Array(iv.length + data.length);
     out.set(iv);
     out.set(data, iv.length);
     return b64url(out);
   }
-  async function open<T>(sealed: string): Promise<T | null> {
+  async function open<T>(sealed: string, place = ""): Promise<T | null> {
     try {
       const bytes = fromB64url(sealed);
-      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12) }, await key(), bytes.slice(12));
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: enc.encode(place) }, await key(), bytes.slice(12));
       return JSON.parse(dec.decode(plain)) as T;
     } catch {
       return null;
@@ -161,6 +170,26 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
     return out;
   }
 
+  /** The store sees a hash of the id, so reading the store does not give anyone a usable cookie. */
+  async function placeOf(id: string): Promise<string> {
+    return `pi:session:${config.cookieName}:${b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(id))))}`;
+  }
+  const idOf = (request: Request) => parseCookies(request.headers.get("cookie")).get(name(request, ".id")) || null;
+  const secondsLeft = (s: SessionData) => Math.max(60, Math.floor((s.x - Date.now()) / 1000));
+  async function load(store: SessionStore, place: string): Promise<SessionData | null> {
+    const sealed = await store.get(place), s = sealed ? await open<SessionData>(sealed, place) : null;
+    return s && s.x > Date.now() ? s : null;
+  }
+  /** After a sign-in: always a new id, so an id planted in a browser before it is worth nothing. */
+  async function startSession(request: Request, s: SessionData): Promise<string[]> {
+    const store = config.sessions;
+    if (!store) return sessionCookies(request, s);
+    const id = random(), place = await placeOf(id), before = idOf(request);
+    await store.set(place, await seal(s, place), s.x - Date.now());
+    if (before) await store.delete(await placeOf(before)).catch(() => undefined);
+    return [cookie(request, name(request, ".id"), id, secondsLeft(s)), ...(await sessionCookies(request, null))];
+  }
+
   function fromTokens(t: Tokens, previous: SessionData | null): SessionData {
     const c = claims(t.access_token);
     const realm = c.realm_access as { roles?: unknown } | undefined;
@@ -193,8 +222,8 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
 
   /**
    * One refresh per refresh token. Keycloak accepts each token once, and a page sends several calls at the same time:
-   * they all wait for the first refresh and share its answer. Kept in this server's memory only, so with several
-   * copies of an app one browser must stay on one copy (session affinity in devops/kubernetes).
+   * they all wait for the first refresh and share its answer. This is for sessions in the cookie, and in this server's
+   * memory only: without a session store, one browser must stay on one copy of the app (session affinity).
    */
   type Refreshed = Tokens | "refused" | "unavailable";
   const refreshes = new Map<string, { answer: Promise<Refreshed>; until: number }>();
@@ -210,8 +239,67 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
     return entry.answer;
   }
 
+  /**
+   * The same promise with a store, for every copy of the app: one of them holds the lock and asks Keycloak, the others
+   * wait for the session it writes. Calls in this copy share one wait.
+   */
+  const waits = new Map<string, Promise<SessionData | "refused" | "unavailable">>();
+  async function renew(store: SessionStore, place: string, old: SessionData): Promise<SessionData | "refused" | "unavailable"> {
+    const holder = random(16), lock = `${place}:refresh`, until = Date.now() + LOCK_MS;
+    for (; Date.now() < until; await sleep(100)) {
+      if (!(await store.lock(lock, holder, LOCK_MS))) {
+        const s = await load(store, place);
+        if (!s) return "refused";
+        if (s.e !== old.e) return s;
+        continue;
+      }
+      try {
+        const s = await load(store, place);
+        if (!s) return "refused";
+        if (s.e !== old.e || !s.r) return s;
+        const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: s.r });
+        if (t === "unavailable") return t;
+        if (t === "refused") { await store.delete(place); return t; }
+        const next = fromTokens(t, s);
+        if (await store.replace(place, await seal(next, place), next.x - Date.now())) return next;
+        // Signed out while Keycloak was answering: end the new token too.
+        await revoke(next.r);
+        return "refused";
+      } finally {
+        await store.unlock(lock, holder).catch(() => undefined);
+      }
+    }
+    return "unavailable";
+  }
+  async function storedSession(request: Request, store: SessionStore): Promise<{ session: SessionData | null; usable: boolean; setCookies: string[] }> {
+    const id = idOf(request);
+    if (!id) return { session: null, usable: false, setCookies: [] };
+    const place = await placeOf(id), s = await load(store, place), ended = { session: null, usable: false, setCookies: [cookie(request, name(request, ".id"), "", 0)] };
+    if (!s) return ended;
+    if (s.e - Date.now() > 30_000) return { session: s, usable: true, setCookies: [] };
+    if (!s.r) { await store.delete(place); return ended; }
+    let wait = waits.get(place);
+    if (!wait) {
+      wait = renew(store, place, s).finally(() => waits.delete(place));
+      waits.set(place, wait);
+    }
+    const next = await wait;
+    if (next === "refused") return ended;
+    if (next === "unavailable") return { session: s, usable: s.e > Date.now(), setCookies: [] };
+    return { session: next, usable: true, setCookies: [cookie(request, name(request, ".id"), id, secondsLeft(next))] };
+  }
+
+  async function revoke(token: string | null | undefined): Promise<void> {
+    const ep = await endpoints().catch(() => null);
+    if (!token || !ep?.revocation_endpoint) return;
+    const body = new URLSearchParams({ client_id: config.clientId, token, token_type_hint: "refresh_token" });
+    if (config.clientSecret) body.set("client_secret", config.clientSecret);
+    await fetch(ep.revocation_endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body, signal: AbortSignal.timeout(KEYCLOAK_MS) }).catch(() => undefined);
+  }
+
   /** `usable` is false while Keycloak cannot be reached and the access token has run out: still signed in, no calls yet. */
   async function freshSession(request: Request): Promise<{ session: SessionData | null; usable: boolean; setCookies: string[] }> {
+    if (config.sessions) return storedSession(request, config.sessions);
     const s = await readSession(request);
     if (!s) return { session: null, usable: false, setCookies: [] };
     if (s.e - Date.now() > 30_000) return { session: s, usable: true, setCookies: [] };
@@ -235,6 +323,17 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
   }
 
   return async function handle(request: Request): Promise<Response> {
+    try {
+      return await answer(request);
+    } catch (error) {
+      if (!config.sessions) throw error;
+      // The session store did not answer: nobody is signed out for that.
+      console.error(JSON.stringify({ level: "error", msg: "bff", error: error instanceof Error ? error.message : String(error) }));
+      return problem(503, "Sign-in cannot be checked right now. You are still signed in; try again in a moment.");
+    }
+  };
+
+  async function answer(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname.replace(/^\/bff/, "");
     if (!csrfOk(request)) return problem(403, "Cross-site request refused");
@@ -282,27 +381,31 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
       if (t === "unavailable") return fail("unavailable");
       // The ID token came straight from the token endpoint over TLS (OIDC Core 3.1.3.7); check it belongs to this login.
       if (t.id_token && claims(t.id_token).nonce !== pending.nonce) return fail("nonce");
-      const session = fromTokens(t, null);
+      let cookies: string[];
+      try {
+        cookies = await startSession(request, fromTokens(t, null));
+      } catch {
+        return fail("unavailable");
+      }
       const res = new Response(null, { status: 302, headers: { location: pending.returnTo, "cache-control": "no-store" } });
-      return withCookies(res, [clear, ...(await sessionCookies(request, session))]);
+      return withCookies(res, [clear, ...cookies]);
     }
 
     if (path === "/logout" && request.method === "POST") {
-      const s = await readSession(request);
+      const store = config.sessions, id = store ? idOf(request) : null, place = id ? await placeOf(id) : null;
+      // Deleted first, so no other call can use it; a store that is away must not keep anyone from signing out here.
+      const s = store ? (place ? await load(store, place).catch(() => null) : null) : await readSession(request);
+      if (store && place) await store.delete(place).catch((error: unknown) => console.error(JSON.stringify({ level: "error", msg: "session not deleted; it ends by itself", error: String(error) })));
       const ep = await endpoints().catch(() => null);
       // A refresh shared a moment ago may have replaced this token: end the newest one, and never hand it out again.
       const shared = s?.r ? await refreshes.get(s.r)?.answer : undefined;
       const token = typeof shared === "object" ? shared.refresh_token ?? s?.r : s?.r;
       if (s?.r) refreshes.set(s.r, { answer: Promise.resolve("refused"), until: Date.now() + SHARE_MS });
-      if (token && ep?.revocation_endpoint) {
-        const body = new URLSearchParams({ client_id: config.clientId, token, token_type_hint: "refresh_token" });
-        if (config.clientSecret) body.set("client_secret", config.clientSecret);
-        await fetch(ep.revocation_endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body }).catch(() => undefined);
-      }
+      await revoke(token);
       const redirect = ep?.end_session_endpoint
         ? `${ep.end_session_endpoint}?${new URLSearchParams({ client_id: config.clientId, post_logout_redirect_uri: `${origin(request)}/` })}`
         : "/";
-      return withCookies(Response.json({ redirect }, { headers: { "cache-control": "no-store" } }), await sessionCookies(request, null));
+      return withCookies(Response.json({ redirect }, { headers: { "cache-control": "no-store" } }), [...(store ? [cookie(request, name(request, ".id"), "", 0)] : []), ...(await sessionCookies(request, null))]);
     }
 
     if (path.startsWith("/api/")) {
@@ -342,5 +445,5 @@ export function createBffHandler(config: BffConfig): (request: Request) => Promi
     }
 
     return problem(404, "Not found");
-  };
+  }
 }

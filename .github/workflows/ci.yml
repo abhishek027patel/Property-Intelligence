@@ -148,7 +148,10 @@ jobs:
         run: pnpm --filter @pi/domain test
       - name: Typecheck web-auth
         run: pnpm --filter @pi/web-auth typecheck
-      - name: Sign-in (BFF) tests
+      - name: Redis as we run it (one login per app, ADR-007)
+        run: sh devops/redis/ci.sh
+      - name: Sign-in (BFF) tests, also with sessions in Redis
+        env: { TEST_REDIS_URL: "redis://customers:ci-only-customers@localhost:6379", TEST_REDIS_OTHER_URL: "redis://partners:ci-only-partners@localhost:6379" }
         run: pnpm --filter @pi/web-auth test
       - name: Typecheck web-motion
         run: pnpm --filter @pi/web-motion typecheck
@@ -230,8 +233,10 @@ jobs:
           mkdir -p /tmp/s3/test && chmod -R 777 /tmp/s3
           docker run -d --name s3 -p 9000:7070 -v /tmp/s3:/data -e ROOT_ACCESS_KEY=ci-only-user -e ROOT_SECRET_KEY=ci-only-password ghcr.io/versity/versitygw:v1.12.0 posix /data
           for i in $(seq 1 30); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:9000/test)" != 000 ] && break; sleep 1; done
+      - name: Redis as we run it (one login per app, ADR-007)
+        run: sh devops/redis/ci.sh
       - name: Unit and API tests
-        env: { TEST_DATABASE_URL: "postgres://pi:pi@localhost:5432/pi", TEST_S3_ENDPOINT: "http://localhost:9000", TEST_S3_KEY: ci-only-user, TEST_S3_SECRET: ci-only-password }
+        env: { TEST_REDIS_URL: "redis://api:ci-only-api@localhost:6379", TEST_DATABASE_URL: "postgres://pi:pi@localhost:5432/pi", TEST_S3_ENDPOINT: "http://localhost:9000", TEST_S3_KEY: ci-only-user, TEST_S3_SECRET: ci-only-password }
         run: pnpm --filter @pi/backend-monolith test
       - name: Build
         run: pnpm --filter @pi/backend-monolith build
@@ -392,7 +397,10 @@ jobs:
         with:
           dotnet-version: "10.0.x"
       - run: dotnet build backend/microservices/gateway/Gateway.csproj -c Release
-      - run: dotnet test backend/microservices/gateway-tests/GatewayTests.csproj -c Release
+      - name: Redis as we run it (one login per app, ADR-007)
+        run: sh devops/redis/ci.sh
+      - env: { TEST_REDIS_URL: "redis://api:ci-only-api@localhost:6379" }
+        run: dotnet test backend/microservices/gateway-tests/GatewayTests.csproj -c Release
 
   compare:
     name: Monolith and microservices compared
@@ -534,7 +542,7 @@ jobs:
           for f in devops/kubernetes/overlays/local/*.env.example; do cp "$f" "${f%.example}"; done
           # Production as it will be with the Studio open, so that the switch works on the day it is needed.
           cp -r devops/kubernetes/overlays/production devops/kubernetes/overlays/production-studio
-          sed -i 's|^# components:|components:|; s|^#   - ../../components/studio|  - ../../components/studio|' devops/kubernetes/overlays/production-studio/kustomization.yaml
+          sed -i 's|^  # - ../../components/studio|  - ../../components/studio|' devops/kubernetes/overlays/production-studio/kustomization.yaml
           for dir in base overlays/local overlays/production overlays/production-studio; do
             echo "== $dir"
             kubectl kustomize "devops/kubernetes/$dir" > "/tmp/k8s-${dir//\//-}.yaml"
@@ -548,6 +556,8 @@ jobs:
             config = ->(all) { all.find { |d| d["kind"] == "ConfigMap" && d["metadata"]["name"] == "pi-api-config" }["data"] }
             abort("the Studio is open") if config[closed]["STUDIO_ENABLED"] || closed.any? { |d| d["metadata"]["name"] =~ /studio|render/ }
             abort("the Studio is not opened") unless config[open]["STUDIO_ENABLED"] == "true" && config[open]["CORS_ORIGINS"].include?("https://studio.example.com")
+            urls = ->(all) { all.select { |d| d["kind"] == "Deployment" && d["metadata"]["name"] =~ /^(backend-api|frontend-)/ }.to_h { |d| [d["metadata"]["name"], (d["spec"]["template"]["spec"]["containers"][0]["env"] || []).find { |e| e["name"] == "REDIS_URL" }&.fetch("value")] } }
+            abort("an app has no Redis login: #{urls[open]}") if urls[open].size < 6 || urls[open].values.any?(&:nil?)
             puts "#{closed.size} objects; with the Studio #{open.size}"'
 
   # One check for the whole run: passes when every job that was needed passed (skipped = not needed). Make this the

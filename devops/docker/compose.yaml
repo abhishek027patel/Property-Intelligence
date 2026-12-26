@@ -32,6 +32,8 @@ services:
     environment:
       # Sign-in runs on this app's server (tokens in an HttpOnly cookie). Required with sign-in: 32+ random characters.
       BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
+      # Sign-in sessions (ADR-007); used once sign-in is on. Its own login: it cannot read another site's sessions.
+      REDIS_URL: redis://customers:${REDIS_PASSWORD:-pi-redis-local-only}@redis:6379
       API_URL: http://backend-monolith:8080
       OIDC_INTERNAL_URL: http://keycloak-customers:8080
     restart: unless-stopped
@@ -54,6 +56,8 @@ services:
     environment:
       # Sign-in runs on this app's server (tokens in an HttpOnly cookie). Required with sign-in: 32+ random characters.
       BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
+      # Sign-in sessions (ADR-007); used once sign-in is on. Its own login: it cannot read another site's sessions.
+      REDIS_URL: redis://customers:${REDIS_PASSWORD:-pi-redis-local-only}@redis:6379
       API_URL: http://backend-monolith:8080
       OIDC_INTERNAL_URL: http://keycloak-customers:8080
     restart: unless-stopped
@@ -76,6 +80,8 @@ services:
     environment:
       # Sign-in runs on this app's server (tokens in an HttpOnly cookie). Required with sign-in: 32+ random characters.
       BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
+      # Sign-in sessions (ADR-007); used once sign-in is on. Its own login: it cannot read another site's sessions.
+      REDIS_URL: redis://workforce:${REDIS_PASSWORD:-pi-redis-local-only}@redis:6379
       API_URL: http://backend-monolith:8080
       OIDC_INTERNAL_URL: http://keycloak-staff:8080
     restart: unless-stopped
@@ -95,6 +101,8 @@ services:
     environment:
       # Sign-in runs on this app's server (tokens in an HttpOnly cookie). Required with sign-in: 32+ random characters.
       BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
+      # Sign-in sessions (ADR-007); used once sign-in is on. Its own login: it cannot read another site's sessions.
+      REDIS_URL: redis://partners:${REDIS_PASSWORD:-pi-redis-local-only}@redis:6379
       API_URL: http://backend-monolith:8080
       OIDC_INTERNAL_URL: http://keycloak-partners:8080
     restart: unless-stopped
@@ -116,6 +124,8 @@ services:
     environment:
       STUDIO_ENABLED: ${STUDIO_ENABLED:-false}
       BFF_SESSION_SECRET: ${BFF_SESSION_SECRET:-}
+      # Sign-in sessions (ADR-007); used once sign-in is on. Its own login: it cannot read another site's sessions.
+      REDIS_URL: redis://studio:${REDIS_PASSWORD:-pi-redis-local-only}@redis:6379
       API_URL: http://backend-monolith:8080
       OIDC_INTERNAL_URL: http://keycloak-customers:8080
     restart: unless-stopped
@@ -139,6 +149,22 @@ services:
       interval: 5s
       retries: 10
 
+  # Sessions, request counters and the cache of public reads: short-lived things only (ADR-007).
+  redis:
+    profiles: [backend]
+    image: redis:8-alpine
+    command: ["sh", "/scripts/start.sh"]
+    environment:
+      REDIS_PASSWORD_API: ${REDIS_PASSWORD:-pi-redis-local-only}
+      REDIS_PASSWORD_CUSTOMERS: ${REDIS_PASSWORD:-pi-redis-local-only}
+      REDIS_PASSWORD_WORKFORCE: ${REDIS_PASSWORD:-pi-redis-local-only}
+      REDIS_PASSWORD_PARTNERS: ${REDIS_PASSWORD:-pi-redis-local-only}
+      REDIS_PASSWORD_STUDIO: ${REDIS_PASSWORD:-pi-redis-local-only}
+    volumes:
+      - pi-redis:/data
+      - ../kubernetes/components/redis/start.sh:/scripts/start.sh:ro
+    restart: unless-stopped
+
   backend-monolith:
     profiles: [backend]
     build:
@@ -150,6 +176,7 @@ services:
         condition: service_healthy
     environment:
       STORAGE: postgres
+      REDIS_URL: redis://api:${REDIS_PASSWORD:-pi-redis-local-only}@redis:6379
       # Each business area in its own database with its own login (ADR-005).
       DATABASE_URL_PLATFORM: postgres://pi_platform:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_platform
       DATABASE_URL_PROPERTY: postgres://pi_property:${PI_DB_PASSWORD:-pi-area-local-only}@postgres:5432/pi_property
@@ -300,6 +327,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  pi-redis:
   pi-clamav:
   pi-postgres:
   pi-objects:

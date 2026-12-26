@@ -33,12 +33,13 @@ import type { SupportCase } from "./domain/support.ts";
 import type { StoredDocument } from "./domain/documents.ts";
 import { publishedVersion, type ChecklistVersion } from "./domain/checklists.ts";
 import { managementRouter, currentSettings } from "./modules/management/management-module.ts";
-import { siteRouter } from "./modules/site/site-module.ts";
+import { SITE_CACHE, siteRouter } from "./modules/site/site-module.ts";
 import { appConfigRouter, devicesRouter } from "./modules/mobile/mobile-module.ts";
 import type { Device } from "./domain/mobile.ts";
 import { clientErrorsRouter } from "./modules/observability/client-errors-module.ts";
 import { staffRouter } from "./modules/staff/staff-module.ts";
 import { rateLimits, trustProxy } from "./http/rate-limit.ts";
+import { noCache, type Cache } from "./platform/cache.ts";
 import type { RateLimitStore } from "./http/rate-limit-store.ts";
 import type { AiCall } from "./domain/analytics.ts";
 import type { PlatformSettings } from "./domain/settings.ts";
@@ -291,7 +292,7 @@ export function createApp(
   config: Config,
   stores: Stores,
   integrations: Integrations,
-  options: { verifiers?: Parameters<typeof authenticate>[1]; rateLimitStore?: RateLimitStore; idempotencyStore?: IdempotencyStore } = {},
+  options: { verifiers?: Parameters<typeof authenticate>[1]; rateLimitStore?: RateLimitStore; allowanceStore?: RateLimitStore; cache?: Cache; idempotencyStore?: IdempotencyStore } = {},
 ): { app: Express; relay: OutboxRelay; bus: EventBus; accounts: Accounts | null; retrySignIns: () => Promise<void> } {
   const bus = new EventBus(config.eventBroker.brokers ? new KafkaPublisherNotConfigured() : new NoopPublisher());
   registerNotifications(bus, integrations.notifier, { jobs: stores.opsJobs, customerAppUrl: config.customerAppUrl });
@@ -303,6 +304,7 @@ export function createApp(
   bus.subscribe("*", "metrics", async (event) => recordDomainEvent(event));
   const relay = new OutboxRelay(stores.outbox.parts ?? stores.outbox, bus);
 
+  const cache = options.cache ?? noCache;
   const app = express();
   app.disable("x-powered-by");
   // The real client address, from X-Forwarded-For, believed only from trusted proxies (the ingress, the web apps' servers).
@@ -337,7 +339,7 @@ export function createApp(
   // The banner, switches, cities and prices: public, before sign-in (no personal data).
   const platformSettings = async () => (await currentSettings(stores.settings)).data;
   const features = async () => (await platformSettings()).features;
-  app.use(siteRouter({ settings: platformSettings }));
+  app.use(siteRouter({ settings: () => cache.through(SITE_CACHE, 60, platformSettings) }));
   app.use(clientErrorsRouter());
   app.use(appConfigRouter(config.mobile ?? DEFAULT_MOBILE));
   app.use(authenticate(config, options.verifiers));
@@ -357,8 +359,8 @@ export function createApp(
   app.use(propertyRouter({ properties: stores.properties, workspaces: stores.workspaces, documents: stores.documents, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportCorrections: stores.passportCorrections }));
   app.use(decisionRouter({ inputs: stores.decisionInputs, properties: stores.properties, workspaces: stores.workspaces, current: (w) => currentWorkspace({ documents: stores.documents, passportEntries: stores.passportEntries, decisionInputs: stores.decisionInputs, passportCorrections: stores.passportCorrections }, w, { ownerView: true }) }));
   app.use(sharingRouter({ shares: stores.passportShares, corrections: stores.passportCorrections, properties: stores.properties, workspaces: stores.workspaces, documents: stores.documents, siteUrl: config.customerAppUrl, current: (w) => currentWorkspace({ documents: stores.documents, passportEntries: stores.passportEntries, passportCorrections: stores.passportCorrections }, w, { ownerView: false }) }));
-  // AI changes to a design cost money: a daily allowance per customer, counted with the request limits (shared by every copy).
-  const aiCounter = options.rateLimitStore ?? new MemoryRateLimitStore();
+  // AI changes to a design cost money: a daily allowance per customer, shared by every copy.
+  const aiCounter = options.allowanceStore ?? options.rateLimitStore ?? new MemoryRateLimitStore();
   const designAssistant = createDesignAssistant({
     llm: integrations.llm,
     configured: integrations.llm.name !== "not-configured",
@@ -417,7 +419,7 @@ export function createApp(
   app.use(reportCorrectionsRouter({ reports: stores.reports, jobs: stores.opsJobs, workspaces: stores.workspaces, properties: stores.properties, buildWorkspace: (job, record) => buildWorkspace(stores, job, record) }));
   app.use(reportDraftRouter({ reports: stores.reports, jobs: stores.opsJobs, llm: integrations.llm, allowUnevaluated: config.ai?.allowUnevaluated ?? false, log: async (entry) => { recordAiCall(entry); await stores.logAi(entry); } }));
   app.use(costLibraryRouter({ items: stores.costLibrary }));
-  app.use(catalogRouter({ products: stores.products, storage: integrations.storage, scanner, studio: config.studio?.enabled ?? false }));
+  app.use(catalogRouter({ products: stores.products, cache, storage: integrations.storage, scanner, studio: config.studio?.enabled ?? false }));
   app.use(passportRouter({ entries: stores.passportEntries, properties: stores.properties, documents: stores.documents }));
   app.use(
     vendorsRouter({
@@ -441,7 +443,7 @@ export function createApp(
   app.use(checklistsRouter({ checklists: stores.checklists }));
   app.use(
     managementRouter({
-      config, integrations, settings: stores.settings, properties: stores.properties, jobs: stores.opsJobs, payments: stores.payments, cases: stores.cases, aiCalls: stores.aiCalls,
+      config, integrations, settings: stores.settings, cache, properties: stores.properties, jobs: stores.opsJobs, payments: stores.payments, cases: stores.cases, aiCalls: stores.aiCalls,
     }),
   );
   app.use(adminRouter({ jobs: stores.opsJobs, inspectors: stores.inspectors, audit: stores.audit }));

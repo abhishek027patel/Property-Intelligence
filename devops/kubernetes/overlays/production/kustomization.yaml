@@ -12,9 +12,11 @@ resources:
   - backup.yaml
   # Automatic scaling of the API and the web apps (needs metrics-server).
   - autoscaling.yaml
-# The Design Studio and its image worker are not open yet. To open them (README.md, "Opening the Studio"):
-# components:
-#   - ../../components/studio
+components:
+  # The Design Studio and its image worker are not open yet. To open them (README.md, "Opening the Studio"):
+  # - ../../components/studio
+  # Sign-in sessions, request counters and cache (needs the pi-redis-secrets secret). After the Studio.
+  - ../../components/redis
 images:
   - { name: ghcr.io/abhishek027patel/pi-backend-monolith, newTag: "0.1.0" }
   - { name: ghcr.io/abhishek027patel/pi-frontend-figma, newTag: "0.1.0" }

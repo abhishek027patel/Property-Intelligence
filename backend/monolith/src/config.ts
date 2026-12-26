@@ -95,7 +95,9 @@ export type Config = {
    * store: where counters live. "postgres" shares them between copies of the API (default with STORAGE=postgres);
    * "memory" keeps them per copy.
    */
-  rateLimits?: { enabled: boolean; trustedProxies: string; store?: "memory" | "postgres" };
+  rateLimits?: { enabled: boolean; trustedProxies: string; store?: "memory" | "postgres" | "redis" };
+  /** Request counters and the cache of public reads (ADR-007). Null: PostgreSQL counts and nothing is cached. */
+  redisUrl?: string | null;
   /**
    * Database connections per database per copy of the API (DB_POOL_MAX; default 20 with one shared database, 5 per
    * database when each area has its own) and the longest a statement may run (DB_STATEMENT_TIMEOUT_MS, default 15 s).
@@ -243,10 +245,12 @@ function positiveInt(name: string, fallback: number): number {
   return value;
 }
 
-function rateLimitStore(storage: string): "memory" | "postgres" {
-  const value = env("RATE_LIMIT_STORE") ?? (storage === "postgres" ? "postgres" : "memory");
-  if (value !== "memory" && value !== "postgres") throw new Error(`RATE_LIMIT_STORE must be "memory" or "postgres", got "${value}"`);
+/** Redis when there is one, else PostgreSQL, else this copy's memory. */
+function rateLimitStore(storage: string, redis: boolean): "memory" | "postgres" | "redis" {
+  const value = env("RATE_LIMIT_STORE") ?? (redis ? "redis" : storage === "postgres" ? "postgres" : "memory");
+  if (value !== "memory" && value !== "postgres" && value !== "redis") throw new Error(`RATE_LIMIT_STORE must be "memory", "postgres" or "redis", got "${value}"`);
   if (value === "postgres" && storage !== "postgres") throw new Error("RATE_LIMIT_STORE=postgres needs STORAGE=postgres");
+  if (value === "redis" && !redis) throw new Error("RATE_LIMIT_STORE=redis needs REDIS_URL");
   return value;
 }
 
@@ -305,7 +309,8 @@ export function loadConfig(): Config {
       customer: signInAdmin("CUSTOMER_ADMIN", customerIssuer, env("OIDC_CUSTOMER_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL"), "pi-customers", "pi-customer-admin"),
       vendor: signInAdmin("PARTNER_ADMIN", env("OIDC_PARTNER_ISSUER"), env("OIDC_PARTNER_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL"), "pi-partners", "pi-partner-admin"),
     },
-    rateLimits: { enabled: env("RATE_LIMITS") !== "off", trustedProxies: env("TRUSTED_PROXIES") ?? "loopback, linklocal, uniquelocal", store: rateLimitStore(storage) },
+    rateLimits: { enabled: env("RATE_LIMITS") !== "off", trustedProxies: env("TRUSTED_PROXIES") ?? "loopback, linklocal, uniquelocal", store: rateLimitStore(storage, env("REDIS_URL") !== null) },
+    redisUrl: env("REDIS_URL"),
     // Connections per database: 20 with one shared database, 5 per database when areas have their own.
     database: { poolMax: positiveInt("DB_POOL_MAX", areaUrls.urls && new Set(Object.values(areaUrls.urls)).size > 1 ? 5 : 20), statementTimeoutMs: positiveInt("DB_STATEMENT_TIMEOUT_MS", 15_000) },
     ai: { allowUnevaluated: env("AI_ALLOW_UNEVALUATED") === "true" },

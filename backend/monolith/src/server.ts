@@ -2,7 +2,9 @@ import { createApp, ensureChecklist, memoryStores, postgresStores, seedSampleDat
 import { loadConfig } from "./config.ts";
 import { DATABASE_AREAS, isUnreachable, openDatabases, type DatabaseArea } from "./platform/databases.ts";
 import { PostgresIdempotencyStore, type IdempotencyStore } from "./http/idempotency.ts";
-import { MemoryRateLimitStore, PostgresRateLimitStore, type RateLimitStore } from "./http/rate-limit-store.ts";
+import { MemoryRateLimitStore, PostgresRateLimitStore, RedisRateLimitStore, type RateLimitStore } from "./http/rate-limit-store.ts";
+import { SharedCache } from "./platform/cache.ts";
+import { connectRedis } from "./platform/redis.ts";
 import { createIntegrations } from "./platform/integrations.ts";
 import { startUploadCleanup } from "./platform/upload-cleanup.ts";
 
@@ -11,6 +13,10 @@ let stores: Stores;
 let closeDb = async () => {};
 let idempotencyStore: IdempotencyStore | undefined;
 let rateLimitStore: RateLimitStore = new MemoryRateLimitStore();
+/** The daily AI allowance is money, so it is counted in the database, also with Redis: a restart must not reset it. */
+let allowanceStore: RateLimitStore | undefined;
+const redis = config.redisUrl ? connectRedis(config.redisUrl) : null;
+await redis?.ready;
 
 if (config.storage === "postgres" && config.databases) {
   const databases = openDatabases(config.databases, config.database);
@@ -37,7 +43,8 @@ if (config.storage === "postgres" && config.databases) {
   retry();
   console.log(JSON.stringify({ level: "info", msg: "databases", separate: databases.separate.length, areas: databases.separate }));
   stores = postgresStores(databases);
-  if (config.rateLimits?.store === "postgres") rateLimitStore = new PostgresRateLimitStore(databases.pool("platform"));
+  allowanceStore = new PostgresRateLimitStore(databases.pool("platform"));
+  if (config.rateLimits?.store === "postgres") rateLimitStore = allowanceStore;
   idempotencyStore = new PostgresIdempotencyStore(databases.pool("platform"));
   closeDb = () => databases.close();
 } else {
@@ -45,12 +52,13 @@ if (config.storage === "postgres" && config.databases) {
   console.log(JSON.stringify({ level: "warn", msg: "STORAGE=memory: data is lost on restart" }));
 }
 
+if (redis && config.rateLimits?.store === "redis") rateLimitStore = new RedisRateLimitStore(redis);
 if (config.seedSampleData) await seedSampleData(stores);
 // Not worth stopping for: another copy may have just added it, or that area's database is away (the next start adds it).
 else await ensureChecklist(stores).catch((error: unknown) => console.warn(JSON.stringify({ level: "warn", msg: "first checklist not added", error: String(error) })));
 
 const integrations = createIntegrations(config);
-const { app, relay, accounts, retrySignIns } = createApp(config, stores, integrations, { rateLimitStore, ...(idempotencyStore ? { idempotencyStore } : {}) });
+const { app, relay, accounts, retrySignIns } = createApp(config, stores, integrations, { rateLimitStore, ...(allowanceStore ? { allowanceStore } : {}), ...(redis ? { cache: new SharedCache(redis) } : {}), ...(idempotencyStore ? { idempotencyStore } : {}) });
 relay.start();
 const stopCleanup = startUploadCleanup({ ...stores, storage: integrations.storage });
 const stopAccounts = accounts?.start();
@@ -67,6 +75,7 @@ async function shutdown(signal: string) {
   const settled = relay.stop();
   server.close(async () => {
     await settled; // events still waiting are picked up by another copy, or at the next start
+    await redis?.close();
     await closeDb();
     process.exit(0);
   });

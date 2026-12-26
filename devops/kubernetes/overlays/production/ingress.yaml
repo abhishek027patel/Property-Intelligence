@@ -10,6 +10,7 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-body-size: 2m
     # One browser stays on one copy of a website: calls sent together share one sign-in refresh, which that copy keeps in
     # memory (packages/web-auth/src/bff.ts). Without this, two copies would each use the one-time refresh token.
+    # Needed only without Redis (ADR-007); with it the copies share the session, and this does no harm.
     nginx.ingress.kubernetes.io/affinity: cookie
     nginx.ingress.kubernetes.io/affinity-mode: persistent
     nginx.ingress.kubernetes.io/session-cookie-name: pi-route

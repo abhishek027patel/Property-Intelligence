@@ -26,7 +26,7 @@ spec:
           ports:
             - name: http
               containerPort: 3000
-          # Sign-in runs on this server (backend-for-frontend): tokens stay in an HttpOnly cookie.
+          # Sign-in runs on this server (backend-for-frontend): tokens stay on the server or in an encrypted HttpOnly cookie.
           env:
             # Read when a page is opened: anything but "true" answers 404 everywhere.
             - { name: STUDIO_ENABLED, value: "true" }
