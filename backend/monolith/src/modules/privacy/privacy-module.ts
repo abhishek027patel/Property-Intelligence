@@ -8,6 +8,7 @@ import type { Design, DesignVersion } from "../../domain/design.ts";
 import { ownerShareView, type PassportCorrection, type PassportShare } from "../../domain/passport-sharing.ts";
 import { z } from "zod";
 import type { StoredDocument } from "../../domain/documents.ts";
+import type { InspectionJob } from "../../domain/inspection.ts";
 import type { OpsJob } from "../../domain/operations.ts";
 import {
   anonymiseCase,
@@ -79,6 +80,8 @@ export type PrivacyDeps = {
   designImages?: AggregateStore<DesignImage>;
   designRenders?: AggregateStore<DesignRender>;
   /** Vendor quote requests and projects (SSOT 37); optional so older wiring keeps working. */
+  /** What the inspector's app shows of each booking. */
+  inspectionJobs?: AggregateStore<InspectionJob>;
   quoteRequests?: AggregateStore<QuoteRequest>;
   vendorProjects?: AggregateStore<Project>;
   payments: AggregateStore<PaymentRecord>;
@@ -217,7 +220,12 @@ export function privacyRouter(deps: PrivacyDeps) {
       const mine = (c: ReportCorrection) => c.from === "CUSTOMER" && c.byId === customerId;
       if (r.data.corrections?.some(mine)) await deps.reports?.save(r.id, { ...r.data, corrections: r.data.corrections.map((c) => (mine(c) ? { ...c, byId: pseudonym(id), byName: "Deleted customer", wrong: "", suggestion: "" } : c)) }, r.version);
     }
-    for (const j of await findEvery(deps.jobs, { customerId })) await deps.jobs.save(j.id, anonymiseJob(j.data, id), j.version);
+    for (const j of await findEvery(deps.jobs, { customerId })) {
+      // The inspector's copy first: the booking is what says whose it is.
+      const visit = await deps.inspectionJobs?.get(j.id);
+      if (visit && (visit.data.accessContact || visit.data.customerNotes)) await deps.inspectionJobs!.save(j.id, { ...visit.data, accessContact: "", customerNotes: "" }, visit.version);
+      await deps.jobs.save(j.id, anonymiseJob(j.data, id), j.version);
+    }
     for (const c of await findEvery(deps.cases, { customerId })) await deps.cases.save(c.id, anonymiseCase(c.data, id), c.version);
     for (const p of await findEvery(deps.properties, { createdBy: customerId })) await deps.properties.save(p.id, { ...p.data, createdBy: pseudonym(id) }, p.version);
     for (const c of await findEvery(deps.consents, { customerId })) await deps.consents.save(c.id, { ...c.data, customerId: pseudonym(id) }, c.version);
@@ -246,7 +254,7 @@ export function privacyRouter(deps: PrivacyDeps) {
       }
     }
     if (deps.quoteRequests) {
-      for (const r of await findEvery(deps.quoteRequests, { customerId })) await deps.quoteRequests.save(r.id, { ...r.data, customerId: pseudonym(id), ...(r.data.design ? { design: { ...r.data.design, parts: r.data.design.parts.map((p) => ({ ...p, rooms: [] })) } } : {}) }, r.version);
+      for (const r of await findEvery(deps.quoteRequests, { customerId })) await deps.quoteRequests.save(r.id, { ...r.data, customerId: pseudonym(id), customerEmail: null, ...(r.data.design ? { design: { ...r.data.design, parts: r.data.design.parts.map((p) => ({ ...p, rooms: [] })) } } : {}) }, r.version);
     }
     if (deps.vendorProjects) {
       for (const p of await findEvery(deps.vendorProjects, { customerId })) {

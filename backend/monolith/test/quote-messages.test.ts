@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { memoryStores } from "../src/app.ts";
 import type { OpsJob } from "../src/domain/operations.ts";
-import type { Project, Quote, QuoteRequest, Vendor } from "../src/domain/vendors.ts";
+import { leadView, type Project, type Quote, type QuoteRequest, type Vendor } from "../src/domain/vendors.ts";
 import { quoteSource, registerQuoteMessages } from "../src/modules/notifications/quote-messages.ts";
 import { EventBus, newEvent, NoopPublisher } from "../src/platform/events.ts";
 import type { Notification } from "../src/platform/integrations.ts";
@@ -47,4 +47,15 @@ test("what is no longer true is not sent", async () => {
   await happen("VendorQuoteReceived", "Q-1");
   await happen("VendorQuoteAccepted", "PRJ-404");
   assert.deepEqual(sent, []);
+});
+
+test("a customer who never booked is written to at the address they asked with, and vendors never see it", async () => {
+  const { s, sent, happen } = await setUp();
+  const r = (await s.quoteRequests.get("QR-1"))!;
+  const mira = { ...r.data, customerId: "mira", customerEmail: "mira@example.test" };
+  await s.quoteRequests.save("QR-1", mira, r.version);
+  await happen("VendorQuoteReceived", "Q-1");
+  assert.deepEqual(sent.map((n) => n.to), ["mira@example.test"]);
+  assert.match(sent[0]!.text, /^Hello there,/);
+  assert.doesNotMatch(JSON.stringify(leadView(mira)), /mira/);
 });

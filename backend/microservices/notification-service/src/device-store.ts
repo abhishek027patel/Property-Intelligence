@@ -9,6 +9,7 @@ export interface DeviceStore {
   get(id: string): Promise<Stored | null>;
   find(userId: string, installationId: string, app: string): Promise<Stored | null>;
   ofUser(userId: string): Promise<Stored[]>;
+  withToken(pushToken: string): Promise<Stored[]>;
   /** Version 0 adds the device; a person has each installation of an app once. */
   save(device: Device, version: number): Promise<boolean>;
 }
@@ -22,6 +23,7 @@ export class MemoryDevices implements DeviceStore {
   async find(userId: string, installationId: string, app: string) {
     return [...this.rows.values()].find(({ data: d }) => d.userId === userId && d.installationId === installationId && d.app === app) ?? null;
   }
+  async withToken(pushToken: string) { return [...this.rows.values()].filter((r) => r.data.pushToken === pushToken); }
   async ofUser(userId: string) { return [...this.rows.values()].filter((r) => r.data.userId === userId); }
   async save(device: Device, version: number) {
     const same = await this.find(device.userId, device.installationId, device.app);
@@ -69,6 +71,7 @@ export class PgDevices implements DeviceStore {
 
   async get(id: string) { return (await this.rows("id = $1", [id]))[0] ?? null; }
   async find(userId: string, installationId: string, app: string) { return (await this.rows("user_id = $1 and installation_id = $2 and app = $3", [userId, installationId, app]))[0] ?? null; }
+  async withToken(pushToken: string) { return this.rows("body->>'pushToken' = $1", [pushToken]); }
   async ofUser(userId: string) { return this.rows("user_id = $1", [userId]); }
   async save(d: Device, version: number) {
     const values = [d.id, d.userId, d.installationId, d.app, JSON.stringify(d)];

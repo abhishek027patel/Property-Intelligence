@@ -50,6 +50,10 @@ test("a phone checks in, is listed for its owner only, and signs out once it is 
   assert.equal((await call("GET", "/v1/me/devices", ALICE)).body.length, 1);
   assert.deepEqual((await call("GET", "/v1/me/devices", RAVI)).body, []);
   assert.equal((await call("DELETE", `/v1/me/devices/${id}`, RAVI)).status, 404);
+  // Somebody else signs in on this phone: its messages are theirs from now on.
+  const MIRA = { ...ALICE, "x-actor-id": "mira" };
+  assert.equal((await call("POST", "/v1/me/devices", MIRA, PHONE)).body.notifications, true);
+  assert.equal((await call("GET", "/v1/me/devices", ALICE)).body[0].notifications, false);
   const gone = await call("DELETE", `/v1/me/devices/${id}`, ALICE);
   assert.equal(gone.status, 204);
   assert.equal(JSON.parse(Buffer.from(gone.headers.get("x-audit-detail") ?? "", "base64url").toString()).action, "Device removed");

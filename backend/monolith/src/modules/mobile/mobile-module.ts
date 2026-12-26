@@ -67,6 +67,10 @@ export function devicesRouter(deps: { devices: AggregateStore<Device> }) {
     const next: Device = existing
       ? { ...existing.data, platform: body.platform, appVersion: body.appVersion, name: body.name.trim(), pushToken: body.pushToken, lastSeenAt: now }
       : { id: `DEV-${randomUUID()}`, userId: actor.id, ...body, name: body.name.trim(), status: "ACTIVE", createdAt: now, lastSeenAt: now, removedAt: null, removedBy: null };
+    // A notification address belongs to a phone, not to a person: whoever signed in on it before gets no more messages here.
+    if (next.pushToken) {
+      for (const other of await deps.devices.find({ pushToken: next.pushToken })) if (other.id !== next.id) await deps.devices.save(other.id, { ...other.data, pushToken: null }, other.version);
+    }
     const saved = await deps.devices.save(next.id, next, existing?.version ?? 0);
     res.status(existing ? 200 : 201).json(deviceView(saved.data));
   });

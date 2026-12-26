@@ -34,9 +34,9 @@ export function quoteSource(deps: { requests: AggregateStore<QuoteRequest>; quot
     async quote(id) {
       const q = (await deps.quotes.get(id))?.data, r = q ? (await deps.requests.get(q.requestId))?.data : null;
       if (!q || !r || q.status !== "SUBMITTED") return null;
-      // The address they gave with their latest booking; a customer who never booked has none here.
+      // The address they gave with their latest booking, else the one they were signed in with when they asked.
       const jobs = (await findEvery(deps.jobs, { customerId: r.customerId })).map((j) => j.data).filter((j) => j.customerEmail).sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
-      return { title: r.title, vendorName: q.vendorName, fromDesign: Boolean(r.designId), customer: jobs[0] ? { name: jobs[0].customerName, email: jobs[0].customerEmail ?? null } : null };
+      return { title: r.title, vendorName: q.vendorName, fromDesign: Boolean(r.designId), customer: jobs[0] ? { name: jobs[0].customerName, email: jobs[0].customerEmail ?? null } : r.customerEmail ? { name: "", email: r.customerEmail } : null };
     },
     async project(id) {
       const p = (await deps.projects.get(id))?.data, v = p ? (await deps.vendors.get(p.vendorId))?.data : null;

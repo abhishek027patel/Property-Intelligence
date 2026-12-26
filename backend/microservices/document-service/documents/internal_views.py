@@ -163,7 +163,7 @@ def message_quote(request):
     if q is None:
         return Response(status=404)
     r = q.request.body
-    return Response({"title": r["title"], "vendorName": q.body["vendorName"], "fromDesign": bool(r.get("designId")), "customerId": r["customerId"]})
+    return Response({"title": r["title"], "vendorName": q.body["vendorName"], "fromDesign": bool(r.get("designId")), "customerId": r["customerId"], "customerEmail": r.get("customerEmail")})
 
 
 @api_view(["POST"])

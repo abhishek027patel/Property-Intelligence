@@ -151,7 +151,7 @@ def apply_vendor_decision(v: Row, d: Row, by: str, at: str) -> Row:
 
 # ---------- quote requests ----------
 
-HIDDEN_FROM_VENDORS = ("customerId", "estimate", "estimateBasis", "invitedVendorIds", "consentAt", "designId", "design")
+HIDDEN_FROM_VENDORS = ("customerId", "customerEmail", "estimate", "estimateBasis", "invitedVendorIds", "consentAt", "designId", "design")
 
 
 def lead_view(r: Row) -> Row:
