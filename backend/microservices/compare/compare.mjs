@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compare, fill, here, known, PATIENCE_MS, pick, send, show, sides, used, withoutKnown } from "./both.mjs";
 import { implementedOps } from "./operations.mjs";
+import { rehearse } from "./rehearse.mjs";
 import { scenario } from "./scenario.mjs";
 
 const ops = implementedOps();
@@ -67,7 +68,6 @@ for (const [op, e] of differing) {
 if (untested.length) md.push("## Not asked", ...untested.map((op) => `- ${op}`));
 mkdirSync(join(here, "results"), { recursive: true });
 writeFileSync(join(here, "results", "differences.md"), `${md.join("\n")}\n`);
-writeFileSync(join(here, "results", "reads.json"), JSON.stringify([...reads.values()], null, 1));
 writeFileSync(join(here, "results", "differences.json"), JSON.stringify(Object.fromEntries(differing), null, 1));
 console.log(md.join("\n"));
 const fresh = differing.map(([op]) => op);
@@ -75,4 +75,6 @@ const gone = Object.entries(known).flatMap(([op, why]) => (typeof why === "strin
 for (const op of fresh) console.log(`NEW DIFFERENCE  ${op}`);
 for (const op of gone) console.log(`NO LONGER DIFFERENT, remove it from known-differences.json  ${op}`);
 for (const op of untested) console.log(`NOT ASKED  ${op}`);
-process.exit(fresh.length || gone.length || untested.length ? 1 : 0);
+const same = !fresh.length && !gone.length && !untested.length;
+if (same && process.argv.includes("--rehearse")) console.log("\n# Rehearsal of the switch, and of going back\n");
+process.exit(same && (!process.argv.includes("--rehearse") || (await rehearse([...reads.values()]))) ? 0 : 1);
