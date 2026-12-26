@@ -21,7 +21,7 @@ export default function VendorsList() {
   const [filter, setFilter] = useState<Filter>("waiting");
   const { data, error } = useApiList<VendorRow>("/v1/admin/vendors");
   if (!usingApi) return <NeedsApi title="Vendors" />;
-  const rows = (data ?? []).filter((v) => matches(v, filter));
+  const rows = (data ?? []).filter((v) => !v.deletedAt && matches(v, filter));
   return (
     <main className="ops-page">
       <header className="ops-head"><div><p className="ops-kicker">PARTNERS</p><h1>Vendors</h1></div></header>
@@ -43,7 +43,7 @@ export default function VendorsList() {
           {data && rows.length === 0 && <tr><td colSpan={8} className="ops-muted">No vendors here.</td></tr>}
           {rows.map((v) => (
             <tr key={v.id}>
-              <td><Link href={`/vendors/${v.id}`} className="ops-card-id">{v.id}</Link><br />{v.businessName}</td>
+              <td><Link href={`/vendors/${v.id}`} className="ops-card-id">{v.id}</Link><br />{v.businessName}{v.dormantSince ? <><br /><span className="ops-muted">Not in use since {formatDate(v.dormantSince)}: no leads</span></> : null}</td>
               <td>{v.categories.join(", ")}</td>
               <td>{v.cities.join(", ")}</td>
               <td>{v.states.verified.yes ? "Yes" : "No"}</td>

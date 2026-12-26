@@ -71,6 +71,9 @@ export type Config = {
   };
   /** Customer site address, for links back from payment pages and notifications. */
   customerAppUrl: string;
+  /** Where vendors and staff sign in, for links in e-mails. */
+  partnerAppUrl?: string;
+  staffAppUrl?: string;
   /**
    * Staff accounts in Keycloak (Admin · Staff): the pi-staff-admin client's secret, copied from Keycloak into the
    * environment. Unset = the page explains how to connect it. Optional so hand-built test configs stay short.
@@ -290,6 +293,8 @@ export function loadConfig(): Config {
     paymentGateway: paymentConfig(),
     notifications: notificationConfig(),
     customerAppUrl: (env("CUSTOMER_APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
+    partnerAppUrl: (env("PARTNER_APP_URL") ?? "http://localhost:3003").replace(/\/$/, ""),
+    staffAppUrl: (env("STAFF_APP_URL") ?? "http://localhost:3002").replace(/\/$/, ""),
     staffAdmin: staffAdminConfig(staffIssuer, env("OIDC_STAFF_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL")),
     rateLimits: { enabled: env("RATE_LIMITS") !== "off", trustedProxies: env("TRUSTED_PROXIES") ?? "loopback, linklocal, uniquelocal", store: rateLimitStore(storage) },
     // Connections per database: 20 with one shared database, 5 per database when areas have their own.

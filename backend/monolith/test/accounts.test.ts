@@ -9,6 +9,10 @@ import { join } from "node:path";
 import { createApp, memoryStores } from "../src/app.ts";
 import type { Config } from "../src/config.ts";
 import { ACCOUNT_RULES } from "../src/domain/accounts.ts";
+import { staffAccounts, vendorAccounts } from "../src/modules/accounts/account-kinds.ts";
+import type { StaffAccount } from "../src/domain/staff.ts";
+import { leadEligibilityProblems, type Project, type Vendor } from "../src/domain/vendors.ts";
+import { MemoryStaffDirectory } from "../src/platform/staff-directory.ts";
 import { createAccounts } from "../src/modules/accounts/accounts-module.ts";
 import { privacyRouter } from "../src/modules/privacy/privacy-module.ts";
 import { DRAFT_POLICIES } from "../src/domain/privacy.ts";
@@ -28,11 +32,17 @@ const DAY = 86_400_000;
 const mails: Notification[] = [];
 let mailWorks = true, clock = Date.parse("2027-01-01T06:00:00Z");
 const stores = memoryStores(), integrations = createIntegrations(config(true));
+const member = (id: string, roles: StaffAccount["roles"], enabled = true): StaffAccount => ({ id, email: `${id}@example.test`, firstName: id, lastName: "", roles, enabled, invitePending: false, createdAt: null });
+const directory = new MemoryStaffDirectory([member("s-admin", ["platform_admin"]), member("s-ops", ["operations"]), member("s-off", ["qa"], false)]);
 const email = { send: async (n: Notification) => { if (!mailWorks) throw new Error("mail server away"); mails.push(n); } };
 /** The same parts as in app.ts, with a clock that the test moves. */
 const accounts = createAccounts({
   rules: ACCOUNT_RULES, accounts: stores.accounts, archive: stores.archive, requests: stores.deletionRequests, jobs: stores.opsJobs, properties: stores.properties, payments: stores.payments, audit: stores.audit,
-  email, customerAppUrl: "http://localhost:3000", now: () => new Date(clock), paidUntil: async (id) => (id === "c-paid" ? "2030-01-01T00:00:00.000Z" : null),
+  email, appUrls: { customer: "http://localhost:3000", vendor: "http://localhost:3003", staff: "http://localhost:3002" }, now: () => new Date(clock),
+  kinds: [
+    vendorAccounts({ rules: ACCOUNT_RULES, vendors: stores.vendors, projects: stores.vendorProjects, quotes: stores.quotes, files: stores.partnerFiles, archive: stores.archive, storage: integrations.storage, now: () => new Date(clock).toISOString() }),
+    staffAccounts(directory),
+  ], paidUntil: async (id) => (id === "c-paid" ? "2030-01-01T00:00:00.000Z" : null),
 });
 privacyRouter({ accounts, consents: stores.consents, requests: stores.deletionRequests, policies: async () => DRAFT_POLICIES, properties: stores.properties, jobs: stores.opsJobs, cases: stores.cases, documents: stores.documents, payments: stores.payments, storage: integrations.storage });
 
@@ -143,6 +153,64 @@ test("over the API: a request is confirmed, the archive opens only for a securit
   assert.ok(audit.some((a) => a.action === "Locked archive opened"));
   assert.equal((await call("GET", "/v1/admin/accounts", "platform_admin", "a-1")).body.enabled, true);
   assert.equal((await call("GET", "/v1/admin/accounts", "operations", "o-1")).status, 403);
+});
+
+test("a vendor nobody uses gets no leads, comes back by signing in, and is deleted once no warranty runs", async () => {
+  clock = Date.parse("2036-01-01T06:00:00Z");
+  const check = { at: "2035-12-01T00:00:00Z", by: "ops", note: "checked" };
+  const vendor: Vendor = {
+    id: "VEN-1", userId: "u-v", email: "u-v@example.test", createdAt: check.at, updatedAt: check.at, businessName: "Verma Plumbing", contactName: "Ravi Verma", phone: "+919876543210", gstin: "23ABCDE1234F1Z5", categories: ["Plumbing"], cities: ["Indore"],
+    yearsInBusiness: 5, about: "Family firm", documents: [{ fileId: "PF-1", kind: "GST certificate", fileName: "ravi-gst.pdf", uploadedAt: check.at }], businessVerified: check, licences: [], platformApproved: check, suspended: null,
+  };
+  const refused = async () => leadEligibilityProblems((await stores.vendors.get("VEN-1"))!.data, "Plumbing", "Indore", "2036-04-01").join(" ");
+  await stores.vendors.save("VEN-1", vendor, 0);
+  const file = { vendorId: "VEN-1", contentType: "application/pdf" as const, sizeBytes: 4, sha256: "x", stored: true, uploadedAt: check.at };
+  await stores.partnerFiles.save("PF-1", { ...file, id: "PF-1", purpose: "credential", fileName: "ravi-gst.pdf", objectKey: "partners/PF-1" }, 0);
+  await stores.partnerFiles.save("PF-2", { ...file, id: "PF-2", purpose: "invoice", fileName: "invoice.pdf", objectKey: "partners/PF-2" }, 0);
+  const project = { id: "VP-1", vendorId: "VEN-1", vendorName: "Verma Plumbing", customerId: "c-x", status: "IN_PROGRESS", warranty: null } as unknown as Project;
+  await stores.vendorProjects.save("VP-1", project, 0);
+
+  await days(100);
+  assert.match((await state("vendor:u-v")).problem!, /VP-1 is still open/);
+  assert.deepEqual([told("u-v"), await refused()], [[], ""]);
+  await stores.vendorProjects.save("VP-1", { ...project, status: "COMPLETION_CONFIRMED", warranty: { months: 24, terms: "x", startsOn: "2036-04-10", endsOn: "2038-04-10" } }, 1);
+  await days(31);
+  assert.equal((await state("vendor:u-v")).state, "DEACTIVATED");
+  assert.match(await refused(), /not in use/);
+  assert.match(mails.filter((m) => m.to === "u-v@example.test").at(-1)!.text, /no new leads until you sign in/);
+
+  await accounts.seen({ id: "vendor:u-v", audience: "vendor", name: "Ravi Verma", email: null });
+  assert.equal(await refused(), "");
+  await days(91 + 400);
+  assert.match((await state("vendor:u-v")).problem!, /warranty for VP-1 runs until 2038-04-10/);
+  await days(400);
+  assert.equal((await state("vendor:u-v")).state, "DELETED");
+  const left = (await stores.vendors.get("VEN-1"))!.data;
+  assert.doesNotMatch(JSON.stringify(left), /Ravi|Verma|98765|23ABCDE|u-v/);
+  assert.deepEqual([(await stores.partnerFiles.get("PF-1"))!.data.stored, (await stores.partnerFiles.get("PF-2"))!.data.stored], [false, true], "the invoice is the customer's record");
+  assert.equal((await stores.vendorProjects.get("VP-1"))!.data.vendorName, "Verma Plumbing");
+  const kept = (await stores.archive.get("ARC-VEN-1"))!.data;
+  assert.deepEqual([kept.details!.name, kept.details!.phones, kept.details!.business!.gstin, kept.billing], ["Ravi Verma", ["+919876543210"], "23ABCDE1234F1Z5", null]);
+});
+
+test("a staff account is locked, opens only through an admin, and the last admin is never locked", async () => {
+  const enabled = async (id: string) => (await directory.list()).find((a) => a.id === id)!.enabled;
+  assert.equal(await enabled("s-ops"), false, "locked during the years above");
+  assert.deepEqual([(await state("staff:s-ops")).state, await enabled("s-admin")], ["DEACTIVATED", true]);
+  assert.match((await state("staff:s-admin")).problem!, /at least one active platform admin/);
+  assert.deepEqual(told("s-ops"), ["staff-lock-warning", "staff-lock-warning", "staff-locked"], "and nothing more, however long it takes");
+  assert.deepEqual(told("s-off"), [], "an account that an admin disabled is not written to");
+
+  await directory.setEnabled("s-ops", true);
+  await days(1);
+  assert.equal((await state("staff:s-ops")).state, "ACTIVE");
+  await days(59);
+  assert.equal(await enabled("s-ops"), true, "the time starts again");
+  mails.length = 0;
+  await days(31);
+  assert.equal(await enabled("s-ops"), false);
+  await accounts.seen({ id: "staff:s-ops", audience: "staff", name: "s-ops", email: null });
+  assert.equal(await enabled("s-ops"), false, "signing in does not open it");
 });
 
 test("switched off, nothing is recorded and the page says so", async () => {

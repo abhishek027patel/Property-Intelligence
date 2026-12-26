@@ -208,6 +208,8 @@ services:
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
       CUSTOMER_APP_URL: http://localhost:3000
+      PARTNER_APP_URL: http://localhost:3003
+      STAFF_APP_URL: http://localhost:3002
       # Customer messages (optional). Email: resend | sendgrid | postmark. WhatsApp: whatsapp-cloud (approved templates).
       NOTIFY_EMAIL_PROVIDER: ${NOTIFY_EMAIL_PROVIDER:-}
       NOTIFY_EMAIL_API_KEY: ${NOTIFY_EMAIL_API_KEY:-}

@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import {
-  addNotice, archivePerson, deactivated, deletedAccount, eraseDue, heldAccount, mailSent, newAccount, nextStageOn, nextStep, seenAccount,
-  type Account, type AccountRules, type AccountStep, type ArchivedPayment, type ArchivedPerson,
+  accountKey, addNotice, archivePerson, audienceOf, deactivated, deletedAccount, eraseDue, heldAccount, mailSent, newAccount, nextStageOn, nextStep, seenAccount,
+  type Account, type AccountRules, type AccountStep, type ArchivedPayment, type ArchivedPerson, type Audience,
 } from "../../domain/accounts.ts";
+import { isStaff } from "../../domain/access.ts";
 import type { OpsJob } from "../../domain/operations.ts";
 import type { DeletionRequest } from "../../domain/privacy.ts";
 import { param, parse, requirePermission, type Actor } from "../../http/middleware.ts";
@@ -15,6 +16,7 @@ import type { Notifier } from "../../platform/integrations.ts";
 import { findEvery, type AggregateStore, type Stored } from "../../platform/store.ts";
 import type { PaymentRecord } from "../payments/payments-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
+import type { AccountKind } from "./account-kinds.ts";
 import { accountMail } from "./account-mails.ts";
 
 /**
@@ -36,7 +38,10 @@ export type AccountDeps = {
   audit: AuditLog;
   /** Sends e-mail and says so when it could not; null when no provider is connected. */
   email: Notifier | null;
-  customerAppUrl: string;
+  /** Where each signs in. */
+  appUrls: Record<Audience, string>;
+  /** Vendors and staff (account-kinds.ts). Customers are this module's own. */
+  kinds?: AccountKind[];
   /** Until when a pass or yearly plan is paid. The platform sells none yet; without this nobody has one. */
   paidUntil?: (customerId: string) => Promise<string | null>;
   now?: () => Date;
@@ -62,8 +67,15 @@ export function createAccounts(deps: AccountDeps) {
   const seenToday = new Map<string, string>();
   let started = false;
 
-  const note = (action: string, id: string, after: unknown = null) =>
-    deps.audit.append({ id: randomUUID(), at: now(), actorId: "system", actorName: "Automatic", action, entityType: "customer", entityId: id, before: null, after, correlationId: null });
+  const kindOf = (a: Account): AccountKind | null => {
+    const audience = audienceOf(a);
+    return deps.kinds?.find((k) => k.audience === audience) ?? null;
+  };
+  /** The sign-in service's own id. */
+  const bare = (a: Account) => (audienceOf(a) === "customer" ? a.id : a.id.slice(audienceOf(a).length + 1));
+
+  const note = (action: string, a: Account, after: unknown = null) =>
+    deps.audit.append({ id: randomUUID(), at: now(), actorId: "system", actorName: "Automatic", action, entityType: audienceOf(a), entityId: bare(a), before: null, after, correlationId: null });
 
   /** Saves, or says that somebody else changed the record first. */
   async function save(row: Stored<Account>, data: Account): Promise<Stored<Account> | null> {
@@ -75,27 +87,32 @@ export function createAccounts(deps: AccountDeps) {
     }
   }
 
-  async function seen(who: { id: string; name: string; email: string | null }): Promise<void> {
+  async function seen(who: { id: string; audience?: Audience; name: string; email: string | null }): Promise<void> {
     for (let attempt = 0; attempt < 3; attempt++) {
       const row = await accounts.get(who.id), at = now();
       const next = row ? seenAccount(row.data, { ...who, at }) : newAccount({ ...who, at });
       if (!next) return;
       if (await save(row ?? { id: who.id, version: 0, data: next }, next)) {
-        if (row?.data.state === "DEACTIVATED") await note("Account opened again by signing in", who.id);
+        if (row?.data.state === "DEACTIVATED") {
+          await note("Account opened again by signing in", next);
+          if (audienceOf(next) === "vendor") await kindOf(next)?.open(bare(next)); // if this fails, the next check sees it
+        }
         return;
       }
     }
   }
 
-  /** Called for every request of a customer; writes once a day. Never holds up or fails the request. */
+  /** Called for every signed-in request; writes once a day. Never holds up or fails the request. */
   function visit(actor: Actor): void {
-    if (actor.roles.length !== 1 || actor.roles[0] !== "customer") return;
+    const audience: Audience | null = actor.system ? null : isStaff(actor.roles) ? "staff" : actor.roles.includes("vendor") ? "vendor" : actor.roles.includes("customer") ? "customer" : null;
+    if (!audience || (audience !== "customer" && !deps.kinds?.some((k) => k.audience === audience))) return;
+    const id = accountKey(audience, actor.id);
     const day = now().slice(0, 10);
-    if (seenToday.get(actor.id) === day) return;
+    if (seenToday.get(id) === day) return;
     if (seenToday.size > 50_000) seenToday.clear();
-    seenToday.set(actor.id, day);
-    seen({ id: actor.id, name: actor.name, email: actor.email ?? null }).catch((error: unknown) => {
-      seenToday.delete(actor.id);
+    seenToday.set(id, day);
+    seen({ id, audience, name: actor.name, email: actor.email ?? null }).catch((error: unknown) => {
+      seenToday.delete(id);
       log("error", "sign-in not recorded; will retry", { error: String(error) });
     });
   }
@@ -113,7 +130,34 @@ export function createAccounts(deps: AccountDeps) {
     return added;
   }
 
-  async function holdsOf(customerId: string): Promise<string[]> {
+  /**
+   * Vendors and staff are compared with their own lists each time: new ones are added, one that was opened elsewhere
+   * (by an admin in Keycloak) starts again, one that is gone keeps no name here.
+   */
+  async function compareWith(kind: AccountKind): Promise<Set<string>> {
+    const people = await kind.people(), closed = new Set<string>();
+    if (!people) return closed;
+    const listed = new Set(people.map((p) => accountKey(kind.audience, p.id)));
+    for (const p of people) {
+      const id = accountKey(kind.audience, p.id), row = await accounts.get(id);
+      if (p.off) closed.add(id);
+      if (!row) await save({ id, version: 0, data: null as never }, newAccount({ id, audience: kind.audience, name: p.name, email: p.email, at: now() }));
+      else if (row.data.state === "DEACTIVATED" && !p.off) {
+        // Staff: an admin opened it. A vendor's record is ours, so the account decides.
+        if (kind.audience === "vendor") await kind.close(p.id, row.data.deactivatedAt ?? now());
+        else await save(row, { ...newAccount({ id, audience: kind.audience, name: p.name, email: p.email, at: now() }), mails: row.data.mails });
+      } else if (row.data.state === "ACTIVE" && p.off && kind.audience === "vendor") await kind.open(p.id);
+      else if (row.data.state === "ACTIVE" && p.email && row.data.email !== p.email) await save(row, { ...row.data, email: p.email });
+    }
+    if (kind.audience === "staff" && people.length) {
+      for (const row of await findEvery(accounts, { audience: "staff" })) if (row.data.state !== "DELETED" && !listed.has(row.id)) await save(row, deletedAccount({ ...row.data, email: null }, now()));
+    }
+    return closed;
+  }
+
+  async function holdsOf(a: Account, deleting: boolean): Promise<string[]> {
+    const customerId = a.id, kind = kindOf(a);
+    if (audienceOf(a) !== "customer") return kind ? kind.holds(bare(a), deleting) : ["This kind of account is not looked after here."];
     const until = await deps.paidUntil?.(customerId), holds = until && until > now() ? [`A paid plan runs until ${until.slice(0, 10)}.`] : [];
     const own = (await deps.requests.find({ customerId, status: "RECEIVED" })).some((r) => r.data.source !== "INACTIVITY");
     return [...holds, ...(own ? ["The customer asked for deletion; staff carry it out."] : []), ...(await actions!.holds(customerId))];
@@ -127,7 +171,7 @@ export function createAccounts(deps: AccountDeps) {
     const claimed = await save(row, { ...a, sendingSince: now() });
     if (!claimed) return null;
     try {
-      await deps.email.send(accountMail(step, { name: a.name, email: a.email, deactivated: a.state === "DEACTIVATED" }, rules, deps.customerAppUrl));
+      await deps.email.send(accountMail(step, { audience: audienceOf(a), name: a.name, email: a.email, deactivated: a.state === "DEACTIVATED" }, rules, deps.appUrls[audienceOf(a)]));
     } catch (error) {
       log("error", "account e-mail not sent; will retry", { step: step.do, error: String(error) });
       return fail(claimed, "The e-mail could not be sent. It is tried again.");
@@ -138,6 +182,13 @@ export function createAccounts(deps: AccountDeps) {
   async function remove(row: Stored<Account>): Promise<void> {
     const customerId = row.id, claimed = await save(row, { ...row.data, state: "DELETING", sendingSince: now() });
     if (!claimed) return;
+    const kind = kindOf(row.data);
+    if (kind) {
+      const at = now();
+      await kind.erase?.(row.data, bare(row.data), at);
+      await note("Account deleted: not used", row.data);
+      return markDeleted(row.id);
+    }
     // Stopped between the last two saves: everything is erased, only the account does not say so yet.
     if ((await deps.requests.find({ customerId, status: "COMPLETED" })).some((r) => (r.data.closedAt ?? "") >= row.data.lastSeenAt)) return markDeleted(customerId);
     const [open] = await deps.requests.find({ customerId, status: "RECEIVED" });
@@ -153,11 +204,11 @@ export function createAccounts(deps: AccountDeps) {
       if (e instanceof ProblemError && e.code === "deletion-on-hold") return void (await save(claimed, heldAccount({ ...claimed.data, state: "DEACTIVATED" }, e.message)));
       throw e;
     }
-    await note("Account deleted: not used", customerId, { requestId: request.id });
+    await note("Account deleted: not used", row.data, { requestId: request.id });
   }
 
   /** Does what is due for one account. */
-  async function work(first: Stored<Account>): Promise<void> {
+  async function work(first: Stored<Account>, closed: Set<string>): Promise<void> {
     let row: Stored<Account> | null = first;
     let checked = false;
     while (row) {
@@ -167,24 +218,31 @@ export function createAccounts(deps: AccountDeps) {
       if (a.state === "DELETED" && a.email && a.deletedAt && Date.parse(now()) - Date.parse(a.deletedAt) > LAST_MESSAGE_DAYS * 86_400_000) return void (await save(row, { ...a, email: null, notices: [], mailWaiting: false, problem: null, needsAttention: false }));
       const step = nextStep(a, rules, now());
       if (!step) return;
+      // Disabled by an admin, not by us: nothing to say to this person.
+      if (audienceOf(a) === "staff" && a.state === "ACTIVE" && closed.has(a.id) && step.do !== "DEACTIVATE") return;
       if (step.do !== "NOTIFY" && !checked) {
-        const holds = await holdsOf(row.id), problem = holds.join(" ");
+        const holds = step.do === "DEACTIVATE" && audienceOf(a) === "staff" && closed.has(a.id) ? [] : await holdsOf(a, a.state === "DEACTIVATED"), problem = holds.join(" ");
         if (holds.length) return void (a.problem !== problem || a.warned.length ? await save(row, heldAccount(a, problem)) : null);
         checked = true;
       }
       if (step.do === "NOTIFY" || step.do === "WARN") row = await send(row, step);
       else if (step.do === "DELETE") return remove(row);
       else {
-        row = await save(row, deactivated(a, now()));
-        if (row) await note("Account deactivated: not used", row.id, { lastSeenAt: a.lastSeenAt });
+        const kind = kindOf(a), at = now();
+        // Closed first: an account that says it is closed and is not would be the worse mistake.
+        await kind?.close(bare(a), at);
+        const saved: Stored<Account> | null = await save(row, deactivated(a, at));
+        if (!saved) await kind?.open(bare(a)); // signed in at this very moment
+        else await note(audienceOf(a) === "staff" ? "Staff account locked: not used" : "Account deactivated: not used", a, { lastSeenAt: a.lastSeenAt });
+        row = saved;
       }
     }
   }
 
-  async function each(rows: Stored<Account>[]): Promise<void> {
+  async function each(rows: Stored<Account>[], closed = new Set<string>()): Promise<void> {
     for (const row of rows) {
       try {
-        await work(row);
+        await work(row, closed);
       } catch (error) {
         log("error", "account step failed; will retry", { error: String(error) }); // one account does not hold up the others
       }
@@ -217,7 +275,16 @@ export function createAccounts(deps: AccountDeps) {
       started = true;
       if (added) log("info", "accounts added", { count: added });
     }
-    for (const state of ["DELETING", "DEACTIVATED", "ACTIVE"] as const) await each(await findEvery(accounts, { state }));
+    const closed = new Set<string>(), unknown = new Set<Audience>();
+    for (const kind of deps.kinds ?? []) {
+      try {
+        for (const id of await compareWith(kind)) closed.add(id);
+      } catch (error) {
+        unknown.add(kind.audience); // Keycloak is away: leave these accounts for the next time
+        log("error", "accounts not compared; will retry", { audience: kind.audience, error: String(error) });
+      }
+    }
+    for (const state of ["DELETING", "DEACTIVATED", "ACTIVE"] as const) await each((await findEvery(accounts, { state })).filter((r) => !unknown.has(audienceOf(r.data))), closed);
     await sweepArchive();
   }
 
@@ -246,7 +313,7 @@ export function createAccounts(deps: AccountDeps) {
     if (row) await save(row, addNotice(row.data, "DELETION_REQUESTED"));
   }
 
-  const view = (a: Account) => ({ id: a.id, name: a.name, state: a.state, lastSeenAt: a.lastSeenAt, deactivatedAt: a.deactivatedAt, nextOn: nextStageOn(a, rules), problem: a.problem, mails: a.mails });
+  const view = (a: Account) => ({ id: a.id, audience: audienceOf(a), name: a.name, state: a.state, lastSeenAt: a.lastSeenAt, deactivatedAt: a.deactivatedAt, nextOn: nextStageOn(a, rules), problem: a.problem, mails: a.mails });
 
   return {
     rules, visit, seen, sweep, sendWaiting, lockAway, markDeleted, askedForDeletion, view,

@@ -7,6 +7,10 @@
  * - While something is open for the person (a booking, a case, a paid plan), nothing is sent and nothing happens.
  * - Billing records are kept for whole financial years (India: April to March); everything else for a fixed time.
  *
+ * Vendors: the same; a deactivated vendor gets no leads, and a vendor whose warranty still runs is not deleted.
+ * Staff: locked after the same 90 days, because they can see customers' data. Only an admin opens the account again, and
+ * it is never deleted by itself: names of staff belong to the reports and the audit log.
+ *
  * The periods are settings: a lawyer has yet to confirm them.
  */
 export type AccountRules = {
@@ -42,9 +46,15 @@ export type AccountState = "ACTIVE" | "DEACTIVATED" | "DELETING" | "DELETED";
 export type AccountNotice = "DEACTIVATED" | "DELETION_REQUESTED" | "DELETED";
 export type AccountMail = AccountNotice | "DEACTIVATION_WARNING" | "DELETION_WARNING";
 
+/** Whose account it is. Each has a sign-in service of its own, so ids of vendors and staff carry a prefix. */
+export type Audience = "customer" | "vendor" | "staff";
+export const accountKey = (audience: Audience, id: string) => (audience === "customer" ? id : `${audience}:${id}`);
+
 export type Account = {
-  /** The sign-in service's id of the person. */
+  /** The sign-in service's id of the person (accountKey). */
   id: string;
+  /** Missing: a customer. */
+  audience?: Audience;
   name: string;
   email: string | null;
   state: AccountState;
@@ -70,9 +80,11 @@ export type Account = {
 const DAY = 86_400_000;
 const plus = (iso: string, days: number) => new Date(Date.parse(iso) + days * DAY).toISOString();
 
-export function newAccount(p: { id: string; name: string; email: string | null; at: string }): Account {
+export const audienceOf = (a: Account): Audience => a.audience ?? "customer";
+
+export function newAccount(p: { id: string; audience?: Audience; name: string; email: string | null; at: string }): Account {
   return {
-    id: p.id, name: p.name, email: p.email, state: "ACTIVE", lastSeenAt: p.at, deactivatedAt: null, deletedAt: null, endsOn: null, warned: [],
+    id: p.id, ...(p.audience && p.audience !== "customer" ? { audience: p.audience } : {}), name: p.name, email: p.email, state: "ACTIVE", lastSeenAt: p.at, deactivatedAt: null, deletedAt: null, endsOn: null, warned: [],
     notices: [], mailWaiting: false, sendingSince: null, problem: null, needsAttention: false, mails: [],
   };
 }
@@ -81,7 +93,9 @@ export function newAccount(p: { id: string; name: string; email: string | null; 
 export function seenAccount(a: Account, p: { name: string; email: string | null; at: string }): Account | null {
   if (a.state === "DELETING") return null;
   // A page that was still open when the account was deleted is not somebody coming back.
-  if (a.state === "DELETED") return a.deletedAt && Date.parse(p.at) - Date.parse(a.deletedAt) < DAY ? null : newAccount({ id: a.id, ...p });
+  if (a.state === "DELETED") return a.deletedAt && Date.parse(p.at) - Date.parse(a.deletedAt) < DAY ? null : newAccount({ id: a.id, audience: audienceOf(a), ...p });
+  // A locked member of staff may still have a page open; only an admin opens the account again.
+  if (a.state === "DEACTIVATED" && audienceOf(a) === "staff" && Date.parse(p.at) - Date.parse(a.deactivatedAt ?? p.at) < DAY / 24) return null;
   const notices = a.notices.filter((n) => n !== "DEACTIVATED");
   return { ...a, name: p.name, email: p.email ?? a.email, state: "ACTIVE", lastSeenAt: p.at, deactivatedAt: null, endsOn: null, warned: [], notices, mailWaiting: notices.length > 0, problem: null, needsAttention: false };
 }
@@ -90,6 +104,7 @@ export type AccountStep = { do: "NOTIFY"; notice: AccountNotice } | { do: "WARN"
 
 /** When the account's next stage begins, as things stand. */
 export function nextStageOn(a: Account, rules: AccountRules): string | null {
+  if (a.state === "DEACTIVATED" && audienceOf(a) === "staff") return null;
   const planned = a.state === "ACTIVE" ? plus(a.lastSeenAt, rules.inactiveDays) : a.state === "DEACTIVATED" && a.deactivatedAt ? plus(a.deactivatedAt, rules.deleteAfterDays) : null;
   return planned && a.endsOn && a.endsOn > planned ? a.endsOn : planned;
 }
@@ -126,7 +141,7 @@ export const deactivated = (a: Account, at: string): Account => addNotice({ ...a
 
 /** Only the address stays, for the one last message; it goes when that was sent. */
 export function deletedAccount(a: Account, at: string): Account {
-  const gone: Account = { ...a, name: "Deleted customer", state: "DELETED", deletedAt: at, endsOn: null, warned: [], notices: [], mailWaiting: false, sendingSince: null, problem: null, needsAttention: false };
+  const gone: Account = { ...a, name: `Deleted ${audienceOf(a)}`, state: "DELETED", deletedAt: at, endsOn: null, warned: [], notices: [], mailWaiting: false, sendingSince: null, problem: null, needsAttention: false };
   return a.email ? addNotice(gone, "DELETED") : gone;
 }
 
@@ -137,13 +152,14 @@ export const heldAccount = (a: Account, problem: string): Account => ({ ...a, se
 
 export type ArchivedContact = { name: string; email: string | null; phone: string | null };
 export type ArchivedPayment = { id: string; jobId: string; kind: "PAYMENT" | "REFUND"; amountInr: number; recordedAt: string };
+export type ArchivedBusiness = { vendorId: string; name: string; gstin: string | null; cities: string[] };
 /** The parts are erased at different times. `status` says whether anything is left. */
 export type ArchivedPerson = {
   id: string;
   requestId: string;
   createdAt: string;
   status: "LOCKED" | "ERASED";
-  details: { name: string; emails: string[]; phones: string[]; bookings: ({ jobId: string; accessContact: string } & ArchivedContact)[]; properties: { id: string; address: string }[] } | null;
+  details: { name: string; emails: string[]; phones: string[]; bookings: ({ jobId: string; accessContact: string } & ArchivedContact)[]; properties: { id: string; address: string }[]; /** A vendor's business. */ business?: ArchivedBusiness } | null;
   detailsUntil: string;
   billing: { contacts: ArchivedContact[]; payments: ArchivedPayment[] } | null;
   billingUntil: string | null;
@@ -162,6 +178,8 @@ type ArchiveInput = {
   requestId: string;
   name: string;
   email: string | null;
+  phone?: string | null;
+  business?: ArchivedBusiness;
   bookings: { jobId: string; name: string; email: string | null; phone: string | null; accessContact: string }[];
   properties: { id: string; address: string }[];
   payments: ArchivedPayment[];
@@ -174,7 +192,7 @@ export function archivePerson(p: ArchiveInput, rules: AccountRules, at: string):
   const latest = p.payments.map((x) => x.recordedAt).sort().at(-1);
   return {
     id: `ARC-${p.requestId}`, requestId: p.requestId, createdAt: at, status: "LOCKED",
-    details: { name: p.name, emails: distinct([p.email, ...p.bookings.map((b) => b.email)]), phones: distinct(p.bookings.map((b) => b.phone)), bookings: p.bookings, properties: p.properties },
+    details: { name: p.name, emails: distinct([p.email, ...p.bookings.map((b) => b.email)]), phones: distinct([p.phone ?? null, ...p.bookings.map((b) => b.phone)]), bookings: p.bookings, properties: p.properties, ...(p.business ? { business: p.business } : {}) },
     detailsUntil: plus(at, rules.archiveDays),
     billing: latest ? { contacts: contacts.filter((c, i) => contacts.findIndex((x) => x.name === c.name && x.email === c.email && x.phone === c.phone) === i), payments: p.payments } : null,
     billingUntil: latest ? billingUntil(latest, rules.billingYears) : null,

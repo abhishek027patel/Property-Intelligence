@@ -79,3 +79,9 @@ test("the periods have limits, and only security admins open the archive", () =>
   assert.ok(can(["security_admin"], "privacy.archive"));
   assert.ok(!can(["platform_admin"], "privacy.archive"));
 });
+
+test("staff: locked after the same time, never deleted, not opened by signing in with a page still open", () => {
+  const { a, log } = live(newAccount({ id: "staff:s", audience: "staff", name: "Meera", email: "meera@example.test", at: START }), 0, 3000);
+  assert.deepEqual(log, [[60, "warn 30"], [83, "warn 7"], [90, "DEACTIVATE"], [90, "DEACTIVATED"]]);
+  assert.equal(seenAccount({ ...a, deactivatedAt: day(90) }, { name: "Meera", email: null, at: day(90) }), null);
+});

@@ -29,6 +29,8 @@ data:
   DB_POOL_MAX: "5"
   DB_STATEMENT_TIMEOUT_MS: "15000"
   CUSTOMER_APP_URL: https://app.example.com
+  PARTNER_APP_URL: https://partners.example.com
+  STAFF_APP_URL: https://staff.example.com
   PUBLIC_API_URL: https://api.example.com
   SEED_SAMPLE_DATA: "false"
   # Files: s3 (any S3-compatible bucket) when running more than one replica; local disk only for a single replica.
