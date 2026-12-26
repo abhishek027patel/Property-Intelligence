@@ -13,8 +13,8 @@ resources:
   # Automatic scaling of the API and the web apps (needs metrics-server).
   - autoscaling.yaml
 components:
-  # The Design Studio and its image worker are not open yet. To open them (README.md, "Opening the Studio"):
-  # - ../../components/studio
+  # The Design Studio and its image worker (needs the pi-render-secrets secret; README.md, "The Design Studio").
+  - ../../components/studio
   # Sign-in sessions, request counters and cache (needs the pi-redis-secrets secret). After the Studio.
   - ../../components/redis
 images:

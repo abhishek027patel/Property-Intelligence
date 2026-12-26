@@ -119,7 +119,7 @@ export const versionKey = (designId: string, version: number) => `${designId}.${
 /**
  * Design Studio (SSOT 137): an owner's designs and their saved versions. Every save is a new version, so going back
  * is instant and nothing is generated twice. A version is saved only when the geometry checks pass; warnings come
- * back with it. Off unless STUDIO_ENABLED=true: while off every route answers 404, as if it did not exist.
+ * back with it. Open unless STUDIO_ENABLED=false: while closed every route answers 404, as if it did not exist.
  */
 export function designRouter(deps: { enabled: boolean; /** Deletes the photos kept with a design, files first. */ deleteImages: (designId: string) => Promise<void>; designs: AggregateStore<Design>; versions: AggregateStore<DesignVersion>; properties: DesignProperties; assistant: DesignAssistant; report: ReportSource; customerAppUrl: string; rates: Pick<AggregateStore<CostItem>, "find">; /** Catalogue products a design uses, as customers may see them. */ products: (ids: readonly string[], city: string | null) => Promise<ShownProduct[]>; openQuotes: (designId: string) => Promise<boolean> }) {
   const router = Router();

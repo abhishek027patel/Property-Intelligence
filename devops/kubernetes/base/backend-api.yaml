@@ -33,6 +33,8 @@ data:
   STAFF_APP_URL: https://staff.example.com
   PUBLIC_API_URL: https://api.example.com
   SEED_SAMPLE_DATA: "false"
+  # The Design Studio is opened by components/studio, with its website and image worker.
+  STUDIO_ENABLED: "false"
   # Files: s3 (any S3-compatible bucket) when running more than one replica; local disk only for a single replica.
   OBJECT_STORAGE_PROVIDER: s3
   OBJECT_STORAGE_LOCAL_DIR: /repo/backend/monolith/data/objects

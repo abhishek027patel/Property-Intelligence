@@ -113,7 +113,7 @@ export type Config = {
   /** Accounts nobody uses (accounts.ts): off unless ACCOUNT_LIFECYCLE_ENABLED=true. Optional so hand-built test configs stay short. */
   accounts?: { enabled: boolean; rules: AccountRules };
   /**
-   * Design Studio (SSOT 137): off unless STUDIO_ENABLED=true. While off, its routes answer 404. Optional so hand-built
+   * Design Studio (SSOT 137): open since 26 Dec 2026 (owner); STUDIO_ENABLED=false closes it. While closed, its routes answer 404. Optional so hand-built
    * test configs stay short; loadConfig always sets it.
    */
   studio?: { enabled: boolean; /** AI changes per customer per day (DESIGN_AI_DAILY_LIMIT, 40). */ aiDailyLimit?: number; /** Photo-quality images: the worker's token, and images per customer per day. */ render?: { token: string | null; perDay: number } };
@@ -180,7 +180,7 @@ export function accountsConfig(): NonNullable<Config["accounts"]> {
   return { enabled: env("ACCOUNT_LIFECYCLE_ENABLED") === "true", rules };
 }
 
-export const studioConfig = () => ({ enabled: env("STUDIO_ENABLED") === "true", aiDailyLimit: Number(env("DESIGN_AI_DAILY_LIMIT") ?? 40), render: renderConfig() });
+export const studioConfig = () => ({ enabled: env("STUDIO_ENABLED") !== "false", aiDailyLimit: Number(env("DESIGN_AI_DAILY_LIMIT") ?? 40), render: renderConfig() });
 function renderConfig() {
   const token = env("RENDER_WORKER_TOKEN");
   if (token && token.length < 32) throw new Error("RENDER_WORKER_TOKEN must be at least 32 characters (openssl rand -hex 32)");
