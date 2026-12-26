@@ -403,6 +403,16 @@ export function privacyRouter(deps: PrivacyDeps) {
     });
   }
 
+  /** Everything we hold about the signed-in vendor, as JSON (DPDP right of access). */
+  router.post("/v1/partner/me/data-export", requireRole("vendor"), async (_req, res) => {
+    if (!deps.vendorAccounts) throw notFound("Vendor accounts");
+    const actor = res.locals.actor as Actor, exportedAt = new Date().toISOString();
+    const [held, requests] = await Promise.all([deps.vendorAccounts.export(actor.id), findEvery(deps.requests, { customerId: accountKey("vendor", actor.id) })]);
+    auditDetail(res, { action: "Personal data exported by the vendor", entityType: "vendor", entityId: actor.id });
+    res.setHeader("content-disposition", `attachment; filename="my-data-${exportedAt.slice(0, 10)}.json"`);
+    res.json({ exportedAt, account: { id: actor.id, name: actor.name, email: actor.email ?? null }, ...held, deletionRequests: requests.map((r) => r.data) });
+  });
+
   /** What a deletion would do, and the vendor's latest request. */
   router.get("/v1/partner/me/privacy", requireRole("vendor"), async (_req, res) => {
     if (!deps.vendorAccounts) throw notFound("Vendor accounts");

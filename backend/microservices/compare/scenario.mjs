@@ -885,6 +885,9 @@ export async function scenario(step) {
   const leaving = who("vendor", "kc-vendor-c", "Works C");
   await step("GET /v1/partner/me/privacy", { as: vendor, expect: 200, note: "with work that holds it" });
   await step("GET /v1/partner/me/privacy", { as: leaving, expect: 200, note: "not registered yet" });
+  await step("POST /v1/partner/me/data-export", { as: vendor, expect: 200, anyOrder: true });
+  await step("POST /v1/partner/me/data-export", { as: leaving, expect: 200, note: "not registered yet" });
+  await step("POST /v1/partner/me/data-export", { as: asha, expect: 403 });
   await step("GET /v1/partner/me/privacy", { as: asha, expect: 403 });
   await step("POST /v1/partner/me", { as: leaving, body: { ...business, businessName: "Closing Works", gstin: null }, expect: 201, save: { vendorC: "id" }, note: "for the privacy part" });
   await step("POST /v1/partner/me/deletion-request", { as: leaving, body: { reason: 5 }, expect: 400, note: "a wrong reason" });

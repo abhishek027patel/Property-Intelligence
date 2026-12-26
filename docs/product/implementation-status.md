@@ -999,6 +999,8 @@ Decided by the owner on 26 Dec 2026 (the plan that was on hold in section 70). B
 
 - ✅ **The same in the microservices** (26 Dec 2026): `account-service` runs the monolith's accounts module, document-service keeps the requests and the vendors, the gateway says who used their account and takes the audit entries. All 199 operations are in a service.
 
-Not done: a data export for vendors like the one customers have; with Kong instead of our gateway nobody says who used their account, so the rules must stay switched off there.
+- ✅ **Vendors can download their data** (partner portal, Business profile): profile, quotes, projects and the list of their files, without customers' contact details.
+
+Not done: with Kong instead of our gateway nobody says who used their account, so the rules must stay switched off there.
 
 👤 Before switching it on: an e-mail provider; a lawyer's answer on the periods, on names in the audit log and on addresses in reports; the privacy notice must say all this. Nightly backups keep erased data up to 35 days longer.

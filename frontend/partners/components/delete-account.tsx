@@ -7,6 +7,39 @@ import { formatDate } from "@/lib/format";
 
 type Privacy = Pick<DeletionPlan, "holds" | "erase" | "retain"> & { deletionRequest: DeletionRequest | null };
 
+/** Everything we hold about the vendor, as a file (DPDP Act, right of access). */
+function DownloadData() {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function download() {
+    setBusy(true);
+    const r = await act("/v1/partner/me/data-export", "POST");
+    setBusy(false);
+    setProblem(r.ok ? null : r.message);
+    if (!r.ok) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(r.data, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `my-property-intelligence-data-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <section className="pp-section" aria-labelledby="my-data">
+      <h2 id="my-data">Your data</h2>
+      <div className="pp-panel">
+        <p className="pp-muted">Download everything we hold about you: your business profile, quotes, projects and the list of your files. Customers&apos; contact details are not in it.</p>
+        {problem && <p className="pp-alert" role="alert">{problem}</p>}
+        <div className="pp-actions" style={{ marginTop: 16 }}>
+          <button type="button" className="pp-button is-quiet" disabled={busy || !usingApi} onClick={() => void download()}>Download my data</button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** The vendor asks for their account to be deleted (DPDP Act). They see first what goes, what stays and what stops it. */
 export default function DeleteAccount() {
   const { data, error, reload } = useApi<Privacy>("/v1/partner/me/privacy");
@@ -25,7 +58,8 @@ export default function DeleteAccount() {
   }
 
   const open = data?.deletionRequest?.status === "RECEIVED" ? data.deletionRequest : null;
-  return (
+  return (<>
+    <DownloadData />
     <section className="pp-section" aria-labelledby="delete">
       <h2 id="delete">Delete your account</h2>
       {!usingApi && <p className="pp-muted">You can ask for this once the portal is connected.</p>}
@@ -70,5 +104,5 @@ export default function DeleteAccount() {
         </div>
       )}
     </section>
-  );
+  </>);
 }

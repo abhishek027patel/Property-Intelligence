@@ -55,6 +55,17 @@ export function vendorPrivacy(deps: VendorAccountDeps) {
       const v = (await vendorOf(deps, userId))?.data;
       return v ? { requestId, name: v.contactName, email: v.email, phone: v.phone, business: { vendorId: v.id, name: v.businessName, gstin: v.gstin, cities: v.cities }, bookings: [], properties: [], payments: [] } : null;
     },
+    /** What we hold of the vendor. A customer's name and contact details in a project are not the vendor's own data and stay out. */
+    async export(userId: string) {
+      const v = await vendorOf(deps, userId);
+      const [projects, quotes, files] = v ? await Promise.all([findEvery(deps.projects, { vendorId: v.id }), findEvery(deps.quotes, { vendorId: v.id }), findEvery(deps.files, { vendorId: v.id })]) : [[], [], []];
+      return {
+        business: v?.data ?? null,
+        quotes: quotes.map((q) => q.data),
+        projects: projects.map(({ data: { customerId: _id, customerContact: _contact, ...own } }) => own),
+        files: files.map((f) => f.data).filter((f) => f.stored).map((f) => ({ id: f.id, purpose: f.purpose, fileName: f.fileName, uploadedAt: f.uploadedAt })),
+      };
+    },
     known: async (userId: string) => (await vendorOf(deps, userId)) !== null,
     async plan(userId: string): Promise<DeletionPlan> {
       const v = await vendorOf(deps, userId);

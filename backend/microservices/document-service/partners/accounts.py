@@ -62,3 +62,16 @@ def set_dormant(user_id: str, since: str | None) -> None:
         row = Vendor.objects.select_for_update().filter(user_id=user_id).first()
         if row and row.body.get("dormantSince") != since:
             row.put({**row.body, "dormantSince": since})
+
+
+def export(user_id: str) -> dict:
+    """What is held of the vendor. A customer's name and contact details in a project are not the vendor's own data and stay out."""
+    v = vendor_of(user_id)
+    projects, quotes = _work(v.id) if v else ([], [])
+    files = [f.body for f in PartnerFile.objects.filter(vendor_id=v.id, stored=True)] if v else []
+    return {
+        "business": v.body if v else None,
+        "quotes": quotes,
+        "projects": [{k: x for k, x in p.items() if k not in ("customerId", "customerContact")} for p in projects],
+        "files": [{k: f[k] for k in ("id", "purpose", "fileName", "uploadedAt")} for f in files],
+    }
