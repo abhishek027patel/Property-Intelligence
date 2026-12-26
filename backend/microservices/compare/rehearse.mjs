@@ -97,6 +97,8 @@ try {
   await settleServices();
   const back = Date.now(), wrote = changes(move("to-monolith", "--overwrite")); // the pages read above were recorded in the monolith too
   say(`Moved back in ${((Date.now() - back) / 1000).toFixed(1)} s: ${wrote.join(", ")}.`);
+  compose("restart", "monolith"); // it was stopped during a real switch, and remembers some figures for a while
+  await until("the monolith", async () => (await fetch(`${monolith.base}/readyz`)).ok);
   failed += await readEverything("After going back", reads.filter((r) => !isAudit(r)));
 } catch (error) {
   failed++;
