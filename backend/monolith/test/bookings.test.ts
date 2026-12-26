@@ -16,7 +16,7 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 
 async function atTheSameMoment(stores: Stores) {
   const config = loadConfig();
-  await stores.settings.save("platform", { ...defaultSettings(), offers: [{ id: "OF-1", label: "First buyer", code: "FIRST", kind: "AMOUNT", value: 1000, products: [], cities: [], validFrom: null, validTo: null, maxUses: 1, active: true }] }, 0);
+  await stores.settings.save("platform", { ...defaultSettings(), offers: [{ id: "OF-1", label: "First buyer", code: "FIRST", kind: "FLAT", value: 1000, products: [], cities: [], validFrom: null, validTo: null, maxUses: 1, active: true }] }, 0);
   const server = createApp(config, stores, createIntegrations(config)).app.listen(0);
   try {
     await new Promise((resolve) => server.once("listening", resolve));
