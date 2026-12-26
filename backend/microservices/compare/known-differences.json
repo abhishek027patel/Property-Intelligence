@@ -9,8 +9,7 @@
     "body.errors": "A refused draft names the wrong fields on both sides. The monolith also names fields that may be empty but were left out; the service takes left out as empty."
   },
   "GET /v1/admin/integrations": {
-    "body[].provider": "The page describes the set-up itself: here PostgreSQL and Kafka on one side, memory on the other.",
-    "body[].configured": "The page describes the set-up itself: here PostgreSQL and Kafka on one side, memory on the other.",
-    "body[].detail": "The page describes the set-up itself: here PostgreSQL and Kafka on one side, memory on the other."
+    "body[].provider": "The page describes the set-up itself: one PostgreSQL and no broker on one side, a database per service and Kafka on the other.",
+    "body[].detail": "The page describes the set-up itself: one PostgreSQL and no broker on one side, a database per service and Kafka on the other."
   }
 }
