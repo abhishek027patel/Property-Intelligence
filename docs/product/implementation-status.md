@@ -1039,7 +1039,6 @@ First part of step 7 of `docs/architecture/microservices-plan.md`. The monolith 
 Not done: a customer who asks for a quote on a design and never booked an inspection gets no e-mail, because the platform has no address for them. They see the quote in the Studio.
 
 👤 Needs an e-mail provider and key, and a check with real messages. `STUDIO_APP_URL` makes messages about design quotes point to the Studio.
-<<<<<<< HEAD
 
 ## 79. Moving the data, and the switch rehearsed — 26 Dec 2026
 
@@ -1050,5 +1049,3 @@ Second part of step 7. Nothing is switched; the monolith serves users.
 - ✅ How a switch and the way back would go: `docs/architecture/microservices-switch.md`.
 
 Not done: the load test, which needs a staging server.
-=======
->>>>>>> origin/main

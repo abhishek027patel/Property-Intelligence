@@ -52,9 +52,9 @@ const port = Number(env("PORT") ?? 8087);
 const server: Server = app.listen(port, () => log("info", "listening", { port, studio: studio.enabled ? "open" : "closed" }));
 
 // Never in the way of a request: until ai-service has answered, the chat works by its rules.
-void ai.refresh();
-const aiTimer = setInterval(() => void ai.refresh(), 60_000);
-aiTimer.unref();
+let aiTimer: NodeJS.Timeout;
+const askAi = async () => { aiTimer = setTimeout(() => void askAi(), (await ai.refresh()) ? 60_000 : 5_000).unref(); };
+void askAi();
 
 const brokers = env("KAFKA_BROKERS")?.split(",").filter(Boolean) ?? [];
 let relay: OutboxRelay | null = null, consumer: Consumer | null = null, producer: Producer | null = null;
@@ -82,7 +82,7 @@ function envelope(text: string | undefined): DomainEvent | null {
 }
 
 async function stop() {
-  clearInterval(aiTimer);
+  clearTimeout(aiTimer);
   server.close();
   await consumer?.disconnect().catch(() => undefined);
   await relay?.stop();
