@@ -490,6 +490,15 @@ class SettingsApiTests(TestCase):
         self.assertEqual(self.client.put("/v1/admin/settings", body, format="json", HTTP_IF_MATCH='"0"', **ADMIN).status_code, 200)
         self.assertTrue(self.client.get("/v1/me/privacy", **ALICE).json()["needsAcceptance"])
 
+    def test_a_home_added_a_moment_ago_is_known_before_its_event(self):
+        from . import peers
+
+        new = {"propertyId": "PI-NEW", "title": "2 BHK", "location": "Pune", "type": "Apartment", "createdBy": "alice"}
+        with mock.patch.object(peers, "new_property", lambda id: new if id == "PI-NEW" else None):
+            self.assertEqual(self.client.get("/v1/properties/PI-NEW/documents", **ALICE).status_code, 200)
+            self.assertEqual(self.client.get("/v1/properties/PI-NEW/documents", **{**ALICE, "HTTP_X_ACTOR_ID": "bob"}).status_code, 404)
+            self.assertEqual(self.client.get("/v1/properties/PI-404/documents", **ALICE).status_code, 404)
+
     def test_integrations_show_what_each_service_reports_and_who_did_not_answer(self):
         from . import peers, settings_views
 
