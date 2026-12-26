@@ -55,7 +55,8 @@ test("quotes: every invited vendor hears of a lead without the customer; the cus
   assert.deepEqual(s.sent.map((n) => n.to), ["vik@example.test", "mina@example.test"]);
   assert.ok(s.sent.every((n) => !/asha|bathroom/i.test(n.subject + n.text)));
   await s.happen("VendorQuoteReceived", "Q-1");
-  assert.deepEqual([s.sent[2]!.to, s.sent[2]!.text.includes("https://studio.test")], ["asha@example.test", true]);
+  assert.equal(s.sent[2]!.to, "asha@example.test");
+  assert.match(s.sent[2]!.text, /decide: https:\/\/studio\.test\n/);
   await s.happen("VendorQuoteAccepted", "PRJ-1");
   assert.equal(s.sent[3]!.to, "vik@example.test");
 });
