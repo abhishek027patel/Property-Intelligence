@@ -1069,3 +1069,7 @@ An independent review and a recheck found 23 problems (ISS-035 to ISS-057). Fixe
 - ✅ **Sign-in stays on our site** whatever return address is given (ISS-039), another tool's damaged cookie no longer breaks it (ISS-040), and its test no longer fails by chance (ISS-041).
 - ✅ **Kubernetes: the web apps can reach their Keycloak** (ISS-044). Labels and network rules did not match; CI now checks that every rule and service finds a pod. Still not tried on a real cluster.
 - ✅ **A long database change can finish** (ISS-056): the 15-second limit for requests no longer applies to it, and the API gets 15 minutes to start.
+- ✅ **Two bookings at the same moment cannot both go through**, and a limited offer is used no more often than its limit (ISS-036). Tested on PostgreSQL. New table `operations.booking_slots`; nothing reads its content, and it can be dropped to go back.
+- ✅ **A second online payment link works** (ISS-045): each has its own reference, as Razorpay asks. Still needs a check with Razorpay's test keys.
+- ✅ **Vendor invoices count with their GST** when the agreed price had it in (ISS-049), and the Passport's cost grows with invoices paid after the work was confirmed (ISS-050).
+- ✅ **Digital Review is off** until there is a way to do it (ISS-051, owner 27 Dec 2026). An admin can switch it on under Settings; saved settings are not changed by this.

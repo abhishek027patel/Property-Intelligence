@@ -445,7 +445,7 @@ def customer_accept_quote(request, actor: Actor, request_id: str):
                           [{"field": "phone", "code": "required", "message": "Add your mobile number."}])
         project = Project.add({
             "id": short_id("PRJ"), "requestId": r["id"], "quoteId": q["id"], "vendorId": q["vendorId"], "vendorName": q["vendorName"], "customerId": actor.id, "propertyId": r["propertyId"],
-            "title": r["title"], "category": r["category"], "contractInr": q["totalInr"], "warrantyMonths": q["warrantyMonths"], "warrantyTerms": q["warrantyTerms"], "status": "AGREED",
+            "title": r["title"], "category": r["category"], "contractInr": q["totalInr"], "gstIncluded": q["gstIncluded"], "warrantyMonths": q["warrantyMonths"], "warrantyTerms": q["warrantyTerms"], "status": "AGREED",
             "milestones": [], "invoices": [], "completion": [], "completionNote": "", "customerContact": contact, "warranty": None, "disputeReason": None, "passportEntryId": None, "createdAt": at,
             "history": [{"at": at, "by": "customer", "action": f"Quote version {q['version']} accepted; contact shared with the vendor"}],
         })
@@ -514,6 +514,9 @@ def act(request, actor: Actor, project_id: str) -> tuple[Row, Row, Row]:
             after = {**after, "passportEntryId": entry_id}
             tell("VendorWorkConfirmed", row.id, {"projectId": row.id, "propertyId": after["propertyId"], "ownerId": after["customerId"], "entryId": entry_id, "date": event["date"],
                                                  "kind": event["kind"], "title": after["title"], "provider": after["vendorName"], "actualCost": event["actualCost"], "warranty": event["warranty"], "createdAt": at})
+        elif action["type"] == "MARK_INVOICE_PAID" and after["passportEntryId"]:
+            # Paid after the work was confirmed: the Passport's cost grows with it.
+            tell("VendorWorkPaid", row.id, {"projectId": row.id, "propertyId": after["propertyId"], "entryId": after["passportEntryId"], "actualCost": rules.project_to_passport_event(after)["actualCost"]})
         row.put(after)
         tell("VendorProjectUpdated", row.id, {"projectId": row.id, "action": action["type"], "status": after["status"]})
     return action, before, after

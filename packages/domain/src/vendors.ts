@@ -442,6 +442,8 @@ export type Project = {
   category: ServiceCategory;
   /** The accepted quote's total: the agreed price, not an actual cost. */
   contractInr: number;
+  /** Whether that total already has the GST in it. Projects from before this was kept say nothing: then it is on top. */
+  gstIncluded?: boolean;
   warrantyMonths: number;
   warrantyTerms: string;
   status: ProjectStatus;
@@ -492,7 +494,10 @@ export const PROJECT_ACTION_ACTORS: Record<ProjectAction["type"], readonly Proje
   CANCEL: ["customer", "vendor"],
 };
 
-export const invoicedInr = (p: Project) => p.invoices.filter((i) => i.status !== "DISPUTED").reduce((n, i) => n + i.amountInr, 0);
+/** What an invoice takes from the agreed price: with its GST when the price has the GST in it. */
+const ofPrice = (p: Pick<Project, "gstIncluded">, i: { amountInr: number; gstInr: number }) => i.amountInr + (p.gstIncluded ? i.gstInr : 0);
+export const gstWords = (p: Pick<Project, "gstIncluded">) => (p.gstIncluded ? "including GST" : "before GST");
+export const invoicedInr = (p: Project) => p.invoices.filter((i) => i.status !== "DISPUTED").reduce((n, i) => n + ofPrice(p, i), 0);
 
 /** What the customer recorded as paid (amount plus GST): an actual cost as reported, never an estimate. */
 export const actualCostInr = (p: Project) => {
@@ -542,7 +547,7 @@ export function projectActionProblem(p: Project, action: ProjectAction, actor: P
         if (!milestone(action.milestoneId)) return "Unknown milestone.";
         if (p.invoices.some((i) => i.milestoneId === action.milestoneId && i.status !== "DISPUTED")) return "This milestone is already invoiced.";
       }
-      if (invoicedInr(p) + action.amountInr > p.contractInr) return `Invoices cannot exceed the agreed price, ₹${p.contractInr.toLocaleString("en-IN")} before GST.`;
+      if (invoicedInr(p) + ofPrice(p, action) > p.contractInr) return `Invoices cannot exceed the agreed price, ₹${p.contractInr.toLocaleString("en-IN")} ${gstWords(p)}.`;
       return null;
     }
     case "MARK_INVOICE_PAID": {

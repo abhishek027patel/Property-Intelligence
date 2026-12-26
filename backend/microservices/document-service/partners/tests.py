@@ -293,7 +293,9 @@ class PartnerApiTests(TestCase):
         act(A, {"type": "MILESTONE_DONE", "milestoneId": planned["milestones"][0]["id"]})
         act(A, {"type": "ADD_COMPLETION_FILE", "fileId": "PF-NONE", "fileName": "x", "note": ""}, 422)
         bill = self.upload(A, "invoice")
-        billed = act(A, {"type": "ADD_INVOICE", "number": "INV-1", "milestoneId": None, "amountInr": 24000, "gstInr": 4320, "issuedOn": day, "fileId": bill})
+        invoice = {"type": "ADD_INVOICE", "number": "INV-1", "milestoneId": None, "amountInr": 24000, "gstInr": 4320, "issuedOn": day, "fileId": bill}
+        self.assertIn("including GST", act(A, invoice, 409)["detail"])
+        billed = act(A, {**invoice, "amountInr": 10000, "gstInr": 1800})
         act(OWNER, {"type": "MARK_INVOICE_PAID", "invoiceId": billed["invoices"][0]["id"], "paidOn": day})
         self.send("get", f"/partner-files/{bill}/content", OWNER)
         self.send("get", f"/partner-files/{bill}/content", STRANGER, expect=404)
@@ -304,7 +306,10 @@ class PartnerApiTests(TestCase):
         done = act(OWNER, {"type": "CONFIRM_COMPLETION"})
         self.assertEqual((done["status"], done["warranty"]["startsOn"], done["passportEntryId"]), ("COMPLETION_CONFIRMED", day, f"PE-{project['id']}"))
         told = OutboxEvent.objects.get(event_type="VendorWorkConfirmed").payload
-        self.assertEqual((told["ownerId"], told["provider"], told["actualCost"], told["entryId"]), ("alice", "Sample Works", 28320, f"PE-{project['id']}"))
+        self.assertEqual((told["ownerId"], told["provider"], told["actualCost"], told["entryId"]), ("alice", "Sample Works", 11800, f"PE-{project['id']}"))
+        late = act(A, {**invoice, "number": "INV-2", "amountInr": 10000, "gstInr": 1800, "fileId": None})
+        act(OWNER, {"type": "MARK_INVOICE_PAID", "invoiceId": late["invoices"][1]["id"], "paidOn": day})
+        self.assertEqual(OutboxEvent.objects.get(event_type="VendorWorkPaid").payload["actualCost"], 23600)
         self.assertEqual(self.send("get", "/partner/me", A)["states"]["historicallyVerified"]["confirmedCompletions"], 1)
         self.assertEqual([p["id"] for p in self.send("get", "/admin/vendor-projects?status=COMPLETION_CONFIRMED", MANAGER)], [project["id"]])
 

@@ -568,14 +568,14 @@ test("online payment: customer pays through a Razorpay link; the signed webhook 
   };
   try {
     const p = await req("POST", "/v1/properties", "cust-pay", { sourceMode: "address", source: "Plot 9, Pay Street, Indore", propertyType: "Villa", intent: "Considering purchase", city: "Indore", consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } });
-    const job = await req("POST", `/v1/properties/${p.body.id}/inspection-requests`, "cust-pay", { product: "Digital Review", acceptPolicies: true });
+    const job = await req("POST", `/v1/properties/${p.body.id}/inspection-requests`, "cust-pay", { product: "Inspection + Report", acceptPolicies: true });
     assert.equal(job.body.payOnline, true);
     assert.equal((await req("POST", `/v1/me/jobs/${job.body.id}/payment-link`, "cust-other")).status, 404);
     const link = await req("POST", `/v1/me/jobs/${job.body.id}/payment-link`, "cust-pay");
     assert.equal(link.status, 201);
     assert.equal(link.body.url, "https://rzp.io/i/test");
 
-    const event = Buffer.from(JSON.stringify({ event: "payment_link.paid", payload: { payment_link: { entity: { id: "plink_T1", reference_id: job.body.id, amount_paid: 490_000 } }, payment: { entity: { id: "pay_T1", method: "upi" } } } }));
+    const event = Buffer.from(JSON.stringify({ event: "payment_link.paid", payload: { payment_link: { entity: { id: "plink_T1", reference_id: job.body.id, amount_paid: 899_900 } }, payment: { entity: { id: "pay_T1", method: "upi" } } } }));
     const hook = (sig: string) => fetch(`${url}/v1/payments/webhooks/razorpay`, { method: "POST", headers: { "content-type": "application/json", "x-razorpay-signature": sig }, body: event });
     assert.equal((await hook("bad")).status, 401);
     const good = createHmac("sha256", "whsec_test").update(event).digest("hex");
@@ -699,7 +699,7 @@ test("W3: settings change prices for new bookings; analytics, AI usage and integ
   const current = await admin("GET", "/v1/admin/settings");
   assert.equal(current.status, 200);
   assert.equal((await call("GET", "/v1/admin/settings", "operations")).status, 403);
-  const products = current.body.products.map((p: { name: string }) => (p.name === "Digital Review" ? { ...p, priceInr: 3900 } : p));
+  const products = current.body.products.map((p: { name: string }) => (p.name === "Digital Review" ? { ...p, priceInr: 3900, available: true } : p));
   const aiPrices = [{ provider: "anthropic", model: "test-model", inputPerMillionInr: 250, outputPerMillionInr: 1250 }];
   assert.equal((await admin("PUT", "/v1/admin/settings", { products, aiPrices }, { "if-match": '"99"' })).status, 412);
   const bad = await admin("PUT", "/v1/admin/settings", { products: products.map((p: object) => ({ ...p, priceInr: 5 })), aiPrices }, { "if-match": current.headers.get("etag") ?? "" });

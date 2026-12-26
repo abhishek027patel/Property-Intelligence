@@ -302,7 +302,8 @@ def _invoice_problem(p: Row, a: Row, today: str) -> str | None:
     if p["status"] not in ("IN_PROGRESS", "COMPLETED", "COMPLETION_CONFIRMED"):
         return "Invoices can be added once work has started."
     number, amount, gst = a["number"].strip(), a["amountInr"], a["gstInr"]
-    invoiced = sum(i["amountInr"] for i in p["invoices"] if i["status"] != "DISPUTED")
+    with_gst = bool(p.get("gstIncluded"))  # the agreed price has the GST in it, so invoices count with theirs
+    invoiced = sum(i["amountInr"] + (i["gstInr"] if with_gst else 0) for i in p["invoices"] if i["status"] != "DISPUTED")
     refused = _first(
         (not number or len(a["number"]) > 40, "Give the invoice number."),
         (not _whole(amount) or amount <= 0, "Give the amount in whole rupees."),
@@ -314,7 +315,7 @@ def _invoice_problem(p: Row, a: Row, today: str) -> str | None:
     )
     if refused:
         return refused
-    return f"Invoices cannot exceed the agreed price, {rupees(p['contractInr'])} before GST." if invoiced + amount > p["contractInr"] else None
+    return f"Invoices cannot exceed the agreed price, {rupees(p['contractInr'])} {'including' if with_gst else 'before'} GST." if invoiced + amount + (gst if with_gst else 0) > p["contractInr"] else None
 
 
 def project_action_problem(p: Row, a: Row, actor: str, today: str) -> str | None:

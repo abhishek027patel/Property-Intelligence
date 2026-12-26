@@ -26,7 +26,7 @@ export type PlatformSettings = {
 
 export function defaultSettings(): PlatformSettings {
   return {
-    products: Object.entries(PRODUCTS).map(([name, p]) => ({ name, description: p.description, siteVisit: p.siteVisit, priceInr: p.priceInr, cityPrices: [], available: true })),
+    products: Object.entries(PRODUCTS).map(([name, p]) => ({ name, description: p.description, siteVisit: p.siteVisit, priceInr: p.priceInr, cityPrices: [], available: p.available })),
     offers: [],
     cities: [],
     announcement: null,

@@ -74,6 +74,7 @@ The Kafka message key is `aggregateId`, so the events of one property or job arr
 | `VendorQuoteReceived` | `requestId`, `vendorId`, `version`; never the price | audit log |
 | `VendorQuoteAccepted` | `projectId`, `propertyId` (or null), `requestId`, `quoteId`, `vendorId`; never the contact that was shared | property-service (what a merge moves) |
 | `VendorProjectUpdated` | `projectId`, `action`, `status` | audit log |
+| `VendorWorkPaid` | `projectId`, `propertyId`, `entryId`, `actualCost` (all that the customer recorded as paid) | property-service (updates the cost, unless staff verified the entry) |
 | `VendorWorkConfirmed` | `projectId`, `propertyId`, `ownerId`, `entryId`, `date`, `kind`, `title`, `provider`, `actualCost` (what the customer recorded as paid, or null), `warranty`, `createdAt` | property-service (adds it to the Passport once, as owner reported) |
 | `DesignApprovedForQuote` | `designId`, `version`, `requestId` | audit log |
 | `ConsentRecorded` | `customerId`, `purpose` ("service" or "ai-training"), `granted`, `termsVersion`, `privacyNoticeVersion`, `at` | inspection-service (who still has to accept the current terms) |

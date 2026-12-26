@@ -13,7 +13,7 @@ import { sampleMode, websiteUrl } from "@/lib/config";
 import { useCustomerApi } from "@/lib/customer";
 import { nextDates, shortDate } from "@/lib/booking-core";
 
-const fallback: ProductSetting[] = Object.entries(PRODUCTS).map(([name, p]) => ({ name, ...p, cityPrices: [], available: true }));
+const fallback: ProductSetting[] = Object.entries(PRODUCTS).filter(([, p]) => p.available).map(([name, p]) => ({ name, ...p, cityPrices: [] }));
 
 const input = { minHeight: 48, borderWidth: 1, borderColor: color.line2, backgroundColor: color.surface, color: color.text, fontSize: 16, paddingHorizontal: space.md } as const;
 

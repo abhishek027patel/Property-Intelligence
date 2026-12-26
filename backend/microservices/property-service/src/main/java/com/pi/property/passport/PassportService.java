@@ -74,6 +74,15 @@ public class PassportService {
     save(new EntryRow(entry), entry, "PassportEntryAdded", Map.of("propertyId", propertyId, "kind", entry.kind(), "source", "vendor-project"));
   }
 
+  /** An invoice paid after the work was confirmed. What staff verified is theirs to change. */
+  @Transactional
+  public void vendorWorkPaid(JsonNode p) {
+    entries.findById(p.path("entryId").asString()).filter(r -> r.body().status().equals("ACTIVE") && r.body().verification().equals("OWNER_REPORTED")).ifPresent(r -> {
+      r.set(r.body().costing(p.hasNonNull("actualCost") ? p.get("actualCost").decimalValue() : null));
+      entries.save(r);
+    });
+  }
+
   @Transactional
   public Share save(ShareRow row, Share next, String event, Map<String, Object> payload) {
     row.set(next);

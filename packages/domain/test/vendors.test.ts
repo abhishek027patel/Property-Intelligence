@@ -290,3 +290,13 @@ test("a warranty starts on the day in India, also when it is still yesterday in 
   assert.equal(p.warranty?.startsOn, "2026-12-26");
   assert.equal(projectToPassportEvent(p).date, "2026-12-26");
 });
+
+test("GST counts within the agreed price when the quote had it in", () => {
+  const p: Project = { ...project, status: "IN_PROGRESS", contractInr: 118_000 };
+  const bill = (amountInr: number, gstInr: number) => ({ type: "ADD_INVOICE" as const, number: "INV-1", milestoneId: null, amountInr, gstInr, issuedOn: "2026-12-20", fileId: null });
+  const ask = (q: Project, a: ReturnType<typeof bill>) => projectActionProblem(q, a, "vendor", "2026-12-20");
+  assert.match(ask({ ...p, gstIncluded: true }, bill(118_000, 21_240)) ?? "", /including GST/);
+  assert.equal(ask({ ...p, gstIncluded: true }, bill(100_000, 18_000)), null);
+  assert.equal(ask({ ...p, gstIncluded: false }, bill(118_000, 21_240)), null, "agreed before GST: it comes on top");
+  assert.equal(ask(p, bill(118_000, 21_240)), null, "projects from before this was kept stay as they were");
+});

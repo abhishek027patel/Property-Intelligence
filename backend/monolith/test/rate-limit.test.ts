@@ -42,7 +42,7 @@ test("Coupon codes cannot be guessed: 10 tries per 10 minutes per account, then 
         consent: { authorisedToShare: true, acceptedAt: new Date().toISOString() } }) });
     assert.equal(created.status, 201);
     const id = ((await created.json()) as { id: string }).id;
-    const quote = (coupon?: string) => fetch(`${url}/v1/properties/${id}/quote?product=${encodeURIComponent("Digital Review")}${coupon ? `&coupon=${coupon}` : ""}`, { headers });
+    const quote = (coupon?: string) => fetch(`${url}/v1/properties/${id}/quote?product=${encodeURIComponent("Inspection + Report")}${coupon ? `&coupon=${coupon}` : ""}`, { headers });
     for (let i = 0; i < 10; i++) assert.equal((await quote(`TRY${i}X`)).status, 200);
     const refused = await quote("TRY10X");
     assert.equal(refused.status, 429);

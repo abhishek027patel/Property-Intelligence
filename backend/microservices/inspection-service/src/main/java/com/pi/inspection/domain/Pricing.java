@@ -40,7 +40,7 @@ public final class Pricing {
     /** Before any admin saves settings: the default products, no offers, every city, everything on. */
     public static Settings defaults() {
       List<Product> products = new ArrayList<>();
-      Defaults.PRODUCT_PRICES.forEach((name, price) -> products.add(new Product(name, !name.equals("Digital Review"), price, List.of(), true)));
+      Defaults.PRODUCT_PRICES.forEach((name, price) -> products.add(new Product(name, !name.equals("Digital Review"), price, List.of(), !name.equals("Digital Review"))));
       return new Settings(products, List.of(), List.of(), new Features(true, true, true, true));
     }
 

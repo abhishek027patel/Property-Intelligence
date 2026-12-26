@@ -29,6 +29,13 @@ public interface InspectionJobRepository extends JpaRepository<InspectionJob, St
   List<InspectionJob> findByCustomerIdOrderByRequestedAtAsc(String customerId);
   List<InspectionJob> findByPropertyIdAndStatusIn(String propertyId, Collection<JobStatus> statuses);
 
+  /**
+   * Bookings of the same home, or with the same limited offer, take turns until the transaction ends. Without it two at
+   * the same moment would both find the place free.
+   */
+  @Query(value = "select 1 from pg_advisory_xact_lock(hashtextextended(:key, 0))", nativeQuery = true)
+  Integer takeTurns(@Param("key") String key);
+
   /** Bookings that used an offer, for limits on uses (cancelled bookings do not count). */
   long countByOfferIdAndStatusNot(String offerId, JobStatus status);
 }
