@@ -14,8 +14,8 @@ updates:
         update-types: ["version-update:semver-major"]
       # The root (ESLint) and the workspaces are on different TypeScript versions on purpose; Dependabot moves them to one.
       - dependency-name: typescript
-      # Expo decides these for its SDK (the "Lockfile" workflow runs expo:pin), and the web apps share code with the mobile apps
-      # through @pi/web-auth, so all stay on Expo's version. Security updates still arrive.
+      # Expo decides these for the mobile apps (the "Lockfile" workflow runs expo:pin), and Dependabot cannot leave out only those
+      # apps. Update the web apps' React by hand, or together with Expo. Security updates still arrive.
       - dependency-name: react
         update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
       - dependency-name: react-dom
