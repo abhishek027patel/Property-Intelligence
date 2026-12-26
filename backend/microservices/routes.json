@@ -23,7 +23,7 @@
     "platform": {"live": false, "about": "/v1/me and the audit log", "reads": ["core", "evidence", "documents", "assistant", "support", "privacy", "configuration", "analytics"]},
     "partners": {"live": false, "about": "Vendors (SSOT 37, A.22): partner portal, quote requests, quotes, projects. In document-service (Django) with their own database; confirmed work joins the Passport in property-service", "reads": ["core", "evidence", "configuration"]},
     "mobile": {"live": false, "about": "Mobile apps (SSOT 141.5): supported versions and the devices people sign in on, with their notification tokens. Owned by notification-service", "reads": []},
-    "design": {"live": false, "about": "Design Studio, the AI Designer (SSOT 137): designs and their versions, off unless STUDIO_ENABLED=true. In design-service (TypeScript, ADR-006), which runs the monolith's own Studio modules; quotes for a design are with the vendors, in document-service", "reads": ["core", "configuration", "partners"]}
+    "design": {"live": false, "about": "Design Studio, the AI Designer (SSOT 137): designs and their versions, 404 with STUDIO_ENABLED=false. In design-service (TypeScript, ADR-006), which runs the monolith's own Studio modules; quotes for a design are with the vendors, in document-service", "reads": ["core", "configuration", "partners"]}
   },
   "operations": [
     {"op": "POST /v1/properties", "cluster": "property", "group": "core"},

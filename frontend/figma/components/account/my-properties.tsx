@@ -8,7 +8,7 @@ import type { JobStatus, PaymentStatus } from "@pi/domain/operations";
 import { formatInr } from "@pi/domain/trust";
 import { formatDate, formatDateTime } from "@pi/domain/format";
 import Brand from "@/components/ui/brand";
-import { CUSTOMER_ACCOUNTS } from "@/lib/config";
+import { CUSTOMER_ACCOUNTS, STUDIO_URL } from "@/lib/config";
 import { customerAuth, useCustomer } from "@/lib/customer/auth";
 import { customerApi, errorText, type MyProperty } from "@/lib/customer/api";
 
@@ -45,6 +45,7 @@ export function AccountHeader() {
           {accountLinks.map((l) => (
             <Link key={l.href} href={l.href} aria-current={pathname === l.href ? "page" : undefined}>{l.label}</Link>
           ))}
+          {STUDIO_URL && <a href={STUDIO_URL}>Design Studio</a>}
         </nav>
       )}
       {signedIn && (

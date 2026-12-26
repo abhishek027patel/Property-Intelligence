@@ -8,6 +8,7 @@ import PropertyModel from "@/components/home/property-model";
 import PropertySearch from "@/components/home/property-search";
 import SmartNav from "@/components/motion/smart-nav";
 import WordFill from "@/components/motion/word-fill";
+import { STUDIO_URL } from "@/lib/config";
 import AccountLink from "@/components/account/account-link";
 import {
   INTAKE_PATH,
@@ -482,6 +483,7 @@ export default function HomePage() {
           <a href="#report">Health Report</a>
           <a href="#passport">Passport</a>
           <a href="#pricing">Pricing</a>
+          {STUDIO_URL && <a href={STUDIO_URL}>Design Studio</a>}
         </nav>
         <nav aria-label="Company">
           <span>Company</span>

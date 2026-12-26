@@ -37,6 +37,8 @@ ARG NEXT_PUBLIC_API_URL=""
 ARG NEXT_PUBLIC_OIDC_ISSUER=""
 ARG NEXT_PUBLIC_OIDC_CLIENT_ID=""
 ARG NEXT_PUBLIC_CUSTOMER_APP_URL=""
+# The Design Studio's address, for the links on the customer sites. Empty = no links.
+ARG NEXT_PUBLIC_STUDIO_URL=""
 # Where the browser may upload files (the API's storage route or the bucket); empty = any HTTPS host. See next.config.
 ARG CSP_UPLOAD_ORIGINS=""
 ENV NEXT_TELEMETRY_DISABLED=1 \
@@ -44,7 +46,8 @@ ENV NEXT_TELEMETRY_DISABLED=1 \
     NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
     NEXT_PUBLIC_OIDC_ISSUER=${NEXT_PUBLIC_OIDC_ISSUER} \
     NEXT_PUBLIC_OIDC_CLIENT_ID=${NEXT_PUBLIC_OIDC_CLIENT_ID} \
-    NEXT_PUBLIC_CUSTOMER_APP_URL=${NEXT_PUBLIC_CUSTOMER_APP_URL}
+    NEXT_PUBLIC_CUSTOMER_APP_URL=${NEXT_PUBLIC_CUSTOMER_APP_URL} \
+    NEXT_PUBLIC_STUDIO_URL=${NEXT_PUBLIC_STUDIO_URL}
 RUN pnpm --filter "./frontend/${APP}" build
 
 # --- Runtime: Next.js standalone server, non-root ---

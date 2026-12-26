@@ -84,7 +84,7 @@ jobs:
       - name: Browser checks
         run: |
           # The Studio is switched off by default (every page 404); it is switched on here so its pages are checked.
-          STUDIO_ENABLED=true pnpm --filter "./frontend/${{ matrix.app }}" start > /tmp/app.log 2>&1 &
+          pnpm --filter "./frontend/${{ matrix.app }}" start > /tmp/app.log 2>&1 &
           cd e2e && npm install --no-audit --no-fund --no-package-lock --loglevel=error
           node check.mjs "${{ matrix.app }}"
 
@@ -540,21 +540,21 @@ jobs:
       - name: Render kustomize overlays and validate against the Kubernetes schemas
         run: |
           for f in devops/kubernetes/overlays/local/*.env.example; do cp "$f" "${f%.example}"; done
-          # Production as it will be with the Studio open, so that the switch works on the day it is needed.
-          cp -r devops/kubernetes/overlays/production devops/kubernetes/overlays/production-studio
-          sed -i 's|^  # - ../../components/studio|  - ../../components/studio|' devops/kubernetes/overlays/production-studio/kustomization.yaml
-          for dir in base overlays/local overlays/production overlays/production-studio; do
+          # Production as it would be with the Studio closed again, so that the switch works if it is ever needed.
+          cp -r devops/kubernetes/overlays/production devops/kubernetes/overlays/production-closed
+          sed -i 's|^  - ../../components/studio|  # &|' devops/kubernetes/overlays/production-closed/kustomization.yaml
+          for dir in base overlays/local overlays/production overlays/production-closed; do
             echo "== $dir"
             kubectl kustomize "devops/kubernetes/$dir" > "/tmp/k8s-${dir//\//-}.yaml"
             docker run --rm -i ghcr.io/yannh/kubeconform:v0.6.7-alpine -strict -summary - < "/tmp/k8s-${dir//\//-}.yaml"
           done
-          # Everything has its namespace; the Studio is closed in production and opened by its component.
+          # Everything has its namespace; the Studio is open in production and closed without its component.
           ruby -ryaml -e '
             docs = ->(f) { YAML.load_stream(File.read("/tmp/k8s-overlays-#{f}.yaml")).compact }
-            closed, open = docs["production"], docs["production-studio"]
+            closed, open = docs["production-closed"], docs["production"]
             [closed, open].each { |all| all.each { |d| abort("no namespace: #{d["kind"]} #{d["metadata"]["name"]}") unless d["kind"] == "Namespace" || d["metadata"]["namespace"] == "property-intelligence" } }
             config = ->(all) { all.find { |d| d["kind"] == "ConfigMap" && d["metadata"]["name"] == "pi-api-config" }["data"] }
-            abort("the Studio is open") if config[closed]["STUDIO_ENABLED"] || closed.any? { |d| d["metadata"]["name"] =~ /studio|render/ }
+            abort("the Studio is open") if config[closed]["STUDIO_ENABLED"] != "false" || closed.any? { |d| d["metadata"]["name"] =~ /studio|render/ }
             abort("the Studio is not opened") unless config[open]["STUDIO_ENABLED"] == "true" && config[open]["CORS_ORIGINS"].include?("https://studio.example.com")
             urls = ->(all) { all.select { |d| d["kind"] == "Deployment" && d["metadata"]["name"] =~ /^(backend-api|frontend-)/ }.to_h { |d| [d["metadata"]["name"], (d["spec"]["template"]["spec"]["containers"][0]["env"] || []).find { |e| e["name"] == "REDIS_URL" }&.fetch("value")] } }
             abort("an app has no Redis login: #{urls[open]}") if urls[open].size < 6 || urls[open].values.any?(&:nil?)
