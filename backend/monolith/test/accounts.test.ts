@@ -245,6 +245,8 @@ test("a vendor asks for deletion, sees what stops it, and staff finish it, also 
   const vendorId = (await vendor("POST", "/v1/partner/me", profile)).body.id as string;
   await own.vendorProjects.save("VP-1", { id: "VP-1", vendorId, vendorName: "Verma Plumbing", customerId: "c", status: "IN_PROGRESS", warranty: null } as unknown as Project, 0);
   assert.match((await vendor("GET", "/v1/partner/me/privacy")).body.holds[0], /VP-1/);
+  const mine = (await vendor("POST", "/v1/partner/me/data-export")).body;
+  assert.deepEqual([mine.business.phone, mine.projects.length, "customerId" in mine.projects[0]], ["+919876543210", 1, false]);
   const first = await vendor("POST", "/v1/partner/me/deletion-request", { reason: "closing the shop" });
   assert.equal((await vendor("POST", "/v1/partner/me/deletion-request", {})).status, 409);
   assert.equal((await vendor("POST", "/v1/partner/me/deletion-request/cancel")).body.closedBy, "Vendor");

@@ -184,6 +184,22 @@ def require_vendor(actor: Actor) -> None:
         raise Problem(403, "forbidden", "Not allowed for this role")
 
 
+@api_view(["POST"])
+@handled
+def vendor_data_export(request, actor: Actor):
+    """Everything held about the signed-in vendor, as JSON (DPDP right of access)."""
+    require_vendor(actor)
+    stamp = now()
+    response = JsonResponse({
+        "exportedAt": stamp,
+        "account": {"id": actor.id, "name": actor.name, "email": request.headers.get("X-Actor-Email") or None},
+        **vendor_accounts.export(actor.id),
+        "deletionRequests": [r.body for r in DeletionRequest.objects.filter(customer_id=accounts.key_of("vendor", actor.id))],
+    })
+    response["Content-Disposition"] = f'attachment; filename="my-data-{stamp[:10]}.json"'
+    return describe(response, "Personal data exported by the vendor", "vendor", actor.id)
+
+
 @api_view(["GET"])
 @handled
 def vendor_privacy(request, actor: Actor):

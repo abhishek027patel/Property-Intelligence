@@ -817,6 +817,8 @@ paths:
     post: { tags: [Partners], summary: "Confirm an upload (size and SHA-256 checked)", operationId: completePartnerUpload, parameters: [{ name: fileId, in: path, required: true, schema: { type: string } }, { $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/partner/me/privacy:
     get: { tags: [Partners], summary: "What deleting the vendor's account would do, what stops it, and the latest request", operationId: vendorPrivacy, responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
+  /v1/partner/me/data-export:
+    post: { tags: [Partners], summary: "Everything held about the vendor, as JSON (DPDP right of access)", operationId: exportVendorData, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "200": { description: OK }, default: { $ref: "#/components/responses/Error" } } }
   /v1/partner/me/deletion-request:
     post: { tags: [Partners], summary: "The vendor asks for their account to be deleted; staff carry it out", operationId: requestVendorDeletion, parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }], responses: { "201": { description: Created }, default: { $ref: "#/components/responses/Error" } } }
   /v1/partner/me/deletion-request/cancel:

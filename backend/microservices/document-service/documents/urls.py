@@ -44,6 +44,7 @@ urlpatterns += [
     path("v1/admin/privacy/requests/<str:request_id>/complete", privacy_views.request_complete),
     path("v1/admin/privacy/requests/<str:request_id>/sign-in-removed", privacy_views.sign_in_removed),
     path("v1/partner/me/privacy", privacy_views.vendor_privacy),
+    path("v1/partner/me/data-export", privacy_views.vendor_data_export),
     path("v1/partner/me/deletion-request", privacy_views.vendor_deletion_request),
     path("v1/partner/me/deletion-request/cancel", privacy_views.vendor_deletion_cancel),
 ]
