@@ -218,9 +218,12 @@ export function createIntegrations(config: Config): Integrations {
     email: createEmail(config, http),
     staff: createStaffDirectory(config, http),
     signIns: createSignInRemovers(config, http),
-    push: config.push?.provider === "expo" ? new ExpoPushSender({ accessToken: config.push.accessToken, fetch: http("Phone notifications") }) : new LogPushSender(),
+    push: createPush(config, http),
   };
 }
+
+export const createPush = (config: Pick<Config, "push">, http: Http): PushSender =>
+  config.push?.provider === "expo" ? new ExpoPushSender({ accessToken: config.push.accessToken, fetch: http("Phone notifications") }) : new LogPushSender();
 
 export type Http = (service: Service) => typeof fetch;
 
@@ -261,7 +264,7 @@ export function createEmail(config: { notifications: Pick<Config["notifications"
   return provider && apiKey && from ? new EmailNotifier(provider, { apiKey, from, fetch: http("Email") }) : null;
 }
 
-function createNotifier(config: Config, http: Http): Notifier {
+export function createNotifier(config: Pick<Config, "notifications">, http: Http): Notifier {
   const n = config.notifications;
   const targets: Notifier[] = [];
   const email = createEmail(config, http);

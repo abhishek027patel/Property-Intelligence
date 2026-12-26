@@ -24,7 +24,7 @@
     "python:document-service": ["@domain", "backend/microservices/document-service/**", "backend/microservices/evidence-service/app/storage.py"],
     "python:evidence-service": ["@domain", "backend/microservices/evidence-service/**"],
     "python:ai-service": ["@domain", "@fixtures", "backend/microservices/ai-service/**", "backend/microservices/evidence-service/app/actor.py"],
-    "node:notification-service": ["@js", "@domain", "backend/microservices/notification-service/**"],
+    "node:notification-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/notification-service/**"],
     "node:design-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/design-service/**"],
     "node:account-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/account-service/**"],
     "dotnet:gateway": ["@redis", "backend/microservices/gateway/**", "backend/microservices/gateway-tests/**"],
@@ -45,7 +45,7 @@
     "docker:document-service": ["backend/microservices/document-service/**"],
     "docker:evidence-service": ["backend/microservices/evidence-service/**"],
     "docker:ai-service": ["backend/microservices/ai-service/**"],
-    "docker:notification-service": ["@js", "@domain", "backend/microservices/notification-service/**"],
+    "docker:notification-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/notification-service/**"],
     "docker:design-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/design-service/**"],
     "docker:account-service": ["@js", "@domain", "backend/monolith/**", "backend/microservices/account-service/**"]
   },

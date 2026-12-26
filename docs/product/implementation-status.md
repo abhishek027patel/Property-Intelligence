@@ -1027,3 +1027,15 @@ Decided by the owner on 26 Dec 2026. Where earlier sections say "switched off", 
 - ✅ The customer sites link to it (footer, and the account menu in the Figma site) when `NEXT_PUBLIC_STUDIO_URL` is set.
 
 What customers get without further keys: chat by fixed rules, plans, 3D, parts, lights, photos kept with a design once the virus check is on. Free-form chat needs an AI provider and a passed evaluation; photo-quality images need the image worker; real products and prices need the first catalogue entries and cost rates. Each of these says so on the screen until then.
+
+## 78. Messages: quotes, and the same in the microservices — 26 Dec 2026
+
+First part of step 7 of `docs/architecture/microservices-plan.md`. The monolith keeps serving users (owner, 26 Dec 2026: "Don't switch to microservices yet just check it").
+
+- ✅ **E-mails about quotes**, in the monolith and the services: each invited vendor hears of a new lead (trade and city only, never the customer), the customer of a quote that came in, the vendor of an accepted quote. Nothing is sent about what is no longer true.
+- ✅ **notification-service really sends** e-mail, WhatsApp and phone notifications, with the same providers, words and rules as the monolith, because it runs the monolith's module. An event is kept first and told once; when a provider or a service is away, the message waits. It asks for addresses when a message goes out and keeps none.
+- ✅ The integrations page of the services shows which providers are connected.
+
+Not done: a customer who asks for a quote on a design and never booked an inspection gets no e-mail, because the platform has no address for them. They see the quote in the Studio.
+
+👤 Needs an e-mail provider and key, and a check with real messages. `STUDIO_APP_URL` makes messages about design quotes point to the Studio.

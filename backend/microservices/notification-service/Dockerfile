@@ -5,11 +5,14 @@ RUN corepack enable
 WORKDIR /repo
 COPY package.json pnpm-workspace.yaml ./
 COPY pnpm-lock.yaml* ./
+COPY backend/monolith/package.json backend/monolith/
 COPY backend/microservices/notification-service/package.json backend/microservices/notification-service/
 
 FROM base AS build
-RUN if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile --filter ./backend/microservices/notification-service; else pnpm install --filter ./backend/microservices/notification-service; fi
+RUN if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile --filter ./backend/monolith --filter ./backend/microservices/notification-service; else pnpm install --filter ./backend/monolith --filter ./backend/microservices/notification-service; fi
 COPY packages/domain packages/domain
+# It runs the notifications module of the monolith; they are compiled into this service.
+COPY backend/monolith backend/monolith
 COPY backend/microservices/notification-service backend/microservices/notification-service
 RUN pnpm --filter ./backend/microservices/notification-service build
 

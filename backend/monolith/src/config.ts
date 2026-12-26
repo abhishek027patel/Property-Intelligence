@@ -75,6 +75,8 @@ export type Config = {
   customerAppUrl: string;
   /** Where vendors and staff sign in, for links in e-mails. */
   partnerAppUrl?: string;
+  /** The Design Studio's address, for links in messages about quotes. Null: they point to the customer site. */
+  studioAppUrl?: string | null;
   staffAppUrl?: string;
   /**
    * Staff accounts in Keycloak (Admin · Staff): the pi-staff-admin client's secret, copied from Keycloak into the
@@ -142,6 +144,8 @@ function llmConfig(): Config["llm"] {
   if (provider && !model) throw new Error("LLM_PROVIDER is set but LLM_MODEL is not (model names come from configuration, not code)");
   return { provider: provider as LlmProviderName | null, apiKey: env("LLM_API_KEY"), model, baseUrl: env("LLM_BASE_URL") };
 }
+
+export const pushConfig = (): NonNullable<Config["push"]> => ({ provider: env("PUSH_PROVIDER") === "expo" ? "expo" : null, accessToken: env("EXPO_ACCESS_TOKEN") });
 
 export function notificationConfig(): Config["notifications"] {
   const email = env("NOTIFY_EMAIL_PROVIDER");
@@ -303,6 +307,7 @@ export function loadConfig(): Config {
     notifications: notificationConfig(),
     customerAppUrl: (env("CUSTOMER_APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
     partnerAppUrl: (env("PARTNER_APP_URL") ?? "http://localhost:3003").replace(/\/$/, ""),
+    studioAppUrl: env("STUDIO_APP_URL")?.replace(/\/$/, "") ?? null,
     staffAppUrl: (env("STAFF_APP_URL") ?? "http://localhost:3002").replace(/\/$/, ""),
     staffAdmin: signInAdmin("STAFF_ADMIN", staffIssuer, env("OIDC_STAFF_INTERNAL_URL") ?? env("OIDC_INTERNAL_URL"), "pi-staff", "pi-staff-admin"),
     signInAdmin: {
@@ -317,6 +322,6 @@ export function loadConfig(): Config {
     studio: studioConfig(),
     accounts: accountsConfig(),
     mobile: mobileConfig(),
-    push: { provider: env("PUSH_PROVIDER") === "expo" ? "expo" : null, accessToken: env("EXPO_ACCESS_TOKEN") },
+    push: pushConfig(),
   };
 }
