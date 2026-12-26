@@ -601,7 +601,8 @@ export async function scenario(step) {
   await work(vendor, { ...bill, fileId: "PF-NONE" }, { expect: 422, note: "a file nobody sent" });
   await work(vendor, bill, { expect: 200, save: { invoiceOne: "invoices.0.id" } });
   await work(vendor, bill, { expect: 409, note: "the same invoice" });
-  await work(vendor, { ...bill, number: "INV-2", milestoneId: null, amountInr: 20000, gstInr: 3600, fileId: null }, { expect: 200, save: { invoiceTwo: "invoices.1.id" }, note: "a second invoice" });
+  await work(vendor, { ...bill, number: "INV-2", milestoneId: null, amountInr: 20000, gstInr: 3600, fileId: null }, { expect: 409, note: "more than agreed, with the GST" });
+  await work(vendor, { ...bill, number: "INV-2", milestoneId: null, amountInr: 16000, gstInr: 2880, fileId: null }, { expect: 200, save: { invoiceTwo: "invoices.1.id" }, note: "a second invoice" });
   await work(asha, { type: "MARK_INVOICE_PAID", invoiceId: "{invoiceOne}", paidOn: today }, { expect: 200 });
   await work(asha, { type: "DISPUTE_INVOICE", invoiceId: "{invoiceTwo}", reason: "The second part is not done yet" }, { expect: 200 });
   await step("GET /v1/partner-files/{bill}/content", { as: asha, expect: 200, note: "the customer's invoice" });
@@ -620,6 +621,8 @@ export async function scenario(step) {
   await work(vendor, { type: "CONFIRM_COMPLETION" }, { expect: 409, note: "the vendor confirms it" });
   await work(asha, { type: "CONFIRM_COMPLETION" }, { expect: 200, save: { workEntry: "passportEntryId" } });
   await work(asha, { type: "CANCEL", reason: "Changed my mind" }, { expect: 409, note: "cancelled after the end" });
+  await work(vendor, { ...bill, number: "INV-3", milestoneId: null, amountInr: 16000, gstInr: 2880, fileId: null }, { expect: 200, save: { invoiceThree: "invoices.2.id" }, note: "billed after the end" });
+  await work(asha, { type: "MARK_INVOICE_PAID", invoiceId: "{invoiceThree}", paidOn: today }, { expect: 200, note: "paid after the end" });
   await step("GET /v1/properties/{pid}/workspace", { as: asha, expect: 200, note: "with the vendor's work in the Passport" });
   await step("GET /v1/partner/me", { as: vendor, expect: 200, note: "with a confirmed project" });
   await step("GET /v1/admin/vendors/{vendorA}", { as: manager, expect: 200, note: "with a project" });

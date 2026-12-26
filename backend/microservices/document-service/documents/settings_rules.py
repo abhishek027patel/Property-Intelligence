@@ -19,7 +19,7 @@ def default_settings_site_visit(name: str) -> bool:
 def default_settings() -> dict[str, Any]:
     return {
         "products": [{"name": p["name"], "description": p["description"], "siteVisit": p["siteVisit"], "priceInr": p["priceInr"], "cityPrices": [],
-                      "available": True} for p in PRODUCTS],
+                      "available": p["available"]} for p in PRODUCTS],
         "offers": [], "cities": [], "announcement": None, "features": default_features(),
         "aiPrices": [], "policies": dict(POLICIES), "updatedAt": None, "updatedBy": None,
     }

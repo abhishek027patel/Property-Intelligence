@@ -168,7 +168,10 @@ test("vendors: sign up, checks, a customer's quote request, quotes, acceptance, 
   for (const m of withMilestones.body.milestones) assert.equal((await act("vendor", "vendor-a", { type: "MILESTONE_DONE", milestoneId: m.id })).status, 200);
   const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
   const invoiceFile = await upload("vendor-a", "invoice", "inv-1.pdf", "application/pdf");
-  const invoiced = await act("vendor", "vendor-a", { type: "ADD_INVOICE", number: "INV-1", milestoneId: null, amountInr: 24000, gstInr: 4320, issuedOn: today, fileId: invoiceFile });
+  const over = await act("vendor", "vendor-a", { type: "ADD_INVOICE", number: "INV-0", milestoneId: null, amountInr: 24000, gstInr: 4320, issuedOn: today, fileId: invoiceFile });
+  assert.equal(over.status, 409, "the agreed price already has the GST in it");
+  assert.match(over.body.detail, /24,000 including GST/);
+  const invoiced = await act("vendor", "vendor-a", { type: "ADD_INVOICE", number: "INV-1", milestoneId: null, amountInr: 10000, gstInr: 1800, issuedOn: today, fileId: invoiceFile });
   assert.equal(invoiced.status, 200);
   assert.equal((await act("customer", owner, { type: "MARK_INVOICE_PAID", invoiceId: invoiced.body.invoices[0].id, paidOn: today })).status, 200);
   assert.equal((await call("GET", `/v1/partner-files/${invoiceFile}/content`, "customer", owner)).status, 200, "the customer can open the invoice on their project");
@@ -188,7 +191,12 @@ test("vendors: sign up, checks, a customer's quote request, quotes, acceptance, 
   assert.ok(event, "Passport entry");
   assert.equal(event.provider, "Sample Works A");
   assert.equal(event.verification, "OWNER_REPORTED");
-  assert.equal(event.actualCost, 28320);
+  assert.equal(event.actualCost, 11800);
+  // The rest is billed and paid after the work was confirmed.
+  const rest = await act("vendor", "vendor-a", { type: "ADD_INVOICE", number: "INV-2", milestoneId: null, amountInr: 10000, gstInr: 1800, issuedOn: today, fileId: null });
+  assert.equal((await act("customer", owner, { type: "MARK_INVOICE_PAID", invoiceId: rest.body.invoices[1].id, paidOn: today })).status, 200);
+  const later = (await call("GET", `/v1/properties/${propertyId}/workspace`, "customer", owner)).body.records.passport as { id: string; actualCost: number | null }[];
+  assert.equal(later.find((e) => e.id === confirmed.body.passportEntryId)?.actualCost, 23600);
 
   // Staff see it all; the customer's export includes it; vendors B and A keep their own views.
   assert.equal((await call("GET", "/v1/admin/vendor-projects?status=COMPLETION_CONFIRMED", "vendor_manager", "vm")).body.some((p: { id: string }) => p.id === projectId), true);

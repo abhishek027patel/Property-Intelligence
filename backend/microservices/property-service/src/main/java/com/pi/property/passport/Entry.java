@@ -25,6 +25,11 @@ public record Entry(String id, String propertyId, String ownerId, String created
     return new Entry(id, propertyId, ownerId, createdAt, date, kind, title, provider, actualCost, warranty, documentIds, level, by, at, note, status);
   }
 
+  Entry costing(BigDecimal paid) {
+    return new Entry(id, propertyId, ownerId, createdAt, date, kind, title, provider, paid, warranty, documentIds, verification,
+        verifiedBy, verifiedAt, verificationNote, status);
+  }
+
   Entry movedTo(String property) {
     return new Entry(id, property, ownerId, createdAt, date, kind, title, provider, actualCost, warranty, documentIds, verification,
         verifiedBy, verifiedAt, verificationNote, status);

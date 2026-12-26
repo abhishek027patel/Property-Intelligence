@@ -10,7 +10,7 @@ import { actorCan, param, parse, requireRole, type Actor } from "../../http/midd
 import { conflict, notFound, ProblemError } from "../../http/problem.ts";
 import { auditDetail } from "../../platform/audit.ts";
 import { newEvent } from "../../platform/events.ts";
-import type { AggregateStore } from "../../platform/store.ts";
+import { saveTogether, type AggregateStore } from "../../platform/store.ts";
 import type { EvidenceRecord } from "../evidence/evidence-module.ts";
 import type { PropertyRecord } from "../property/property-module.ts";
 import type { ReportRecord } from "../reports/reports-module.ts";
@@ -30,6 +30,8 @@ type Deps = {
   properties: AggregateStore<PropertyRecord>;
   workspaces: AggregateStore<PropertyWorkspace>;
   jobs: AggregateStore<OpsJob>;
+  /** One record per property and per limited offer, saved with each booking so that two at once cannot both go through. */
+  slots: AggregateStore<BookingSlot>;
   documents: AggregateStore<StoredDocument>;
   payments: PaymentGateway;
   customerAppUrl: string;
@@ -38,6 +40,8 @@ type Deps = {
   /** Terms and privacy notice acceptance (SSOT 59). Without it, bookings need no acceptance (tests, older setups). */
   consent?: { required(customerId: string): Promise<boolean>; accept(customerId: string, source: "intake" | "account"): Promise<unknown> };
 };
+
+export type BookingSlot = { jobId: string; at: string };
 
 const OPEN: OpsJob["status"][] = ["REQUESTED", "SCHEDULED", "IN_PROGRESS", "SUBMITTED", "QA_REVIEW", "APPROVED"];
 
@@ -126,7 +130,12 @@ export function customerRouter(deps: Deps) {
       customer: { name: job.customerName, email: job.customerEmail ?? actor.email ?? null },
       callbackUrl: `${deps.customerAppUrl}/account?payment=${encodeURIComponent(jobId)}`,
     });
-    await deps.jobs.save(jobId, { ...job, paymentLink: created }, stored.version);
+    try {
+      await deps.jobs.save(jobId, { ...job, paymentLink: created }, stored.version);
+    } catch (error) {
+      await closePaymentLink(deps.payments, { ...job, paymentLink: created }); // nobody would know this one
+      throw error;
+    }
     await closePaymentLink(deps.payments, job); // the one it replaces
     auditDetail(res, { action: "Payment link created", entityType: "job", entityId: jobId, after: { provider: deps.payments.provider, linkId: created.id } });
     res.status(201).json({ url: created.url });
@@ -188,42 +197,63 @@ export function customerRouter(deps: Deps) {
       if (!body.acceptPolicies) throw new ProblemError(422, "policies-not-accepted", "Accept the terms and privacy notice", "Please accept the current terms and privacy notice to book an inspection.");
       await deps.consent.accept(actor.id, "account");
     }
-    const open = (await deps.jobs.find({ propertyId: id })).find((j) => OPEN.includes(j.data.status));
-    if (open) throw conflict(`An inspection is already in progress for this property (${open.id}).`);
-    const price = await priceFor(current, body.product, property.data.location, body.coupon ?? null);
-    if ("problem" in price) throw new ProblemError(422, "product-unavailable", "This product is not available right now", price.problem);
-    if (price.couponProblem) throw new ProblemError(422, "coupon-not-applied", "The code was not applied", `${price.couponProblem} Remove it to book at ₹${price.priceInr.toLocaleString("en-IN")}.`);
-    const now = new Date().toISOString();
-    const jobId = await newJobId(deps.jobs);
-    const dates = body.preferredDates ?? [];
-    const notes = [body.notes ?? "", dates.length ? `Preferred dates: ${dates.join(", ")}` : ""].filter(Boolean).join("\n");
-    const job: OpsJob = {
-      id: jobId,
-      propertyId: id,
-      propertyTitle: property.data.title,
-      city: property.data.location,
-      customerName: actor.name,
-      customerId: actor.id,
-      customerEmail: actor.email ?? null,
-      customerPhone: e164(body.phone),
-      whatsappOptIn: Boolean(body.phone) && body.whatsappOptIn === true,
-      accessContact: body.accessContact ?? "",
-      product: price.product,
-      priceInr: price.priceInr,
-      listPriceInr: price.listPriceInr,
-      discountInr: price.discountInr,
-      offer: price.offer,
-      payment: "PENDING",
-      status: "REQUESTED",
-      requestedAt: now,
-      scheduledAt: null,
-      inspectorId: null,
-      customerNotes: notes,
-      internalNotes: "",
-      qa: [],
-      audit: [{ at: now, actor: "Customer", action: `${price.product} requested` }],
+    /** Null when another booking got in between; then everything is looked at again. */
+    const attempt = async () => {
+      // Read before anything is counted. If another booking of this home, or with this offer, is saved meanwhile, the save
+      // below is refused and everything is looked at again.
+      const limited = current.offers.filter((o) => o.maxUses !== null).map((o) => `offer:${o.id}`), home = `property:${id}`;
+      const slots = new Map((await deps.slots.getMany([home, ...limited])).map((s) => [s.id, s.version]));
+      const open = (await deps.jobs.find({ propertyId: id })).find((j) => OPEN.includes(j.data.status));
+      if (open) throw conflict(`An inspection is already in progress for this property (${open.id}).`);
+      const price = await priceFor(current, body.product, property.data.location, body.coupon ?? null);
+      if ("problem" in price) throw new ProblemError(422, "product-unavailable", "This product is not available right now", price.problem);
+      if (price.couponProblem) throw new ProblemError(422, "coupon-not-applied", "The code was not applied", `${price.couponProblem} Remove it to book at ₹${price.priceInr.toLocaleString("en-IN")}.`);
+      const now = new Date().toISOString();
+      const jobId = await newJobId(deps.jobs);
+      const dates = body.preferredDates ?? [];
+      const notes = [body.notes ?? "", dates.length ? `Preferred dates: ${dates.join(", ")}` : ""].filter(Boolean).join("\n");
+      const job: OpsJob = {
+        id: jobId,
+        propertyId: id,
+        propertyTitle: property.data.title,
+        city: property.data.location,
+        customerName: actor.name,
+        customerId: actor.id,
+        customerEmail: actor.email ?? null,
+        customerPhone: e164(body.phone),
+        whatsappOptIn: Boolean(body.phone) && body.whatsappOptIn === true,
+        accessContact: body.accessContact ?? "",
+        product: price.product,
+        priceInr: price.priceInr,
+        listPriceInr: price.listPriceInr,
+        discountInr: price.discountInr,
+        offer: price.offer,
+        payment: "PENDING",
+        status: "REQUESTED",
+        requestedAt: now,
+        scheduledAt: null,
+        inspectorId: null,
+        customerNotes: notes,
+        internalNotes: "",
+        qa: [],
+        audit: [{ at: now, actor: "Customer", action: `${price.product} requested` }],
+      };
+      const offerSlot = price.offer ? `offer:${price.offer.id}` : null;
+      try {
+        await saveTogether([
+          deps.jobs.change(jobId, job, 0, [newEvent("InspectionRequested", "operations", jobId, { jobId, propertyId: id, product: price.product }, res.locals.correlationId)]),
+          ...[home, ...(offerSlot && limited.includes(offerSlot) ? [offerSlot] : [])].map((slot) => deps.slots.change(slot, { jobId, at: now }, slots.get(slot) ?? 0)),
+        ]);
+        return { job, price };
+      } catch (error) {
+        if (error instanceof ProblemError && error.status === 409) return null;
+        throw error;
+      }
     };
-    await deps.jobs.save(jobId, job, 0, [newEvent("InspectionRequested", "operations", jobId, { jobId, propertyId: id, product: price.product }, res.locals.correlationId)]);
+    let booked = await attempt();
+    for (let again = 0; !booked && again < 5; again++) booked = await attempt();
+    if (!booked) throw conflict("Many people are booking right now. Try again in a moment.");
+    const { job, price } = booked, jobId = job.id;
     auditDetail(res, { action: "Inspection requested", entityType: "job", entityId: jobId,
       after: { propertyId: id, product: price.product, priceInr: price.priceInr, listPriceInr: price.listPriceInr, offer: price.offer?.code ?? price.offer?.label ?? null } });
     res.status(201).json(customerJob(job, await payOnline()));

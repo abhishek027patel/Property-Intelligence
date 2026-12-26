@@ -76,6 +76,7 @@ public class BackofficeEventsListener {
       }
       case "QuoteRequested" -> partnerRecord(p, "requestId", PartnerView.REQUEST);
       case "VendorQuoteAccepted" -> partnerRecord(p, "projectId", PartnerView.PROJECT);
+      case "VendorWorkPaid" -> passport.vendorWorkPaid(p);
       case "VendorWorkConfirmed" -> passport.addVendorWork(p, kept(p.path("propertyId").asString()));
       case "DesignCreated" -> partnerRecord(p, "designId", PartnerView.DESIGN);
       case "DesignReportUnlinked", "DesignDeleted" -> partners.deleteById(p.path("designId").asString());

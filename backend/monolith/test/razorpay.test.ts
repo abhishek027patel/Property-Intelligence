@@ -15,7 +15,10 @@ test("creates a payment link in paise with our job as reference and basic auth",
   assert.equal(calls[0]?.url, "https://api.razorpay.com/v1/payment_links");
   assert.equal(calls[0]?.headers.authorization, `Basic ${Buffer.from("rzp_test_k:s").toString("base64")}`);
   assert.equal(calls[0]?.body.amount, 1_490_000);
-  assert.equal(calls[0]?.body.reference_id, "JOB-1");
+  await gw.createPaymentLink({ jobId: "JOB-1", amountInr: 14900, description: "Inspection", customer: { name: "Buyer", email: null }, callbackUrl: "http://localhost:3000/account" });
+  const [one, two] = calls.map((c) => String(c.body.reference_id));
+  assert.match(one!, /^JOB-1\.[0-9a-f]{12}$/);
+  assert.notEqual(one, two, "Razorpay refuses a reference it has seen, also after its link ran out");
   assert.equal(calls[0]?.body.currency, "INR");
 });
 
@@ -27,6 +30,8 @@ test("webhook signature is HMAC-SHA256 of the raw body; paid events are parsed",
   assert.ok(!gw.verifyWebhook(body, sig.replace(/.$/, "0")));
   assert.ok(!gw.verifyWebhook(body, undefined));
   assert.deepEqual(gw.parseWebhook(JSON.parse(body.toString())), { kind: "PAID", linkId: "plink_1", jobId: "JOB-1", amountInr: 14900, paymentId: "pay_9", method: "upi" });
+  const second = JSON.parse(body.toString().replace('"JOB-1"', '"JOB-1.0a1b2c3d4e5f"')) as unknown;
+  assert.equal(gw.parseWebhook(second)?.jobId, "JOB-1", "the booking, whichever of its links was paid");
   assert.equal(gw.parseWebhook({ event: "payment_link.expired" }), null);
 });
 

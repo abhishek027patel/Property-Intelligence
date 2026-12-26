@@ -106,8 +106,8 @@ export const pricingPlans = [
   {
     title: "Digital Review",
     price: "₹2,499",
-    text: "Property context, document organisation and early risk signals. No site visit.",
-    cta: "Get started",
+    text: "Property context, document organisation and early risk signals. No site visit. Not open yet.",
+    cta: null,
   },
   {
     title: "Inspection + Report",
@@ -119,8 +119,8 @@ export const pricingPlans = [
   {
     title: "Owner Passport",
     price: "₹1,999 / year",
-    text: "Living record for documents, repairs, maintenance and warranties.",
-    cta: "Get started",
+    text: "Living record for documents, repairs, maintenance and warranties. Not open yet.",
+    cta: null,
   },
 ] as const;
 

@@ -1,10 +1,10 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { ProblemError } from "../http/problem.ts";
 import type { PaymentGateway, PaymentLink, PaymentWebhookEvent } from "./integrations.ts";
 
 /**
  * Razorpay Payment Links (India: UPI, cards, net banking, wallets). Plain HTTPS, no SDK.
- * - Create: POST /v1/payment_links (amount in paise, reference_id = our job id, callback to the customer site).
+ * - Create: POST /v1/payment_links (amount in paise, reference_id = our job id and a part that makes it unique, callback to the customer site).
  * - Cancel: POST /v1/payment_links/{id}/cancel. A payment that still arrives is handled by the webhook.
  * - Confirm: webhook `payment_link.paid`, signed with HMAC-SHA256 of the raw body (X-Razorpay-Signature).
  * Keys come only from environment variables; errors never include them.
@@ -27,7 +27,8 @@ export class RazorpayGateway implements PaymentGateway {
           amount: Math.round(input.amountInr * 100),
           currency: "INR",
           accept_partial: false,
-          reference_id: input.jobId,
+          // Razorpay takes each reference once, and a booking may need a second link when the first ran out.
+          reference_id: `${input.jobId}.${randomBytes(6).toString("hex")}`,
           description: input.description.slice(0, 2048),
           customer: { name: input.customer.name.slice(0, 100), ...(input.customer.email ? { email: input.customer.email } : {}) },
           notify: { sms: false, email: false },
@@ -73,6 +74,6 @@ export class RazorpayGateway implements PaymentGateway {
     if (b.event !== "payment_link.paid") return null;
     const link = b.payload?.payment_link?.entity;
     if (!link?.id || !link.reference_id) return null;
-    return { kind: "PAID", linkId: link.id, jobId: link.reference_id, amountInr: Math.round((link.amount_paid ?? 0) / 100), paymentId: b.payload?.payment?.entity?.id ?? link.id, method: b.payload?.payment?.entity?.method ?? null };
+    return { kind: "PAID", linkId: link.id, jobId: link.reference_id.split(".")[0]!, amountInr: Math.round((link.amount_paid ?? 0) / 100), paymentId: b.payload?.payment?.entity?.id ?? link.id, method: b.payload?.payment?.entity?.method ?? null };
   }
 }

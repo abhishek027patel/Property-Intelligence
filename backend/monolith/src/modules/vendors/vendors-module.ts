@@ -6,6 +6,7 @@ import type { OpsJob } from "../../domain/operations.ts";
 import type { PassportEntry } from "../../domain/passport-entries.ts";
 import type { PropertyWorkspace } from "../../domain/property.ts";
 import {
+  actualCostInr,
   acceptProblem,
   addDays,
   againstEstimate,
@@ -341,6 +342,10 @@ export function vendorsRouter(deps: Deps) {
       };
       if (!(await deps.passportEntries.get(entryId))) await deps.passportEntries.save(entryId, entry, 0, [newEvent("PassportEntryAdded", "passport", entryId, { propertyId: next.propertyId, kind: entry.kind, source: "vendor-project" }, res.locals.correlationId)]);
       next = { ...next, passportEntryId: entryId };
+    } else if (action.type === "MARK_INVOICE_PAID" && next.passportEntryId) {
+      // Paid after the work was confirmed: the Passport's cost grows with it. What staff verified is theirs to change.
+      const entry = await deps.passportEntries.get(next.passportEntryId), paid = actualCostInr(next);
+      if (entry && entry.data.status === "ACTIVE" && entry.data.verification === "OWNER_REPORTED" && entry.data.actualCost !== paid) await deps.passportEntries.save(entry.id, { ...entry.data, actualCost: paid }, entry.version);
     }
     const saved = await deps.vendorProjects.save(stored.id, next, stored.version, [
       newEvent("VendorProjectUpdated", "partners", stored.id, { projectId: stored.id, action: action.type, status: next.status }, res.locals.correlationId),
@@ -569,6 +574,7 @@ export function vendorsRouter(deps: Deps) {
       title: r.data.title,
       category: r.data.category,
       contractInr: q.data.totalInr,
+      gstIncluded: q.data.gstIncluded,
       warrantyMonths: q.data.warrantyMonths,
       warrantyTerms: q.data.warrantyTerms,
       status: "AGREED",
