@@ -102,7 +102,8 @@ export function reportsRouter(deps: {
 
   router.get("/v1/admin/reports", view, async (req, res) => {
     const page = pageParams(req);
-    const rows = await deps.reports.find({}, page);
+    // A report keeps up to 100 whole copies of itself; a page of a thousand reports with them would fill the memory.
+    const rows = await deps.reports.find({}, { ...page, without: ["versions"] });
     setNextCursor(res, rows, page);
     res.json(rows.map((r) => summary(r.id, r.data)));
   });

@@ -33,6 +33,8 @@ export type PageOptions = {
   after?: string | null;
   /** Only rows whose ISO time in `field` is at or after `at` (UTC, as the platform writes times). */
   since?: { field: string; at: string };
+  /** Large fields the caller does not read, such as a report's old versions: they stay in the database, and are missing from the rows. */
+  without?: string[];
 };
 
 export const MAX_PAGE = 1000;
@@ -190,7 +192,7 @@ export class MemoryStore<T> implements AggregateStore<T> {
       .filter((r) => (!options.after || r.id > options.after) && (!options.since || String((r.data as Record<string, unknown>)[options.since.field] ?? "") >= options.since.at) && test(r.data as Record<string, unknown>))
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .slice(0, limit)
-      .map((r) => structuredClone(r));
+      .map((r) => structuredClone(options.without ? { ...r, data: Object.fromEntries(Object.entries(r.data as object).filter(([k]) => !options.without!.includes(k))) as T } : r));
   }
 
   async find(match: Match, options: PageOptions = {}) {
@@ -338,8 +340,8 @@ export class PgStore<T> implements AggregateStore<T> {
     if (options.since && !FIELD.test(options.since.field)) throw new Error(`Invalid field ${options.since.field}`);
     const since = options.since ? ` and data->>'${options.since.field}' >= $4` : "";
     const { rows } = await this.pool.query<Stored<T>>(
-      `select id, version, data from ${this.table} where ${where.sql} and ($2::text is null or id > $2)${since} order by id limit $3`,
-      [where.json, options.after ?? null, pageLimit(options.limit), ...(options.since ? [options.since.at] : [])],
+      `select id, version, ${options.without ? `data - $${options.since ? 5 : 4}::text[] as data` : "data"} from ${this.table} where ${where.sql} and ($2::text is null or id > $2)${since} order by id limit $3`,
+      [where.json, options.after ?? null, pageLimit(options.limit), ...(options.since ? [options.since.at] : []), ...(options.without ? [options.without] : [])],
     );
     return rows;
   }

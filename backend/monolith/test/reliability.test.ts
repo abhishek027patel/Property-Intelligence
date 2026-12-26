@@ -285,6 +285,8 @@ async function storeAnswers(store: AggregateStore<Home>) {
     const got = await ids({ ...duplicateSearch(target.source), fields: ["source"] });
     assert.ok(wanted.every((id) => got.includes(id)), `${target.id}: ${wanted} in ${got}`);
   }
+  const [bare] = await store.find({ createdBy: "c1" }, { without: ["title", "nothing"], since: { field: "createdAt", at: "" } });
+  assert.ok(bare && !Object.hasOwn(bare.data, "title") && bare.data.createdBy === "c1", "large fields can stay behind");
   assert.deepEqual((await store.findIn("createdBy", ["c1", "c3", "c1", "none"])).map((r) => r.id).sort(), ["P1", "P3", "P4"]);
   assert.deepEqual((await store.getMany(["P2", "none", "P1"])).map((r) => r.id).sort(), ["P1", "P2"]);
   assert.deepEqual([...(await store.existing(["P2", "none"]))], ["P2"]);
