@@ -1081,3 +1081,4 @@ An independent review and a recheck found 23 problems (ISS-035 to ISS-057). Fixe
 - ✅ **A phone's notifications go only to who is signed in on it** (ISS-053): signing out stops them, and a new sign-in takes them over.
 - ✅ **Trying again after a lost answer is the same request** (ISS-054) on the web and in the phone apps, so nothing is asked for twice.
 - ✅ **Studio customers without a booking get an e-mail when a quote arrives** (ISS-057), at the address they were signed in with. Vendors never see it, and deletion erases it.
+- ✅ **The report list leaves old versions in the database** (ISS-055). Measured with 300 reports of 20 versions (101 MB): 229 MB of memory and 403 ms before, 127 MB (no rise) and 75 ms now.

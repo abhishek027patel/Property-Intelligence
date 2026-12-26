@@ -114,8 +114,8 @@ public class ReportController {
   public ResponseEntity<List<Summary>> list(HttpServletRequest request) {
     requireView(Actor.from(request));
     Paging page = Paging.of(request);
-    return page.answer(reports.findByJobIdGreaterThanOrderByJobIdAsc(page.after(), page.limit()), ReportRecord::getJobId, r -> new Summary(r.getJobId(), r.getCurrent().version(), r.getCurrent().updatedAt(),
-        r.getCurrent().updatedBy(), ReportRules.reportProblems(r.getCurrent()).size()));
+    return page.answer(reports.listed(page.after(), page.limit()), ReportRecordRepository.Listed::jobId, r -> new Summary(r.jobId(), r.current().version(), r.current().updatedAt(),
+        r.current().updatedBy(), ReportRules.reportProblems(r.current()).size()));
   }
 
   @GetMapping("/v1/admin/reports/{jobId}")
